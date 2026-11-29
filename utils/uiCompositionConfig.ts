@@ -9,21 +9,23 @@ const OCR_ENTRY_PAGE: Page = 'ocr-analysis';
 const MANAGER_RISK_ENTRY_PAGE: Page = 'survey-intelligence';
 
 const DEFAULT_SIDEBAR_ORDER: Page[] = [
-    'dashboard',
+    // PSI 2.0: 4대분류 · 8개 핵심 메뉴
     'safety-nexus',
     'sapa-defense-center',
     'ocr-analysis',
-    'accident-bigdata',
-    'safety-compliance-hub',
-    'safety-inspector',
     'education-return',
-    'monthly-guidance-report',
+    'safety-compliance-hub',
+    'worker-management',
+    'accident-bigdata',
     'settings',
+    // 통합 허브로 흡수되거나 보조/보관 처리된 기존 메뉴
+    'dashboard',
+    'safety-inspector',
+    'monthly-guidance-report',
     'a4-education-material',
     'reports',
     'admin-training',
     'site-issue-management',
-    'worker-management',
     'survey-intelligence',
     'predictive-analysis',
     'safety-behavior-management',
@@ -33,15 +35,18 @@ const DEFAULT_SIDEBAR_ORDER: Page[] = [
 
 const ALL_PAGES = new Set<Page>(DEFAULT_SIDEBAR_ORDER);
 const DEFAULT_HIDDEN_SIDEBAR_PAGES: Page[] = [
+    'dashboard',
+    'safety-inspector',
+    'monthly-guidance-report',
     'a4-education-material',
     'reports',
     'admin-training',
     'site-issue-management',
-    'worker-management',
     'survey-intelligence',
     'predictive-analysis',
     'safety-behavior-management',
     'performance-analysis',
+    'feedback',
 ];
 
 type Direction = 'up' | 'down';

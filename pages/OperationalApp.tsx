@@ -9,6 +9,8 @@ import '../styles/psi-platform-workspaces.css';
 import '../styles/psi-living-motion.css';
 // Accident Big-Data Hub scoped Living Kinetic styles.
 import '../styles/psi-accident-bigdata.css';
+// PSI 2.0 Global Glassmorphism layer (scoped under .psi-app-shell.psi-platform-field-canvas).
+import '../styles/psi-glassmorphism.css';
 import {DevModeProvider} from '../contexts/DevModeContext';
 import {OperationalModeProvider} from '../contexts/OperationalModeContext';
 

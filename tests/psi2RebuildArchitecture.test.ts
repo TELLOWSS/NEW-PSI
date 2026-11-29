@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { getDefaultUiCompositionConfig, applySidebarComposition } from '../utils/uiCompositionConfig';
+import { getProductGroupLabel, getRouteMeta, shouldShowPageHeader } from '../config/routeMeta';
+import type { Page } from '../types';
+
+const readSource = (relPath: string) => readFileSync(relPath, 'utf8');
+
+describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism', () => {
+    it('reduces default visible sidebar navigation to exactly 8 core menus across 4 product groups', () => {
+        const defaults = getDefaultUiCompositionConfig();
+        const visiblePages = applySidebarComposition(
+            defaults.sidebarOrder.map((id) => ({ id })),
+            defaults,
+        ).map((item) => item.id);
+
+        const expectedEightCorePages: Page[] = [
+            'safety-nexus',
+            'sapa-defense-center',
+            'ocr-analysis',
+            'education-return',
+            'safety-compliance-hub',
+            'worker-management',
+            'accident-bigdata',
+            'settings',
+        ];
+
+        expect(visiblePages).toEqual(expectedEightCorePages);
+
+        const groupLabels = Array.from(
+            new Set(visiblePages.map((page) => getProductGroupLabel(getRouteMeta(page).productGroup))),
+        );
+        expect(groupLabels).toEqual([
+            '경영 · 중대재해 방어',
+            '현장 핵심 업무',
+            '인원 · 사례 · 증빙',
+            '시스템',
+        ]);
+    });
+
+    it('hides redundant default page headers for the unified education and inspection hubs', () => {
+        expect(shouldShowPageHeader('safety-nexus')).toBe(false);
+        expect(shouldShowPageHeader('education-return')).toBe(false);
+        expect(shouldShowPageHeader('safety-compliance-hub')).toBe(false);
+        expect(shouldShowPageHeader('accident-bigdata')).toBe(false);
+    });
+
+    it('loads offline-safe glassmorphism layer in OperationalApp with dark, sunlight, and print fallbacks', () => {
+        const operator = readSource('pages/OperationalApp.tsx');
+        const glassCss = readSource('styles/psi-glassmorphism.css');
+
+        expect(operator).toContain("import '../styles/psi-glassmorphism.css';");
+        expect(operator.indexOf('psi-glassmorphism.css')).toBeGreaterThan(
+            operator.indexOf('psi-platform-field-canvas.css'),
+        );
+        expect(glassCss).not.toMatch(/@import\s|https?:\/\//);
+        expect(glassCss).toContain('html.dark .psi-app-shell.psi-platform-field-canvas');
+        expect(glassCss).toContain('html.psi-sunlight');
+        expect(glassCss).toContain('@media (prefers-reduced-transparency: reduce)');
+        expect(glassCss).toContain('@media print');
+    });
+
+    it('wires Option A unified home and 3 glassmorphism hubs in App.tsx and exposes role switching in Sidebar/Layout', () => {
+        const appSource = readSource('App.tsx');
+        const sidebarSource = readSource('components/Sidebar.tsx');
+        const layoutSource = readSource('components/Layout.tsx');
+
+        expect(appSource).toContain("useState<Page>('safety-nexus')");
+        expect(appSource).toContain('<UnifiedHomeHub');
+        expect(appSource).toContain('<UnifiedEducationHub');
+        expect(appSource).toContain('<UnifiedInspectionHub');
+        expect(appSource).toContain('<UnifiedEvidenceReportHub');
+
+        expect(sidebarSource).toContain('psi-glass-role-switch');
+        expect(sidebarSource).toContain('본사 · 대표이사');
+        expect(sidebarSource).toContain('현장 관리자');
+
+        expect(layoutSource).toContain("nexusAuthority === 'field'");
+        expect(layoutSource).toContain("label: '방어카드'");
+        expect(layoutSource).toContain("label: '교육자료'");
+    });
+});

@@ -6,6 +6,7 @@ import { isPageVisibleByOperationalMode } from '../utils/operationalModeUtils';
 import {
     applySidebarComposition,
     reorderSidebarPage,
+    resetUiCompositionConfig,
     setSidebarPageVisible,
     writeSidebarVisibilityDebug,
     type UiCompositionConfig,
@@ -119,20 +120,13 @@ const sidebarMenuItems: SidebarMenuItem[] = [
 
 const SIDEBAR_GROUP_ORDER: ProductGroup[] = [
     'dashboard',
-    'tbm',
     'risk-assessment',
     'analytics',
+    'archive',
+    'tbm',
     'reports',
     'worker',
-    'archive',
 ];
-
-const HQ_ANALYTICS_ONLY_PAGES: ReadonlySet<Page> = new Set([
-    'performance-analysis',
-    'predictive-analysis',
-    'survey-intelligence',
-    'reports',
-]);
 
 export const Sidebar: React.FC<SidebarProps> = ({
     currentPage,
@@ -149,14 +143,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         if (typeof window === 'undefined' || !window.localStorage) return 'hq';
         return window.localStorage.getItem('psi_nexus_workspace_authority_v1') === 'field' ? 'field' : 'hq';
     });
-    const [fieldMenuFocusedOnly, setFieldMenuFocusedOnly] = useState(false);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
         const syncAuthority = () => {
             const role = window.localStorage?.getItem('psi_nexus_workspace_authority_v1') === 'field' ? 'field' : 'hq';
             setNexusAuthority(role);
-            if (role === 'hq') setFieldMenuFocusedOnly(false);
         };
         window.addEventListener('psi-nexus-authority-updated', syncAuthority);
         window.addEventListener('storage', syncAuthority);
@@ -165,6 +157,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             window.removeEventListener('storage', syncAuthority);
         };
     }, []);
+
+    const handleSwitchAuthority = (next: 'hq' | 'field') => {
+        setNexusAuthority(next);
+        if (typeof window !== 'undefined') {
+            try {
+                window.localStorage?.setItem('psi_nexus_workspace_authority_v1', next);
+            } catch {
+                // ignore storage write failures
+            }
+            window.dispatchEvent(new Event('psi-nexus-authority-updated'));
+        }
+    };
     const resolvePageLabel = (page: Page) => getPageLabel?.(page) ?? getRouteLabel(page, resolvedUiMode);
 
     const modeVisibleMenuItems = useMemo(
@@ -172,10 +176,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             sidebarMenuItems.filter(
                 (item) =>
                     isPageVisibleByOperationalMode(item.id, mode) &&
-                    isRouteVisibleInMode(item.id, resolvedUiMode) &&
-                    !(nexusAuthority === 'field' && fieldMenuFocusedOnly && HQ_ANALYTICS_ONLY_PAGES.has(item.id)),
+                    isRouteVisibleInMode(item.id, resolvedUiMode),
             ),
-        [mode, resolvedUiMode, nexusAuthority, fieldMenuFocusedOnly],
+        [mode, resolvedUiMode],
     );
 
     const visibleMenuItems = useMemo(
@@ -240,24 +243,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <p className="psi-small-note mt-1">근로자 참여형 안전관리</p>
                     </div>
                 </div>
-                {nexusAuthority === 'field' && (
-                    <label className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-sky-400/35 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/40 dark:text-sky-200 cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={fieldMenuFocusedOnly}
-                            onChange={(e) => setFieldMenuFocusedOnly(e.target.checked)}
-                            className="h-3.5 w-3.5 rounded"
-                        />
-                        <span>🦺 현장 필수 메뉴만 보기</span>
-                    </label>
-                )}
+                <div className="psi-glass-role-switch mt-3" role="group" aria-label="권한 보기 전환">
+                    <button
+                        type="button"
+                        onClick={() => handleSwitchAuthority('hq')}
+                        className={nexusAuthority === 'hq' ? 'is-active' : ''}
+                        aria-pressed={nexusAuthority === 'hq'}
+                    >
+                        본사 · 대표이사
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => handleSwitchAuthority('field')}
+                        className={nexusAuthority === 'field' ? 'is-active' : ''}
+                        aria-pressed={nexusAuthority === 'field'}
+                    >
+                        현장 관리자
+                    </button>
+                </div>
             </div>
 
             <nav className="flex-1 px-3 py-4 overflow-y-auto custom-scrollbar">
                 {compositionEditMode && onCompositionConfigChange && (
                     <section className="mb-4 rounded-xl border border-slate-200 bg-white/80 p-3 dark:border-slate-700/80 dark:bg-slate-900/70">
-                        <h3 className="psi-meta-label text-slate-700 dark:text-slate-200">메뉴 구성 편집</h3>
-                        <p className="psi-small-note mt-1 dark:text-slate-400">표시 여부와 순서를 저장합니다. 문서 분석 관리는 보호 규칙으로 항상 유지됩니다.</p>
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="psi-meta-label text-slate-700 dark:text-slate-200">메뉴 구성 편집</h3>
+                            <button
+                                type="button"
+                                onClick={() => onCompositionConfigChange(resetUiCompositionConfig())}
+                                className="rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-900 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                            >
+                                기본 8메뉴 복원
+                            </button>
+                        </div>
+                        <p className="psi-small-note mt-1 dark:text-slate-400">표시 여부와 순서를 저장합니다. 위험성평가 · OCR은 보호 규칙으로 항상 유지됩니다.</p>
                         <div className="mt-3 space-y-2">
                             {editRows.map((item, index) => {
                                 const isHidden = hiddenSet.has(item.id);
@@ -340,8 +359,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-slate-200" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.121 17.804A11.955 11.955 0 0112 16c2.5 0 4.824.76 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                     </div>
                     <div>
-                        <p className="psi-item-title text-slate-800 dark:text-slate-100">현장 관리자</p>
-                        <p className="psi-small-note">안전 운영 계정</p>
+                        <p className="psi-item-title text-slate-800 dark:text-slate-100">
+                            {nexusAuthority === 'hq' ? '본사 · 경영진' : '현장 관리자'}
+                        </p>
+                        <p className="psi-small-note">
+                            {nexusAuthority === 'hq' ? '안전지능 · 방어결재 모드' : '현장 실행 · 점검 모드'}
+                        </p>
                     </div>
                 </div>
             </div>

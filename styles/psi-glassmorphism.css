@@ -1,0 +1,430 @@
+/* PSI 2.0 Global Glassmorphism Design System
+   Light: Arctic Crystal Glass / Dark: Obsidian Sapphire Glass
+   Scoped to Admin AppShell (.psi-app-shell.psi-platform-field-canvas).
+   Zero external stylesheets or remote URLs — offline & bundle safe.
+*/
+
+.psi-app-shell.psi-platform-field-canvas {
+    --psi-glass-bg: rgba(255, 255, 255, 0.72);
+    --psi-glass-bg-strong: rgba(255, 255, 255, 0.86);
+    --psi-glass-bg-subtle: rgba(248, 251, 254, 0.56);
+    --psi-glass-border: rgba(255, 255, 255, 0.82);
+    --psi-glass-stroke: rgba(15, 42, 67, 0.09);
+    --psi-glass-shadow: 0 12px 32px rgba(15, 36, 56, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --psi-glass-shadow-sm: 0 4px 14px rgba(15, 36, 56, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --psi-glass-blur: 18px;
+    --psi-glass-accent-bg: linear-gradient(135deg, rgba(17, 118, 104, 0.14), rgba(23, 105, 170, 0.12));
+    --psi-glass-accent-border: rgba(17, 118, 104, 0.34);
+    --psi-glass-tab-active-bg: linear-gradient(135deg, #0f2744 0%, #115e59 100%);
+    --psi-glass-tab-active-text: #ffffff;
+}
+
+html.dark .psi-app-shell.psi-platform-field-canvas {
+    --psi-glass-bg: rgba(12, 27, 44, 0.64);
+    --psi-glass-bg-strong: rgba(10, 22, 36, 0.80);
+    --psi-glass-bg-subtle: rgba(15, 35, 56, 0.46);
+    --psi-glass-border: rgba(255, 255, 255, 0.13);
+    --psi-glass-stroke: rgba(125, 211, 252, 0.16);
+    --psi-glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+    --psi-glass-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --psi-glass-blur: 20px;
+    --psi-glass-accent-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(45, 212, 191, 0.16));
+    --psi-glass-accent-border: rgba(111, 222, 197, 0.42);
+    --psi-glass-tab-active-bg: linear-gradient(135deg, #1d4ed8 0%, #0d9488 100%);
+    --psi-glass-tab-active-text: #ffffff;
+}
+
+/* Ambient radial canvas so frosted surfaces refract subtle depth */
+.psi-platform-field-canvas #psi-main-content {
+    position: relative;
+    background:
+        radial-gradient(ellipse 65% 420px at 14% 0%, rgba(14, 165, 233, 0.09), transparent 72%),
+        radial-gradient(ellipse 55% 360px at 88% 8%, rgba(20, 184, 166, 0.08), transparent 70%),
+        radial-gradient(ellipse 48% 300px at 52% 96%, rgba(217, 119, 6, 0.05), transparent 72%),
+        var(--psi-canvas);
+}
+
+html.dark .psi-platform-field-canvas #psi-main-content {
+    background:
+        radial-gradient(ellipse 68% 440px at 15% 0%, rgba(56, 189, 248, 0.13), transparent 70%),
+        radial-gradient(ellipse 55% 380px at 88% 6%, rgba(45, 212, 191, 0.10), transparent 68%),
+        radial-gradient(ellipse 50% 320px at 50% 95%, rgba(245, 158, 11, 0.06), transparent 72%),
+        #06111c;
+}
+
+.psi-glass-backdrop {
+    overflow: hidden;
+    background: transparent;
+}
+
+.psi-glass-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(72px);
+    opacity: 0.48;
+}
+
+.psi-glass-orb--glacial {
+    top: -110px;
+    right: -60px;
+    width: 420px;
+    height: 420px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24), rgba(20, 184, 166, 0.08) 65%, transparent);
+}
+
+.psi-glass-orb--amber {
+    bottom: -140px;
+    left: 6%;
+    width: 380px;
+    height: 380px;
+    background: radial-gradient(circle, rgba(245, 158, 11, 0.14), rgba(56, 189, 248, 0.06) 65%, transparent);
+}
+
+html.dark .psi-glass-orb--glacial {
+    opacity: 0.36;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.28), rgba(16, 185, 129, 0.10) 68%, transparent);
+}
+
+html.dark .psi-glass-orb--amber {
+    opacity: 0.26;
+    background: radial-gradient(circle, rgba(251, 191, 36, 0.18), rgba(59, 130, 246, 0.08) 68%, transparent);
+}
+
+/* Frosted TopBar */
+.psi-platform-field-canvas .psi-topbar {
+    background: var(--psi-glass-bg-strong) !important;
+    backdrop-filter: blur(var(--psi-glass-blur)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--psi-glass-blur)) saturate(160%);
+    border-bottom: 1px solid var(--psi-glass-stroke);
+    box-shadow: 0 6px 24px rgba(15, 36, 56, 0.06), inset 0 -1px 0 var(--psi-glass-border);
+}
+
+.psi-platform-field-canvas .psi-operator-menu > summary {
+    background: var(--psi-glass-bg);
+    border: 1px solid var(--psi-glass-stroke);
+    box-shadow: var(--psi-glass-shadow-sm);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.psi-platform-field-canvas .psi-operator-menu > div {
+    background: var(--psi-glass-bg-strong);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border-color: var(--psi-glass-stroke);
+    box-shadow: var(--psi-glass-shadow);
+}
+
+/* Frosted Sidebar & Authority Switch */
+.psi-platform-field-canvas .psi-sidebar-surface {
+    background: var(--psi-glass-bg-strong);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    border-right: 1px solid var(--psi-glass-stroke);
+    box-shadow: 8px 0 32px rgba(15, 36, 56, 0.05), inset -1px 0 0 var(--psi-glass-border);
+}
+
+.psi-platform-field-canvas .psi-sidebar > div:first-child {
+    background: linear-gradient(150deg, var(--psi-glass-bg-strong), var(--psi-glass-bg-subtle));
+    border-bottom: 1px solid var(--psi-glass-stroke);
+}
+
+.psi-platform-field-canvas .psi-sidebar > div:last-child {
+    background: var(--psi-glass-bg-subtle);
+    border-top: 1px solid var(--psi-glass-stroke);
+}
+
+.psi-glass-role-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 13px;
+    background: var(--psi-glass-bg-subtle);
+    border: 1px solid var(--psi-glass-stroke);
+    box-shadow: inset 0 1px 2px rgba(15, 36, 56, 0.06);
+}
+
+.psi-glass-role-switch button {
+    min-height: 34px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--psi-text-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    white-space: nowrap;
+}
+
+.psi-glass-role-switch button.is-active {
+    background: var(--psi-glass-tab-active-bg);
+    color: var(--psi-glass-tab-active-text);
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: 0 4px 12px rgba(15, 39, 68, 0.22);
+}
+
+.psi-platform-field-canvas .psi-sidebar-item:hover:not(.is-active) {
+    background: var(--psi-glass-bg);
+    border-color: var(--psi-glass-stroke);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
+.psi-platform-field-canvas .psi-sidebar-item.is-active {
+    background: var(--psi-glass-accent-bg);
+    border-color: var(--psi-glass-accent-border);
+    box-shadow: var(--psi-glass-shadow-sm), inset 3px 0 var(--psi-focus);
+}
+
+/* Mobile Floating Glass Dock */
+.psi-platform-field-canvas .psi-mobile-nav {
+    background: var(--psi-glass-bg-strong);
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    border-top: 1px solid var(--psi-glass-stroke);
+    box-shadow: 0 -10px 28px rgba(15, 36, 56, 0.10), inset 0 1px 0 var(--psi-glass-border);
+}
+
+html.dark .psi-platform-field-canvas .psi-mobile-nav {
+    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--psi-glass-border);
+}
+
+/* Shared Glass Surfaces & Page Header */
+.psi-platform-field-canvas .psi-enterprise-panel,
+.psi-platform-field-canvas .psi-industrial-panel {
+    background: var(--psi-glass-bg);
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    border-color: var(--psi-glass-stroke);
+    box-shadow: var(--psi-glass-shadow);
+}
+
+.psi-platform-field-canvas .psi-page-header {
+    padding: 14px 18px;
+    border-radius: 18px;
+    border: 1px solid var(--psi-glass-stroke);
+    background: var(--psi-glass-bg);
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
+/* PSI 2.0 Unified Glass Workspace Hub Shell & Segmented Tabs */
+.psi-glass-hub {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+}
+
+.psi-glass-hub-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 12px 16px;
+    border-radius: 18px;
+    border: 1px solid var(--psi-glass-stroke);
+    background: var(--psi-glass-bg);
+    backdrop-filter: blur(var(--psi-glass-blur)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--psi-glass-blur)) saturate(160%);
+    box-shadow: var(--psi-glass-shadow);
+}
+
+.psi-glass-hub-bar > div {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.psi-glass-hub-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-width: 0;
+}
+
+.psi-glass-hub-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    background: var(--psi-glass-accent-bg);
+    border: 1px solid var(--psi-glass-accent-border);
+    color: var(--psi-brand-strong);
+}
+
+.psi-glass-hub-heading {
+    margin: 0;
+    font-size: clamp(16px, 1.5vw, 19px);
+    font-weight: 820;
+    letter-spacing: -0.02em;
+    color: var(--psi-text);
+}
+
+.psi-glass-hub-desc {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--psi-text-muted);
+}
+
+.psi-glass-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--psi-glass-bg-subtle);
+    border: 1px solid var(--psi-glass-stroke);
+    box-shadow: inset 0 1px 2px rgba(15, 36, 56, 0.05);
+}
+
+.psi-glass-tab {
+    min-height: 38px;
+    padding: 6px 14px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--psi-text-muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    white-space: nowrap;
+}
+
+.psi-glass-tab:hover:not(.is-active) {
+    background: var(--psi-glass-bg-strong);
+    color: var(--psi-text);
+    border-color: var(--psi-glass-stroke);
+}
+
+.psi-glass-tab.is-active {
+    background: var(--psi-glass-tab-active-bg);
+    color: var(--psi-glass-tab-active-text);
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 6px 16px rgba(15, 39, 68, 0.24);
+}
+
+.psi-glass-pill-link {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--psi-glass-accent-border);
+    background: var(--psi-glass-bg-strong);
+    color: var(--psi-brand-strong);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    white-space: nowrap;
+}
+
+.psi-glass-pill-link:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
+.psi-glass-hub-body {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 720px) {
+    .psi-glass-hub-bar {
+        padding: 10px 12px;
+        border-radius: 14px;
+    }
+
+    .psi-glass-tabs {
+        width: 100%;
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .psi-glass-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .psi-glass-tab {
+        flex: 0 0 auto;
+        min-height: 36px;
+        padding: 6px 11px;
+        font-size: 12px;
+    }
+
+    .psi-glass-pill-link {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* Field sunlight high-contrast mode & reduced transparency accessibility fallback */
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-topbar,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-sidebar-surface,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-mobile-nav,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-enterprise-panel,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-industrial-panel,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-page-header,
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas .psi-glass-hub-bar,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-topbar,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-sidebar-surface,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-mobile-nav,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-enterprise-panel,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-industrial-panel,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-page-header,
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas .psi-glass-hub-bar {
+    background: var(--psi-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: var(--psi-border-strong);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .psi-app-shell.psi-platform-field-canvas .psi-topbar,
+    .psi-app-shell.psi-platform-field-canvas .psi-sidebar-surface,
+    .psi-app-shell.psi-platform-field-canvas .psi-mobile-nav,
+    .psi-app-shell.psi-platform-field-canvas .psi-enterprise-panel,
+    .psi-app-shell.psi-platform-field-canvas .psi-industrial-panel,
+    .psi-app-shell.psi-platform-field-canvas .psi-page-header,
+    .psi-app-shell.psi-platform-field-canvas .psi-glass-hub-bar {
+        background: var(--psi-surface) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+}
+
+@media print {
+    .psi-glass-backdrop,
+    .psi-glass-hub-bar {
+        display: none !important;
+    }
+
+    .psi-app-shell.psi-platform-field-canvas * {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+    }
+}
