@@ -96,8 +96,8 @@ const pages = [
     },
     {
         page: 'ocr-analysis',
-        anchor: '오늘 어떤 작업을 하시나요?',
-        expected: ['1. 새 문서 분석'],
+        anchor: '위험성평가 기록지',
+        expected: ['기록지 찍기', '확인이 필요한 기록'],
         screenshot: 'document-analysis.png',
     },
     {
@@ -115,7 +115,7 @@ const pages = [
     {
         page: 'settings',
         anchor: '현장 운영 기준 관리',
-        expected: ['현장 정보, 위험성평가 운영 주기', '부서별 품질·개선 현황'],
+        expected: ['현장 정보, 위험성평가 운영 주기', '시스템 운영 증명 · 무료 용량 · 조직 감사'],
         screenshot: 'settings.png',
     },
 ];

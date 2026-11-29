@@ -1,3 +1,4 @@
+import { missingVoiceQuestions, voiceQuestionNumber } from './workerVoiceReview.js';
 import type { WorkerRecord } from '../types';
 import { getNativeReportReadabilityIssues, getReportLanguagePolicy, resolveReportLanguageCode } from './reportLanguagePolicy.js';
 
@@ -134,13 +135,17 @@ export const evaluateOcrVerificationCompleteness = (record: OcrVerificationLikeR
         new RegExp(`(?:^|\\s)${num}[\\.\\)]`).test(combinedText)
     ));
     const isConfirmedLegacyForm1 = record.ocrDocumentValidation?.formVariant === 'form-1-legacy' && !hasExplicitForm2Header;
-    const hasQuestionnairePattern = hasExplicitForm2Header || form2PromptSignals >= 3 || (!isConfirmedLegacyForm1 && hasAllFiveNumericItems);
+    const hasQuestionnairePattern = record.ocrDocumentValidation?.formVariant === 'form-2-psi' || (!isConfirmedLegacyForm1 && (hasExplicitForm2Header || form2PromptSignals >= 3 || hasAllFiveNumericItems));
     const nativeLanguageLabel = getNativeLanguageLabel(record.nationality, record.language);
     const hasEffectiveNativeGuidance = aiInsightsNative.length > 0 || (koreanWorker && aiInsights.length > 0);
     const issues: string[] = [];
 
-    if (hasQuestionnairePattern && answerCount < 5) {
-        issues.push(`Q1~Q5 원문 답변 누락 ${5 - answerCount}건`);
+    const missing = missingVoiceQuestions(answerRows);
+    if (hasQuestionnairePattern && new Set(answerRows.map(row => voiceQuestionNumber(row.questionNumber))).size < answerRows.length) {
+        issues.push('중복 문항 번호를 원본과 대조하세요.');
+    }
+    if (hasQuestionnairePattern && missing.length > 0) {
+        issues.push(`Q1~Q5 원문 답변 누락 ${missing.length}건 (${missing.map(n => 'Q' + n).join(', ')})`);
     }
     if (answerCount > 0 && translatedAnswerCount < answerCount) {
         issues.push(`문항별 한국어 해석 누락 ${answerCount - translatedAnswerCount}건`);

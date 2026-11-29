@@ -34,6 +34,8 @@ import {
     STANDARD_NATIONALITY_OPTIONS,
 } from '../../utils/nationalityOptionUtils';
 import { getLowConfidenceOcrFields } from '../../utils/ocrDocumentValidation';
+import { WorkerVoiceCard } from '../ocr/WorkerVoiceCard';
+import { missingVoiceQuestions, voiceQuestionNumber, type VoiceQuestion } from '../../utils/workerVoiceReview';
 import { WorkerRiskFollowupPanel } from '../ocr/WorkerRiskFollowupPanel';
 import { WorkerPracticeVerificationPanel } from '../ocr/WorkerPracticeVerificationPanel';
 import { PsiEvidencePackagePanel } from '../ocr/PsiEvidencePackagePanel';
@@ -392,6 +394,7 @@ const REVIEW_VIEW_MODE_OPTIONS: Array<{ mode: ReviewViewMode; label: string; hel
 ];
 
 interface RecordDetailModalProps {
+    allRecords?: readonly WorkerRecord[];
     record: WorkerRecord;
     onClose: () => void;
     onBack: () => void;
@@ -407,12 +410,20 @@ interface RecordDetailModalProps {
     onOpenNextRecord?: () => void;
 }
 
-export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: initialRecord, onClose, onBack, onUpdateRecord, onOpenReport, onReanalyze, isReanalyzing, queueContext, onOpenNextRecord }) => {
+export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: initialRecord, allRecords, onClose, onBack, onUpdateRecord, onOpenReport, onReanalyze, isReanalyzing, queueContext, onOpenNextRecord }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const isDeveloperExperience = isDevMode && operationalMode === 'developer';
     const [record, setRecord] = useState<WorkerRecord>(initialRecord);
     const latestPersistedRecordRef = useRef<WorkerRecord | null>(null);
+    const [assignmentQuestion, setAssignmentQuestion] = useState<VoiceQuestion>();
+    const originalPanel = useRef<HTMLDivElement>(null);
+    const editPanel = useRef<HTMLDivElement>(null);
+    const assignmentPanel = useRef<HTMLDivElement>(null);
+    const focusPanel = (ref: React.RefObject<HTMLDivElement | null>) => requestAnimationFrame(() => {
+        ref.current?.focus({ preventScroll: true });
+        ref.current?.scrollIntoView({ block: 'nearest' });
+    });
     const [activeTab, setActiveTab] = useState<'info' | 'analysis' | 'qna'>('info');
     const [hasChanges, setHasChanges] = useState(false);
     const [isUpdatingAnalysis, setIsUpdatingAnalysis] = useState(false);
@@ -540,6 +551,8 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         activeRecordIdRef.current = initialRecord.id;
         setRecord(getConsistentRecord(initialRecord)); 
         if (isSwitchingRecord) {
+            setAssignmentQuestion(undefined);
+            setMobileDocExpanded(false);
             latestPersistedRecordRef.current = null;
             setHasChanges(false); 
             setScoreReasonCode('');
@@ -1527,12 +1540,13 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         alert('최종 승인이 기록되었습니다. 코멘트 기반 확정 데이터로 2차 가공이 실행되었습니다.');
     };
 
-    const handleAnswerChange = (index: number, field: 'answerText' | 'koreanTranslation' | 'nativeTranslation', value: string) => {
+    const handleAnswerChange = (index: number, field: 'questionNumber' | 'answerText' | 'koreanTranslation' | 'nativeTranslation', value: string) => {
         const updated = [...(record.handwrittenAnswers || [])];
         if (!updated[index]) return;
         updated[index] = {
             ...updated[index],
             [field]: value,
+            voiceReview: undefined,
         };
         handleChange('handwrittenAnswers', updated);
     };
@@ -2203,7 +2217,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
 
                 <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
                     {/* LEFT: DOCUMENT IMAGE AREA */}
-                    <div className={`w-full lg:w-[48%] ${mobileDocExpanded ? 'max-h-[56dvh]' : 'max-h-[38dvh]'} shrink-0 lg:max-h-none lg:shrink bg-slate-900 overflow-y-auto custom-scrollbar relative border-b lg:border-b-0 lg:border-r border-slate-800 p-3 sm:p-6 flex flex-col items-center transition-[max-height] duration-200`}>
+                    <div ref={originalPanel} tabIndex={-1} className={`${mobileDocExpanded ? 'flex' : 'hidden lg:flex'} w-full lg:w-[48%] ${mobileDocExpanded ? 'max-h-[56dvh]' : 'max-h-[38dvh]'} shrink-0 lg:max-h-none lg:shrink bg-slate-900 overflow-y-auto custom-scrollbar relative border-b lg:border-b-0 lg:border-r border-slate-800 p-3 sm:p-6 flex-col items-center transition-[max-height] duration-200`}>
                         <div className="sticky top-0 left-0 z-10 mb-3 w-full space-y-2">
                             <div className="flex flex-wrap justify-between items-center gap-2">
                                 <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
@@ -2335,6 +2349,20 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                     {/* RIGHT: PROFILE & INFO EDIT AREA */}
                     <div className="w-full lg:w-[52%] flex-1 min-h-0 flex flex-col bg-slate-50 overflow-hidden">
                         <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 custom-scrollbar">
+                            <WorkerVoiceCard key={record.id} record={record} disabled={hasChanges || isPhotoAutoSaving}
+                                onOriginal={() => { setMobileDocExpanded(true); focusPanel(originalPanel); }}
+                                onEdit={() => { handleReviewViewModeChange('detail'); setActiveTab('qna'); focusPanel(editPanel); }}
+                                onAssign={question => { setAssignmentQuestion(question); focusPanel(assignmentPanel); }}
+                                onReview={async (answers, note) => Boolean(await persistRecordSilently({
+                                    ...record, handwrittenAnswers: answers,
+                                    auditTrail: [...(record.auditTrail || []), {stage:'validation', timestamp:new Date().toISOString(), actor:'manager', note}],
+                                }))}
+                            />
+                            {assignmentQuestion && <div tabIndex={-1} ref={assignmentPanel} className="space-y-2">
+                                <button type="button" onClick={() => setAssignmentQuestion(undefined)} className="rounded-lg border px-3 py-2 text-sm">현장 확인 접기</button>
+                                <WorkerRiskFollowupPanel key={record.id+'-'+assignmentQuestion} record={record} allRecords={allRecords} initialQuestion={assignmentQuestion}
+                                    hasPendingEdits={hasChanges} onPersist={async next => Boolean(await persistRecordSilently(next))}/>
+                            </div>}
                             {isLegacyMigratedRecord(record) && (
                                 <div role="note" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                                     <p className="font-black">구형 백업에서 복원한 과거 평가</p>
@@ -3502,7 +3530,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                 )}
 
                                 {activeTab === 'qna' && (
-                                    <div className="space-y-4 pb-4">
+                                    <div ref={editPanel} tabIndex={-1} className="space-y-4 pb-4">
                                         <SectionPanelCard
                                             variant="whiteSoft"
                                             eyebrow="원문 비교 검수"
@@ -3546,7 +3574,12 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                         >
                                             <></>
                                         </SectionPanelCard>
-                                        {record.handwrittenAnswers.map((ans, idx) => {
+                                        {verificationAudit.hasQuestionnairePattern && missingVoiceQuestions(record.handwrittenAnswers || []).length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+                                            <p>원문을 확인할 문항　{missingVoiceQuestions(record.handwrittenAnswers || []).map(q => 'Q'+q).join(', ')}</p>
+                                            {missingVoiceQuestions(record.handwrittenAnswers || []).filter(q => !(record.handwrittenAnswers || []).some(a => voiceQuestionNumber(a.questionNumber) === q)).map(q =>
+                                                <button key={q} type="button" className="mr-2 mt-2 rounded-lg border p-2" onClick={() => handleChange('handwrittenAnswers', [...(record.handwrittenAnswers || []), {questionNumber: String(q), answerText:'', koreanTranslation:'', nativeTranslation:''}])}>Q{q} 입력 칸 추가</button>)}
+                                        </div>}
+                                        {(record.handwrittenAnswers || []).map((ans, idx) => {
                                             const isKorean = isKoreanNationality(record.nationality);
                                             const flag = getNationalityFlag(record.nationality);
                                             const nativeLanguage = getNativeLanguageLabel(record.nationality);
@@ -3569,6 +3602,10 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                                     bodyClassName="mt-4"
                                                     body={
                                                         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                                                            {verificationAudit.hasQuestionnairePattern && <label className="col-span-full text-sm font-bold">원본 문항 번호
+                                                                <select className="ml-2 rounded-lg border p-2" value={voiceQuestionNumber(ans.questionNumber) || ''} onChange={e => handleAnswerChange(idx,'questionNumber',e.target.value)}>
+                                                                    <option value="" disabled>번호 선택</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>Q{n}</option>)}
+                                                                </select></label>}
                                                             {/* 왼쪽 컬럼: 자필 원문 */}
                                                             <SectionPanelCard
                                                                 variant="slate"
@@ -3663,6 +3700,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                                 <div className="space-y-4 px-2 pb-3 sm:px-3">
                                                     <WorkerRiskFollowupPanel
                                                         record={record}
+                                                        allRecords={allRecords}
                                                         hasPendingEdits={hasChanges}
                                                         onPersist={async nextRecord => Boolean(await persistRecordSilently(nextRecord))}
                                                     />

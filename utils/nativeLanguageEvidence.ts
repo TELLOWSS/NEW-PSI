@@ -1,4 +1,6 @@
 import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
+import { hasVoiceNumberDifference, voiceMeaningWarnings } from './workerVoiceReview';
+import { resolveReportLanguageCode } from './reportLanguagePolicy';
 import type { WorkerRecord } from '../types';
 import { evaluateOcrVerificationCompleteness, evaluateOcrVerificationQuality } from './ocrVerificationLanguageUtils';
 
@@ -10,8 +12,6 @@ export interface LanguageEvidenceRow {
     numberWarnings: number;
 }
 
-const numbers = (value: string) => [...new Set(value.normalize('NFKC').match(/\d+(?:[.,]\d+)*/g) || [])].sort();
-
 /** Structural checks are evidence of coverage, never certification of native fluency. */
 export const summarizeNativeLanguageEvidence = (records: WorkerRecord[]): LanguageEvidenceRow[] => {
     const groups = new Map<string, LanguageEvidenceRow>();
@@ -20,14 +20,13 @@ export const summarizeNativeLanguageEvidence = (records: WorkerRecord[]): Langua
         const row = groups.get(language) || { language, records: 0, complete: 0, checksPassed: 0, numberWarnings: 0 };
         const completeness = evaluateOcrVerificationCompleteness(record);
         const quality = evaluateOcrVerificationQuality(record);
-        const numberWarning = (record.handwrittenAnswers || []).some(answer => {
-            const source = String(answer.koreanTranslation || answer.answerText || '');
-            const target = String(answer.nativeTranslation || '');
-            return target && numbers(source).join('|') !== numbers(target).join('|');
-        });
+        const answers = record.handwrittenAnswers || [];
+        const numberWarning = answers.some(hasVoiceNumberDifference);
+        const languageCode = resolveReportLanguageCode(record.language ? '' : record.nationality, record.language);
+        const meaningWarning = answers.some(answer => voiceMeaningWarnings(answer, languageCode).length > 0);
         row.records++;
         if (completeness.isComplete) row.complete++;
-        if (completeness.isComplete && quality.isHealthy && !numberWarning) row.checksPassed++;
+        if (completeness.isComplete && quality.isHealthy && !meaningWarning) row.checksPassed++;
         if (numberWarning) row.numberWarnings++;
         groups.set(language, row);
     }

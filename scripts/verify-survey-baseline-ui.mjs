@@ -89,7 +89,7 @@ try {
             && await page.getByText('자동 점수에는 사용하지 않습니다.', { exact: false }).isVisible(),
         '공종별 현장 확인 항목과 계산 미사용 안내 표시',
     );
-    await page.getByRole('button', { name: /중대/ }).click();
+    await page.getByRole('button', { name: '중대 치료·휴업 가능', exact: true }).click();
     await page.getByRole('button', { name: /반복/ }).click();
     await page.getByRole('button', { name: /^일부/ }).click();
     const decisionReason = '금주 인양 작업 집중, 방호조치 추가 확인 필요';

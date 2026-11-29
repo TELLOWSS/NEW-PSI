@@ -7,6 +7,7 @@ import { AdminLockScreen } from './components/AdminLockScreen';
 import { Spinner } from './components/Spinner';
 import type { WorkerRecord, SafetyCheckRecord, Page, ModalState, BriefingData, RiskForecastData, HarnessApprovalState, HarnessRiskDecision, HarnessWorkflowState } from './types';
 import { WorkerHistoryModal } from './components/modals/WorkerHistoryModal';
+import { isWorkerVoiceHistoryPreserved } from './utils/workerVoiceFollowup';
 import { RecordDetailModal } from './components/modals/RecordDetailModal';
 import { restoreRecordFromUrl } from './utils/qrUtils';
 import { extractMessage } from './utils/errorUtils';
@@ -271,16 +272,38 @@ const saveRecordToDB = async (record: WorkerRecord): Promise<void> => {
     });
 };
 
-const saveRecordsToDB = async (records: WorkerRecord[]): Promise<void> => {
+const saveRecordsToDB = async (records: WorkerRecord[], expected?: readonly WorkerRecord[]): Promise<void> => {
     if (records.length === 0) return;
     const db = await initDB();
     await new Promise<void>((resolve, reject) => {
         const tx = db.transaction([WORKER_STORE], 'readwrite');
         const store = tx.objectStore(WORKER_STORE);
-        records.forEach((record) => store.put(record));
+        let conflict: Error | undefined;
+        for (const record of records) {
+            if (!expected) {
+                store.put(record);
+                continue;
+            }
+            const read = store.get(record.id);
+            read.onsuccess = () => {
+                if (conflict) return;
+                const stored = read.result as WorkerRecord | undefined;
+                const prior = expected.find(item => item.id === record.id);
+                // Check and write in one transaction so another tab cannot silently undo a review or reply.
+                const previousAnswers = JSON.stringify(prior?.handwrittenAnswers);
+                const storedAnswers = JSON.stringify(stored?.handwrittenAnswers);
+                if (!stored || !isWorkerVoiceHistoryPreserved(stored, record) ||
+                    (previousAnswers !== storedAnswers && JSON.stringify(record.handwrittenAnswers) !== storedAnswers)) {
+                    conflict = new Error('다른 화면에서 기록이 변경되었습니다. 화면을 새로 열고 최신 이력에서 다시 저장해 주세요.');
+                    tx.abort();
+                    return;
+                }
+                store.put(record);
+            };
+        }
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); reject(tx.error || new Error('백업 일괄 저장 실패')); };
-        tx.onabort = () => { db.close(); reject(tx.error || new Error('백업 일괄 저장이 중단되었습니다.')); };
+        tx.onabort = () => { db.close(); reject(conflict || tx.error || new Error('백업 일괄 저장이 중단되었습니다.')); };
     });
 };
 
@@ -1110,10 +1133,10 @@ const App: React.FC = () => {
             : [];
 
         try {
-            await saveRecordsToDB([hashed, ...relatedPhotoUpdates]);
+            await saveRecordsToDB([hashed, ...relatedPhotoUpdates], workerRecordsRef.current);
         } catch (error) {
             console.error('[PSI][Storage] 기록 수정 저장 실패:', error);
-            setStorageNotice('수정 내용을 이 기기에 저장하지 못했습니다. 기존 기록은 유지되며, 저장 공간을 확인한 뒤 다시 시도해 주세요.');
+            setStorageNotice(error instanceof Error ? error.message : '수정 내용을 이 기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.');
             return false;
         }
 
@@ -1554,7 +1577,8 @@ const App: React.FC = () => {
                     : null;
                 return (
                 <RecordDetailModal 
-                    record={latestRecord} 
+                    record={latestRecord}
+                    allRecords={workerRecords}
                     onClose={() => setModalState({type:null})} 
                     onBack={() => (modalState.source === 'worker-management-photo-queue' || modalState.source === 'ocr-analysis') ? setModalState({type:null}) : setModalState({type:'workerHistory', record:latestRecord, workerName:latestRecord.name})}
                     onUpdateRecord={handleUpdateRecord} 

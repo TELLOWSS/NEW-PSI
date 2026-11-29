@@ -22,8 +22,9 @@ const check=(name,passed,details)=>checks.push({name,passed:Boolean(passed),deta
 try{
  await page.goto(baseUrl,{waitUntil:'networkidle'});
  await page.getByText('시스템 설정',{exact:true}).first().click();
+ await page.locator('details#settings-company-qa > summary').click();
  await page.getByRole('heading',{name:'부서별 품질·개선 현황'}).waitFor({state:'visible'});
- const panel=page.locator('#settings-company-qa');
+ const panel=page.getByRole('region',{name:'부서별 품질·개선 현황'});
  check('설정에서 품질 현황판 접근',await panel.isVisible(),{menu:'시스템 설정'});
  check('6개 부서 책임 상태 표시',(await panel.locator('[data-psi-department]').count())===6,{expected:6});
  for(const name of ['아틀라스','나비','루미','코어','세이프','키퍼','프루프']) check(name+' 책임 애칭 노출',(await panel.getByText(name,{exact:false}).count())>0,{name});

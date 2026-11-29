@@ -1,11 +1,12 @@
 import type { WorkerRiskFollowupEvent, WorkerRiskFollowupStatus } from '../types';
 
 export const WORKER_FOLLOWUP_VERSION = 'psi-worker-followup-v1';
+const seoulDayFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+});
 /** Calendar date for site management; UTC would lag KST before 09:00. */
 export const getSeoulFollowupDay = (date: Date = new Date()): string => {
-    const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(date);
+    const parts = seoulDayFormatter.formatToParts(date);
     const part = (type: string): string => parts.find(item => item.type === type)?.value || '';
     return part('year') + '-' + part('month') + '-' + part('day');
 };
