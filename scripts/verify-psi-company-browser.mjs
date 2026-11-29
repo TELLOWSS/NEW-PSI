@@ -7,6 +7,7 @@ import {resolve} from 'node:path';
 const port=Number(process.env.PSI_QA_PORT || 4182);
 const url=`http://127.0.0.1:${port}/`;
 const scenarios=[
+ {owner:'qa',name:'worker-voice-reply-and-reopen',script:'scripts/verify-worker-voice-browser.mjs'},
  {owner:'platform',name:'inspector-production-navigation',script:'scripts/verify-inspector-production.mjs'},
  {owner:'safety-ai',name:'six-metrics-dashboard',script:'scripts/verify-psi-current-metrics-ui.mjs'},
  {owner:'safety-ai',name:'survey-risk-baselines',script:'scripts/verify-survey-baseline-ui.mjs'},

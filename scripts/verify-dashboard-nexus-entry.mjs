@@ -8,7 +8,7 @@ try {
   await page.goto(process.env.PSI_UI_URL || 'http://127.0.0.1:4187/',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'안전지능 연결 보기 · 시제품'}).waitFor();
   await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const request=indexedDB.open('PSI_Enterprise_V4',1);
+    const request=indexedDB.open('PSI_Enterprise_V4');
     request.onsuccess=()=>{
       const db=request.result;
       const transaction=db.transaction('worker_records','readwrite');
@@ -36,7 +36,7 @@ try {
   await page.getByRole('combobox',{name:'작성 월 선택'}).selectOption('2020-01');
   await page.getByRole('button',{name:'간결한 보기',exact:true}).click();
   await page.getByRole('region',{name:'교육·현장 확인 근거'}).getByRole('button',{name:'교육 전달 기록 0회'}).click();
-  await page.getByRole('button',{name:/기존 관제센터로 돌아가기/}).click();
+  await page.getByRole('button',{name:'관제센터 ↗',exact:true}).click();
   assert.equal(await page.locator('.psi-ops-toolbar .psi-ops-filter select').nth(1).inputValue(),'가상 공종');
   assert.equal(await page.locator('.psi-ops-toolbar .psi-ops-filter select').first().inputValue(),'all');
   console.log('Scroll evidence',await page.evaluate(()=>({actual:document.getElementById('psi-main-content').scrollTop,expected:window.__savedDashboardScroll})));

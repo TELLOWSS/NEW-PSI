@@ -50,7 +50,7 @@ describe('Risk Assessment Record Sheet UI/UX redesign contracts', () => {
     expect(ocrAnalysisTsx).toContain('id="new-ocr-capture-section"');
     expect(ocrAnalysisTsx).toContain('id="ocr-record-workspace"');
 
-    // Unified header contains field-mode proof metrics and workflow mode switcher in one compact section
+    // First interaction offers capture and voice review. Routine operations belong under the collapsed tools.
     const startIdx = ocrAnalysisTsx.indexOf('id="ocr-start-guide"');
     const toolsIdx = ocrAnalysisTsx.indexOf('id="ocr-operation-tools"');
     expect(startIdx).toBeGreaterThan(-1);
@@ -58,7 +58,9 @@ describe('Risk Assessment Record Sheet UI/UX redesign contracts', () => {
     const unifiedTopBlock = ocrAnalysisTsx.slice(startIdx, toolsIdx);
     expect(unifiedTopBlock).toContain('data-mobile-proof="field-mode"');
     expect(unifiedTopBlock).toContain("openWorkflowDestination('new')");
-    expect(unifiedTopBlock).toContain("openWorkflowDestination('records')");
+    expect(unifiedTopBlock).toContain("openWorkflowDestination('review')");
+    expect(unifiedTopBlock).not.toContain('data-mobile-proof="metric-total-records"');
+    expect(unifiedTopBlock).not.toContain("setWorkflowIntent('backup')");
   });
 
   it('guards Light/Dark WCAG contrast and OcrAnalysis hero surface integrity', () => {

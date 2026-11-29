@@ -146,7 +146,7 @@ const seedDatabase = async () => {
     };
     await page.evaluate(async (record) => {
         await new Promise((resolvePromise, rejectPromise) => {
-            const request = indexedDB.open('PSI_Enterprise_V4', 1);
+            const request = indexedDB.open('PSI_Enterprise_V4');
             request.onupgradeneeded = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains('worker_records')) {

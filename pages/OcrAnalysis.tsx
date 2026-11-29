@@ -1,5 +1,9 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
+import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
+import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
+import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
+import { voiceQuestionNumber } from '../utils/workerVoiceReview';
 import { FileUpload } from '../components/FileUpload';
 import { NativeLanguageEvidencePanel } from '../components/NativeLanguageEvidencePanel';
 import { formatOcrAnalysisTime } from '../utils/ocrAnalysisTime';
@@ -1717,7 +1721,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [showAllWorkerAccumulations, setShowAllWorkerAccumulations] = useState(false);
     const [showRecordControlPanel, setShowRecordControlPanel] = useState(false);
     const [showWorkflowTools, setShowWorkflowTools] = useState(false);
-    const [workflowIntent, setWorkflowIntent] = useState<'new' | 'backup' | 'records' | null>(null);
+    const [workflowIntent, setWorkflowIntent] = useState<'new' | 'backup' | 'records' | 'review' | null>(null);
+    const [showLegacyWorkspaces, setShowLegacyWorkspaces] = useState(false);
+    const [reviewQueueLimit, setReviewQueueLimit] = useState(12);
     const [showWorkerTrackingPanel, setShowWorkerTrackingPanel] = useState(false);
     const [showRecordListPanel, setShowRecordListPanel] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true));
     const [focusedWorkerGroupKey, setFocusedWorkerGroupKey] = useState<string | null>(null);
@@ -3794,9 +3800,11 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     }, [primaryFailedRecord]);
 
     const handleRetryCapture = useCallback(() => {
+        setWorkflowIntent('new');
+        setIsNewOcrSectionCollapsed(false);
         const target = document.getElementById('new-ocr-capture-section');
         if (target) {
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
             return;
         }
         alert('신규 기록 분석 영역에서 다시 촬영/업로드를 진행해 주세요.');
@@ -6673,6 +6681,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     }, [evidenceReadinessSummary, failedRecords.length, lowConfidenceCount, workerTrackingReviewSummary]);
 
     const handleOpenMobileCapture = useCallback(() => {
+        setWorkflowIntent('new');
         setIsNewOcrSectionCollapsed(false);
         setMobileMode('quick');
         window.setTimeout(() => {
@@ -6689,6 +6698,8 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     }, [handleOpenMobileCapture, mobilePriorityReportRecord, onOpenReport]);
 
     const handleOpenMobileTrackingReview = useCallback(() => {
+        setShowLegacyWorkspaces(true);
+        setShowWorkerTrackingPanel(true);
         setShowAllWorkerAccumulations(true);
         setMobileMode('quick');
         window.setTimeout(() => {
@@ -6698,17 +6709,23 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     }, []);
 
     const isCompactMobile = viewportWidth < 640;
+    const voiceReviewQueue = useMemo(() => existingRecords.flatMap(record => {
+        const reason = workerVoiceQueueReason(record, getReviewTrustState(record) === 'FINALIZED', isFailedRecord(record));
+        return reason ? [{ record, reason }] : [];
+    }), [existingRecords, getReviewTrustState]);
     const returnToWorkflowStart = () => {
+        setWorkflowIntent(null);
         const target = document.getElementById('ocr-start-guide');
         target?.scrollIntoView({ behavior: 'auto', block: 'start' });
         target?.focus({ preventScroll: true });
     };
-    const openWorkflowDestination = (destination: 'new' | 'archive' | 'records') => {
-        if (destination === 'new') { setWorkflowIntent('new'); setIsNewOcrSectionCollapsed(false); }
+    const openWorkflowDestination = (destination: 'new' | 'archive' | 'records' | 'review') => {
+        if (destination === 'review') { setWorkflowIntent('review'); setReviewQueueLimit(12); }
+        if (destination === 'new') { setWorkflowIntent('new'); setMobileMode('quick'); setIsNewOcrSectionCollapsed(false); }
         if (destination === 'archive') { setWorkflowIntent('backup'); setShowWorkflowTools(true); setMobileMode('detailed'); setShowMobileUtilityPanel(true); }
-        if (destination === 'records') { setWorkflowIntent('records'); setShowRecordListPanel(true); setShowRecordControlPanel(true); }
+        if (destination === 'records') { setWorkflowIntent('records'); setShowLegacyWorkspaces(true); setShowRecordListPanel(true); setShowRecordControlPanel(true); }
         window.setTimeout(() => {
-            const id = destination === 'new' ? 'new-ocr-capture-section' : destination === 'archive' ? 'ocr-archive-workspace' : 'ocr-record-workspace';
+            const id = destination === 'new' ? 'new-ocr-capture-section' : destination === 'review' ? 'ocr-voice-review-queue' : destination === 'archive' ? 'ocr-archive-workspace' : 'ocr-record-workspace';
             const target = document.getElementById(id);
             if (destination === 'archive') {
                 const archiveDetails = target?.querySelector('details');
@@ -6732,139 +6749,45 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 data-mobile-proof="field-mode"
                 className="psi-ocr-field-hero scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm outline-none sm:p-5"
             >
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-bold text-indigo-800">
-                                위험성평가 기록지
-                            </span>
-                            <span className={`rounded-full px-3 py-1 text-xs font-bold ${mobileProofSnapshot.evidenceReady ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
-                                {mobileProofSnapshot.statusLabel}
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 tabular-nums">
-                                현재 작업 목록 {existingRecords.length}건
-                            </span>
-                        </div>
-                        <h2 id="ocr-start-title" className="mt-2 text-lg sm:text-xl font-black text-slate-950">
-                            오늘 어떤 작업을 하시나요? · 쓴 위험을 놓치지 않도록 기록지를 먼저 등록·검수하세요
-                        </h2>
-                        <p data-mobile-proof="proof-line" className="mt-1 text-xs sm:text-sm font-medium leading-relaxed text-slate-600">
-                            {mobileProofSnapshot.proofLine} · 유료 분석은 별도 승인 후에만 실행됩니다.
-                        </p>
-                    </div>
-
-                    <div className="grid min-w-0 grid-cols-4 gap-2 text-center text-xs font-black sm:min-w-[360px] shrink-0">
-                        <div data-mobile-proof="metric-total-records" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
-                            <p className="text-slate-500 font-bold">등록</p>
-                            <p className="mt-0.5 text-base sm:text-lg text-indigo-700 tabular-nums">{mobileProofSnapshot.totalRecords}건</p>
-                        </div>
-                        <div data-mobile-proof="metric-tracked-workers" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
-                            <p className="text-slate-500 font-bold">반복</p>
-                            <p className="mt-0.5 text-base sm:text-lg text-emerald-700 tabular-nums">{mobileProofSnapshot.trackedWorkers}명</p>
-                        </div>
-                        <div data-mobile-proof="metric-review-required" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
-                            <p className="text-slate-500 font-bold">확인</p>
-                            <p className="mt-0.5 text-base sm:text-lg text-amber-700 tabular-nums">{mobileProofSnapshot.reviewRequired}명</p>
-                        </div>
-                        <div data-mobile-proof="metric-protection" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
-                            <p className="text-slate-500 font-bold">우선</p>
-                            <p className="mt-0.5 text-base sm:text-lg text-rose-700 tabular-nums">{mobileProofSnapshot.lowScoreRecords}건</p>
-                        </div>
-                    </div>
+                <div>
+                    <h2 id="ocr-start-title" className="text-xl font-black text-slate-950">위험성평가 기록지</h2>
+                    <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 확인하세요.</p>
                 </div>
-
-                {/* 3대 작업 진입 + 즉시 실행 퀵 바 */}
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="작업 선택">
-                    <button
-                        type="button"
-                        aria-pressed={workflowIntent === 'new'}
-                        onClick={() => openWorkflowDestination('new')}
-                        className={`min-h-[58px] rounded-xl px-4 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${workflowIntent === 'new' ? 'bg-indigo-600 text-white shadow-sm' : 'border border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-300'}`}
-                    >
-                        <span className="block text-sm font-black">1. 새 문서 분석</span>
-                        <span className={`mt-0.5 block text-xs ${workflowIntent === 'new' ? 'text-indigo-100' : 'text-slate-600'}`}>사진·파일 등록부터 바로 시작합니다.</span>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="작업 선택">
+                    <button type="button" data-mobile-proof="action-scan" aria-pressed={workflowIntent === 'new'} onClick={() => openWorkflowDestination('new')} className="rounded-xl border border-slate-200 p-3 text-left">
+                        <span className="block font-black">기록지 찍기</span>
+                        <span className="block text-sm">카메라로 찍거나 사진·PDF를 선택합니다.</span>
                     </button>
-                    <button
-                        type="button"
-                        aria-pressed={workflowIntent === 'backup'}
-                        onClick={() => setWorkflowIntent('backup')}
-                        className={`min-h-[58px] rounded-xl px-4 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${workflowIntent === 'backup' ? 'bg-indigo-600 text-white shadow-sm' : 'border border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-300'}`}
-                    >
-                        <span className="block text-sm font-black">2. 백업에서 이어하기</span>
-                        <span className={`mt-0.5 block text-xs ${workflowIntent === 'backup' ? 'text-indigo-100' : 'text-slate-600'}`}>저장한 JSON 또는 PC 보관함을 엽니다.</span>
+                    <button type="button" data-worker-voice="open-review-queue" aria-pressed={workflowIntent === 'review'} onClick={() => openWorkflowDestination('review')} className="rounded-xl border border-slate-200 p-3 text-left">
+                        <span className="block font-black">확인이 필요한 기록 {voiceReviewQueue.length}건</span>
+                        <span className="block text-sm">원문과 번역을 읽고 다음 조치를 정합니다.</span>
                     </button>
-                    <button
-                        type="button"
-                        aria-pressed={workflowIntent === 'records'}
-                        onClick={() => openWorkflowDestination('records')}
-                        className={`min-h-[58px] rounded-xl px-4 py-2.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${workflowIntent === 'records' ? 'bg-indigo-600 text-white shadow-sm' : 'border border-slate-200 bg-slate-50 text-slate-900 hover:border-indigo-300'}`}
-                    >
-                        <span className="block text-sm font-black">3. 기존 기록 확인</span>
-                        <span className={`mt-0.5 block text-xs ${workflowIntent === 'records' ? 'text-indigo-100' : 'text-slate-600'}`}>이름·날짜로 찾아 수정하거나 리포트를 엽니다.</span>
-                    </button>
-                </div>
-
-                {workflowIntent === 'backup' && (
-                    <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-slate-900" aria-label="백업 이어하기 방법">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-bold">가지고 있는 백업 형식을 선택하세요. (큰 JSON은 보관함에서 필요한 기록만 가져옵니다)</p>
-                            <div className="flex flex-wrap gap-2">
-                                <button type="button" disabled={isAnalyzing} onClick={() => importInputRef.current?.click()} className="min-h-[40px] rounded-xl bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-bold text-white disabled:opacity-50">JSON 파일 불러오기 · 50MiB 미만</button>
-                                <button type="button" onClick={() => openWorkflowDestination('archive')} className="min-h-[40px] rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-indigo-900">큰 JSON·PC 보관함 열기</button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    <p className="text-xs font-medium text-slate-600">
-                        {workflowIntent === 'records'
-                            ? (existingRecords.length ? '기록 관리에서 검색 → 원문 확인 → 수정·저장 또는 리포트 열기 순서로 진행하세요.' : '현재 작업 목록이 비어 있습니다. 새 문서를 등록하거나 백업에서 작업을 이어갈 수 있습니다.')
-                            : '새 문서는 파일 등록 → 분석 결과·원문 확인 → 수정·저장 순서로 진행합니다. 연결 점검·일괄 처리는 아래 운영 도구에서 찾을 수 있습니다.'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            data-mobile-proof="action-scan"
-                            onClick={handleOpenMobileCapture}
-                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-indigo-700"
-                        >
-                            위험성평가 기록지 촬영·등록
-                        </button>
-                        {existingRecords.length > 0 && (
-                            <button
-                                type="button"
-                                data-mobile-proof="action-report"
-                                onClick={handleOpenMobilePriorityReport}
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                            >
-                                리포트 열기
-                            </button>
-                        )}
-                        {existingRecords.length > 0 && (
-                            <button
-                                type="button"
-                                data-mobile-proof="action-tracking"
-                                onClick={handleOpenMobileTrackingReview}
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-                            >
-                                추적평가
-                            </button>
-                        )}
-                        {existingRecords.length > 0 && (
-                            <button
-                                type="button"
-                                data-mobile-proof="action-evidence-export"
-                                onClick={handleExportEvidenceSnapshot}
-                                disabled={existingRecords.length === 0}
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800 hover:bg-cyan-100 disabled:opacity-50"
-                            >
-                                증빙 저장
-                            </button>
-                        )}
-                    </div>
                 </div>
             </section>
+            {workflowIntent === 'review' && (
+                <section id="ocr-voice-review-queue" tabIndex={-1} aria-labelledby="ocr-voice-review-title" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 dark:bg-slate-900">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="ocr-voice-review-title" className="font-black">확인이 필요한 기록 {voiceReviewQueue.length}건</h3>
+                        <button type="button" className="min-h-11 px-3 text-sm underline" onClick={() => openWorkflowDestination('records')}>전체 기록 찾기</button>
+                    </div>
+                    {voiceReviewQueue.length === 0 && <p className="py-3 text-sm">현재 확인을 기다리는 기록이 없습니다.</p>}
+                    <ul className="divide-y divide-slate-200">
+                        {voiceReviewQueue.slice(0, reviewQueueLimit).map(({ record, reason }) => {
+                            const answers = record.handwrittenAnswers || [];
+                            const answer = answers.find(item => voiceQuestionNumber(item.questionNumber) === 2 && item.answerText?.trim()) || answers.find(item => item.answerText?.trim());
+                            return (
+                                <li key={record.id}>
+                                    <button type="button" onClick={() => onViewDetails(record)} className="w-full py-3 text-left">
+                                        <span className="block text-xs text-slate-600 dark:text-slate-300">{[reason, record.date, record.jobField, record.name].filter(Boolean).join(' · ')}</span>
+                                        <span className="mt-1 block line-clamp-2 break-words font-bold" lang={record.language || undefined}>{answer?.answerText || '원본에서 근로자의 말을 확인하세요.'}</span>
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {voiceReviewQueue.length > reviewQueueLimit && <button type="button" onClick={() => setReviewQueueLimit(limit => limit + 12)} className="min-h-11 px-3 text-sm underline">다음 기록 더 보기</button>}
+                </section>
+            )}
             <input
                 type="file"
                 ref={importInputRef}
@@ -6974,7 +6897,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </form>
                 </div>
             )}
-            {isStartChecklistIncomplete && (
+            {workflowIntent === 'new' && isStartChecklistIncomplete && (
                 <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-amber-950">
                     <p className="text-sm font-black">업무 시작 점검이 아직 완료되지 않았습니다.</p>
                     <p className="mt-1 text-xs font-bold leading-5 text-amber-800">분석 화면과 파일 업로드는 사용할 수 있습니다. 실제 자동 분석 전 분석 연결키, 현장 정보, 저장 연결 상태를 확인해 주세요.</p>
@@ -6999,6 +6922,77 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             {/* Control Panel */}
             <details id="ocr-operation-tools" open={showWorkflowTools || isAnalyzing || Boolean(importValidationSummary)} onToggle={event => setShowWorkflowTools(event.currentTarget.open)} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm sm:text-base font-semibold text-slate-700 hover:bg-slate-50">운영 도구 · 연결 점검, 일괄 처리, 백업 {isAnalyzing ? '(분석 진행 중)' : ''}</summary>
+                <div className="space-y-3 px-4 py-3">
+                    <div className="flex flex-wrap gap-2">
+                        <button type="button" onClick={() => setWorkflowIntent('backup')} className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold">백업에서 이어하기</button>
+                        <button type="button" onClick={() => openWorkflowDestination('records')} className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold">기존 기록 확인</button>
+                        {existingRecords.length > 0 && (
+                            <button
+                                type="button"
+                                data-mobile-proof="action-report"
+                                onClick={handleOpenMobilePriorityReport}
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                            >
+                                리포트 열기
+                            </button>
+                        )}
+                        {existingRecords.length > 0 && (
+                            <button
+                                type="button"
+                                data-mobile-proof="action-tracking"
+                                onClick={handleOpenMobileTrackingReview}
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            >
+                                추적평가
+                            </button>
+                        )}
+                        {existingRecords.length > 0 && (
+                            <button
+                                type="button"
+                                data-mobile-proof="action-evidence-export"
+                                onClick={handleExportEvidenceSnapshot}
+                                disabled={existingRecords.length === 0}
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs font-bold text-cyan-800 hover:bg-cyan-100 disabled:opacity-50"
+                            >
+                                증빙 저장
+                            </button>
+                        )}
+
+                    </div>
+                {workflowIntent === 'backup' && (
+                    <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3.5 text-slate-900" aria-label="백업 이어하기 방법">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-bold">가지고 있는 백업 형식을 선택하세요. (큰 JSON은 보관함에서 필요한 기록만 가져옵니다)</p>
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" disabled={isAnalyzing} onClick={() => importInputRef.current?.click()} className="min-h-[40px] rounded-xl bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-bold text-white disabled:opacity-50">JSON 파일 불러오기 · 50MiB 미만</button>
+                                <button type="button" onClick={() => openWorkflowDestination('archive')} className="min-h-[40px] rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-indigo-900">큰 JSON·PC 보관함 열기</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+
+                    <p data-mobile-proof="proof-line" className="text-sm">{mobileProofSnapshot.proofLine} · 유료 분석은 별도 승인 후에만 실행됩니다.</p>
+                    <div className="grid min-w-0 grid-cols-4 gap-2 text-center text-xs font-black sm:min-w-[360px] shrink-0">
+                        <div data-mobile-proof="metric-total-records" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+                            <p className="text-slate-500 font-bold">등록</p>
+                            <p className="mt-0.5 text-base sm:text-lg text-indigo-700 tabular-nums">{mobileProofSnapshot.totalRecords}건</p>
+                        </div>
+                        <div data-mobile-proof="metric-tracked-workers" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+                            <p className="text-slate-500 font-bold">반복</p>
+                            <p className="mt-0.5 text-base sm:text-lg text-emerald-700 tabular-nums">{mobileProofSnapshot.trackedWorkers}명</p>
+                        </div>
+                        <div data-mobile-proof="metric-review-required" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+                            <p className="text-slate-500 font-bold">확인</p>
+                            <p className="mt-0.5 text-base sm:text-lg text-amber-700 tabular-nums">{mobileProofSnapshot.reviewRequired}명</p>
+                        </div>
+                        <div data-mobile-proof="metric-protection" className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+                            <p className="text-slate-500 font-bold">우선</p>
+                            <p className="mt-0.5 text-base sm:text-lg text-rose-700 tabular-nums">{mobileProofSnapshot.lowScoreRecords}건</p>
+                        </div>
+                    </div>
+
+                </div>
                 <div className="bg-slate-900 min-w-0 max-w-full rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl text-white relative overflow-hidden">
                     <div data-mobile-overflow-allow="true" className="pointer-events-none absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl -mr-48 -mt-48"></div>
                     <div className="relative z-10 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1.15fr)_360px] gap-6 xl:gap-8 items-start">
@@ -7515,6 +7509,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
 
             </details>
             <div
+                hidden={workflowIntent !== 'new' && !isAnalyzing && files.length === 0}
                 id="new-ocr-capture-section"
                 tabIndex={-1}
                 ref={newOcrCaptureSectionRef}
@@ -7605,6 +7600,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                 {uploadGateMessage}
                             </div>
                         )}
+                        <WorkerVoiceWritingPrompt />
                         {files.length > 0 && !isAnalyzing && (
                             <div className="mt-8 hidden justify-center sm:flex">
                                 <button
@@ -7625,6 +7621,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 )}
             </div>
 
+            <WorkerVoiceWeeklyPanel records={existingRecords} />
+            <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
+                <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
+                <div className="space-y-5 px-2 pb-3 sm:px-4">
             {!isImmediateOperationalMode && (
                 <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl p-5 sm:p-6">
                     <CollapsibleSection
@@ -10425,7 +10425,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 </div>
             )}
 
-            {!isAnalyzing && files.length === 0 && !showPostAnalysisCta && !mobileBackGuideMessage && (
+                </div>
+            </details>
+            {showLegacyWorkspaces && !isAnalyzing && files.length === 0 && !showPostAnalysisCta && !mobileBackGuideMessage && (
                 <div
                     data-mobile-proof="sticky-actions"
                     className="fixed left-3 right-3 z-[90] grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-2xl backdrop-blur sm:hidden"

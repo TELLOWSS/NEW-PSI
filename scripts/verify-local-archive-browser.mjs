@@ -31,7 +31,8 @@ try {
     await page.goto('http://127.0.0.1:5177', { waitUntil: 'networkidle' });
     await page.locator('.psi-sidebar nav button').filter({ hasText: '위험성평가 분석' }).first().click();
     const panel = page.locator('#ocr-archive-workspace > details');
-    await page.getByRole('button', { name: /2\. 백업에서 이어하기/ }).click();
+    await page.locator('#ocr-operation-tools > summary').click();
+    await page.getByRole('button', { name: '백업에서 이어하기', exact: true }).click();
     await page.getByRole('button', { name: '큰 JSON·PC 보관함 열기', exact: true }).click();
     await panel.getByRole('button', { name: '보관 폴더 열기', exact: true }).waitFor();
     console.log('archive-panel-ready');
@@ -128,7 +129,7 @@ try {
         await restoredPage.locator('input[type=file][accept=".json"]').first().setInputFiles({ name: 'saved-work.json', mimeType: 'application/json', buffer: Buffer.concat(buffers) });
         await restoredPage.getByRole('button', { name: '상세창 닫기', exact: true }).waitFor();
         const stored = await restoredPage.evaluate(async () => {
-            const db = await new Promise(resolve => { const request = indexedDB.open('PSI_Enterprise_V4', 1); request.onsuccess = () => resolve(request.result); });
+            const db = await new Promise((resolve, reject) => { const request = indexedDB.open('PSI_Enterprise_V4'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
             const row = await new Promise(resolve => { const request = db.transaction('worker_records').objectStore('worker_records').get('QA-0'); request.onsuccess = () => resolve(request.result); });
             db.close(); return { fullText: row.fullText, date: row.date, safetyLevel: row.safetyLevel };
         });

@@ -222,6 +222,11 @@ export interface OcrFieldConfidences {
     handwrittenAnswers?: number;
 }
 export interface HandwrittenAnswer {
+    voiceReview?: {
+        status: 'confirmed' | 'interpreter-requested';
+        binding: string;
+        timestamp: string;
+    };
     questionNumber: string;
     answerText: string;
     koreanTranslation: string;
@@ -372,6 +377,23 @@ export interface WorkerRiskFollowupEvent {
     verifiedBy?: string;
 }
 
+export type WorkerVoiceOpinion = { recordId: string; questionNumber: WorkerRiskFollowupEvent['questionNumber'] };
+export interface WorkerVoiceIncidentContext {
+    site: string;
+    location: string;
+    trade: string;
+    hazard: string;
+}
+export type WorkerVoiceReplyState = 'draft' | 'delivered' | 'confirmed' | 'disputed' | 'unreachable';
+export type WorkerVoiceChange =
+    | { kind: 'context'; context: WorkerVoiceIncidentContext }
+    | { kind: 'link' | 'unlink'; opinion: WorkerVoiceOpinion }
+    | { kind: 'reply'; opinion: WorkerVoiceOpinion; state: WorkerVoiceReplyState;
+        language: string; message: string; response?: string; completionId?: string };
+export type WorkerVoiceEvent = WorkerVoiceChange & {
+    id: string; caseId: string; timestamp: string; actor: string;
+};
+
 /** PSI 자체 기록: SMART TBM 또는 법정 교육이수 자동확인이 아닙니다. */
 export type WorkerPracticeStage = 'education' | 'understanding' | 'field_check' | 'recheck';
 export type WorkerPracticeResult =
@@ -521,6 +543,7 @@ export interface WorkerRecord {
     actionHistory?: ActionEntry[];
     /** 근로자 위험성평가 Q1~Q5와 연결된 불변 현장 환류 기록 */
     riskFollowupEvents?: WorkerRiskFollowupEvent[];
+    workerVoiceEvents?: WorkerVoiceEvent[];
     /** 교육전달/이해/현장 관찰/재점검을 혼동하지 않는 추가형 증빙 이력 */
     practiceVerificationEvents?: WorkerPracticeVerificationEvent[];
     approvalHistory?: ApprovalEntry[];

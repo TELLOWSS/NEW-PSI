@@ -63,7 +63,8 @@ try {
   check('원래 입체 화면으로 복귀', await root.locator('canvas.nexus-core-canvas').count() === 1, 'canvas restore');
   await root.getByRole('button', { name: '모션 일시정지' }).click();
   check('모션 중지 버튼 토글', await root.getByRole('button', { name: '모션 재생' }).count() === 1, 'paused');
-  check('모션 중지 시 연결선도 정지', await root.locator('.nexus-focus-link path').evaluate(el => getComputedStyle(el).animationPlayState) === 'paused', 'CSS motion paused');
+  const pausedLinks = await root.locator('.nexus-focus-link path').evaluateAll(paths => paths.map(el => getComputedStyle(el).animationPlayState));
+  check('모션 중지 시 연결선도 정지', pausedLinks.length > 0 && pausedLinks.every(state => state === 'paused'), pausedLinks);
 
   // Responsive screenshots and overflow measurement are a visual review artifact, not an art approval.
   for (const width of [390, 768, 1366, 1440, 1920]) {
@@ -106,10 +107,10 @@ try {
     }
   }
   await page.setViewportSize({ width: 1440, height: 960 });
-  await root.getByRole('button', { name: /전체 화면 몰입 보기/ }).click();
+  await root.getByRole('button', { name: /^몰입 ⤢$/ }).click();
   check('시네마틱 몰입 보기', await root.evaluate(el => el.classList.contains('is-immersive') && getComputedStyle(el).position === 'fixed'), 'fullscreen portal');
   check('몰입 화면에서 배경 조작 차단', await root.evaluate(el=>el.getAttribute('aria-modal')==='true' && [...document.body.children].filter(child=>child!==el && !child.contains(el) && child instanceof HTMLElement).every(child=>child.inert)), 'background inert');
-  check('몰입 화면 키보드 포커스 진입', await root.getByRole('button', {name:/몰입 화면 종료/}).evaluate(el=>document.activeElement===el), 'focus enters immersive control');
+  check('몰입 화면 키보드 포커스 진입', await root.getByRole('button', {name:/^몰입 종료/}).evaluate(el=>document.activeElement===el), 'focus enters immersive control');
   await page.keyboard.press('Shift+Tab');
   check('몰입 화면 역방향 포커스 유지', await root.evaluate(el=>el.contains(document.activeElement)), 'focus stays inside immersive view');
   await page.screenshot({ path: resolve(output, 'nexus-immersive-1440.png'), fullPage: false });
@@ -141,8 +142,8 @@ try {
   await page.keyboard.press('Escape');
   check('Escape로 몰입 보기 종료', await root.evaluate(el => !el.classList.contains('is-immersive')), 'safe return to shell');
   check('몰입 종료 시 배경 조작 복구', await page.locator('#root').evaluate(el=>!el.inert), 'background restored');
-  await root.getByRole('button', {name:/전체 화면 몰입 보기/}).waitFor();
-  check('몰입 종료 후 포커스 복귀', await root.getByRole('button', {name:/전체 화면 몰입 보기/}).evaluate(el=>document.activeElement===el), 'focus returns to entry control');
+  await root.getByRole('button', {name:/^몰입 ⤢$/}).waitFor();
+  check('몰입 종료 후 포커스 복귀', await root.getByRole('button', {name:/^몰입 ⤢$/}).evaluate(el=>document.activeElement===el), 'focus returns to entry control');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForFunction(() => document.querySelector('.nexus-footer input[type="checkbox"]')?.checked === true);
   check('시스템 움직임 축소 변경 반영', await root.locator('.nexus-footer input[type="checkbox"]').isChecked(), 'operating system preference update');
@@ -152,8 +153,8 @@ try {
   await page.waitForFunction(() => document.querySelector('.nexus-footer input[type="checkbox"]')?.checked === false);
   await page.locator('.nexus-footer input[type="checkbox"]').check();
   check('움직임 축소 옵션', await root.locator('.nexus-footer input[type="checkbox"]').isChecked(), 'reduced motion');
-  const stoppedEffect = await root.locator('.nexus-focus-link path').evaluate(el => getComputedStyle(el).animationName);
-  check('앱 설정으로 CSS 궤도 움직임까지 중단', stoppedEffect === 'none', { animationName: stoppedEffect });
+  const stoppedEffects = await root.locator('.nexus-focus-link path').evaluateAll(paths => paths.map(el => getComputedStyle(el).animationName));
+  check('앱 설정으로 CSS 궤도 움직임까지 중단', stoppedEffects.length > 0 && stoppedEffects.every(name => name === 'none'), stoppedEffects);
   check('모션 축소에서는 12초 시네마틱 재생 차단',
     await root.getByRole('button',{name:'12초 시네마틱 보기'}).isDisabled(),
     'reduced-motion accessibility gate');
@@ -175,7 +176,7 @@ try {
     await moviePage.goto(baseUrl,{waitUntil:'domcontentloaded'});
     await moviePage.getByRole('button',{name:'안전지능 네트워크 · 시제품'}).first().click();
     await moviePage.locator('.safety-nexus').waitFor({state:'visible',timeout:20000});
-    await moviePage.getByRole('button',{name:/전체 화면 몰입 보기/}).click();
+    await moviePage.getByRole('button',{name:/^몰입 ⤢$/}).click();
     await moviePage.getByRole('button',{name:'12초 시네마틱 보기'}).click();
     await moviePage.waitForTimeout(12400);
     movie=moviePage.video();

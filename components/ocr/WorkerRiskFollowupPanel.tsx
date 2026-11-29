@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { WorkerRecord, WorkerRiskFollowupStatus } from '../../types';
+import { WorkerVoiceCasePanel } from './WorkerVoiceCasePanel';
+import { applyWorkerVoiceChange } from '../../utils/workerVoiceFollowup';
 import {
     appendWorkerRiskFollowupEvent,
     collectWorkerRiskFollowupCases,
@@ -13,6 +15,8 @@ interface WorkerRiskFollowupPanelProps {
     record: WorkerRecord;
     onPersist: (record: WorkerRecord) => Promise<boolean>;
     hasPendingEdits?: boolean;
+    allRecords?: readonly WorkerRecord[];
+    initialQuestion?: 1 | 2 | 3 | 4 | 5;
 }
 
 const DATE_TODAY = getSeoulFollowupDay;
@@ -42,11 +46,11 @@ const prepareEvidenceImage = async (file: File): Promise<string> => {
     }
 };
 
-export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = ({ record, onPersist, hasPendingEdits = false }) => {
+export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = ({ record, onPersist, hasPendingEdits = false, allRecords = [record], initialQuestion = 2 }) => {
     const cases = useMemo(() => collectWorkerRiskFollowupCases(record.riskFollowupEvents || []), [record.riskFollowupEvents]);
     const summary = useMemo(() => getWorkerRiskFollowupSummary(record.riskFollowupEvents || [], DATE_TODAY()), [record.riskFollowupEvents]);
     const [caseId, setCaseId] = useState('');
-    const [question, setQuestion] = useState<1 | 2 | 3 | 4 | 5>(2);
+    const [question, setQuestion] = useState<1 | 2 | 3 | 4 | 5>(initialQuestion);
     const [status, setStatus] = useState<WorkerRiskFollowupStatus>('open');
     const [actor, setActor] = useState('');
     const [owner, setOwner] = useState('');
@@ -67,7 +71,7 @@ export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = (
         const found = cases.find(item => item.caseId === nextCaseId);
         if (!found) {
             setStatus('open');
-            setQuestion(2);
+            setQuestion(initialQuestion);
             setOwner('');
             setDueDate('');
             setInterimControl('');
@@ -136,10 +140,8 @@ export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = (
             setEvidenceReference('');
             setVerifiedBy('');
             setPhoto('');
-            setCaseId('');
-            setStatus('open');
-            setQuestion(2);
-            setOwner('');
+            setCaseId(caseId || id);
+            setStatus(status === 'completed' ? 'reopened' : 'scheduled');
             setDueDate('');
             setInterimControl('');
         } catch (error) {
@@ -175,6 +177,17 @@ export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = (
                     ))}
             </div>
             {hasPendingEdits && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs font-bold text-amber-800">원문·번역 등 수정사항이 있습니다. 먼저 기존 수정 내용을 저장한 후 환류 이력을 추가해 주세요.</p>}
+            {selected && <React.Fragment key={record.id + ':' + selected.caseId}><WorkerVoiceCasePanel record={record} allRecords={allRecords} item={selected} disabled={!canWrite}
+                onSave={async (change, recorder) => {
+                    if (!canWrite) return false;
+                    setSaving(true);
+                    try {
+                        const updated = applyWorkerVoiceChange(record, selected.caseId, change, recorder, uniqueId(), new Date().toISOString(), allRecords);
+                        const saved = await onPersist(updated);
+                        if (saved && change.kind === 'reply' && change.state === 'disputed' && selected.latest.status === 'completed') setStatus('scheduled');
+                        return saved;
+                    } finally { setSaving(false); }
+                }}/></React.Fragment>}
             <form onSubmit={event => { event.preventDefault(); void save(); }} className="mt-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label className="text-xs font-bold text-slate-700">대상 조치

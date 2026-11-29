@@ -6,7 +6,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 const base='http://127.0.0.1:3075';
 const out='artifacts/audit/psi-platform-workspaces';
 await mkdir(out,{recursive:true});
-const server=await preview({preview:{host:'127.0.0.1',port:3075,strictPort:true}});
+const server=await preview({build:{outDir:process.env.PSI_QA_DIST || 'dist'},preview:{host:'127.0.0.1',port:3075,strictPort:true}});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const checks=[];
 try {
@@ -27,7 +27,7 @@ try {
   });
   const goHome=async()=>{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:32000});
+   await page.getByRole('button',{name:'위험성평가 원문 확인 화면으로 이동'}).waitFor({timeout:32000});
   };
   const goEducation=async()=>{
    await goHome();
@@ -102,12 +102,13 @@ try {
   await goHome();
   await page.getByRole('button',{name:'위험성평가 원문 확인 화면으로 이동'}).click();
   const ocr=await inspect('ocr-start','[data-psi-screen="ocr-analysis"]');
-  assert.ok(await page.getByRole('heading',{name:'오늘 어떤 작업을 하시나요?'}).count()>0,'OCR start missing');
+  assert.ok(await page.getByRole('heading',{name:'위험성평가 기록지',exact:true}).count()>0,'OCR start missing');
   const choices=page.locator('#ocr-start-guide [aria-label="작업 선택"]>button');
-  assert.equal(await choices.count(),3,'OCR must have three distinct start routes');
-  for (const h of ocr.buttons.slice(0,3))assert.ok(h.height>=44,'OCR target below 44px at '+width);
+  assert.equal(await choices.count(),2,'OCR must lead with capture and review');
+  for (const h of ocr.buttons.slice(0,2))assert.ok(h.height>=44,'OCR target below 44px at '+width);
   if(width===390){
-   await page.getByRole('button',{name:/2\. 백업에서 이어하기/}).click();
+   await page.locator('#ocr-operation-tools > summary').click();
+   await page.getByRole('button',{name:'백업에서 이어하기',exact:true}).click();
    assert.ok(await page.getByText('JSON 파일 불러오기',{exact:false}).count()>0,'Backup rescue path missing');
    await page.screenshot({path:`${out}/ocr-backup-open-${width}.png`,fullPage:false});
   }

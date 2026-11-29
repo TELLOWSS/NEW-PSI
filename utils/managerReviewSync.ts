@@ -1,3 +1,4 @@
+import { voiceApprovalConcerns } from './workerVoiceReview.js';
 import type { AuditTrailEntry, WorkerRecord } from '../types';
 import { deriveCompetencyProfile, enforceSafetyLevel } from './evidenceUtils';
 import {
@@ -208,7 +209,7 @@ export const getManagerReviewApprovalReadiness = (
     const blockers = nativeIssues
         .filter(isNativeGuidanceBlockingIssue)
         .map((issue) => issue.message)
-        .concat(formIssues.filter((issue) => issue.severity === 'error').map((issue) => issue.message));
+        .concat(formIssues.filter((issue) => issue.severity === 'error').map((issue) => issue.message), voiceApprovalConcerns(record));
     const warnings = nativeIssues
         .filter((issue) => !isNativeGuidanceBlockingIssue(issue))
         .map((issue) => issue.message)
