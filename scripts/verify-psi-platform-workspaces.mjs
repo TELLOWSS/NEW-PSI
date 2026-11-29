@@ -6,7 +6,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 const base='http://127.0.0.1:3075';
 const out='artifacts/audit/psi-platform-workspaces';
 await mkdir(out,{recursive:true});
-const server=await preview({preview:{host:'127.0.0.1',port:3075,strictPort:true}});
+const server=await preview({build:{outDir:process.env.PSI_QA_DIST || 'dist'},preview:{host:'127.0.0.1',port:3075,strictPort:true}});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const checks=[];
 try {
@@ -27,7 +27,7 @@ try {
   });
   const goHome=async()=>{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
-   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:32000});
+   await page.getByRole('button',{name:'위험성평가 원문 확인 화면으로 이동'}).waitFor({timeout:32000});
   };
   const goEducation=async()=>{
    await goHome();

@@ -83,7 +83,8 @@ try {
             if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 503, body: 'SYNTHETIC_OFFLINE' });
             return route.continue();
         });
-        await page.goto(base.href);
+        await page.goto(base.href, { waitUntil: 'networkidle' });
+        await page.waitForFunction(() => document.documentElement.dataset.psiMounted === '1');
         await seedRecord(page);
         await page.reload();
         await openAnalysis(page, width);

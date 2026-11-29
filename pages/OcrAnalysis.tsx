@@ -2,7 +2,7 @@
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
-import { hasPendingVoiceReview } from '../utils/workerVoiceReview';
+import { hasPendingVoiceReview, voiceQuestionNumber } from '../utils/workerVoiceReview';
 import { FileUpload } from '../components/FileUpload';
 import { NativeLanguageEvidencePanel } from '../components/NativeLanguageEvidencePanel';
 import { formatOcrAnalysisTime } from '../utils/ocrAnalysisTime';
@@ -6772,7 +6772,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     <ul className="divide-y divide-slate-200">
                         {voiceReviewQueue.slice(0, reviewQueueLimit).map(record => {
                             const answers = record.handwrittenAnswers || [];
-                            const answer = answers.find(item => /^(?:Q\s*)?2[.)]?$/i.test(String(item.questionNumber).trim()) && item.answerText?.trim()) || answers.find(item => item.answerText?.trim());
+                            const answer = answers.find(item => voiceQuestionNumber(item.questionNumber) === 2 && item.answerText?.trim()) || answers.find(item => item.answerText?.trim());
                             return (
                                 <li key={record.id}>
                                     <button type="button" onClick={() => onViewDetails(record)} className="w-full py-3 text-left">
