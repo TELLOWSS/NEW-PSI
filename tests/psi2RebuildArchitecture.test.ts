@@ -61,11 +61,25 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(glassCss).not.toMatch(/@import\s|https?:\/\//);
         expect(glassCss).toContain('border-radius: 24px');
         expect(glassCss).toContain('--psi-glass-rim-top');
+        expect(glassCss).toContain('url(#psi-liquid-glass-lens)');
         expect(glassCss).toContain('.psi-mobile-nav');
         expect(glassCss).toContain('html.dark .psi-app-shell.psi-platform-field-canvas');
         expect(glassCss).toContain('html.psi-sunlight');
         expect(glassCss).toContain('@media (prefers-reduced-transparency: reduce)');
         expect(glassCss).toContain('@media print');
+    });
+
+    it('provides crisp SVG prism refraction backdrop, optical lens filter, and cursor specular light', () => {
+        const bgSource = readSource('components/shell/ShellBackground.tsx');
+        const shellSource = readSource('components/shell/AppShell.tsx');
+
+        expect(bgSource).toContain('id="psi-liquid-glass-lens"');
+        expect(bgSource).toContain('feDisplacementMap');
+        expect(bgSource).toContain('psi-prism-svg');
+
+        expect(shellSource).toContain("setProperty('--gx'");
+        expect(shellSource).toContain("setProperty('--gy'");
+        expect(shellSource).toContain('data-glass-lit');
     });
 
     it('defaults first-time visitors to light theme so translucent crystal glass appears cleanly on launch', () => {

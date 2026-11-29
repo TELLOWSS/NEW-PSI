@@ -1,148 +1,187 @@
-/* PSI 2.0 True Glassmorphism Design System
-   Light default: Liquid Pearl & Specular Crystal (subtle translucency + floating shell + 45deg specular rim)
-   Dark mode: Obsidian & Champagne Smoked Glass
-   Scoped to Admin AppShell (.psi-app-shell.psi-platform-field-canvas).
+/* PSI 2.0 Full-Set True Glassmorphism Design System
+   1) Crisp Prism Ribbons & Light Beams (ShellBackground SVG)
+   2) Diagonal Glass Glare (26-38% core translucency) + Double-Bevel Specular Rim
+   3) Apple Liquid Glass Optical Lens Refraction (SVG #psi-liquid-glass-lens)
+   4) Interactive Cursor Specular Highlight (--gx, --gy)
+   Light default / Scoped to Admin AppShell (.psi-app-shell.psi-platform-field-canvas).
    Zero external stylesheets or remote URLs — offline & bundle safe.
 */
 
+.psi-liquid-filter-defs {
+    position: fixed;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
 .psi-app-shell.psi-platform-field-canvas {
-    --psi-glass-canvas: #e4edf6;
-    --psi-glass-g1: rgba(255, 255, 255, 0.58);
-    --psi-glass-g2: rgba(255, 255, 255, 0.54);
-    --psi-glass-g3: rgba(255, 255, 255, 0.38);
+    --psi-mx: 50%;
+    --psi-my: 24%;
+
+    /* Light Liquid Crystal Palette */
+    --psi-glass-canvas: #dce8f5;
+    --psi-prism-1: #3b82f6;
+    --psi-prism-2: #06b6d4;
+    --psi-prism-3: #818cf8;
+    --psi-prism-4: #14b8a6;
+    --psi-prism-gold: #e8b04b;
+
+    --psi-glass-g1-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.58) 0%,
+        rgba(255, 255, 255, 0.24) 44%,
+        rgba(255, 255, 255, 0.16) 66%,
+        rgba(255, 255, 255, 0.44) 100%
+    );
+    --psi-glass-g2-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.52) 0%,
+        rgba(255, 255, 255, 0.22) 46%,
+        rgba(255, 255, 255, 0.15) 68%,
+        rgba(255, 255, 255, 0.38) 100%
+    );
+    --psi-glass-g3-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.40) 0%,
+        rgba(255, 255, 255, 0.18) 100%
+    );
+
+    --psi-glass-g1: rgba(255, 255, 255, 0.38);
+    --psi-glass-g2: rgba(255, 255, 255, 0.32);
+    --psi-glass-g3: rgba(255, 255, 255, 0.24);
     --psi-glass-bg: var(--psi-glass-g2);
     --psi-glass-bg-strong: var(--psi-glass-g1);
     --psi-glass-bg-subtle: var(--psi-glass-g3);
 
-    /* 45-degree directional specular rim lighting */
-    --psi-glass-rim-top: rgba(255, 255, 255, 0.94);
-    --psi-glass-rim-left: rgba(255, 255, 255, 0.84);
-    --psi-glass-rim-right: rgba(15, 42, 67, 0.09);
-    --psi-glass-rim-bottom: rgba(15, 42, 67, 0.11);
+    /* Double-Bevel Specular Rim Lighting */
+    --psi-glass-rim-top: rgba(255, 255, 255, 0.96);
+    --psi-glass-rim-left: rgba(255, 255, 255, 0.88);
+    --psi-glass-rim-right: rgba(15, 42, 67, 0.13);
+    --psi-glass-rim-bottom: rgba(15, 42, 67, 0.16);
     --psi-glass-border: var(--psi-glass-rim-top);
-    --psi-glass-stroke: rgba(15, 42, 67, 0.09);
+    --psi-glass-stroke: rgba(15, 42, 67, 0.12);
 
     --psi-glass-shadow:
-        0 16px 40px rgba(15, 42, 67, 0.09),
-        0 2px 8px rgba(15, 42, 67, 0.04),
-        inset 0 1px 1px rgba(255, 255, 255, 0.96),
-        inset 1px 0 0 rgba(255, 255, 255, 0.65);
+        0 18px 42px rgba(15, 42, 67, 0.12),
+        0 4px 12px rgba(15, 42, 67, 0.06),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+        inset 1.5px 0 1px rgba(255, 255, 255, 0.84),
+        inset 0 -1.5px 2px rgba(56, 189, 248, 0.22),
+        inset -1.5px 0 2px rgba(245, 194, 107, 0.18);
     --psi-glass-shadow-sm:
-        0 8px 22px rgba(15, 42, 67, 0.06),
-        0 1px 4px rgba(15, 42, 67, 0.03),
-        inset 0 1px 1px rgba(255, 255, 255, 0.92),
-        inset 1px 0 0 rgba(255, 255, 255, 0.55);
-    --psi-glass-blur: 24px;
+        0 10px 24px rgba(15, 42, 67, 0.08),
+        0 2px 6px rgba(15, 42, 67, 0.04),
+        inset 0 1px 1px rgba(255, 255, 255, 0.95),
+        inset 1px 0 1px rgba(255, 255, 255, 0.72),
+        inset 0 -1px 2px rgba(56, 189, 248, 0.16);
+    --psi-glass-blur: 20px;
 
-    --psi-glass-accent-bg: linear-gradient(135deg, rgba(17, 118, 104, 0.16), rgba(23, 105, 170, 0.14));
-    --psi-glass-accent-border: rgba(17, 118, 104, 0.34);
-    --psi-glass-tab-active-bg: linear-gradient(135deg, #0f2744 0%, #115e59 100%);
+    --psi-glass-accent-bg: linear-gradient(135deg, rgba(17, 118, 104, 0.18), rgba(37, 99, 235, 0.16));
+    --psi-glass-accent-border: rgba(17, 118, 104, 0.36);
+    --psi-glass-tab-active-bg: linear-gradient(135deg, #0f2744 0%, #0f766e 100%);
     --psi-glass-tab-active-text: #ffffff;
+    --psi-glass-lit-color: rgba(255, 255, 255, 0.56);
 
     background: var(--psi-glass-canvas) !important;
 }
 
 html.dark .psi-app-shell.psi-platform-field-canvas {
-    --psi-glass-canvas: #050c16;
-    --psi-glass-g1: rgba(12, 26, 44, 0.54);
-    --psi-glass-g2: rgba(15, 32, 54, 0.48);
-    --psi-glass-g3: rgba(255, 255, 255, 0.07);
+    --psi-glass-canvas: #040b15;
+    --psi-prism-1: #38bdf8;
+    --psi-prism-2: #2dd4bf;
+    --psi-prism-3: #818cf8;
+    --psi-prism-4: #10b981;
+    --psi-prism-gold: #f5bf50;
+
+    --psi-glass-g1-grad: linear-gradient(
+        135deg,
+        rgba(22, 46, 76, 0.58) 0%,
+        rgba(12, 26, 46, 0.34) 46%,
+        rgba(10, 22, 40, 0.28) 68%,
+        rgba(20, 42, 70, 0.48) 100%
+    );
+    --psi-glass-g2-grad: linear-gradient(
+        135deg,
+        rgba(20, 44, 74, 0.52) 0%,
+        rgba(11, 25, 44, 0.30) 48%,
+        rgba(10, 22, 40, 0.26) 70%,
+        rgba(18, 38, 64, 0.44) 100%
+    );
+    --psi-glass-g3-grad: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.12) 0%,
+        rgba(255, 255, 255, 0.05) 100%
+    );
+
+    --psi-glass-g1: rgba(14, 30, 52, 0.42);
+    --psi-glass-g2: rgba(14, 30, 52, 0.36);
+    --psi-glass-g3: rgba(255, 255, 255, 0.08);
     --psi-glass-bg: var(--psi-glass-g2);
     --psi-glass-bg-strong: var(--psi-glass-g1);
     --psi-glass-bg-subtle: var(--psi-glass-g3);
 
-    --psi-glass-rim-top: rgba(255, 255, 255, 0.24);
-    --psi-glass-rim-left: rgba(186, 230, 253, 0.18);
-    --psi-glass-rim-right: rgba(2, 6, 23, 0.52);
-    --psi-glass-rim-bottom: rgba(2, 6, 23, 0.62);
-    --psi-glass-border: rgba(255, 255, 255, 0.18);
-    --psi-glass-stroke: rgba(125, 211, 252, 0.16);
+    --psi-glass-rim-top: rgba(255, 255, 255, 0.30);
+    --psi-glass-rim-left: rgba(186, 230, 253, 0.22);
+    --psi-glass-rim-right: rgba(2, 6, 23, 0.56);
+    --psi-glass-rim-bottom: rgba(2, 6, 23, 0.68);
+    --psi-glass-border: rgba(255, 255, 255, 0.22);
+    --psi-glass-stroke: rgba(125, 211, 252, 0.18);
 
     --psi-glass-shadow:
-        0 20px 46px rgba(0, 0, 0, 0.44),
-        0 2px 10px rgba(0, 0, 0, 0.24),
-        inset 0 1px 1px rgba(255, 255, 255, 0.18),
-        inset 1px 0 0 rgba(255, 255, 255, 0.10);
+        0 22px 50px rgba(0, 0, 0, 0.48),
+        0 4px 12px rgba(0, 0, 0, 0.26),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.24),
+        inset 1.5px 0 1px rgba(186, 230, 253, 0.14),
+        inset 0 -1.5px 2px rgba(56, 189, 248, 0.18),
+        inset -1.5px 0 2px rgba(245, 191, 80, 0.14);
     --psi-glass-shadow-sm:
-        0 10px 24px rgba(0, 0, 0, 0.30),
-        inset 0 1px 1px rgba(255, 255, 255, 0.14),
-        inset 1px 0 0 rgba(255, 255, 255, 0.08);
-    --psi-glass-blur: 24px;
+        0 10px 26px rgba(0, 0, 0, 0.34),
+        inset 0 1px 1px rgba(255, 255, 255, 0.18),
+        inset 1px 0 1px rgba(186, 230, 253, 0.10);
+    --psi-glass-blur: 20px;
 
-    --psi-glass-accent-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.20), rgba(45, 212, 191, 0.18));
-    --psi-glass-accent-border: rgba(111, 222, 197, 0.42);
-    --psi-glass-tab-active-bg: linear-gradient(135deg, #1d4ed8 0%, #0d9488 100%);
+    --psi-glass-accent-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(45, 212, 191, 0.18));
+    --psi-glass-accent-border: rgba(111, 222, 197, 0.46);
+    --psi-glass-tab-active-bg: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
     --psi-glass-tab-active-text: #ffffff;
+    --psi-glass-lit-color: rgba(186, 230, 253, 0.20);
 
     background: var(--psi-glass-canvas) !important;
 }
 
-/* Fixed Viewport Refraction Light Mesh (shines softly behind Sidebar, TopBar, Cards & Mobile Pill Dock) */
+/* Crisp Prism Backdrop Base */
 .psi-glass-backdrop {
     overflow: hidden;
     background:
-        radial-gradient(ellipse 68% 58% at 10% 8%, rgba(96, 165, 250, 0.30), transparent 64%),
-        radial-gradient(ellipse 58% 52% at 88% 12%, rgba(45, 212, 191, 0.24), transparent 62%),
-        radial-gradient(ellipse 54% 48% at 62% 92%, rgba(245, 194, 107, 0.22), transparent 64%),
-        linear-gradient(145deg, #edf3fa 0%, #dfe9f5 52%, #e6eef4 100%);
+        radial-gradient(ellipse 68% 54% at 14% 12%, rgba(96, 165, 250, 0.24), transparent 64%),
+        radial-gradient(ellipse 58% 48% at 88% 18%, rgba(20, 184, 166, 0.20), transparent 62%),
+        radial-gradient(ellipse 52% 44% at 54% 90%, rgba(232, 176, 75, 0.18), transparent 64%),
+        linear-gradient(140deg, #eff5fc 0%, #dbe7f5 52%, #e4eff3 100%);
 }
 
 html.dark .psi-glass-backdrop {
     background:
-        radial-gradient(ellipse 66% 56% at 12% 10%, rgba(37, 99, 235, 0.28), transparent 64%),
-        radial-gradient(ellipse 56% 50% at 86% 14%, rgba(20, 184, 166, 0.20), transparent 62%),
-        radial-gradient(ellipse 52% 46% at 60% 90%, rgba(245, 158, 11, 0.14), transparent 65%),
-        linear-gradient(145deg, #050c16 0%, #091728 54%, #07131e 100%);
+        radial-gradient(ellipse 66% 52% at 14% 10%, rgba(37, 99, 235, 0.28), transparent 62%),
+        radial-gradient(ellipse 56% 48% at 86% 14%, rgba(20, 184, 166, 0.22), transparent 62%),
+        radial-gradient(ellipse 50% 44% at 58% 92%, rgba(245, 158, 11, 0.15), transparent 64%),
+        linear-gradient(140deg, #040b15 0%, #081526 52%, #06121d 100%);
 }
 
-.psi-glass-orb {
-    position: absolute;
-    border-radius: 9999px;
-    filter: blur(78px);
+.psi-prism-svg {
+    opacity: 0.72;
 }
 
-.psi-glass-orb--glacial {
-    top: -120px;
-    left: 12%;
-    width: 520px;
-    height: 460px;
-    background: radial-gradient(circle, rgba(59, 130, 246, 0.28), rgba(56, 189, 248, 0.10) 64%, transparent);
-}
-
-.psi-glass-orb--mint {
-    top: 18%;
-    right: -110px;
-    width: 480px;
-    height: 480px;
-    background: radial-gradient(circle, rgba(20, 184, 166, 0.24), rgba(56, 189, 248, 0.08) 66%, transparent);
-}
-
-.psi-glass-orb--champagne {
-    bottom: -150px;
-    left: 28%;
-    width: 520px;
-    height: 420px;
-    background: radial-gradient(circle, rgba(245, 180, 75, 0.20), rgba(251, 191, 36, 0.05) 66%, transparent);
-}
-
-html.dark .psi-glass-orb--glacial {
-    background: radial-gradient(circle, rgba(56, 189, 248, 0.26), rgba(37, 99, 235, 0.10) 66%, transparent);
-}
-
-html.dark .psi-glass-orb--mint {
-    background: radial-gradient(circle, rgba(16, 185, 129, 0.20), rgba(20, 184, 166, 0.08) 66%, transparent);
-}
-
-html.dark .psi-glass-orb--champagne {
-    background: radial-gradient(circle, rgba(251, 191, 36, 0.15), rgba(245, 158, 11, 0.05) 66%, transparent);
+html.dark .psi-prism-svg {
+    opacity: 0.56;
 }
 
 .psi-glass-grain {
     position: absolute;
     inset: 0;
-    opacity: 0.24;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.65) 0.65px, transparent 0.65px);
-    background-size: 18px 18px;
+    opacity: 0.20;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.70) 0.65px, transparent 0.65px);
+    background-size: 16px 16px;
 }
 
 html.dark .psi-glass-grain {
@@ -150,7 +189,7 @@ html.dark .psi-glass-grain {
     background-image: radial-gradient(rgba(255, 255, 255, 0.45) 0.65px, transparent 0.65px);
 }
 
-/* Transparent Scroll Region so Cards Float Above Viewport Light Mesh */
+/* Transparent Scroll Canvas */
 .psi-platform-field-canvas #psi-main-content {
     position: relative;
     background: transparent !important;
@@ -178,9 +217,9 @@ html.dark .psi-glass-grain {
         right: 12px;
         bottom: 10px;
         border-radius: 14px;
-        background: var(--psi-glass-g3) !important;
-        backdrop-filter: blur(16px) saturate(160%);
-        -webkit-backdrop-filter: blur(16px) saturate(160%);
+        background: var(--psi-glass-g3-grad) !important;
+        backdrop-filter: blur(16px) saturate(175%);
+        -webkit-backdrop-filter: blur(16px) saturate(175%);
         border: 1px solid var(--psi-glass-rim-bottom) !important;
         border-top-color: var(--psi-glass-rim-top) !important;
         border-left-color: var(--psi-glass-rim-left) !important;
@@ -189,11 +228,44 @@ html.dark .psi-glass-grain {
     }
 }
 
-/* Floating TopBar + Specular Rim (G1) */
+/* Shared Interactive Specular Highlight Overlay (Method 4) */
+.psi-platform-field-canvas :is(.psi-sidebar-surface, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel) {
+    position: relative;
+}
+
+.psi-platform-field-canvas :is(.psi-sidebar-surface, .psi-topbar, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+    background: radial-gradient(
+        340px circle at var(--gx, 50%) var(--gy, 25%),
+        var(--psi-glass-lit-color) 0%,
+        rgba(255, 255, 255, 0.08) 42%,
+        transparent 72%
+    );
+    z-index: 0;
+}
+
+.psi-platform-field-canvas :is(.psi-sidebar-surface, .psi-topbar, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel)[data-glass-lit="true"]::before {
+    opacity: 1;
+}
+
+.psi-platform-field-canvas :is(.psi-topbar, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel) > * {
+    position: relative;
+    z-index: 1;
+}
+
+/* Floating TopBar + Apple Liquid Glass Lens Refraction (G1) */
 .psi-platform-field-canvas .psi-topbar {
-    background: var(--psi-glass-g1) !important;
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    position: relative;
+    background: var(--psi-glass-g1-grad) !important;
+    backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
+    -webkit-backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
+    backdrop-filter: url(#psi-liquid-glass-lens) blur(18px) saturate(195%) brightness(1.04);
     border: 1px solid var(--psi-glass-rim-bottom) !important;
     border-top-color: var(--psi-glass-rim-top) !important;
     border-left-color: var(--psi-glass-rim-left) !important;
@@ -210,20 +282,20 @@ html.dark .psi-glass-grain {
 }
 
 .psi-platform-field-canvas .psi-operator-menu > summary {
-    background: var(--psi-glass-g3);
+    background: var(--psi-glass-g3-grad);
     border-top: 1px solid var(--psi-glass-rim-top);
     border-left: 1px solid var(--psi-glass-rim-left);
     border-right: 1px solid var(--psi-glass-rim-right);
     border-bottom: 1px solid var(--psi-glass-rim-bottom);
     box-shadow: var(--psi-glass-shadow-sm);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px) saturate(175%);
+    -webkit-backdrop-filter: blur(12px) saturate(175%);
 }
 
 .psi-platform-field-canvas .psi-operator-menu > div {
-    background: var(--psi-glass-g1);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    background: var(--psi-glass-g1-grad);
+    backdrop-filter: blur(26px) saturate(200%) brightness(1.04);
+    -webkit-backdrop-filter: blur(26px) saturate(200%) brightness(1.04);
     border-top: 1px solid var(--psi-glass-rim-top);
     border-left: 1px solid var(--psi-glass-rim-left);
     border-right: 1px solid var(--psi-glass-rim-right);
@@ -231,11 +303,11 @@ html.dark .psi-glass-grain {
     box-shadow: var(--psi-glass-shadow);
 }
 
-/* Floating Sidebar + Specular Rim (G1) */
+/* Floating Sidebar + Diagonal Crystal Glare (G1) */
 .psi-platform-field-canvas .psi-sidebar-surface {
-    background: var(--psi-glass-g1) !important;
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
+    background: var(--psi-glass-g1-grad) !important;
+    backdrop-filter: blur(22px) saturate(200%) brightness(1.04);
+    -webkit-backdrop-filter: blur(22px) saturate(200%) brightness(1.04);
     border: 1px solid var(--psi-glass-rim-bottom) !important;
     border-top-color: var(--psi-glass-rim-top) !important;
     border-left-color: var(--psi-glass-rim-left) !important;
@@ -244,16 +316,16 @@ html.dark .psi-glass-grain {
 }
 
 .psi-platform-field-canvas .psi-sidebar > div:first-child {
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.12)) !important;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08)) !important;
     border-bottom: 1px solid var(--psi-glass-rim-bottom);
 }
 
 html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)) !important;
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02)) !important;
 }
 
 .psi-platform-field-canvas .psi-sidebar > div:last-child {
-    background: var(--psi-glass-g3) !important;
+    background: var(--psi-glass-g3-grad) !important;
     border-top: 1px solid var(--psi-glass-rim-top);
 }
 
@@ -263,10 +335,10 @@ html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
     gap: 4px;
     padding: 4px;
     border-radius: 13px;
-    background: var(--psi-glass-g3);
+    background: var(--psi-glass-g3-grad);
     border-top: 1px solid var(--psi-glass-rim-bottom);
     border-bottom: 1px solid var(--psi-glass-rim-top);
-    box-shadow: inset 0 1px 3px rgba(15, 36, 56, 0.07);
+    box-shadow: inset 0 1px 3px rgba(15, 36, 56, 0.08);
 }
 
 .psi-glass-role-switch button {
@@ -286,12 +358,12 @@ html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
 .psi-glass-role-switch button.is-active {
     background: var(--psi-glass-tab-active-bg);
     color: var(--psi-glass-tab-active-text);
-    border-color: rgba(255, 255, 255, 0.28);
-    box-shadow: 0 5px 14px rgba(15, 39, 68, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.30);
+    box-shadow: 0 5px 14px rgba(15, 39, 68, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .psi-platform-field-canvas .psi-sidebar-item:hover:not(.is-active) {
-    background: var(--psi-glass-g3);
+    background: var(--psi-glass-g3-grad);
     border-top-color: var(--psi-glass-rim-top);
     border-left-color: var(--psi-glass-rim-left);
     border-right-color: var(--psi-glass-rim-right);
@@ -305,15 +377,16 @@ html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
     box-shadow: var(--psi-glass-shadow-sm), inset 3px 0 var(--psi-focus);
 }
 
-/* Mobile Floating Glass Pill Dock */
+/* Mobile Floating Glass Pill Dock + Liquid Glass Lens */
 .psi-platform-field-canvas .psi-mobile-nav {
     left: 10px !important;
     right: 10px !important;
     bottom: calc(env(safe-area-inset-bottom) + 8px) !important;
     border-radius: 22px;
-    background: var(--psi-glass-g1) !important;
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(248, 252, 255, 0.60) 100%) !important;
+    backdrop-filter: blur(24px) saturate(195%) brightness(1.04);
+    -webkit-backdrop-filter: blur(24px) saturate(195%) brightness(1.04);
+    backdrop-filter: url(#psi-liquid-glass-lens) blur(18px) saturate(195%) brightness(1.04);
     border: 1px solid var(--psi-glass-rim-bottom) !important;
     border-top-color: var(--psi-glass-rim-top) !important;
     border-left-color: var(--psi-glass-rim-left) !important;
@@ -323,14 +396,18 @@ html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
     padding-bottom: 6px !important;
 }
 
-/* G2 Glass Surfaces & Specular 45deg Rims */
+html.dark .psi-platform-field-canvas .psi-mobile-nav {
+    background: var(--psi-glass-g1-grad) !important;
+}
+
+/* G2 Glass Panels & Double-Bevel Rims */
 .psi-platform-field-canvas .psi-enterprise-panel,
 .psi-platform-field-canvas .psi-industrial-panel,
 .psi-platform-field-canvas .psi-page-header,
 .psi-platform-field-canvas .psi-decision-banner {
-    background: var(--psi-glass-g2) !important;
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    background: var(--psi-glass-g2-grad) !important;
+    backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
+    -webkit-backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
     border: 1px solid var(--psi-glass-rim-bottom) !important;
     border-top-color: var(--psi-glass-rim-top) !important;
     border-left-color: var(--psi-glass-rim-left) !important;
@@ -343,33 +420,29 @@ html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
     border-radius: 20px;
 }
 
-/* Promote Interior White Card Containers to Harmonious Glass (excluding printable reports, controls & charts) */
+/* Promote Interior White Card Containers to Diagonal Frosted Crystal Glass */
 .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
-    background-color: var(--psi-glass-g2) !important;
-    backdrop-filter: blur(18px) saturate(165%);
-    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    background: var(--psi-glass-g2-grad) !important;
+    backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
+    -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
     border-top-color: var(--psi-glass-rim-top);
     border-left-color: var(--psi-glass-rim-left);
     box-shadow: var(--psi-glass-shadow-sm);
 }
 
-html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
-    background-color: var(--psi-glass-g2) !important;
-}
-
-/* Soften Hero Dark Banners into Smoked Crystal Glass Hero so Light Mesh Gently Shines Through */
+/* Smoked Crystal Hero Banners */
 .psi-platform-field-canvas .psi-ops-intro {
-    background: linear-gradient(125deg, rgba(16, 45, 62, 0.86) 0%, rgba(20, 71, 80, 0.82) 58%, rgba(18, 99, 88, 0.80) 100%) !important;
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
-    border-top: 1px solid rgba(255, 255, 255, 0.36) !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.24) !important;
-    border-right: 1px solid rgba(15, 42, 67, 0.26) !important;
-    border-bottom: 1px solid rgba(15, 42, 67, 0.30) !important;
-    box-shadow: 0 18px 42px rgba(10, 46, 55, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.28) !important;
+    background: linear-gradient(125deg, rgba(16, 45, 62, 0.78) 0%, rgba(20, 71, 80, 0.74) 58%, rgba(18, 99, 88, 0.72) 100%) !important;
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border-top: 1.5px solid rgba(255, 255, 255, 0.44) !important;
+    border-left: 1.5px solid rgba(255, 255, 255, 0.28) !important;
+    border-right: 1px solid rgba(15, 42, 67, 0.28) !important;
+    border-bottom: 1px solid rgba(15, 42, 67, 0.34) !important;
+    box-shadow: 0 20px 44px rgba(10, 46, 55, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.32) !important;
 }
 
-/* PSI 2.0 Unified Glass Workspace Hub Shell & Segmented Tabs */
+/* PSI 2.0 Unified Glass Workspace Hub Shell & Liquid Glass Refraction */
 .psi-glass-hub {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -391,9 +464,10 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
     min-width: 0;
     padding: 12px 16px;
     border-radius: 20px;
-    background: var(--psi-glass-g2);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    background: var(--psi-glass-g2-grad);
+    backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
+    -webkit-backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
+    backdrop-filter: url(#psi-liquid-glass-lens) blur(18px) saturate(195%) brightness(1.04);
     border-top: 1px solid var(--psi-glass-rim-top);
     border-left: 1px solid var(--psi-glass-rim-left);
     border-right: 1px solid var(--psi-glass-rim-right);
@@ -431,7 +505,7 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
     background: var(--psi-glass-accent-bg);
     border: 1px solid var(--psi-glass-accent-border);
     color: var(--psi-brand-strong);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .psi-glass-hub-heading {
@@ -454,10 +528,10 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
     gap: 5px;
     padding: 4px;
     border-radius: 14px;
-    background: var(--psi-glass-g3);
+    background: var(--psi-glass-g3-grad);
     border-top: 1px solid var(--psi-glass-rim-bottom);
     border-bottom: 1px solid var(--psi-glass-rim-top);
-    box-shadow: inset 0 1px 2px rgba(15, 36, 56, 0.06);
+    box-shadow: inset 0 1px 3px rgba(15, 36, 56, 0.08);
 }
 
 .psi-glass-tab {
@@ -478,7 +552,7 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
 }
 
 .psi-glass-tab:hover:not(.is-active) {
-    background: var(--psi-glass-g1);
+    background: var(--psi-glass-g1-grad);
     color: var(--psi-text);
     border-top-color: var(--psi-glass-rim-top);
     border-left-color: var(--psi-glass-rim-left);
@@ -488,8 +562,8 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
 .psi-glass-tab.is-active {
     background: var(--psi-glass-tab-active-bg);
     color: var(--psi-glass-tab-active-text);
-    border-color: rgba(255, 255, 255, 0.28);
-    box-shadow: 0 6px 16px rgba(15, 39, 68, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.30);
+    box-shadow: 0 6px 16px rgba(15, 39, 68, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .psi-glass-pill-link {
@@ -500,7 +574,7 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
     border-left: 1px solid var(--psi-glass-rim-left);
     border-right: 1px solid var(--psi-glass-accent-border);
     border-bottom: 1px solid var(--psi-glass-accent-border);
-    background: var(--psi-glass-g1);
+    background: var(--psi-glass-g1-grad);
     color: var(--psi-brand-strong);
     font-size: 12px;
     font-weight: 800;
@@ -556,14 +630,15 @@ html.dark .psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded
     }
 }
 
-/* Field sunlight high-contrast mode & reduced transparency accessibility fallback */
+/* Accessibility & Outdoor Safety Guardrails */
 html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas,
 html.psi-sunlight .psi-app-shell.psi-platform-field-canvas {
     background: var(--psi-canvas) !important;
 }
 
 html[data-psi-sunlight="true"] .psi-glass-backdrop,
-html.psi-sunlight .psi-glass-backdrop {
+html.psi-sunlight .psi-glass-backdrop,
+html[data-psi-motion-paused="true"] .psi-app-shell ::before {
     display: none !important;
 }
 
