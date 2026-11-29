@@ -1,3 +1,4 @@
+import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
 import type {
     WorkerRecord, WorkerVoiceChange, WorkerVoiceEvent,
     WorkerVoiceIncidentContext, WorkerVoiceOpinion,
@@ -148,3 +149,20 @@ export function summarizeWorkerVoice(records: readonly WorkerRecord[], today = g
     return { ...result, monthStart, weekStart, today, groups: [...groups.values()].map(g => ({ ...g.context, incidents:g.incidents, opinions:g.opinions.size })).sort((a,b) => b.incidents-a.incidents || b.opinions-a.opinions || a.site.localeCompare(b.site)) };
 }
 
+/** Only the meeting's aggregate counts and manager-entered site classifications leave this view. */
+export function buildWorkerVoiceMeetingCsv(summary: ReturnType<typeof summarizeWorkerVoice>): string {
+    const rows: (string | number)[][] = [
+        ['집계 기준일', '집계 범위', '지표', '건수'],
+        [summary.today, '현재 불러온 기록', '현장 확인 중', summary.unresolved],
+        [summary.today, '현재 불러온 기록', '현장 확인 완료', summary.completed],
+        [summary.today, '현재 불러온 기록', '회신 가능한 완료 사건', summary.reachable],
+        [summary.today, '현재 불러온 기록', '완료 후 회신', summary.delivered],
+        [summary.today, '현재 불러온 기록', '회신 대기', summary.waiting],
+        [summary.today, '현재 불러온 기록', '회신 경로 없음', summary.unreachable],
+        [summary.today, '최근 7일', '다시 열린 사건', summary.reopenedThisWeek],
+        [],
+        ['집계 시작', '집계 종료', '현장', '구역', '공종', '위험유형', '사건 수', '의견 수'],
+        ...summary.groups.map(group => [summary.monthStart, summary.today, group.site, group.location, group.trade, group.hazard, group.incidents, group.opinions]),
+    ];
+    return '\uFEFF' + rows.map(row => row.map(escapeSpreadsheetCsvCell).join(',')).join('\r\n');
+}

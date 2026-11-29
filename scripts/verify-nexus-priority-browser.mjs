@@ -21,7 +21,7 @@ try {
   assert.match(await priority.getByRole('alert').textContent(),/동일 식별자/);
   assert.notEqual(await page.title(),'synthetic-one');
   await page.getByRole('button',{name:'합성 중복 제거'}).click();
-  await page.getByRole('button',{name:'전체 화면 몰입 보기 ⤢'}).click();
+  await page.getByRole('button',{name:'몰입 ⤢',exact:true}).click();
   await priority.getByRole('button',{name:'관련 기록 열기'}).click();
   await page.waitForFunction(()=>document.title==='synthetic-one');
   assert.equal(await page.locator('.safety-nexus.is-immersive').count(),0);

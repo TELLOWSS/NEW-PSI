@@ -1,11 +1,19 @@
 import React, { useMemo } from 'react';
 import type { WorkerRecord } from '../../types';
-import { summarizeWorkerVoice } from '../../utils/workerVoiceFollowup';
+import { buildWorkerVoiceMeetingCsv, summarizeWorkerVoice } from '../../utils/workerVoiceFollowup';
 import { getSeoulFollowupDay } from '../../utils/workerRiskFollowup';
 
 export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRecord[] }) {
     const today = getSeoulFollowupDay();
     const summary = useMemo(() => summarizeWorkerVoice(records, today), [records, today]);
+    const download = () => {
+        const url = URL.createObjectURL(new Blob([buildWorkerVoiceMeetingCsv(summary)], { type: 'text/csv;charset=utf-8' }));
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `PSI-현장회의-집계-${today}.csv`;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
     return <details className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900" data-worker-voice-weekly>
         <summary className="min-h-10 cursor-pointer font-bold">주간 회의 · 반복 위험과 회사 답변 {summary.waiting > 0 && <span className="ml-2 text-sm text-amber-800">회신 대기 {summary.waiting}건</span>}</summary>
         <p className="my-2 text-sm text-slate-600">이 기기에 불러온 기록 기준 · {summary.today}</p>
@@ -23,6 +31,7 @@ export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRe
         </ul> : <p className="mt-2 text-sm text-slate-500">이 기간에 분류를 확인한 사건이 없습니다.</p>}
         {summary.unclassified > 0 && <p className="mt-2 text-xs">전체 사건 중 분류 대기 {summary.unclassified}건</p>}
         {summary.conflictingRecords > 0 && <p className="mt-2 text-xs">중복 ID의 이력이 서로 달라 집계를 보류한 기록 {summary.conflictingRecords}건</p>}
+        <button type="button" onClick={download} className="mt-3 rounded-lg border px-3 py-2 text-sm font-bold">주간 회의 집계 내려받기 (CSV)</button>
     </details>;
 }
 

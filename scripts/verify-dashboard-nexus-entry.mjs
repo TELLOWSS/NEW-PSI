@@ -8,7 +8,7 @@ try {
   await page.goto(process.env.PSI_UI_URL || 'http://127.0.0.1:4187/',{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'안전지능 연결 보기 · 시제품'}).waitFor();
   await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const request=indexedDB.open('PSI_Enterprise_V4',1);
+    const request=indexedDB.open('PSI_Enterprise_V4');
     request.onsuccess=()=>{
       const db=request.result;
       const transaction=db.transaction('worker_records','readwrite');

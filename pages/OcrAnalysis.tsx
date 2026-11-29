@@ -1,8 +1,9 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
+import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
-import { hasPendingVoiceReview, voiceQuestionNumber } from '../utils/workerVoiceReview';
+import { voiceQuestionNumber } from '../utils/workerVoiceReview';
 import { FileUpload } from '../components/FileUpload';
 import { NativeLanguageEvidencePanel } from '../components/NativeLanguageEvidencePanel';
 import { formatOcrAnalysisTime } from '../utils/ocrAnalysisTime';
@@ -6708,9 +6709,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     }, []);
 
     const isCompactMobile = viewportWidth < 640;
-    const voiceReviewQueue = useMemo(() => existingRecords.filter(record =>
-        hasPendingVoiceReview(record) || getReviewTrustState(record) !== 'FINALIZED' || isFailedRecord(record)
-    ), [existingRecords, getReviewTrustState]);
+    const voiceReviewQueue = useMemo(() => existingRecords.flatMap(record => {
+        const reason = workerVoiceQueueReason(record, getReviewTrustState(record) === 'FINALIZED', isFailedRecord(record));
+        return reason ? [{ record, reason }] : [];
+    }), [existingRecords, getReviewTrustState]);
     const returnToWorkflowStart = () => {
         setWorkflowIntent(null);
         const target = document.getElementById('ocr-start-guide');
@@ -6770,13 +6772,13 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </div>
                     {voiceReviewQueue.length === 0 && <p className="py-3 text-sm">현재 확인을 기다리는 기록이 없습니다.</p>}
                     <ul className="divide-y divide-slate-200">
-                        {voiceReviewQueue.slice(0, reviewQueueLimit).map(record => {
+                        {voiceReviewQueue.slice(0, reviewQueueLimit).map(({ record, reason }) => {
                             const answers = record.handwrittenAnswers || [];
                             const answer = answers.find(item => voiceQuestionNumber(item.questionNumber) === 2 && item.answerText?.trim()) || answers.find(item => item.answerText?.trim());
                             return (
                                 <li key={record.id}>
                                     <button type="button" onClick={() => onViewDetails(record)} className="w-full py-3 text-left">
-                                        <span className="block text-xs text-slate-600 dark:text-slate-300">{[record.date, record.jobField, record.name].filter(Boolean).join(' · ')}</span>
+                                        <span className="block text-xs text-slate-600 dark:text-slate-300">{[reason, record.date, record.jobField, record.name].filter(Boolean).join(' · ')}</span>
                                         <span className="mt-1 block line-clamp-2 break-words font-bold" lang={record.language || undefined}>{answer?.answerText || '원본에서 근로자의 말을 확인하세요.'}</span>
                                     </button>
                                 </li>

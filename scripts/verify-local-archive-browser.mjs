@@ -129,7 +129,7 @@ try {
         await restoredPage.locator('input[type=file][accept=".json"]').first().setInputFiles({ name: 'saved-work.json', mimeType: 'application/json', buffer: Buffer.concat(buffers) });
         await restoredPage.getByRole('button', { name: '상세창 닫기', exact: true }).waitFor();
         const stored = await restoredPage.evaluate(async () => {
-            const db = await new Promise(resolve => { const request = indexedDB.open('PSI_Enterprise_V4', 1); request.onsuccess = () => resolve(request.result); });
+            const db = await new Promise((resolve, reject) => { const request = indexedDB.open('PSI_Enterprise_V4'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
             const row = await new Promise(resolve => { const request = db.transaction('worker_records').objectStore('worker_records').get('QA-0'); request.onsuccess = () => resolve(request.result); });
             db.close(); return { fullText: row.fullText, date: row.date, safetyLevel: row.safetyLevel };
         });

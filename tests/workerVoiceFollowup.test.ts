@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkerRecord, WorkerRiskFollowupEvent, WorkerVoiceChange, WorkerVoiceOpinion } from '../types';
-import { applyWorkerVoiceChange, isWorkerVoiceHistoryPreserved, summarizeWorkerVoice } from '../utils/workerVoiceFollowup';
+import { applyWorkerVoiceChange, buildWorkerVoiceMeetingCsv, isWorkerVoiceHistoryPreserved, summarizeWorkerVoice } from '../utils/workerVoiceFollowup';
 
 const day = '2026-11-20';
 const original = { recordId: 'A', questionNumber: 2 } as const;
@@ -21,6 +21,14 @@ const save = (r: WorkerRecord, change: WorkerVoiceChange, id: string) =>
     applyWorkerVoiceChange(r,'incident',change,'관리자',id,day+'T03:00:00Z',[r,source('B')]);
 
 describe('worker voice incident and reply tracking',()=>{
+    it('exports aggregate case counts without worker statements, names or replies', () => {
+        const classified = save(seed(), context, 'classified');
+        const delivered = save(classified, reply(original, 'delivered', 'PRIVATE_REPLY'), 'sent');
+        const record = { ...delivered, name: 'PRIVATE_NAME', fullText: 'PRIVATE_STATEMENT' };
+        const csv = buildWorkerVoiceMeetingCsv(summarizeWorkerVoice([record], day));
+        expect(csv).toContain('"현장 1","2층","형틀","난간","1","1"');
+        expect(csv).not.toContain('PRIVATE_');
+    });
     it('counts multiple reviewed opinions once per incident and uses actual deliveries as the numerator',()=>{
         const classified = save(seed(),context,'c');
         const linked = save(classified,{kind:'link',opinion:second},'d');
