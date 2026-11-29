@@ -67,7 +67,7 @@ export function getStoredTheme(): ThemeMode {
         if (saved === 'dark' || saved === 'light' || saved === 'system') return saved;
     } catch {
     }
-    return 'system';
+    return 'light';
 }
 
 export function setStoredTheme(mode: ThemeMode): void {

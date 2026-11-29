@@ -7,7 +7,6 @@ import { PageHeader } from './shell/PageHeader';
 import { ConnectedPageDecisionBanner } from './shell/ConnectedPageDecisionBanner';
 import { PsiUniversalInspectorDrawer } from './shell/PsiUniversalInspectorDrawer';
 import { PsiGlobalQuickJump } from './shell/PsiGlobalQuickJump';
-import { ShellBackground } from './shell/ShellBackground';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../types';
 import { readActiveNexusAuthority } from '../utils/psiPageDecisionBrief';
 import { API_MODE_CHANGED_EVENT, getIsPaidApiMode } from '../utils/apiModeUtils';
@@ -797,9 +796,8 @@ export const Layout: React.FC<LayoutProps> = ({
                         }
                     }}
                     tabIndex={-1}
-                    className={`relative flex-1 overflow-y-auto p-3 outline-none ${currentPage === 'dashboard' ? 'pb-24 sm:p-4 sm:pb-24 md:p-4 lg:px-6 lg:py-4 lg:pb-12' : 'pb-24 sm:p-4 md:p-6 lg:p-8 lg:pb-12'}`}
+                    className={`relative flex-1 overflow-y-auto p-3 outline-none ${currentPage === 'dashboard' ? 'pb-28 sm:p-4 sm:pb-28 md:p-4 lg:px-2 lg:py-2 lg:pb-12' : 'pb-28 sm:p-4 md:p-5 lg:px-3 lg:py-3 lg:pb-12'}`}
                 >
-                    <ShellBackground isDark={isDark} />
                     <div key={currentPage} className="mx-auto w-full max-w-[1520px] animate-fade-in-up">
                         {showOnePointProofReturn && (
                             <section data-one-point-proof-return="banner" className="mb-3 rounded-2xl border border-indigo-200 bg-white px-3 py-3 shadow-sm dark:border-indigo-400/20 dark:bg-slate-900/95">

@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { getDefaultUiCompositionConfig, applySidebarComposition } from '../utils/uiCompositionConfig';
 import { getProductGroupLabel, getRouteMeta, shouldShowPageHeader } from '../config/routeMeta';
+import { getStoredTheme } from '../utils/themeUtils';
 import type { Page } from '../types';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 const readSource = (relPath: string) => readFileSync(relPath, 'utf8');
 
@@ -54,10 +59,18 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
             operator.indexOf('psi-platform-field-canvas.css'),
         );
         expect(glassCss).not.toMatch(/@import\s|https?:\/\//);
+        expect(glassCss).toContain('border-radius: 24px');
+        expect(glassCss).toContain('--psi-glass-rim-top');
+        expect(glassCss).toContain('.psi-mobile-nav');
         expect(glassCss).toContain('html.dark .psi-app-shell.psi-platform-field-canvas');
         expect(glassCss).toContain('html.psi-sunlight');
         expect(glassCss).toContain('@media (prefers-reduced-transparency: reduce)');
         expect(glassCss).toContain('@media print');
+    });
+
+    it('defaults first-time visitors to light theme so translucent crystal glass appears cleanly on launch', () => {
+        vi.stubGlobal('localStorage', { getItem: () => null });
+        expect(getStoredTheme()).toBe('light');
     });
 
     it('wires Option A unified home and 3 glassmorphism hubs in App.tsx and exposes role switching in Sidebar/Layout', () => {

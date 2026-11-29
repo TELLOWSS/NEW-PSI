@@ -67,19 +67,12 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
 
     return (
         <div className="psi-glass-hub" data-psi-hub="unified-home">
-            <header className="psi-glass-hub-bar no-print">
+            <header className="psi-glass-hub-bar is-compact-home-bar no-print">
                 <div className="psi-glass-hub-title">
                     <span className="psi-glass-hub-kicker">
                         {authority === 'hq' ? '본사 · 경영진 관제' : '현장 실행 모드'}
                     </span>
-                    <div>
-                        <h1 className="psi-glass-hub-heading">안전지능 홈</h1>
-                        <p className="psi-glass-hub-desc">
-                            {activeTab === 'nexus'
-                                ? '전 현장 위험 맥락·황금구체 안전지능 네트워크를 한눈에 탐색합니다.'
-                                : '오늘 즉시 처리할 승인·위험·지적 우선순위를 바로 확인합니다.'}
-                        </p>
-                    </div>
+                    <h1 className="psi-glass-hub-heading">안전지능 홈</h1>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
