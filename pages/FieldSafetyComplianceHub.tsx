@@ -13,6 +13,8 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import type { WorkerRecord } from '../types';
 import { LOCAL_RECORDS_CHANGED, persistLocalRecords } from '../utils/checkedLocalPersistence';
+import { SITE_ISSUES_UPDATED_EVENT } from '../utils/siteIssueStorage';
+import { readUnifiedInspectionIssues, summarizeUnifiedInspectionIssues } from '../utils/unifiedInspectionIssueStore';
 import { postAdminJson } from '../utils/adminApiClient';
 import { toVercelFriendlyMessage } from '../utils/errorUtils';
 import { isAdminAuthenticated } from '../utils/adminGuard';
@@ -1499,24 +1501,40 @@ const ViolationsTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerReco
 // ─────────────────────────────────────────────────────────────────────────────
 // 탭 4: 이행 종합 판정
 // ─────────────────────────────────────────────────────────────────────────────
-const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; workerRecords: WorkerRecord[] }> = ({ assessmentMonth, workers, workerRecords }) => {
+const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; workerRecords: WorkerRecord[]; onOpenUnifiedIssues?: () => void }> = ({ assessmentMonth, workers, workerRecords, onOpenUnifiedIssues }) => {
     const { isDevMode } = useDevMode();
     const [loading, setLoading] = useState(false);
     const [reviews, setReviews] = useState<IntegrityRow[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [lastEvaluated, setLastEvaluated] = useState<string | null>(null);
+    const [unifiedRevision, setUnifiedRevision] = useState(0);
 
-    // 로컬 통계 (탭1·탭3 데이터)
+    useEffect(() => {
+        const refresh = () => setUnifiedRevision(v => v + 1);
+        window.addEventListener(SITE_ISSUES_UPDATED_EVENT, refresh);
+        window.addEventListener(LOCAL_RECORDS_CHANGED, refresh);
+        window.addEventListener('storage', refresh);
+        return () => {
+            window.removeEventListener(SITE_ISSUES_UPDATED_EVENT, refresh);
+            window.removeEventListener(LOCAL_RECORDS_CHANGED, refresh);
+            window.removeEventListener('storage', refresh);
+        };
+    }, []);
+
+    // 로컬 통계 (탭1 위험성평가 + 탭2 통합 지적·개선 대장 실시간 합산)
     const localStats = useMemo(() => {
         const sessions = loadRiskCheckSessions();
-        const violations = loadViolations();
+        const unified = summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items);
         const totalItems = sessions.reduce((acc, s) => acc + s.items.length, 0);
         const compliantItems = sessions.reduce((acc, s) => acc + s.items.filter(it => it.status === 'compliant').length, 0);
         const riskComplianceRate = totalItems > 0 ? Math.round((compliantItems / totalItems) * 100) : null;
-        const openViolations = violations.filter(v => v.status === 'open').length;
-        const criticalViolations = violations.filter(v => v.status !== 'resolved' && v.severity === '중대').length;
-        return { totalSessions: sessions.length, riskComplianceRate, openViolations, criticalViolations };
-    }, []);
+        return {
+            totalSessions: sessions.length,
+            riskComplianceRate,
+            openViolations: unified.pendingTotal,
+            criticalViolations: unified.criticalOpenCount,
+        };
+    }, [unifiedRevision]);
 
     const run = useCallback(async () => {
         setLoading(true);
@@ -1588,6 +1606,15 @@ const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; wo
                         <div className={`mt-1 text-xs font-bold ${localStats.criticalViolations > 0 ? 'text-red-700' : 'text-slate-600'}`}>중대 {BRAND_STATUS_LABELS.actionNeeded}</div>
                     </div>
                 </div>
+                {onOpenUnifiedIssues && (
+                    <button
+                        type="button"
+                        onClick={onOpenUnifiedIssues}
+                        className="mt-4 w-full rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-2.5 text-xs font-extrabold text-indigo-800 transition-colors hover:bg-indigo-100"
+                    >
+                        📋 통합 지적 · 개선조치 대장에서 미결 {localStats.openViolations}건 처리 →
+                    </button>
+                )}
             </div>
 
             {/* 행동관찰 무결성 판정 */}
@@ -1745,22 +1772,25 @@ const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; wo
 // ─────────────────────────────────────────────────────────────────────────────
 // 메인 컴포넌트
 // ─────────────────────────────────────────────────────────────────────────────
-type ActiveTab = 'risk-check' | 'behavior' | 'violations' | 'review';
+type ActiveTab = 'risk-check' | 'behavior' | 'review';
 
 interface FieldSafetyComplianceHubProps {
     workerRecords: WorkerRecord[];
+    onOpenUnifiedIssues?: () => void;
 }
 
-const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ workerRecords }) => {
+const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ workerRecords, onOpenUnifiedIssues }) => {
     const { isDevMode } = useDevMode();
     const [activeTab, setActiveTab] = useState<ActiveTab>('risk-check');
     const [storageRevision, setStorageRevision] = useState(0);
     useEffect(() => {
         const refresh = () => setStorageRevision(value => value + 1);
         window.addEventListener(LOCAL_RECORDS_CHANGED, refresh);
+        window.addEventListener(SITE_ISSUES_UPDATED_EVENT, refresh);
         window.addEventListener('storage', refresh);
         return () => {
             window.removeEventListener(LOCAL_RECORDS_CHANGED, refresh);
+            window.removeEventListener(SITE_ISSUES_UPDATED_EVENT, refresh);
             window.removeEventListener('storage', refresh);
         };
     }, []);
@@ -1769,8 +1799,7 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
 
     const hubSummaryCards: InterpretationCardItem[] = useMemo(() => {
         const riskSessions = loadRiskCheckSessions();
-        const violations = loadViolations();
-        const openViolations = violations.filter(v => v.status === 'open').length;
+        const openViolations = summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items).pendingTotal;
         const recentRisk = riskSessions[0];
 
         const cards = buildFieldHubSummaryCards({
@@ -1809,13 +1838,11 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
     }, [workerRecords]);
 
     const tabs: { id: ActiveTab; label: string; shortLabel: string; icon: string; badge?: number }[] = useMemo(() => {
-        const violations = loadViolations();
-        const openCount = violations.filter(v => v.status === 'open').length;
+        const unified = summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items);
         return [
             { id: 'risk-check', label: '위험성평가 이행점검', shortLabel: '이행점검', icon: '📋' },
             { id: 'behavior', label: '행동관찰 · 코칭', shortLabel: '관찰·코칭', icon: '👁️' },
-            { id: 'violations', label: '현장 지적사항', shortLabel: '지적사항', icon: '🚨', badge: openCount > 0 ? openCount : undefined },
-            { id: 'review', label: '이행 종합판정', shortLabel: '종합판정', icon: '🏷️' },
+            { id: 'review', label: '이행 종합판정', shortLabel: '종합판정', icon: '🏷️', badge: unified.pendingTotal > 0 ? unified.pendingTotal : undefined },
         ];
     }, [storageRevision]);
 
@@ -1827,11 +1854,9 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
                 ? { label: '검토 대기 항목', tone: 'bg-indigo-500/20 text-indigo-300 border border-indigo-400/40' }
                 : { label: '운영 안정', tone: 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' };
 
-    const mobilePriorityTab: ActiveTab = harnessSummary.immediateAttention > 0
+    const mobilePriorityTab: ActiveTab = harnessSummary.immediateAttention > 0 || (tabs.find(t => t.id === 'review')?.badge || 0) > 0
         ? 'review'
-        : tabs.some((tab) => tab.id === 'violations' && (tab.badge || 0) > 0)
-            ? 'violations'
-            : 'risk-check';
+        : 'risk-check';
 
     return (
         <div className="psi-field-screen psi-compliance-precision mx-auto max-w-[1600px] space-y-5 p-4 sm:space-y-6 sm:p-6 xl:px-8 2xl:px-10">
@@ -1897,15 +1922,25 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                     <div className="space-y-3">
                         <div>
-                            <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-slate-900">현장 안전이행 종합관리</h1>
+                            <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-slate-900">정기 이행점검 · 행동코칭 허브</h1>
                             <p className="mt-1 text-sm font-medium text-slate-700 sm:text-base">
-                                위험성평가 이행점검 · 행동관찰코칭 · 현장지적관리 · 종합판정
+                                위험성평가 이행점검 · 행동관찰코칭 · 통합 종합판정
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">위험성평가 이행</span>
                             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">행동관찰·코칭</span>
-                            <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">현장 지적·종합판정</span>
+                            {onOpenUnifiedIssues ? (
+                                <button
+                                    type="button"
+                                    onClick={onOpenUnifiedIssues}
+                                    className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                                >
+                                    📋 통합 지적·개선 대장 (일원화) →
+                                </button>
+                            ) : (
+                                <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">통합 지적·종합판정</span>
+                            )}
                         </div>
                     </div>
                     <div className="w-full max-w-xs rounded-2xl border border-white/80 bg-white/90 p-4 shadow-sm">
@@ -1977,7 +2012,7 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
             )}
 
             {/* 탭 네비게이션 */}
-            <div className="psi-compliance-tabs grid grid-cols-2 gap-2 rounded-2xl bg-slate-100/90 p-2 lg:grid-cols-4" role="tablist" aria-label="안전조치 업무 영역">
+            <div className="psi-compliance-tabs grid grid-cols-1 gap-2 rounded-2xl bg-slate-100/90 p-2 sm:grid-cols-3" role="tablist" aria-label="안전조치 업무 영역">
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
@@ -2008,8 +2043,7 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
             >
                 {activeTab === 'risk-check' && <RiskCheckTab workerRecords={workerRecords} />}
                 {activeTab === 'behavior' && <BehaviorCoachingTab assessmentMonth={assessmentMonth} workers={workerOptions} />}
-                {activeTab === 'violations' && <ViolationsTab workerRecords={workerRecords} />}
-                {activeTab === 'review' && <ReviewTab assessmentMonth={assessmentMonth} workers={workerOptions} workerRecords={workerRecords} />}
+                {activeTab === 'review' && <ReviewTab assessmentMonth={assessmentMonth} workers={workerOptions} workerRecords={workerRecords} onOpenUnifiedIssues={onOpenUnifiedIssues} />}
             </div>
         </div>
     );

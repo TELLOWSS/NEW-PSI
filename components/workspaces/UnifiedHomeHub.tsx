@@ -101,7 +101,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                         onClick={() => onNavigateToPage('sapa-defense-center')}
                         className="psi-glass-pill-link"
                     >
-                        🛡️ 중대재해 방어 카드 →
+                        🛡️ 안전보건 이행체계 →
                     </button>
                 </div>
             </header>

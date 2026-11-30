@@ -4,6 +4,7 @@ import { Footer } from './Footer';
 import { AppShell } from './shell/AppShell';
 import { TopBar } from './shell/TopBar';
 import { BackdropSkinPopover } from './shell/BackdropSkinPopover';
+import { BrandPhilosophyLogo } from './shared/BrandPhilosophyLogo';
 import { PageHeader } from './shell/PageHeader';
 import { ConnectedPageDecisionBanner } from './shell/ConnectedPageDecisionBanner';
 import { PsiUniversalInspectorDrawer } from './shell/PsiUniversalInspectorDrawer';
@@ -241,7 +242,7 @@ export const Layout: React.FC<LayoutProps> = ({
             },
             {
                 id: 'defense',
-                label: '방어카드',
+                label: '이행체계',
                 page: filteredMobilePageGroups.defense[0] || 'sapa-defense-center',
                 icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 3.5v5.5c0 4.6-3 8.5-7 9.8-4-1.3-7-5.2-7-9.8V6.5L12 3z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.5 12.2l1.8 1.8 3.6-3.8" /></svg>,
             },
@@ -255,7 +256,7 @@ export const Layout: React.FC<LayoutProps> = ({
             },
             {
                 id: 'alerts',
-                label: '방어카드',
+                label: '이행체계',
                 page: filteredMobilePageGroups.alerts[0] || 'sapa-defense-center',
                 icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 3.5v5.5c0 4.6-3 8.5-7 9.8-4-1.3-7-5.2-7-9.8V6.5L12 3z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.5 12.2l1.8 1.8 3.6-3.8" /></svg>,
             },
@@ -747,7 +748,7 @@ export const Layout: React.FC<LayoutProps> = ({
                             )}
                             <details ref={operatorMenuRef} className="psi-operator-menu relative">
                                 <summary aria-label="운영자 메뉴 열기" className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/10">
-                                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-950 text-[11px] font-bold text-white dark:bg-blue-700">PSI</span>
+                                    <BrandPhilosophyLogo variant="sapphire" className="h-7 w-7 shrink-0" />
                                     <span className="hidden text-left md:block">
                                         <b className="block text-xs leading-none">{getUserRolePresetLabel(userRolePreset)}</b>
                                         <small className="psi-small-note mt-1 block leading-none">운영자 메뉴</small>
@@ -773,7 +774,7 @@ export const Layout: React.FC<LayoutProps> = ({
                                             <span className="block">PSI 브랜드 스토리</span>
                                             <span className="mt-0.5 block text-xs font-semibold text-slate-500 dark:text-slate-400">가치와 운영 원리</span>
                                         </span>
-                                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-950 text-[11px] font-bold text-white dark:bg-blue-700">PSI</span>
+                                        <BrandPhilosophyLogo variant="sapphire" className="h-7 w-7 shrink-0" />
                                     </button>
                                     <button
                                         type="button"

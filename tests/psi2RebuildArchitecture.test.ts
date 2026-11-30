@@ -37,7 +37,7 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
             new Set(visiblePages.map((page) => getProductGroupLabel(getRouteMeta(page).productGroup))),
         );
         expect(groupLabels).toEqual([
-            '경영 · 중대재해 방어',
+            '경영 · 안전보건 거버넌스',
             '현장 핵심 업무',
             '인원 · 사례 · 증빙',
             '시스템',
@@ -123,7 +123,16 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(sidebarSource).toContain('현장 관리자');
 
         expect(layoutSource).toContain("nexusAuthority === 'field'");
-        expect(layoutSource).toContain("label: '방어카드'");
+        expect(layoutSource).toContain("label: '이행체계'");
         expect(layoutSource).toContain("label: '교육자료'");
+
+        const nexusSource = readSource('pages/SafetyNexus.tsx');
+        const brandLogoSource = readSource('components/shared/BrandPhilosophyLogo.tsx');
+        const complianceSource = readSource('pages/FieldSafetyComplianceHub.tsx');
+
+        expect(nexusSource).toContain('nexus-hud-leader');
+        expect(nexusSource).toContain('<BrandPhilosophyLogo variant="gold"');
+        expect(brandLogoSource).toContain('PsiBrandMarkVariant');
+        expect(complianceSource).toContain('readUnifiedInspectionIssues');
     });
 });

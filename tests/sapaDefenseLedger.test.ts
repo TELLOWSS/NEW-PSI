@@ -120,7 +120,7 @@ describe('SAPA Legal Defense Card Engine, Dynamic Approval Lines & ERP Bridge', 
     });
 
     const paths = bundle.manifest.files.map(f => f.name);
-    expect(paths).toContain('05_시행령4조_9대방어카드_이행대장.csv');
+    expect(paths).toContain('05_시행령4조_9대의무이행_이행대장.csv');
     expect(paths).toContain('06_ERP특정항목_연계_및_결재로그.csv');
     expect(paths.some(p => p.startsWith('sapa_cards/03_시행령4조3호_위험성평가개선/'))).toBe(true);
     expect(paths.some(p => p.startsWith('sapa_cards/09_대표이사_보고결재_지시이력/'))).toBe(true);

@@ -416,10 +416,10 @@ export const SAPA_DEFENSE_CARD_SPECS: readonly SapaDefenseCardSpec[] = [
     cycleLabel: '월간 보고 + 반기 봉인',
     inputOwnerLabel: '대표이사 / CSO',
     defaultPresetId: 'ceo_mandatory',
-    structuralRiskFocus: '전 현장의 방어 카드를 대표이사가 직접 보고받고 예산·인력·시정을 지시한 타임스탬프 봉인 이력',
-    defenseObjective: '검찰·법원이 요구하는 "경영책임자의 실질적 관심과 작동성"의 결정적 증거',
+    structuralRiskFocus: '전 현장의 의무 이행 항목을 대표이사가 직접 보고받고 예산·인력·시정을 지시한 타임스탬프 봉인 이력',
+    defenseObjective: '경영책임자의 안전보건 관리체계 작동성 및 실질적 점검 이력 입증',
     requiredArtifacts: [
-      '월간·반기 중처법 방어 카드 대표이사 결재·지시 원문',
+      '월간·반기 법정 의무 이행 대표이사 결재·지시 원문',
       '예산·인력 지원 승인 이력 및 SHA-256 무결성 해시',
     ],
     isCritical: true,
@@ -695,7 +695,7 @@ export const evaluateDefenseSignal = (
   if (isComplete) {
     return {
       signal: 'green',
-      signalLabel: mode === 'erp_bridge' && erpApproved ? 'ERP+방어봉인' : '방어완료(봉인)',
+      signalLabel: mode === 'erp_bridge' && erpApproved ? 'ERP+이행봉인' : '이행확정(봉인)',
       daysRemaining,
       dDayLabel,
       isComplete: true,
@@ -1090,7 +1090,7 @@ export const seedSapaDefensePortfolio = async (
           if (spec.cardId === 'CARD-04') erp.erpAmountKrw = 16200000;
           summaryMemo = spec.cardId === 'CARD-04'
             ? '15층 외벽 갱폼 수직보호망·안전대 추가 구매 긴급예산 1,620만원 승인 요청'
-            : '제2현장 11월 월간 방어카드 종합 및 추가 안전예산 대표이사 확인 요청';
+            : '제2현장 11월 월간 의무 이행 항목 종합 및 추가 안전예산 대표이사 확인 요청';
           for (let i = 0; i < steps.length - 1; i++) {
             steps[i] = { ...steps[i], status: 'approved', actorName: '현장소장·본사CSO', actedAt: nowIso, note: '상신' };
           }

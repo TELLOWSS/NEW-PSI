@@ -179,7 +179,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       seedMultiSiteOperationalSimulation();
       await seedSapaDefensePortfolio(matrix.asOfDate);
       setRevisionNonce(n => n + 1);
-      setStatusNotice('3개 골조 현장(지하RC · 103동 갱폼 · 전이층 동바리) 실무 시나리오 및 9대 방어 카드 데이터를 생성했습니다.');
+      setStatusNotice('3개 골조 현장(지하RC · 103동 갱폼 · 전이층 동바리) 실무 시나리오 및 9대 의무 이행 항목 데이터를 생성했습니다.');
     } finally {
       setBusyAction(false);
     }
@@ -302,7 +302,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       setStatusNotice(
         directiveType === 'revision_ordered'
           ? `[${card.siteName} · ${card.spec.shortTitle}] 보완 재보고 지시를 현장으로 하달했습니다.`
-          : `[${card.siteName} · ${card.spec.shortTitle}] 대표이사 확인 결재 및 방어 카드 봉인 완료 (${updated.sealHash.slice(0, 12)}…)`,
+          : `[${card.siteName} · ${card.spec.shortTitle}] 대표이사 확인 결재 및 이행 확정(봉인) 완료 (${updated.sealHash.slice(0, 12)}…)`,
       );
     } finally {
       setBusyAction(false);
@@ -318,7 +318,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       const res = await downloadNexusComplianceZip({
         asOfDate: matrix.asOfDate,
         siteScopeLabel: scopeLabel,
-        periodLabel: `${matrix.periodKey} 중대재해처벌법 방어 카드 편철팩`,
+        periodLabel: `${matrix.periodKey} 안전보건 확보의무 이행 증빙 편철팩`,
         pipelineCases: readNexusPipelineCases(),
         equipmentReports: readEquipmentPhotoSubmissions(),
         trainingCampaigns: readExecutiveTrainingCampaigns(),
@@ -328,7 +328,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
         governanceMode: mode,
       });
       setStatusNotice(
-        `중처법 조항별 방어팩 ZIP(${res.fileName}, 총 ${res.fileCount}파일, SHA-256 매니페스트 포함)을 저장했습니다.`,
+        `조항별 법정 이행 증빙 패키지 ZIP(${res.fileName}, 총 ${res.fileCount}파일, SHA-256 매니페스트 포함)을 저장했습니다.`,
       );
     } finally {
       setBusyAction(false);
@@ -358,10 +358,10 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       {/* Top Executive Header */}
       <header className="sapa-hero-header">
         <div className="sapa-hero-title">
-          <span className="sapa-kicker">SAPA DEFENSE SHIELD · 시행령 제4조 9대 의무</span>
-          <h1>중대재해처벌법 현장별 방어 카드 · 결재 센터</h1>
+          <span className="sapa-kicker">SAFETY GOVERNANCE SYSTEM · 시행령 제4조 9대 확보의무</span>
+          <h1>안전보건 확보의무 이행 · 결재 센터</h1>
           <p>
-            현장별 주기 루틴(월간·반기·착공)과 PSI 원천 기록·ERP 품의를 하나로 봉인해, 사고 시 대표이사의 안전보건 확보의무 이행을 즉시 입증합니다.
+            현장별 주기 루틴(월간·반기·착공)과 PSI 원천 기록·ERP 품의를 하나로 봉인해, 대표이사의 안전보건 확보의무 이행과 관리 책임을 체계적으로 입증합니다.
           </p>
         </div>
 
@@ -390,10 +390,10 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
               🏗️ 3대 골조현장 예시 채우기
             </button>
             <button type="button" className="sapa-btn-secondary" onClick={handlePrintDefensePdf}>
-              🖨️ 법정 방어 요약서 (PDF)
+              🖨️ 법정 이행 요약서 (PDF)
             </button>
             <button type="button" className="sapa-btn-primary" disabled={busyAction} onClick={() => void handleDownloadDefenseZip()}>
-              📦 조항별 방어팩 ZIP 편철
+              📦 법정 이행 증빙 패키지 (ZIP)
             </button>
             {onNavigateToPage && (
               <button type="button" className="sapa-btn-ghost" onClick={() => onNavigateToPage('safety-nexus')}>
@@ -413,7 +413,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
 
       {/* Navigation Tabs + Site Filter Bar */}
       <div className="sapa-toolbar">
-        <div className="sapa-tabs" role="tablist" aria-label="방어 카드 업무 화면 전환">
+        <div className="sapa-tabs" role="tablist" aria-label="안전보건 이행체계 업무 화면 전환">
           <button
             type="button"
             role="tab"
@@ -421,7 +421,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
             className={activeTab === 'ceo_matrix' ? 'is-active' : ''}
             onClick={() => setActiveTab('ceo_matrix')}
           >
-            🏛️ 경영진 방어 매트릭스 · 1분 결재
+            🏛️ 경영진 이행 매트릭스 · 1분 결재
             {matrix.summary.pendingCeoCount > 0 && <em className="sapa-tab-count">{matrix.summary.pendingCeoCount}</em>}
           </button>
           <button
@@ -471,11 +471,11 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       </div>
 
       {/* 4 Executive Scorecard KPIs */}
-      <section className="sapa-kpi-grid" aria-label="중대재해처벌법 방어 준비 핵심 지표">
+      <section className="sapa-kpi-grid" aria-label="안전보건 확보의무 이행 핵심 지표">
         <article className="sapa-kpi-card is-accent">
-          <small>전사 중처법 방어 준비율</small>
+          <small>전사 확보의무 이행률</small>
           <strong>{matrix.summary.defenseReadinessPct}%</strong>
-          <span>완료·봉인 {matrix.summary.greenCount} / 전체 {matrix.summary.totalCells}카드</span>
+          <span>이행·봉인 {matrix.summary.greenCount} / 전체 {matrix.summary.totalCells}항목</span>
         </article>
         <article className={'sapa-kpi-card' + (matrix.summary.criticalGapCount > 0 ? ' is-danger' : '')}>
           <small>핵심 조항 미이행 · 마감임박</small>
@@ -505,14 +505,14 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       {/* TAB 1: CEO MATRIX & 1-MINUTE DIRECTIVE */}
       {activeTab === 'ceo_matrix' && (
         <div className="sapa-ceo-layout">
-          <section className="sapa-matrix-panel" aria-label="전 현장 9대 중대재해 방어 카드 신호등 매트릭스">
+          <section className="sapa-matrix-panel" aria-label="전 현장 9대 안전보건 확보의무 이행 신호등 매트릭스">
             <div className="sapa-panel-head">
               <div>
-                <h2>전 현장 × 시행령 제4조 9대 방어 카드 신호등</h2>
+                <h2>전 현장 × 시행령 제4조 9대 확보의무 이행 신호등</h2>
                 <p>각 셀을 클릭하면 현장 증빙, ERP 특정항목 연계 상태, 동적 결재라인을 즉시 확인·결재합니다.</p>
               </div>
               <div className="sapa-legend">
-                <span>🟢 방어봉인</span>
+                <span>🟢 이행봉인</span>
                 <span>🟣 결재대기</span>
                 <span>🟡 마감임박</span>
                 <span>🔴 미이행·보완</span>
@@ -569,17 +569,17 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
             </div>
           </section>
 
-          <section className="sapa-ceo-inbox" aria-label="대표이사 1분 방어 결재 및 지시함">
+          <section className="sapa-ceo-inbox" aria-label="대표이사 1분 이행 결재 및 지시함">
             <div className="sapa-panel-head">
               <div>
                 <h2>🏛️ 경영책임자(대표이사·CSO) 1분 확인 · 지시함</h2>
-                <p>검찰·법원 판례상 핵심 방어 요소인 ‘보고 수령 → 예산 지원·보완 지시’ 이력을 원클릭으로 남깁니다.</p>
+                <p>안전보건 관리체계 작동성의 핵심인 ‘보고 수령 → 예산 지원·보완 지시’ 이력을 원클릭으로 남깁니다.</p>
               </div>
             </div>
 
             {pendingExecutiveCards.length === 0 ? (
               <div className="sapa-empty-box">
-                모든 현장 방어 카드가 이행·봉인 완료 상태입니다. 상단의 ‘조항별 방어팩 ZIP 편철’로 법정 제출팩을 보관하세요.
+                모든 현장 의무 이행 항목이 완료·봉인 상태입니다. 상단의 ‘법정 이행 증빙 패키지 (ZIP)’로 제출팩을 보관하세요.
               </div>
             ) : (
               <div className="sapa-inbox-list">
@@ -647,7 +647,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       {/* TAB 2: FIELD ROUTINE + ERP SPECIFIC FIELDS + DYNAMIC APPROVAL LINE */}
       {activeTab === 'field_routine' && (
         <div className="sapa-routine-layout">
-          <aside className="sapa-card-rail" aria-label="현장별 9대 방어 카드 선택 목록">
+          <aside className="sapa-card-rail" aria-label="현장별 9대 의무 이행 항목 선택 목록">
             <div className="sapa-cycle-filter" role="group" aria-label="루틴 주기 필터">
               <button type="button" className={cycleFilter === 'all' ? 'is-active' : ''} onClick={() => setCycleFilter('all')}>전체</button>
               <button type="button" className={cycleFilter === 'monthly_5min' ? 'is-active' : ''} onClick={() => setCycleFilter('monthly_5min')}>월간 5분</button>
@@ -673,7 +673,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
           </aside>
 
           {selectedCard && (
-            <section className="sapa-card-editor" aria-label="선택 방어 카드 상세 및 ERP · 결재 설정">
+            <section className="sapa-card-editor" aria-label="선택 의무 이행 항목 상세 및 ERP · 결재 설정">
               <div className="sapa-editor-head">
                 <div>
                   <span className="sapa-pill is-law">{selectedCard.spec.legalBasis}</span>
@@ -938,7 +938,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                   <th>상태</th>
                   <th>마감 D-Day</th>
                   <th>현장명</th>
-                  <th>방어 카드 (시행령 조항)</th>
+                  <th>의무 이행 항목 (시행령 조항)</th>
                   <th>루틴 주기</th>
                   <th>ERP 연계</th>
                   <th>바로 처리</th>

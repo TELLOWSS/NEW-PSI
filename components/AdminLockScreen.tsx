@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActionButton } from './shared/ActionButton';
+import { BrandPhilosophyLogo } from './shared/BrandPhilosophyLogo';
 
 interface AdminLockScreenProps {
     onUnlock: (password: string, bypass?: boolean) => void | Promise<void>;
@@ -35,6 +36,13 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
     return (
         <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center px-4 transition-colors duration-200">
             <div className="w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl transition-colors duration-200">
+                <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+                    <BrandPhilosophyLogo variant="sapphire" className="h-11 w-11 shrink-0" />
+                    <div>
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700 dark:text-sky-300">SAFETY INTELLIGENCE</p>
+                        <h1 className="text-lg font-black tracking-tight text-slate-900 dark:text-white">PSI 안전보건 통합 관제</h1>
+                    </div>
+                </div>
                 <form
                     onSubmit={(event) => {
                         event.preventDefault();

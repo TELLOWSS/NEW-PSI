@@ -81,7 +81,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                         onClick={() => onNavigateToPage('sapa-defense-center')}
                         className="psi-glass-pill-link"
                     >
-                        🛡️ 방어 카드 반영 확인 →
+                        🛡️ 이행체계 증빙 반영 →
                     </button>
                 </div>
             </header>

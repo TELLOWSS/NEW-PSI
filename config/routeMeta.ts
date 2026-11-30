@@ -93,16 +93,16 @@ export const routeMetaMap: Record<Page, RouteMeta> = {
     'sapa-defense-center': createMeta({
         id: 'sapa-defense-center',
         productGroup: 'dashboard',
-        practitionerLabel: '중대재해 방어 카드',
-        workerLabel: '중대재해 방어 카드',
-        developerLabel: 'SAPA Defense Center',
-        description: '중대재해처벌법 시행령 제4조 9대 의무 현장별 루틴 이행·ERP 연계·대표이사 확인 결재를 통합 관리합니다.',
+        practitionerLabel: '안전보건 이행체계',
+        workerLabel: '안전보건 이행체계',
+        developerLabel: 'Safety Governance Center',
+        description: '산업안전보건법 및 중대재해처벌법 시행령 제4조 9대 안전보건 확보의무 이행·ERP 연계·대표이사 확인 결재를 통합 관리합니다.',
         menuVisibleInPractitionerMode: true,
         menuVisibleInWorkerMode: false,
         menuVisibleInDeveloperMode: true,
-        fallbackTitle: '중대재해처벌법 방어 카드 센터',
-        emptyStateMessage: '등록된 현장 방어 카드가 없습니다.',
-        errorMessage: '중대재해 방어 카드 센터를 열지 못했습니다.',
+        fallbackTitle: '안전보건 확보의무 이행 · 결재 센터',
+        emptyStateMessage: '등록된 현장 의무 이행 항목이 없습니다.',
+        errorMessage: '안전보건 이행체계 센터를 열지 못했습니다.',
     }),
     'ocr-analysis': createMeta({
         id: 'ocr-analysis',
@@ -472,7 +472,7 @@ export const isRouteAccessibleInMode = (page: Page, mode: UiAudienceMode): boole
     (page === 'individual-report' && mode === 'practitioner') || isRouteVisibleInMode(page, mode);
 
 const PRODUCT_GROUP_LABEL_MAP: Record<ProductGroup, string> = {
-    'dashboard': '경영 · 중대재해 방어',
+    'dashboard': '경영 · 안전보건 거버넌스',
     'risk-assessment': '현장 핵심 업무',
     'analytics': '인원 · 사례 · 증빙',
     'archive': '시스템',

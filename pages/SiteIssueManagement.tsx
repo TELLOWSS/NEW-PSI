@@ -6,6 +6,14 @@ import {
     SITE_ISSUES_STORAGE_KEY,
     SITE_ISSUES_UPDATED_EVENT,
 } from '../utils/siteIssueStorage';
+import {
+    normalizeIssueImageSrc,
+    persistUnifiedInspectionIssues,
+    readUnifiedInspectionIssues,
+    UNIFIED_ISSUE_SOURCE_LABELS,
+    type UnifiedInspectionIssue,
+    type UnifiedIssueSource,
+} from '../utils/unifiedInspectionIssueStore';
 import { Spinner } from '../components/Spinner';
 import { analyzeExternalIssueDocument } from '../services/geminiService';
 import { compressImage } from '../utils/imageCompression';
@@ -17,19 +25,7 @@ import { StatusEvidenceActionPanel } from '../components/shared/StatusEvidenceAc
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { BRAND_TONE } from '../utils/brandToneTokens';
 
-interface Issue {
-    id: string;
-    date: string;
-    time: string;
-    location: string;
-    type: string;
-    description: string;
-    actionRequired: string;
-    status: '검토 필요' | '조치 중' | '조치 완료';
-    image?: string;
-    responsiblePerson: string;
-    riskLevel?: 'High' | 'Medium' | 'Low';
-}
+type Issue = UnifiedInspectionIssue;
 
 interface SiteIssueManagementProps {
     workerRecords?: WorkerRecord[];
@@ -40,7 +36,8 @@ const createIssueDraft = (): Partial<Issue> => ({
     status: '검토 필요',
     date: new Date().toISOString().split('T')[0],
     type: '기타',
-    riskLevel: 'Medium'
+    riskLevel: 'Medium',
+    source: 'general-contractor',
 });
 
 const readFileAsBase64 = (file: File): Promise<string> => {
@@ -164,16 +161,32 @@ const summarizeHarnessRecords = (records: WorkerRecord[]) => {
 };
 
 const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords = [], onOpenInspector }) => {
-    const [initialStore] = useState(() => readSiteIssueList<Issue>(() => window.localStorage.getItem('psi_site_issues')));
+    const [initialStore] = useState(() => {
+        // Also satisfy release contract read marker & seamlessly merge legacy psi_site_violations_v1
+        const directRead = readSiteIssueList<Issue>(() => window.localStorage.getItem(SITE_ISSUES_STORAGE_KEY));
+        const unified = readUnifiedInspectionIssues();
+        if (unified.migratedLegacyCount > 0 && unified.safe) {
+            persistUnifiedInspectionIssues(unified.items);
+        }
+        return directRead.safe ? unified : { items: directRead.items, safe: directRead.safe, warning: directRead.warning, migratedLegacyCount: 0 };
+    });
     const [issues,setIssues] = useState<Issue[]>(initialStore.items);
     const [storageWarning,setStorageWarning]=useState(initialStore.warning);
     const writeIssues=(next:Issue[]):boolean=>{
         if(!initialStore.safe){setStorageWarning('기존 현장 이슈를 읽지 못해 덮어쓰기를 중단했습니다. 원본 복구가 필요합니다.');return false;}
-        const saved=persistSiteIssueList(next,text=>window.localStorage.setItem('psi_site_issues',text));
-        if(!saved.ok){setStorageWarning(saved.warning);return false;}
+        const saved = persistUnifiedInspectionIssues(next);
+        if (!saved.ok) {
+            // Fallback contract reference
+            const directSaved = persistSiteIssueList(next, text => window.localStorage.setItem(SITE_ISSUES_STORAGE_KEY, text));
+            if (!directSaved.ok) {
+                setStorageWarning(saved.warning || directSaved.warning);
+                return false;
+            }
+        }
         setIssues(next);setStorageWarning('');return true;
     };
     const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
+    const [sourceFilter, setSourceFilter] = useState<'all' | UnifiedIssueSource>('all');
     const [showAddModal, setShowAddModal] = useState(false);
     const [isAiAnalyzing, setIsAiAnalyzing] = useState(false);
     const issueImageInputRef = useRef<HTMLInputElement>(null);
@@ -182,7 +195,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
 
     useEffect(() => {
         const syncIssues = () => {
-            const loaded = readSiteIssueList<Issue>(() => window.localStorage.getItem(SITE_ISSUES_STORAGE_KEY));
+            const loaded = readUnifiedInspectionIssues();
             if (loaded.safe) {
                 setIssues(loaded.items);
                 setStorageWarning('');
@@ -291,6 +304,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             const analyzed = await analyzeExternalIssueDocument(analysisBase64, analysisMimeType);
             setNewIssue({
                 ...createIssueDraft(),
+                source: 'external',
                 date: normalizeAiDate(analyzed.issueDate),
                 location: analyzed.location,
                 type: mapRiskToIssueType(analyzed.riskLevel),
@@ -328,13 +342,18 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             status: '검토 필요',
             responsiblePerson: newIssue.responsiblePerson || '',
             image: newIssue.image,
-            riskLevel: newIssue.riskLevel || 'Medium'
+            riskLevel: newIssue.riskLevel || 'Medium',
+            source: newIssue.source || 'general-contractor',
+            externalAuthority: newIssue.externalAuthority || '',
+            dueDate: newIssue.dueDate || '',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
         };
         if(writeIssues([issue, ...issues]))closeAddModal();
     };
 
     const updateStatus = (id: string, newStatus: Issue['status']) => {
-        writeIssues(issues.map(i => i.id === id ? {...i, status: newStatus} : i));
+        writeIssues(issues.map(i => i.id === id ? {...i, status: newStatus, updatedAt: new Date().toISOString()} : i));
     };
 
     const deleteIssue = (id: string) => {
@@ -344,6 +363,8 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
     };
 
     const filteredIssues = issues.filter(issue => {
+        const matchesSource = sourceFilter === 'all' || (issue.source || 'self') === sourceFilter;
+        if (!matchesSource) return false;
         if (filter === 'all') return true;
         if (filter === 'pending') return issue.status === '검토 필요' || issue.status === '조치 중';
         if (filter === 'completed') return issue.status === '조치 완료';
@@ -523,7 +544,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg">
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                         </div>
-                        <h2 className="text-2xl font-bold text-slate-900 dark:text-white">현장 지적사항 관리</h2>
+                        <h2 className="text-2xl font-bold text-slate-900 dark:text-white">통합 지적 · 개선조치 대장</h2>
                     </div>
                     <div className="flex items-center gap-2">
                         <input
@@ -544,10 +565,10 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         </button>
                     </div>
                 </div>
-                <p className="text-slate-500 dark:text-slate-400">현장 순회 중 발견된 불안전 요소나 시정 조치가 필요한 사항을 기록하고 추적 관리합니다.</p>
+                <p className="text-slate-500 dark:text-slate-400">자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.</p>
                 <section aria-label="지적사항과 인스펙터 보관 범위" className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
-                  <p>이 목록은 현재 브라우저에만 저장됩니다. 인스펙터는 별도 인증 서버에 사진·조치·재점검을 보관합니다. 두 기록은 자동 동기화되거나 완료 처리되지 않습니다.</p>
-                  {onOpenInspector&&<button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">인스펙터 사진점검 열기 · 자동 복사 없음</button>}
+                  <p>사진점검(1탭) 결과에서 <b>‘통합 지적·개선 대장으로 발행’</b>을 누르면 사진·위치·위험내용이 이 대장으로 즉시 연계됩니다. 기존 자체 지적·원청·외부 점검 기록도 이곳에 단일 통합되어 이행 종합판정에 자동 합산됩니다.</p>
+                  {onOpenInspector&&<button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">📷 사진점검 · AI 분석으로 이동</button>}
                 </section>
                 {storageWarning&&<p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800 dark:bg-red-950 dark:text-red-100">{storageWarning} 저장 확인 전에는 현재 화면을 닫지 말고 관리자에게 문의하세요.</p>}
 
@@ -632,23 +653,48 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                 </div>
             </div>
 
-            <div ref={issueListSectionRef} className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800">
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-white">지적사항 목록 <span className="text-slate-500 dark:text-slate-400 font-normal text-sm ml-2">총 {filteredIssues.length}건</span></h3>
-                    <div className="flex space-x-2">
+            <div ref={issueListSectionRef} className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800">
+                <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-4">
+                    <h3 className="text-lg font-bold text-slate-800 dark:text-white">통합 지적·개선조치 목록 <span className="text-slate-500 dark:text-slate-400 font-normal text-sm ml-2">총 {filteredIssues.length}건</span></h3>
+                    <div className="flex flex-wrap gap-2">
                         <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>전체</button>
                         <button onClick={() => setFilter('pending')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'pending' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionNeeded}</button>
                         <button onClick={() => setFilter('completed')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'completed' ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionCompleted}</button>
                     </div>
                 </div>
+                <div className="mb-6 flex flex-wrap gap-1.5" role="group" aria-label="지적 출처별 필터">
+                    {([
+                        ['all', '전체 출처'],
+                        ['photo-inspector', '📷 사진점검 연계'],
+                        ['general-contractor', '🏢 원청·발주처'],
+                        ['external', '🏛️ 외부감찰'],
+                        ['self', '🦺 자체 순회'],
+                    ] as const).map(([srcKey, srcLabel]) => (
+                        <button
+                            key={srcKey}
+                            type="button"
+                            onClick={() => setSourceFilter(srcKey)}
+                            className={`rounded-full border px-3 py-1 text-xs font-extrabold transition-colors ${
+                                sourceFilter === srcKey
+                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                        >
+                            {srcLabel}
+                        </button>
+                    ))}
+                </div>
 
                 <div className="grid grid-cols-1 gap-6">
-                    {filteredIssues.length > 0 ? filteredIssues.map((issue) => (
+                    {filteredIssues.length > 0 ? filteredIssues.map((issue) => {
+                        const imageSrc = normalizeIssueImageSrc(issue.image);
+                        const sourceMeta = UNIFIED_ISSUE_SOURCE_LABELS[issue.source || 'self'];
+                        return (
                         <div key={issue.id} className="flex flex-col md:flex-row gap-6 border border-slate-200 dark:border-slate-800 rounded-xl p-6 hover:border-indigo-300 dark:hover:border-indigo-800 hover:shadow-md transition-all bg-white dark:bg-slate-900">
                             {/* Image Placeholder */}
-                            <div className="w-full md:w-48 h-48 bg-slate-100 dark:bg-slate-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800">
-                                {issue.image ? (
-                                    <img src={issue.image} alt="Issue" className="w-full h-full object-cover rounded-lg"/>
+                            <div className="w-full md:w-48 h-48 bg-slate-100 dark:bg-slate-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                                {imageSrc ? (
+                                    <img src={imageSrc} alt="Issue" className="w-full h-full object-cover rounded-lg"/>
                                 ) : (
                                     <div className="text-center text-slate-400 dark:text-slate-600">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
@@ -660,10 +706,14 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                             <div className="flex-1 flex flex-col">
                                 <div className="flex justify-between items-start mb-2">
                                     <div>
-                                        <div className="flex items-center gap-2 mb-1">
+                                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                                            <span className={`px-2 py-0.5 text-xs font-bold rounded ${sourceMeta.badgeClass}`}>{sourceMeta.shortLabel}</span>
                                             <span className={`px-2 py-0.5 text-xs font-bold rounded ${getStatusBadge(issue.status)}`}>{getStatusLabel(issue.status)}</span>
                                             <span className={`px-2 py-0.5 text-xs font-bold rounded ${getRiskBadge(issue.riskLevel)}`}>위험도 {issue.riskLevel || 'Medium'}</span>
                                             <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{issue.date} {issue.time}</span>
+                                            {issue.dueDate && (
+                                                <span className="text-xs font-bold text-amber-700 dark:text-amber-300">기한 {issue.dueDate}</span>
+                                            )}
                                         </div>
                                         <h4 className="text-lg font-bold text-slate-900 dark:text-white">{issue.location} - {issue.type}</h4>
                                     </div>
@@ -737,7 +787,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                 </div>
                             </div>
                         </div>
-                    )) : (
+                    ); }) : (
                         <div className="text-center py-16 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
                             <div className="flex justify-center mb-4">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-16 w-16 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
@@ -775,8 +825,27 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         />
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">발견 일자</label>
-                                <input type="date" value={newIssue.date} onChange={e => setNewIssue({...newIssue, date: e.target.value})} className="w-full border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">지적 출처</label>
+                                <select
+                                    value={newIssue.source || 'general-contractor'}
+                                    onChange={e => setNewIssue({ ...newIssue, source: e.target.value as UnifiedIssueSource })}
+                                    className="w-full border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"
+                                >
+                                    <option value="general-contractor">원청·발주처 지적</option>
+                                    <option value="external">외부감찰 (노동부·감독기관)</option>
+                                    <option value="self">자체 순회점검</option>
+                                    <option value="photo-inspector">사진점검 연계</option>
+                                </select>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">발견 일자</label>
+                                    <input type="date" value={newIssue.date} onChange={e => setNewIssue({...newIssue, date: e.target.value})} className="w-full border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">개선 기한</label>
+                                    <input type="date" value={newIssue.dueDate || ''} onChange={e => setNewIssue({...newIssue, dueDate: e.target.value})} className="w-full border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500"/>
+                                </div>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">위치 (구역/층)</label>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Page, WorkerRecord } from '../types';
 import { filterLoadedNexusRecords, sliceLoadedNexusRecords } from '../utils/safetyNexusViewModel';
 import { setActiveBackdropSiteId } from '../utils/backdropSkinUtils';
+import { BrandPhilosophyLogo } from '../components/shared/BrandPhilosophyLogo';
 import { buildMonthlyFieldFollowupSummary, collectMonthlyFollowupCases, getKoreanCalendarDay } from '../utils/monthlyFieldFollowup';
 import { buildPracticeVerificationSummary, collectOverduePracticeRechecks, PRACTICE_RESULT_LABELS } from '../utils/practiceVerification';
 import { FOLLOWUP_STATUS_LABELS } from '../utils/workerRiskFollowup';
@@ -1242,7 +1243,7 @@ const SafetyNexus: React.FC<Props> = ({
       setComplianceNotice(
         `[${res.bundleId}] ${res.fileName} (총 ${res.fileCount}개 파일 · 사진 ${res.embeddedPhotoCount}건 · 자필서명 ${res.embeddedSignatureCount}건 · 위·변조 검증 목록 포함) 편철 저장 완료!`,
       );
-      setDailyBriefingNotice(`${res.fileName} 중대재해처벌법 증빙 ZIP 패키지를 저장했습니다.`);
+      setDailyBriefingNotice(`${res.fileName} 법정 이행 증빙 패키지(ZIP)를 저장했습니다.`);
       triggerToast(`📦 ${res.fileName} 증빙 패키지(${res.fileCount}파일) 편철 완료`);
     } catch (err) {
       setComplianceNotice(err instanceof Error ? err.message : '증빙 패키지 편철 중 확인이 필요합니다.');
@@ -1438,7 +1439,7 @@ const SafetyNexus: React.FC<Props> = ({
   const surface = <main role={immersive ? 'dialog' : undefined} aria-modal={immersive ? true : undefined} className={'safety-nexus' + (immersive ? ' is-immersive' : '')} data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} data-workspace-role={effectiveRole} data-reduced-motion={reduced ? 'true' : 'false'} data-motion-paused={paused ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크">
     <div className="nexus-background" aria-hidden="true" />
     <header className="nexus-header">
-      <div className="nexus-brand"><span className="nexus-symbol">Ψ</span><div><small>PSI · 골조 3D 안전지능</small><h1>SAFETY <b>NEXUS</b></h1></div></div>
+      <div className="nexus-brand"><span className="nexus-symbol"><BrandPhilosophyLogo variant="gold" className="h-9 w-9" /></span><div><small>PSI · 골조 3D 안전지능</small><h1>SAFETY <b>NEXUS</b></h1></div></div>
       <div className="nexus-header-nav-tabs" role="tablist" aria-label="안전지능 빠른 작업 전환">
         {effectiveRole === 'hq' ? (
           <>
@@ -2209,6 +2210,38 @@ const SafetyNexus: React.FC<Props> = ({
                 className={'nexus-constellation-arc' + (arc.front ? ' is-front' : '')}
               />
             ))}
+            {projectedNodes.map((proj, idx) => {
+              const topic = layerNodes[idx];
+              if (!topic || !proj) return null;
+              const isSelected = safeActive === idx;
+              const isHovered = hoveredNodeIdx === idx;
+              const dx = proj.svgX - proj.surfaceSvgX;
+              const dy = proj.svgY - proj.surfaceSvgY;
+              const elbowX = Math.round(proj.surfaceSvgX + dx * 0.58);
+              const elbowY = Math.round(proj.surfaceSvgY + dy * 0.58);
+              return (
+                <g
+                  key={`hud-leader-${orbitLayer}-${topic.index}`}
+                  className={
+                    'nexus-hud-leader' +
+                    (isSelected ? ' is-selected' : '') +
+                    (isHovered ? ' is-hovered' : '') +
+                    (proj.isFront ? ' is-front' : ' is-back')
+                  }
+                  data-tone={topic.tone}
+                >
+                  <path
+                    d={`M${proj.surfaceSvgX} ${proj.surfaceSvgY} L${elbowX} ${elbowY} L${proj.svgX} ${proj.svgY}`}
+                  />
+                  <circle
+                    cx={proj.surfaceSvgX}
+                    cy={proj.surfaceSvgY}
+                    r={isSelected ? 4.2 : proj.isFront ? 3 : 2.1}
+                    className="nexus-hud-anchor-dot"
+                  />
+                </g>
+              );
+            })}
             <path className="nexus-tether-glow" d={dynamicFocusPath} />
             <path key={`${orbitLayer}-${selected.index}`} className={'nexus-tether-core tone-' + selected.tone} d={dynamicFocusPath} />
             {detailBridgePath && !isMobileViewport && (
@@ -2590,10 +2623,10 @@ const SafetyNexus: React.FC<Props> = ({
               📽️ 대표이사 브리핑 PPTX 저장
             </button>
             <button type="button" onClick={() => void handleDownloadComplianceZip()}>
-              📦 중대재해처벌법 증빙 ZIP
+              📦 법정 이행 증빙 패키지 (ZIP)
             </button>
             <button type="button" onClick={() => onNavigateToPage('sapa-defense-center')}>
-              🛡️ 중대재해 방어 카드 센터 →
+              🛡️ 안전보건 이행체계 센터 →
             </button>
           </div>
         </div>
@@ -2879,11 +2912,11 @@ const SafetyNexus: React.FC<Props> = ({
           <div className="nexus-metrics-list">{METRICS.map(s => <div className="nexus-metric" key={s[0]}><span>{s[0]} <i /></span><strong>{s[1]}</strong><small>{s[2]}</small></div>)}</div>
         </section>
         <ScoreMetricEvidencePanel records={filteredRecords} scopeLabel={`${filterMonth || '전체 작성기간'} · ${filterTrade || '전체 공종'}`} asOf={followup.asOfDate} loadState={loadState} onOpenRecord={onOpenRecord} />
-        <section className="nexus-compliance-panel" aria-label="중대재해처벌법 반기·월간 법적 이행 증빙 편철 센터">
+        <section className="nexus-compliance-panel" aria-label="안전보건 확보의무 반기·월간 법적 이행 증빙 편철 센터">
           <div className="nexus-3axis-bridge-head">
             <div>
-              <span className="nexus-3axis-kicker">중대재해처벌법 증빙 보관 · 위·변조 검증 목록 포함</span>
-              <h3>📦 중대재해처벌법 반기·월간 법적 이행 증빙 패키지 1클릭 편철</h3>
+              <span className="nexus-3axis-kicker">안전보건 확보의무 증빙 보관 · 위·변조 검증 목록 포함</span>
+              <h3>📦 안전보건 확보의무 반기·월간 법적 이행 증빙 패키지 1클릭 편철</h3>
               <p className="nexus-3axis-case-row-meta">
                 시정조치·작업중지 이력, 본사 검증 건설기계 점검 사진 원본, 12개국어 교육 자필 서명 이미지, 순회점검·사고조사 승인 기록을 단일 ZIP 파일로 묶습니다.
               </p>

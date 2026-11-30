@@ -234,8 +234,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="psi-sidebar psi-sidebar-surface flex h-full w-[248px] shrink-0 flex-col border-r text-slate-800 transition-colors dark:text-slate-100">
             <div className="psi-sidebar-brand border-b border-slate-200 px-5 pb-4 pt-5 dark:border-slate-800/80">
                 <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-slate-900 bg-[#102a43] p-1.5 text-white dark:border-sky-300/20 dark:bg-sky-400/15">
-                        <BrandPhilosophyLogo className="h-7 w-7" />
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/75 p-1 shadow-sm backdrop-blur-md dark:border-sky-300/20 dark:bg-slate-900/60">
+                        <BrandPhilosophyLogo variant="sapphire" className="h-9 w-9" />
                     </div>
                     <div>
                         <p className="psi-sidebar-brand-eyebrow">SAFETY INTELLIGENCE</p>
@@ -363,7 +363,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             {nexusAuthority === 'hq' ? '본사 · 경영진' : '현장 관리자'}
                         </p>
                         <p className="psi-small-note">
-                            {nexusAuthority === 'hq' ? '안전지능 · 방어결재 모드' : '현장 실행 · 점검 모드'}
+                            {nexusAuthority === 'hq' ? '안전지능 · 경영결재 모드' : '현장 실행 · 점검 모드'}
                         </p>
                     </div>
                 </div>

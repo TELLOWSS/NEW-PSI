@@ -560,7 +560,7 @@ export const BackdropSkinStudio: React.FC = () => {
                                         PSI GLASS CONTRAST PREVIEW
                                     </p>
                                     <p className="mt-1 text-sm font-black text-slate-950 dark:text-white">
-                                        {selectedScopeMeta.label} 안전지표 · 중대재해 방어 현황
+                                        {selectedScopeMeta.label} 안전지표 · 안전보건 이행 현황
                                     </p>
                                     <p className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
                                         유리 반투명 카드 위 본문 대비와 베일 가독성을 실시간으로 확인합니다.

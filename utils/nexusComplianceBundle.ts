@@ -353,10 +353,10 @@ export const buildNexusComplianceBundle = async (
 
   if (input.defenseCards && input.defenseCards.length > 0) {
     entries.push({
-      name: '05_시행령4조_9대방어카드_이행대장.csv',
+      name: '05_시행령4조_9대의무이행_이행대장.csv',
       data: encoder.encode(
         toCsv(
-          ['현장ID', '현장명', '카드ID', '법적근거', '루틴주기', '방어상태', '기한', '결재라인', '대표이사지시', '무결성해시', '봉인일시'],
+          ['현장ID', '현장명', '항목ID', '법적근거', '루틴주기', '이행상태', '기한', '결재라인', '대표이사지시', '무결성해시', '봉인일시'],
           input.defenseCards.map(c => [
             c.siteId,
             c.siteName,

@@ -5,6 +5,8 @@ import {
   type SapaGovernanceMode,
 } from './sapaDefenseLedger';
 
+const PSI_REPORT_EMBLEM_SVG = `<svg width="32" height="32" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;" aria-hidden="true"><path d="M24 3L41 10.5L42.5 25.5C42.5 34.8 34.6 42.1 24 45C13.4 42.1 5.5 34.8 5.5 25.5L7 10.5L24 3Z" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/><path d="M24 14.5V35.5M14.5 18C14.5 25.8 18.7 29.4 24 29.4C29.3 29.4 33.5 25.8 33.5 18M20.5 35.5H27.5" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/><path d="M24 9.6L26.5 12.3L24 15L21.5 12.3L24 9.6Z" fill="#0f172a"/></svg>`;
+
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -85,7 +87,7 @@ export const openSapaDefenseSummaryPrint = (params: {
     sealedCards.length === 0
       ? '<p style="color:#475569;">아직 기록된 경영책임자 보고·지시 내역이 없습니다.</p>'
       : `<table>
-          <thead><tr><th>일시</th><th>현장</th><th>방어 조항</th><th>경영책임자 확인·지시 내용</th><th>무결성 해시</th></tr></thead>
+          <thead><tr><th>일시</th><th>현장</th><th>의무 조항</th><th>경영책임자 확인·지시 내용</th><th>무결성 해시</th></tr></thead>
           <tbody>
             ${sealedCards
               .map(
@@ -102,23 +104,26 @@ export const openSapaDefenseSummaryPrint = (params: {
         </table>`;
 
   const body = `
-    <h1>중대재해처벌법 안전·보건 확보의무 이행 방어 요약서</h1>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      ${PSI_REPORT_EMBLEM_SVG}
+      <h1 style="margin:0;">산업안전보건 · 중대재해처벌법 안전보건 확보의무 이행 요약서</h1>
+    </div>
     <div class="meta-bar">
       <span><b>대상 범위:</b> ${escapeHtml(params.siteScopeLabel)}</span>
       <span><b>기준일:</b> ${escapeHtml(params.asOfDate)}</span>
       <span><b>운영 체계:</b> ${params.mode === 'erp_bridge' ? 'Stage 1 (ERP 연계·공존)' : 'Stage 2 (PSI 단독 안전결재)'}</span>
-      <span><b>제출 용도:</b> 경영책임자 보고본 · 노동부 감독 · 사법 방어 참고</span>
+      <span><b>제출 용도:</b> 경영책임자 보고본 · 정기 이행 점검 · 법정 증빙</span>
     </div>
     <div class="kpi-row">
-      <div class="kpi-box"><small>방어 준비율</small><strong>${params.summary.defenseReadinessPct}%</strong></div>
+      <div class="kpi-box"><small>확보의무 이행률</small><strong>${params.summary.defenseReadinessPct}%</strong></div>
       <div class="kpi-box"><small>이행·봉인 완료</small><strong>${params.summary.greenCount} / ${params.summary.totalCells}건</strong></div>
       <div class="kpi-box"><small>ERP 문서 연계</small><strong>${params.summary.erpConnectedCount}건</strong></div>
-      <div class="kpi-box"><small>취약·누락 경보</small><strong>${params.summary.redCount + params.summary.yellowCount}건</strong></div>
+      <div class="kpi-box"><small>보완·기한 확인</small><strong>${params.summary.redCount + params.summary.yellowCount}건</strong></div>
     </div>
-    <h2>1. 시행령 제4조 제1호~제9호 현장별 방어 카드 현황</h2>
+    <h2>1. 시행령 제4조 제1호~제9호 현장별 의무 이행 현황</h2>
     <table>
       <thead>
-        <tr><th>현장명</th><th>방어 카드 (법적 근거)</th><th>루틴 주기</th><th>방어 상태</th><th>ERP 결재 연계</th><th>요약 / 대표이사 지시</th><th>SHA-256 봉인</th></tr>
+        <tr><th>현장명</th><th>의무 이행 항목 (법적 근거)</th><th>루틴 주기</th><th>이행 상태</th><th>ERP 결재 연계</th><th>요약 / 대표이사 지시</th><th>SHA-256 봉인</th></tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
@@ -130,7 +135,7 @@ export const openSapaDefenseSummaryPrint = (params: {
       <div class="sign-cell"><small>최종 확인 · 경영책임자 (대표이사)</small><b>서명:</b> ___________________</div>
     </div>`;
 
-  openPrintSheetWindow(`PSI_중대재해방어요약서_${params.asOfDate}`, body);
+  openPrintSheetWindow(`PSI_안전보건이행요약서_${params.asOfDate}`, body);
 };
 
 export const openErpAttachmentSummaryPrint = (card: SapaDefenseHydratedCard, asOfDate: string) => {
@@ -144,7 +149,10 @@ export const openErpAttachmentSummaryPrint = (card: SapaDefenseHydratedCard, asO
       : '';
 
   const body = `
-    <h1>[ERP 기안 첨부용] PSI 현장 안전보건 방어 증빙 요약지</h1>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      ${PSI_REPORT_EMBLEM_SVG}
+      <h1 style="margin:0;">[ERP 기안 첨부용] PSI 현장 안전보건 확보의무 이행 증빙 요약지</h1>
+    </div>
     <div class="meta-bar">
       <span><b>현장명:</b> ${escapeHtml(card.siteName)}</span>
       <span><b>해당 조항:</b> ${escapeHtml(card.spec.legalBasis)} (${escapeHtml(card.spec.title)})</span>
