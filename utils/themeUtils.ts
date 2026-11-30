@@ -1,3 +1,5 @@
+import { initBackdropSkinEarly } from './backdropSkinUtils';
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -159,4 +161,5 @@ export function initThemeEarly(): void {
     applyTheme(getStoredTheme());
     applySunlightMode(getSunlightMode());
     applyMotionPaused(getMotionPaused());
+    initBackdropSkinEarly();
 }

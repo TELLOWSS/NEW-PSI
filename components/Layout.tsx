@@ -3,6 +3,7 @@ import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
 import { AppShell } from './shell/AppShell';
 import { TopBar } from './shell/TopBar';
+import { BackdropSkinPopover } from './shell/BackdropSkinPopover';
 import { PageHeader } from './shell/PageHeader';
 import { ConnectedPageDecisionBanner } from './shell/ConnectedPageDecisionBanner';
 import { PsiUniversalInspectorDrawer } from './shell/PsiUniversalInspectorDrawer';
@@ -687,6 +688,21 @@ export const Layout: React.FC<LayoutProps> = ({
                     onToggleMotionPaused={handleToggleMotionPaused}
                     onOpenQuickJump={currentPage !== 'safety-nexus' ? () => setIsQuickJumpOpen(true) : undefined}
                     onGoToDashboard={currentPage !== 'safety-nexus' && currentPage !== 'dashboard' ? handleGoToDashboard : undefined}
+                    skinSwitcher={
+                        <BackdropSkinPopover
+                            isDark={isDark}
+                            authority={nexusAuthority}
+                            onOpenSkinSettings={() => {
+                                handlePageChange('settings');
+                                window.setTimeout(() => {
+                                    document.getElementById('settings-backdrop-skin')?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'start',
+                                    });
+                                }, 140);
+                            }}
+                        />
+                    }
                     controls={
                         <div className="flex items-center gap-1">
                             {isSettingsPage && (

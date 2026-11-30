@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { getDefaultUiCompositionConfig, applySidebarComposition } from '../utils/uiCompositionConfig';
 import { getProductGroupLabel, getRouteMeta, shouldShowPageHeader } from '../config/routeMeta';
 import { getStoredTheme } from '../utils/themeUtils';
+import { getStoredBackdropSkin } from '../utils/backdropSkinUtils';
 import type { Page } from '../types';
 
 afterEach(() => {
@@ -90,9 +91,20 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(glassCss).toContain('.si-workspace.si-refresh');
     });
 
-    it('defaults first-time visitors to light theme so translucent crystal glass appears cleanly on launch', () => {
+    it('defaults first-time visitors to light theme and blueprint backdrop skin with FOUC and studio UI controls', () => {
         vi.stubGlobal('localStorage', { getItem: () => null });
         expect(getStoredTheme()).toBe('light');
+        expect(getStoredBackdropSkin()).toBe('blueprint');
+
+        const htmlSource = readSource('index.html');
+        const popoverSource = readSource('components/shell/BackdropSkinPopover.tsx');
+        const studioSource = readSource('components/settings/BackdropSkinStudio.tsx');
+
+        expect(htmlSource).toContain('psi_backdrop_skin_v1');
+        expect(htmlSource).toContain("dataset.psiBackdropSkin = skin");
+        expect(popoverSource).toContain('BACKDROP_SKINS');
+        expect(studioSource).toContain('data-psi-hq-backdrop-panel="true"');
+        expect(studioSource).toContain('data-psi-field-backdrop-readonly="true"');
     });
 
     it('wires Option A unified home and 3 glassmorphism hubs in App.tsx and exposes role switching in Sidebar/Layout', () => {

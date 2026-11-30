@@ -18,6 +18,7 @@ interface TopBarProps {
     onToggleMotionPaused?: () => void;
     onOpenQuickJump?: () => void;
     patentBadge?: React.ReactNode;
+    skinSwitcher?: React.ReactNode;
     controls?: React.ReactNode;
     statusLabel?: string;
     onGoToDashboard?: () => void;
@@ -39,6 +40,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     onToggleMotionPaused,
     onOpenQuickJump,
     patentBadge,
+    skinSwitcher,
     controls,
     statusLabel = '관리자 확인 기준',
     onGoToDashboard,
@@ -156,6 +158,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                         )}
                         <span className="hidden text-xs font-bold md:inline">{themeLabel}</span>
                     </button>
+
+                    {skinSwitcher}
 
                     {onToggleMotionPaused && (
                         <button

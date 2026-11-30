@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Page, WorkerRecord } from '../types';
 import { filterLoadedNexusRecords, sliceLoadedNexusRecords } from '../utils/safetyNexusViewModel';
+import { setActiveBackdropSiteId } from '../utils/backdropSkinUtils';
 import { buildMonthlyFieldFollowupSummary, collectMonthlyFollowupCases, getKoreanCalendarDay } from '../utils/monthlyFieldFollowup';
 import { buildPracticeVerificationSummary, collectOverduePracticeRechecks, PRACTICE_RESULT_LABELS } from '../utils/practiceVerification';
 import { FOLLOWUP_STATUS_LABELS } from '../utils/workerRiskFollowup';
@@ -788,6 +789,10 @@ const SafetyNexus: React.FC<Props> = ({
     const allowed = getAllowedDecisionPersonas(effectiveRole);
     setDecisionPersona(prev => (allowed.includes(prev) ? prev : allowed[0]));
   }, [effectiveRole]);
+  useEffect(() => {
+    const activeSiteForBackdrop = effectiveRole === 'hq' ? hqSelectedSiteId : effectiveFieldSiteId;
+    setActiveBackdropSiteId(activeSiteForBackdrop);
+  }, [effectiveRole, hqSelectedSiteId, effectiveFieldSiteId]);
   useEffect(() => {
     const syncPipeline = () => setPipelineCases(readNexusPipelineCases());
     const syncTraining = () => setTrainingCampaigns(readExecutiveTrainingCampaigns());

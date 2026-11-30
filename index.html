@@ -15,14 +15,39 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>PSI | 위험성평가 안전 운영 플랫폼</title>
-    <!-- FOUC 방지: 렌더 전 다크모드 클래스 적용 -->
+    <!-- FOUC 방지: 렌더 전 다크모드 클래스 및 배경 스킨 적용 -->
     <script>
         (function () {
             try {
                 var m = localStorage.getItem('psi_theme_mode');
                 if (m === 'dark') { document.documentElement.classList.add('dark'); }
                 else if (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.classList.add('dark'); }
-            } catch(e) {}
+                var validSkins = ['blueprint', 'porcelain', 'champagne', 'aurora', 'minimal', 'custom-photo'];
+                var s = localStorage.getItem('psi_backdrop_skin_v1');
+                var skin = validSkins.indexOf(s) !== -1 ? s : 'blueprint';
+                var auth = localStorage.getItem('psi_nexus_workspace_authority_v1') === 'field' ? 'field' : 'hq';
+                var activeSite = localStorage.getItem('psi_nexus_active_site_v1') || '';
+                var rawHq = localStorage.getItem('psi_hq_site_backdrops_v1');
+                var hasPhoto = false;
+                var lockField = false;
+                if (rawHq) {
+                    var cfg = JSON.parse(rawHq);
+                    if (cfg && typeof cfg === 'object') {
+                        lockField = Boolean(cfg.lockFieldToHqPhoto);
+                        var siteMap = cfg.siteOverrides || {};
+                        var siteAsset = activeSite && siteMap[activeSite];
+                        hasPhoto = Boolean((siteAsset && siteAsset.dataUrl) || (cfg.companyDefault && cfg.companyDefault.dataUrl));
+                    }
+                }
+                if (auth === 'field' && lockField && hasPhoto) {
+                    skin = 'custom-photo';
+                } else if (skin === 'custom-photo' && !hasPhoto) {
+                    skin = 'blueprint';
+                }
+                document.documentElement.dataset.psiBackdropSkin = skin;
+            } catch(e) {
+                document.documentElement.dataset.psiBackdropSkin = 'blueprint';
+            }
         })();
     </script>
     <script>
