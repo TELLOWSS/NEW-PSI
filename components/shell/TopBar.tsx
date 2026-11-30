@@ -72,7 +72,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         || (currentPageTitle.endsWith('계도 리포트') ? currentPageTitle.replace(' 리포트', '') : currentPageTitle);
 
     return (
-        <header className="psi-topbar z-10 shrink-0 border-b text-slate-900 backdrop-blur transition-colors dark:text-slate-100 no-print">
+        <header className="psi-topbar z-40 shrink-0 border-b text-slate-900 backdrop-blur transition-colors dark:text-slate-100 no-print">
             <div className="mx-auto px-3 sm:px-6 lg:px-8">
                 <div className="flex min-h-16 items-center gap-1.5 py-2 sm:gap-2">
                     {!onGoToDashboard ? (

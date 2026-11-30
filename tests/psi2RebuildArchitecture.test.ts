@@ -69,9 +69,11 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(glassCss).toContain('@media print');
     });
 
-    it('provides crisp SVG prism refraction backdrop, optical lens filter, and cursor specular light', () => {
+    it('provides crisp SVG prism refraction backdrop, optical lens filter, cursor specular light, and harmonized UX rules', () => {
         const bgSource = readSource('components/shell/ShellBackground.tsx');
         const shellSource = readSource('components/shell/AppShell.tsx');
+        const topBarSource = readSource('components/shell/TopBar.tsx');
+        const glassCss = readSource('styles/psi-glassmorphism.css');
 
         expect(bgSource).toContain('id="psi-liquid-glass-lens"');
         expect(bgSource).toContain('feDisplacementMap');
@@ -80,6 +82,12 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(shellSource).toContain("setProperty('--gx'");
         expect(shellSource).toContain("setProperty('--gy'");
         expect(shellSource).toContain('data-glass-lit');
+
+        expect(topBarSource).toContain('z-40');
+        expect(glassCss).toContain('[role="dialog"][aria-label="전체 메뉴"] .psi-sidebar-surface');
+        expect(glassCss).toContain('.psi-connected-decision-shell');
+        expect(glassCss).toContain('.safety-nexus[data-nexus-theme="light"]');
+        expect(glassCss).toContain('.si-workspace.si-refresh');
     });
 
     it('defaults first-time visitors to light theme so translucent crystal glass appears cleanly on launch', () => {

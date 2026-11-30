@@ -27,25 +27,19 @@
     --psi-prism-4: #14b8a6;
     --psi-prism-gold: #e8b04b;
 
-    --psi-glass-g1-grad: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.58) 0%,
-        rgba(255, 255, 255, 0.24) 44%,
-        rgba(255, 255, 255, 0.16) 66%,
-        rgba(255, 255, 255, 0.44) 100%
-    );
-    --psi-glass-g2-grad: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.52) 0%,
-        rgba(255, 255, 255, 0.22) 46%,
-        rgba(255, 255, 255, 0.15) 68%,
-        rgba(255, 255, 255, 0.38) 100%
-    );
-    --psi-glass-g3-grad: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.40) 0%,
-        rgba(255, 255, 255, 0.18) 100%
-    );
+    --psi-glass-g1-grad: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.58) 0%,
+            rgba(255, 255, 255, 0.24) 44%,
+            rgba(255, 255, 255, 0.16) 66%,
+            rgba(255, 255, 255, 0.44) 100%);
+    --psi-glass-g2-grad: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.52) 0%,
+            rgba(255, 255, 255, 0.22) 46%,
+            rgba(255, 255, 255, 0.15) 68%,
+            rgba(255, 255, 255, 0.38) 100%);
+    --psi-glass-g3-grad: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.40) 0%,
+            rgba(255, 255, 255, 0.18) 100%);
 
     --psi-glass-g1: rgba(255, 255, 255, 0.38);
     --psi-glass-g2: rgba(255, 255, 255, 0.32);
@@ -94,25 +88,19 @@ html.dark .psi-app-shell.psi-platform-field-canvas {
     --psi-prism-4: #10b981;
     --psi-prism-gold: #f5bf50;
 
-    --psi-glass-g1-grad: linear-gradient(
-        135deg,
-        rgba(22, 46, 76, 0.58) 0%,
-        rgba(12, 26, 46, 0.34) 46%,
-        rgba(10, 22, 40, 0.28) 68%,
-        rgba(20, 42, 70, 0.48) 100%
-    );
-    --psi-glass-g2-grad: linear-gradient(
-        135deg,
-        rgba(20, 44, 74, 0.52) 0%,
-        rgba(11, 25, 44, 0.30) 48%,
-        rgba(10, 22, 40, 0.26) 70%,
-        rgba(18, 38, 64, 0.44) 100%
-    );
-    --psi-glass-g3-grad: linear-gradient(
-        135deg,
-        rgba(255, 255, 255, 0.12) 0%,
-        rgba(255, 255, 255, 0.05) 100%
-    );
+    --psi-glass-g1-grad: linear-gradient(135deg,
+            rgba(22, 46, 76, 0.58) 0%,
+            rgba(12, 26, 46, 0.34) 46%,
+            rgba(10, 22, 40, 0.28) 68%,
+            rgba(20, 42, 70, 0.48) 100%);
+    --psi-glass-g2-grad: linear-gradient(135deg,
+            rgba(20, 44, 74, 0.52) 0%,
+            rgba(11, 25, 44, 0.30) 48%,
+            rgba(10, 22, 40, 0.26) 70%,
+            rgba(18, 38, 64, 0.44) 100%);
+    --psi-glass-g3-grad: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(255, 255, 255, 0.05) 100%);
 
     --psi-glass-g1: rgba(14, 30, 52, 0.42);
     --psi-glass-g2: rgba(14, 30, 52, 0.36);
@@ -212,7 +200,7 @@ html.dark .psi-glass-grain {
         margin-bottom: 10px;
     }
 
-    .psi-app-shell.psi-platform-field-canvas > footer {
+    .psi-app-shell.psi-platform-field-canvas>footer {
         left: 272px;
         right: 12px;
         bottom: 10px;
@@ -241,12 +229,10 @@ html.dark .psi-glass-grain {
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.24s ease;
-    background: radial-gradient(
-        340px circle at var(--gx, 50%) var(--gy, 25%),
-        var(--psi-glass-lit-color) 0%,
-        rgba(255, 255, 255, 0.08) 42%,
-        transparent 72%
-    );
+    background: radial-gradient(340px circle at var(--gx, 50%) var(--gy, 25%),
+            var(--psi-glass-lit-color) 0%,
+            rgba(255, 255, 255, 0.08) 42%,
+            transparent 72%);
     z-index: 0;
 }
 
@@ -254,7 +240,7 @@ html.dark .psi-glass-grain {
     opacity: 1;
 }
 
-.psi-platform-field-canvas :is(.psi-topbar, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel) > * {
+.psi-platform-field-canvas :is(.psi-topbar, .psi-glass-hub-bar, .sapa-hero-header, .sapa-kpi-card, .sapa-matrix-panel, .psi-enterprise-panel)>* {
     position: relative;
     z-index: 1;
 }
@@ -262,6 +248,7 @@ html.dark .psi-glass-grain {
 /* Floating TopBar + Apple Liquid Glass Lens Refraction (G1) */
 .psi-platform-field-canvas .psi-topbar {
     position: relative;
+    z-index: 40;
     background: var(--psi-glass-g1-grad) !important;
     backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
     -webkit-backdrop-filter: blur(20px) saturate(195%) brightness(1.04);
@@ -293,14 +280,31 @@ html.dark .psi-glass-grain {
 }
 
 .psi-platform-field-canvas .psi-operator-menu > div {
-    background: var(--psi-glass-g1-grad);
-    backdrop-filter: blur(26px) saturate(200%) brightness(1.04);
-    -webkit-backdrop-filter: blur(26px) saturate(200%) brightness(1.04);
+    z-index: 70;
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.94) 0%, rgba(242, 248, 255, 0.90) 100%) !important;
+    backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
+    -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.03);
     border-top: 1px solid var(--psi-glass-rim-top);
     border-left: 1px solid var(--psi-glass-rim-left);
     border-right: 1px solid var(--psi-glass-rim-right);
     border-bottom: 1px solid var(--psi-glass-rim-bottom);
     box-shadow: var(--psi-glass-shadow);
+}
+
+html.dark .psi-platform-field-canvas .psi-operator-menu > div {
+    background: linear-gradient(150deg, rgba(11, 25, 44, 0.94) 0%, rgba(8, 19, 34, 0.90) 100%) !important;
+}
+
+/* Mobile Sidebar Drawer High-Legibility Glass Sheet */
+.psi-platform-field-canvas [role="dialog"][aria-label="전체 메뉴"] .psi-sidebar-surface {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 247, 255, 0.90) 100%) !important;
+    backdrop-filter: blur(28px) saturate(190%);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    border-radius: 0 24px 24px 0;
+}
+
+html.dark .psi-platform-field-canvas [role="dialog"][aria-label="전체 메뉴"] .psi-sidebar-surface {
+    background: linear-gradient(155deg, rgba(11, 25, 44, 0.95) 0%, rgba(8, 20, 36, 0.92) 100%) !important;
 }
 
 /* Floating Sidebar + Diagonal Crystal Glare (G1) */
@@ -315,16 +319,16 @@ html.dark .psi-glass-grain {
     box-shadow: var(--psi-glass-shadow);
 }
 
-.psi-platform-field-canvas .psi-sidebar > div:first-child {
+.psi-platform-field-canvas .psi-sidebar>div:first-child {
     background: linear-gradient(155deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08)) !important;
     border-bottom: 1px solid var(--psi-glass-rim-bottom);
 }
 
-html.dark .psi-platform-field-canvas .psi-sidebar > div:first-child {
+html.dark .psi-platform-field-canvas .psi-sidebar>div:first-child {
     background: linear-gradient(155deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.02)) !important;
 }
 
-.psi-platform-field-canvas .psi-sidebar > div:last-child {
+.psi-platform-field-canvas .psi-sidebar>div:last-child {
     background: var(--psi-glass-g3-grad) !important;
     border-top: 1px solid var(--psi-glass-rim-top);
 }
@@ -400,11 +404,12 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     background: var(--psi-glass-g1-grad) !important;
 }
 
-/* G2 Glass Panels & Double-Bevel Rims */
+/* G2 Glass Panels & Double-Bevel Rims (including ConnectedPageDecisionBanner) */
 .psi-platform-field-canvas .psi-enterprise-panel,
 .psi-platform-field-canvas .psi-industrial-panel,
 .psi-platform-field-canvas .psi-page-header,
-.psi-platform-field-canvas .psi-decision-banner {
+.psi-platform-field-canvas .psi-decision-banner,
+.psi-platform-field-canvas .psi-connected-decision-shell {
     background: var(--psi-glass-g2-grad) !important;
     backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
     -webkit-backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
@@ -420,8 +425,74 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     border-radius: 20px;
 }
 
+/* Harmonized Glass Coverage for SafetyNexus Light Mode (leaving 3D .nexus-stage untouched) */
+.psi-platform-field-canvas .safety-nexus[data-nexus-theme="light"],
+.psi-platform-field-canvas .safety-nexus[data-nexus-theme="light"] .nexus-background {
+    background: transparent !important;
+}
+
+.psi-platform-field-canvas .safety-nexus[data-nexus-theme="light"] :is(.nexus-header, .nexus-priority-summary, .nexus-priority-drawer, .nexus-context-rail, .nexus-hq-morning-bar, .nexus-field-morning-bar, .nexus-aside, .nexus-detail, .nexus-visual) {
+    background: var(--psi-glass-g2-grad) !important;
+    backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
+    -webkit-backdrop-filter: blur(20px) saturate(190%) brightness(1.03);
+    border-top-color: var(--psi-glass-rim-top) !important;
+    border-left-color: var(--psi-glass-rim-left) !important;
+    border-right-color: var(--psi-glass-rim-right) !important;
+    border-bottom-color: var(--psi-glass-rim-bottom) !important;
+    box-shadow: var(--psi-glass-shadow) !important;
+}
+
+.psi-platform-field-canvas .safety-nexus[data-nexus-theme="light"] :is(.nexus-detail-checkpoints, .nexus-detail-signals > div, .nexus-elevation-map, .nexus-record-count, .nexus-seed-panel) {
+    background: var(--psi-glass-g3-grad) !important;
+    backdrop-filter: blur(12px) saturate(170%);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+}
+
+/* Harmonized Glass Coverage for SafetyInspector (excluding printable .si-report) */
+.psi-app-shell.psi-platform-field-canvas .si-workspace.si-refresh {
+    --fc-paper: rgba(255, 255, 255, 0.46);
+    --fc-soft: rgba(255, 255, 255, 0.30);
+    --si-surface: var(--fc-paper);
+    --si-soft: var(--fc-soft);
+}
+
+html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace.si-refresh {
+    --fc-paper: rgba(14, 30, 52, 0.46);
+    --fc-soft: rgba(255, 255, 255, 0.08);
+    --si-surface: var(--fc-paper);
+    --si-soft: var(--fc-soft);
+}
+
+.psi-platform-field-canvas .si-workspace.si-refresh :is(.si-quick-tabs, .si-entry-card, .si-start-card, .si-quick-input, .si-quick-answer, .si-legal-card, .si-quick-findings > section, .si-input-recap, .si-inspection-context, .si-workspace-tabs > button, .si-start-grid > article, .si-mode-card):not(.si-report):not(.si-report *) {
+    background: var(--psi-glass-g2-grad) !important;
+    backdrop-filter: blur(18px) saturate(185%) brightness(1.02);
+    -webkit-backdrop-filter: blur(18px) saturate(185%) brightness(1.02);
+    border-top-color: var(--psi-glass-rim-top);
+    border-left-color: var(--psi-glass-rim-left);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
+/* Harmonized Glass Coverage for Accident Big-Data Hub */
+.psi-platform-field-canvas [data-psi-screen="accident-bigdata"] {
+    --ab-surface: rgba(255, 255, 255, 0.44);
+    --ab-surface-muted: rgba(255, 255, 255, 0.28);
+}
+
+html.dark .psi-platform-field-canvas [data-psi-screen="accident-bigdata"] {
+    --ab-surface: rgba(14, 30, 52, 0.46);
+    --ab-surface-muted: rgba(255, 255, 255, 0.07);
+}
+
+.psi-platform-field-canvas [data-psi-screen="accident-bigdata"] :is(.psi-ab-tabs, .psi-ab-card, .psi-ab-panel, .psi-ab-step, .psi-ab-steps, section:not(.psi-ab-hero), article) {
+    backdrop-filter: blur(18px) saturate(185%) brightness(1.02);
+    -webkit-backdrop-filter: blur(18px) saturate(185%) brightness(1.02);
+    border-top-color: var(--psi-glass-rim-top);
+    border-left-color: var(--psi-glass-rim-left);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
 /* Promote Interior White Card Containers to Diagonal Frosted Crystal Glass */
-.psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
+.psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.si-report):not(.si-report *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
     background: var(--psi-glass-g2-grad) !important;
     backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
     -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
@@ -430,9 +501,9 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     box-shadow: var(--psi-glass-shadow-sm);
 }
 
-/* Smoked Crystal Hero Banners */
-.psi-platform-field-canvas .psi-ops-intro {
-    background: linear-gradient(125deg, rgba(16, 45, 62, 0.78) 0%, rgba(20, 71, 80, 0.74) 58%, rgba(18, 99, 88, 0.72) 100%) !important;
+/* Smoked Crystal Hero Banners across all hubs */
+.psi-platform-field-canvas :is(.psi-ops-intro, .psi-enterprise-hero, .si-hero, .psi-ab-hero) {
+    background: linear-gradient(125deg, rgba(16, 45, 62, 0.80) 0%, rgba(20, 71, 80, 0.76) 58%, rgba(18, 99, 88, 0.74) 100%) !important;
     backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     border-top: 1.5px solid rgba(255, 255, 255, 0.44) !important;
@@ -480,7 +551,7 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     border-radius: 18px;
 }
 
-.psi-glass-hub-bar > div {
+.psi-glass-hub-bar>div {
     min-width: 0;
     max-width: 100%;
 }
@@ -599,6 +670,7 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
 }
 
 @media (max-width: 720px) {
+
     .psi-glass-hub-bar,
     .psi-glass-hub-bar.is-compact-home-bar {
         padding: 10px 12px;
@@ -608,20 +680,16 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     .psi-glass-tabs {
         width: 100%;
         display: flex;
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .psi-glass-tabs::-webkit-scrollbar {
-        display: none;
+        flex-wrap: wrap;
+        overflow-x: visible;
     }
 
     .psi-glass-tab {
-        flex: 0 0 auto;
+        flex: 1 1 auto;
+        justify-content: center;
         min-height: 36px;
-        padding: 6px 11px;
-        font-size: 12px;
+        padding: 6px 9px;
+        font-size: 11.5px;
     }
 
     .psi-glass-pill-link {
@@ -642,12 +710,18 @@ html[data-psi-motion-paused="true"] .psi-app-shell ::before {
     display: none !important;
 }
 
-html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-glass-hub-bar),
-html.psi-sunlight .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-glass-hub-bar) {
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-connected-decision-shell, .psi-glass-hub-bar),
+html.psi-sunlight .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-connected-decision-shell, .psi-glass-hub-bar) {
     background: var(--psi-surface) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     border-color: var(--psi-border-strong) !important;
+}
+
+html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas :is(.safety-nexus[data-nexus-theme="light"] .nexus-aside, .safety-nexus[data-nexus-theme="light"] .nexus-detail, .safety-nexus[data-nexus-theme="light"] .nexus-visual, .si-workspace.si-refresh :is(.si-quick-tabs, .si-entry-card, .si-start-card, .si-quick-input), [data-psi-screen="accident-bigdata"] :is(.psi-ab-tabs, .psi-ab-card, .psi-ab-panel)) {
+    background: var(--psi-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -655,7 +729,7 @@ html.psi-sunlight .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi
         display: none !important;
     }
 
-    .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-glass-hub-bar) {
+    .psi-app-shell.psi-platform-field-canvas :is(.psi-topbar, .psi-sidebar-surface, .psi-mobile-nav, .psi-enterprise-panel, .psi-industrial-panel, .psi-page-header, .psi-decision-banner, .psi-connected-decision-shell, .psi-glass-hub-bar) {
         background: var(--psi-surface) !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
