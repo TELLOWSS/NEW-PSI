@@ -19,6 +19,7 @@ import { detectOcrSourceMimeType } from '../utils/ocrGatewayPayload';
 import { normalizeOcrRecordMetadata } from '../utils/ocrRecordNormalization';
 import { PSI_FORM_MASTER_PROMPT_BLOCK } from '../config/psiFormMaster';
 import { applyOcrDocumentGate, normalizeOcrDocumentMetadata } from '../utils/ocrDocumentValidation';
+import { normalizePsiRa02Metadata } from '../utils/psiRa02V22';
 import {
     calibrateScoreBreakdown,
     enforceBreakdownDrivenScore,
@@ -550,26 +551,33 @@ const evaluateChangedPsiFormCoverage = (record: Pick<WorkerRecord, 'filename' | 
         ...answers.flatMap((answer) => [answer.questionNumber, answer.answerText, answer.koreanTranslation, answer.nativeTranslation]),
     ].filter(Boolean).join(' ').toLowerCase();
 
+    const isRa02FourQuestion =
+        searchableText.includes('psi-ra-02') ||
+        /rev\.?\s*2\.2|v2\.2/.test(searchableText);
     const looksLikeChangedPsiForm =
+        isRa02FourQuestion ||
         searchableText.includes('new-psi') ||
         searchableText.includes('psi-ra-01') ||
         /\bq[1-5]\b/i.test(searchableText);
 
     const present = new Set<number>();
     answers.forEach((answer, index) => {
-        const questionNumber = normalizeQuestionNumber(answer.questionNumber) ?? (index >= 0 && index < 5 ? index + 1 : null);
+        const questionNumber = normalizeQuestionNumber(answer.questionNumber) ?? (index >= 0 && index < (isRa02FourQuestion ? 4 : 5) ? index + 1 : null);
         if (questionNumber && getHandwrittenAnswerText(answer).length >= 2) {
             present.add(questionNumber);
         }
     });
 
-    const presentQuestions = REQUIRED_CHANGED_PSI_QUESTIONS.filter((questionNumber) => present.has(questionNumber));
-    const missingQuestions = REQUIRED_CHANGED_PSI_QUESTIONS.filter((questionNumber) => !present.has(questionNumber));
+    const requiredQuestions = isRa02FourQuestion ? [1, 2, 3, 4] : REQUIRED_CHANGED_PSI_QUESTIONS;
+    const presentQuestions = requiredQuestions.filter((questionNumber) => present.has(questionNumber));
+    const missingQuestions = requiredQuestions.filter((questionNumber) => !present.has(questionNumber));
     const isComplete = !looksLikeChangedPsiForm || missingQuestions.length === 0;
     const isAcceptable = !looksLikeChangedPsiForm || presentQuestions.length >= 4;
     const message = isComplete
-        ? '변경 PSI 양식 Q1~Q5 답변 추출 완료'
-        : `변경 PSI 양식 Q${missingQuestions.join(', Q')} 답변 추출 확인 필요`;
+        ? isRa02FourQuestion
+            ? 'PSI-RA-02 V2.2 4문항(Q1~Q4) 답변 추출 완료'
+            : '변경 PSI 양식 Q1~Q5 답변 추출 완료'
+        : `${isRa02FourQuestion ? 'PSI-RA-02 V2.2' : '변경 PSI 양식'} Q${missingQuestions.join(', Q')} 답변 추출 확인 필요`;
 
     return {
         looksLikeChangedPsiForm,
@@ -1694,13 +1702,13 @@ async function callGeminiWithRetry(
             ${PSI_FORM_MASTER_PROMPT_BLOCK}
             `;
 
-            const prompt = `건설현장 위험성평가 기록지(1안 기존·구형 수기 양식 또는 2안 NEW-PSI/PSI-RA-01 양식) 문서를 분석하십시오. 파일명: ${filenameHint || 'unknown'}.
-            [문서 유형 선확인 - 1안(기존/구형) · 2안(신형) 모두 허용]
+            const prompt = `건설현장 위험성평가 기록지(1안 기존·구형 수기 양식, 2안 NEW-PSI/PSI-RA-01 양식, V2.2 통합본 PSI-RA-02 Rev. 2.2) 문서를 분석하십시오. 파일명: ${filenameHint || 'unknown'}.
+            [문서 유형 선확인 - 1안(기존/구형) · 2안(신형) · V2.2(PSI-RA-02) 모두 허용]
             - 빛반사·그림자·손글씨만으로 문서를 거부하지 말고 읽히는 내용은 모두 추출하십시오.
-            - 1안(기존·구형 수기 위험성평가 기록지: NEW-PSI/Q1~Q5 번호 없이 "위험성평가" 제목 + 성명·공종·작업내용·유해위험요인·위험도·감소대책/안전대책·서명 구조)과 2안(NEW-PSI / PSI-RA-01, Q1~Q5 문항형) 중 하나라도 해당하면 반드시 isPsiForm=true, documentType="psi-risk-assessment"로 반환하십시오.
+            - 1안(기존·구형 수기 위험성평가 기록지: NEW-PSI/Q1~Q5 번호 없이 "위험성평가" 제목 + 성명·공종·작업내용·유해위험요인·위험도·감소대책/안전대책·서명 구조), 2안(NEW-PSI / PSI-RA-01, Q1~Q5 문항형), V2.2 통합본(PSI-RA-02 Rev. 2.2, 12개 언어, 4문항 Q1~Q4, 23개 체크칸) 중 하나라도 해당하면 반드시 isPsiForm=true, documentType="psi-risk-assessment"로 반환하십시오.
             - 위험성평가 기록지가 전혀 아닌 무관한 문서일 때만 isPsiForm=false, documentType="other-safety-document" 또는 "unknown"으로 반환하십시오.
             - isPsiForm=false이면 보이지 않는 이름·공종·답변·점수를 추정하거나 만들어내지 말고 safetyScore=0으로 반환하십시오.
-            - documentMarkers에는 이미지에서 실제로 확인한 제목·표식·항목(예: 위험성평가, 성명, 공종, 작업내용, 유해위험요인, 감소대책, NEW-PSI, Q1~Q5 등)을 기록하십시오.
+            - documentMarkers에는 이미지에서 실제로 확인한 제목·표식·항목(예: 위험성평가, 성명, 공종, 작업내용, 유해위험요인, 감소대책, NEW-PSI, PSI-RA-02, Rev. 2.2, Q1~Q5 등)을 기록하십시오.
             - fieldConfidences의 name/jobField/date/nationality/handwrittenAnswers를 각각 0~1로 기록하십시오. 흐리거나 비어 있으면 0.8 미만으로 기록하십시오.
             [언어 규칙 — 절대 준수]
             - aiInsights는 반드시 한국어로만 작성. 영어 단어 혼용 절대 금지.
@@ -1708,14 +1716,14 @@ async function callGeminiWithRetry(
             - _native 계열 모든 필드에 영어·한국어 혼입 금지. 해당 국적 언어로만 완성.
             - _native 계열 모든 필드는 근로자가 직접 읽는 현장 안내문이다. 3인칭 평가 문체, 이름, 점수/등급, 내부 필드명, Q1/Q2 표기 금지. 2~4개의 짧은 문장으로 작성.
             반드시 scoreReasoning 배열을 포함하고, 점수-등급 일치(80/60 기준)를 확인한 후 반환하십시오.
-            수기 작성 내용 또는 문항형 위험성평가표(1~5번 질문)가 보이면 handwrittenAnswers 배열에 항목을 채우십시오.
+            수기 작성 내용 또는 문항형 위험성평가표(1~5번 또는 V2.2 1~4번 질문)가 보이면 handwrittenAnswers 배열에 항목을 채우십시오.
             - answerText: 작업자가 실제로 쓴 원문
             - koreanTranslation: 각 답변의 관리자 검토용 한국어 해석 (항상 한국어)
             - nativeTranslation: 각 답변을 작업자 모국어로 번역한 내용 — 외국인 근로자는 LANGUAGE_POLICY 기준 해당 국적 모국어로 번역하여 반드시 채울 것. 한국인은 빈 문자열.
-            [양식별 고정 판독 규칙 (1안 + 2안 공통)]
+            [양식별 고정 판독 규칙 (1안 + 2안 + V2.2 공통)]
             ${PSI_FORM_MASTER_PROMPT_BLOCK}
-            - jobField는 2안의 경우 페이지 하단 왼쪽 "공종" 칸, 1안의 경우 상단/표두의 "공종·직종·팀" 칸에 실제로 적힌 값만 사용하십시오.
-            - name은 2안의 경우 페이지 하단 가운데 "현장 등록 한글이름" 칸, 1안의 경우 상단/표두/하단 서명란의 "성명·이름·작업자·작성자" 칸에 실제로 적힌 값만 사용하십시오.
+            - jobField는 2안의 경우 페이지 하단 왼쪽 "공종" 칸, V2.2는 상단 작성 정보 "공종" 칸, 1안의 경우 상단/표두의 "공종·직종·팀" 칸에 실제로 적힌 값만 사용하십시오.
+            - name은 2안의 경우 페이지 하단 가운데 "현장 등록 한글이름" 칸, V2.2는 한글 성명 병기란, 1안의 경우 상단/표두/하단 서명란의 "성명·이름·작업자·작성자" 칸에 실제로 적힌 값만 사용하십시오.
             - Q1 답변(1안에서는 작업내용)은 근로자가 실제로 하는 작업 중 가장 위험한 세부작업/위험작업입니다. 위험분석, 점수, 위험성평가 교육자료 환류의 핵심 근거로 사용하십시오.
             - 단, Q1 답변은 공종 칸의 확정값을 대체하지 않습니다. Q1을 jobField로 저장하거나 jobField를 자동 확정하는 값으로 쓰지 마십시오.
             - 공종/이름 칸이 비었거나 흐리면 추정하지 말고 jobField는 "미분류", name은 "식별 대기"로 반환하십시오.
@@ -1723,6 +1731,7 @@ async function callGeminiWithRetry(
             1안(기존·구형 양식)은 표형/서술형 내용을 1(작업내용), 2(위험요인), 3(위험도/이유), 4(감소/안전대책), 5(실천사항/서명)로 매핑하되 실제 비어 있는 항목은 추정해 채우지 말고 적힌 항목만 반환하십시오.
             NEW-PSI 양식 또는 PSI-RA-01 양식이 보이면 Q1, Q2, Q3, Q4, Q5 답변을 각각 분리해서 반드시 5개 항목으로 반환하십시오.
             Q1은 위험 작업, Q2는 위험요인/사고 이유, Q3는 위험수준과 이유, Q4는 감소대책, Q5는 지킬 행동입니다.
+            V2.2(PSI-RA-02 / Rev. 2.2) 4문항 양식이 보이면 Q1~Q4만 분리 추출하고 Q5를 임의 생성하지 마십시오. Q2 모름·없음 충돌이나 빈칸은 임의 보정하지 말고 그대로 남기십시오.
 
             ${bestPracticeSection}
 
@@ -1762,13 +1771,29 @@ async function callGeminiWithRetry(
                         const date = (r['date'] as string) || '';
                         // [CRITICAL] 국적 정규화 (LANGUAGE_POLICY 준수)
                         const nationality = normalizeNationality((r['nationality'] as string) || '미상');
+                        const normalizedHandwrittenAnswers = normalizeHandwrittenAnswers(r['handwrittenAnswers']);
+                        const ra02Metadata = normalizePsiRa02Metadata(r, {
+                            formVariant: documentMetadata.validation.formVariant,
+                            nationality,
+                            language: String(r['language'] || 'unknown'),
+                            handwrittenAnswers: normalizedHandwrittenAnswers,
+                            fullText: (r['fullText'] as string) || '',
+                            koreanTranslation: (r['koreanTranslation'] as string) || '',
+                        });
+                        const isFourQuestionForm =
+                            documentMetadata.validation.formVariant === 'form-v22-ra02' ||
+                            documentMetadata.validation.formVariant === 'form-v21-ko';
                         const normalizedScoreAndLevel = enforceBreakdownDrivenScore(
                             r['safetyScore'],
                             r['safetyLevel'],
                             r['scoreReasoning'],
                             r['scoreBreakdown'],
-                            r['handwrittenAnswers'],
-                            0
+                            normalizedHandwrittenAnswers,
+                            0,
+                            {
+                                isFourQuestionForm,
+                                writingMode: ra02Metadata?.writingMode,
+                            },
                         );
                         const safetyScore = normalizedScoreAndLevel.safetyScore;
                         const safetyLevel = normalizedScoreAndLevel.safetyLevel;
@@ -1783,6 +1808,7 @@ async function callGeminiWithRetry(
                             ocrConfidence,
                             ocrDocumentValidation: documentMetadata.validation,
                             ocrFieldConfidences: documentMetadata.fieldConfidences,
+                            ...(ra02Metadata ? { ra02Metadata } : {}),
                             signatureMatchScore,
                             matchMethod: employeeId ? 'employeeId' : qrId ? 'qr' : (typeof signatureMatchScore === 'number' ? 'signature' : role ? 'role' : 'name'),
                             role,
@@ -1795,7 +1821,7 @@ async function callGeminiWithRetry(
                             originalImage: imageSource,
                             filename: filenameHint,
                             language: (r['language'] as string) || 'unknown',
-                            handwrittenAnswers: normalizeHandwrittenAnswers(r['handwrittenAnswers']),
+                            handwrittenAnswers: normalizedHandwrittenAnswers,
                             fullText: (r['fullText'] as string) || '',
                             koreanTranslation: (r['koreanTranslation'] as string) || '',
                             strengths: Array.isArray(r['strengths']) ? (r['strengths'] as string[]) : [],

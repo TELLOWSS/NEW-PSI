@@ -1,4 +1,5 @@
-import type { HandwrittenAnswer, WorkerRecord } from '../types';
+import type { HandwrittenAnswer, PsiFormVariant, WorkerRecord } from '../types';
+import { isFourQuestionRa02Form } from './psiRa02V22.js';
 import { resolveReportLanguageCode } from './reportLanguagePolicy.js';
 
 export type VoiceQuestion = 1 | 2 | 3 | 4 | 5;
@@ -8,9 +9,12 @@ export function voiceQuestionNumber(value: string): VoiceQuestion | undefined {
     return match ? Number(match[1]) as VoiceQuestion : undefined;
 }
 
-export function missingVoiceQuestions(answers: readonly HandwrittenAnswer[]) {
+export function missingVoiceQuestions(answers: readonly HandwrittenAnswer[], formVariant?: PsiFormVariant) {
     const present = new Set(answers.filter(a => a.answerText?.trim()).map(a => voiceQuestionNumber(a.questionNumber)));
-    return ([1, 2, 3, 4, 5] as const).filter(n => !present.has(n));
+    const expected: readonly VoiceQuestion[] = (formVariant === 'form-v22-ra02' || formVariant === 'form-v21-ko')
+        ? [1, 2, 3, 4]
+        : [1, 2, 3, 4, 5];
+    return expected.filter(n => !present.has(n));
 }
 
 export function voiceReviewBinding(row: HandwrittenAnswer, language: string) {
@@ -32,6 +36,14 @@ const negation: Record<string, RegExp> = {
     vi: /\bkhông\b|chưa/iu,
     zh: /没|沒有|无|無|未|不/u,
     id: /\b(tidak|belum|tanpa|bukan)\b/iu,
+    th: /ไม่|ยัง|ไม่มี/u,
+    km: /មិន|គ្មាន|ឥត/u,
+    my: /မ|မရှိ/u,
+    hi: /नहीं|न|बिना/u,
+    mn: /гүй|биш|үгүй/iu,
+    ru: /\b(нет|не|без)\b/iu,
+    uz: /\b(yo['’]?q|emas|siz)\b/iu,
+    kk: /\b(жоқ|емес)\b/iu,
     ko: /없|않|아니|못|미설치|미비|누락/u,
 };
 
@@ -67,12 +79,23 @@ export function hasPendingVoiceReview(record: WorkerRecord): boolean {
     const rows = record.handwrittenAnswers || [];
     const language = resolveReportLanguageCode(record.language ? '' : record.nationality, record.language);
     const form = record.ocrDocumentValidation?.formVariant;
-    const questionsRequired = form === 'form-2-psi' || (form !== 'form-1-legacy' && /\bQ[1-5]\b|PSI-RA-01/i.test(record.fullText || ''));
-    if (questionsRequired && (missingVoiceQuestions(rows).length ||
+    const fourQuestionForm = isFourQuestionRa02Form(record);
+    const questionsRequired = fourQuestionForm || form === 'form-2-psi' || (form !== 'form-1-legacy' && /\bQ[1-5]\b|PSI-RA-01/i.test(record.fullText || ''));
+    const effectiveVariant = fourQuestionForm ? (form === 'form-v21-ko' ? 'form-v21-ko' : 'form-v22-ra02') : form;
+    if (questionsRequired && (missingVoiceQuestions(rows, effectiveVariant).length ||
         new Set(rows.map(row => voiceQuestionNumber(row.questionNumber))).size !== rows.length)) return true;
+    const ra02Meta = record.ra02Metadata;
+    if (ra02Meta) {
+        if (ra02Meta.q2ValidationStatus !== 'valid') return true;
+        if (ra02Meta.q3SiteCheckNeed === 'needed' && !(record.riskFollowupEvents || []).length) return true;
+        if (ra02Meta.supplyRequestDetected && ra02Meta.supplyRequestFollowupStatus === 'unconfirmed') return true;
+    }
     return rows.some(row => {
+        if (fourQuestionForm && voiceQuestionNumber(row.questionNumber) === 4 && !row.answerText?.trim() && ra02Meta?.q4Status === 'unrecorded') {
+            return false;
+        }
         const state = currentVoiceReview(row, language)?.status;
         if (state === 'interpreter-requested' || !row.answerText?.trim() || (language !== 'ko' && !row.koreanTranslation?.trim())) return true;
-        return state !== 'confirmed' && (language !== 'ko' || voiceMeaningWarnings(row, language).length > 0);
+        return state !== 'confirmed' && (language !== 'ko' || Boolean(ra02Meta?.extractionCautionLanguage) || voiceMeaningWarnings(row, language).length > 0);
     });
 }

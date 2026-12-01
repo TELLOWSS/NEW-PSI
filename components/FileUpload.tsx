@@ -323,8 +323,10 @@ export const FileUpload: React.FC<FileUploadProps> = ({
                 }}
             />
              <div className="flex flex-col items-center text-slate-600">
-                <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
+                <div className="mb-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
                     <span>1안 · 2안 양식 자동 판별</span>
+                    <span className="text-indigo-300">|</span>
+                    <span>V2.2(PSI-RA-02 · 12개 언어) 지원</span>
                     <span className="text-indigo-300">|</span>
                     <span>JPG · PNG · PDF (최대 20MB)</span>
                 </div>

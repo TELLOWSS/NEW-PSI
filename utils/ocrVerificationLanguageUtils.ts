@@ -1,4 +1,5 @@
 import { missingVoiceQuestions, voiceQuestionNumber } from './workerVoiceReview.js';
+import { isFourQuestionRa02Form } from './psiRa02V22.js';
 import type { WorkerRecord } from '../types';
 import { getNativeReportReadabilityIssues, getReportLanguagePolicy, resolveReportLanguageCode } from './reportLanguagePolicy.js';
 
@@ -134,18 +135,20 @@ export const evaluateOcrVerificationCompleteness = (record: OcrVerificationLikeR
     const hasAllFiveNumericItems = [1, 2, 3, 4, 5].every((num) => (
         new RegExp(`(?:^|\\s)${num}[\\.\\)]`).test(combinedText)
     ));
+    const fourQuestionForm = isFourQuestionRa02Form(record as Partial<WorkerRecord>);
     const isConfirmedLegacyForm1 = record.ocrDocumentValidation?.formVariant === 'form-1-legacy' && !hasExplicitForm2Header;
-    const hasQuestionnairePattern = record.ocrDocumentValidation?.formVariant === 'form-2-psi' || (!isConfirmedLegacyForm1 && (hasExplicitForm2Header || form2PromptSignals >= 3 || hasAllFiveNumericItems));
+    const hasQuestionnairePattern = fourQuestionForm || record.ocrDocumentValidation?.formVariant === 'form-2-psi' || (!isConfirmedLegacyForm1 && (hasExplicitForm2Header || form2PromptSignals >= 3 || hasAllFiveNumericItems));
     const nativeLanguageLabel = getNativeLanguageLabel(record.nationality, record.language);
     const hasEffectiveNativeGuidance = aiInsightsNative.length > 0 || (koreanWorker && aiInsights.length > 0);
     const issues: string[] = [];
 
-    const missing = missingVoiceQuestions(answerRows);
+    const effectiveVariant = fourQuestionForm ? 'form-v22-ra02' : record.ocrDocumentValidation?.formVariant;
+    const missing = missingVoiceQuestions(answerRows, effectiveVariant);
     if (hasQuestionnairePattern && new Set(answerRows.map(row => voiceQuestionNumber(row.questionNumber))).size < answerRows.length) {
         issues.push('중복 문항 번호를 원본과 대조하세요.');
     }
     if (hasQuestionnairePattern && missing.length > 0) {
-        issues.push(`Q1~Q5 원문 답변 누락 ${missing.length}건 (${missing.map(n => 'Q' + n).join(', ')})`);
+        issues.push(`${fourQuestionForm ? 'Q1~Q4' : 'Q1~Q5'} 원문 답변 누락 ${missing.length}건 (${missing.map(n => 'Q' + n).join(', ')})`);
     }
     if (answerCount > 0 && translatedAnswerCount < answerCount) {
         issues.push(`문항별 한국어 해석 누락 ${answerCount - translatedAnswerCount}건`);

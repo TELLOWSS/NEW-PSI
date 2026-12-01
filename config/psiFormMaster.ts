@@ -144,14 +144,15 @@ export const getPsiQuestionLabel = (questionNumber: unknown): { title: string; s
 
 export const PSI_FORM_MASTER_PROMPT_BLOCK = [
     `[PSI 기록지 기준데이터 ${PSI_FORM_MASTER_VERSION}]`,
-    '- 지원 양식은 2종이다: [1안 기존·구형 위험성평가 기록지(표형·수기 서술형, 상단/표두 성명·공종·날짜, 작업내용·유해위험요인·위험도·감소대책/안전대책·서명 구조)]와 [2안 NEW-PSI / PSI-RA-01 문항형(Q1~Q5, 하단 공종·현장 등록 한글이름)]. 두 양식 모두 유효한 psi-risk-assessment(isPsiForm=true)이다.',
+    '- 지원 양식은 3종이다: [1안 기존·구형 위험성평가 기록지(표형·수기 서술형, 상단/표두 성명·공종·날짜, 작업내용·유해위험요인·위험도·감소대책/안전대책·서명 구조)], [2안 NEW-PSI / PSI-RA-01 문항형(Q1~Q5, 하단 공종·현장 등록 한글이름)], 그리고 [V2.2 통합본 PSI-RA-02 / Rev. 2.2 · 12개 언어(KO·VI·ZH·TH·ID·MN·KM·RU·UZ·MY·KK·HI) · 4문항(Q1 작업장소/작업, Q2 12개 위험+다른위험+모름/없음, Q3 경험+확인필요여부, Q4 개인행동/현장개선 2칸) · 23개 체크칸 · 직접/도움작성(대필자)]. 세 양식 모두 유효한 psi-risk-assessment(isPsiForm=true)이다.',
     `- 표준 공종: ${PSI_STANDARD_JOB_FIELDS.join(', ')}`,
-    '- jobField는 기록지의 "공종/직종" 칸(2안 하단 왼쪽 또는 1안 상단·표두 공종 칸)의 값만 사용한다. Q1 답변은 jobField를 대체하지 않는다.',
+    '- jobField는 기록지의 "공종/직종" 칸(2안·V2.2 하단/작성정보 또는 1안 상단·표두 공종 칸)의 값만 사용한다. Q1 답변은 jobField를 대체하지 않는다.',
     ...PSI_FORM_QUESTIONS.map((question) => (
         `- ${question.key}: ${question.workerIntent} 분석 역할: ${question.analysisRole}`
     )),
     `- 위험유형 표준분류: ${PSI_RISK_TYPE_CATALOG.map((risk) => risk.label).join(', ')}`,
     `- 감소대책 우선순서: ${PSI_CONTROL_ORDER.join(' → ')}`,
-    '- Q4 대책은 Q2 위험요인과 연결되어야 하며, Q5는 Q4를 개인 실천행동으로 바꾼 문장이어야 한다.',
+    '- [PSI-RA-02 / Rev. 2.2 4문항 규칙] V2.2 양식에서는 Q5가 존재하지 않으므로 Q5 누락을 표시하거나 내용을 지어내지 않는다. Q2 모름·없음은 단독 선택이며 빈칸/충돌을 임의로 자동 보정하지 않는다. Q4는 개인 행동 또는 현장 개선 중 한 칸만 작성해도 충분하며, 도움/대필·구술·그림·짧은 답을 안전의식 감점 요인으로 쓰지 않는다.',
+    '- Q4 대책은 Q2 위험요인과 연결되어야 하며, 5문항 양식의 Q5는 Q4를 개인 실천행동으로 바꾼 문장이어야 한다.',
     '- 반복위반 패널티는 이번 한 장의 기록지 문구 반복이 아니라 다음 운영 주기 추적에서 동일 위험 재발·약속 미이행이 확인될 때만 적용한다.',
 ].join('\n');

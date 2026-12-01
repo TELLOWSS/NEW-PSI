@@ -177,14 +177,16 @@ const adjustBreakdownToTarget = (
 const buildFallbackScoreBreakdownFromAnswers = (
     handwrittenAnswers: unknown[],
     scoreInput: number,
+    options: OcrScoreCalibrationOptions = {},
 ): { breakdown: NormalizedOcrScoreBreakdown; reasoning: string[] } | undefined => {
+    const isFourQuestionForm = Boolean(options.isFourQuestionForm);
     const answers = Array.isArray(handwrittenAnswers) ? handwrittenAnswers : [];
     const q1 = getScoreAnswerText(answers, '1');
     const q2 = getScoreAnswerText(answers, '2');
     const q3 = getScoreAnswerText(answers, '3');
     const q4 = getScoreAnswerText(answers, '4');
-    const q5 = getScoreAnswerText(answers, '5');
-    const allAnswers = [q1, q2, q3, q4, q5];
+    const q5 = isFourQuestionForm ? '' : getScoreAnswerText(answers, '5');
+    const allAnswers = isFourQuestionForm ? [q1, q2, q3, q4] : [q1, q2, q3, q4, q5];
     const answeredCount = allAnswers.filter(Boolean).length;
     const totalLength = allAnswers.join('').replace(/\s+/g, '').length;
     if (answeredCount === 0 || totalLength === 0) return undefined;
@@ -201,11 +203,13 @@ const buildFallbackScoreBreakdownFromAnswers = (
     const q5HasTimeOrActor = /작업\s*(전|중|후)|작업전|작업중|작업후|시작\s*전|개시\s*전|착수\s*전|종료\s*후|사전|먼저|내가|팀원|신호수|관리자|작업자/.test(q5);
 
     const heuristicBreakdown: NormalizedOcrScoreBreakdown = {
-        psychological: totalLength >= 80 && answeredCount === 5 ? 8 : totalLength >= 40 ? 7 : answeredCount >= 4 ? 6 : 4,
+        psychological: totalLength >= 80 && answeredCount >= (isFourQuestionForm ? 4 : 5) ? 8 : totalLength >= 40 ? 7 : answeredCount >= 4 ? 6 : 4,
         jobUnderstanding: !q1 ? 0 : isGenericSlogan(q1) ? 5 : q1.replace(/\s+/g, '').length >= 12 ? 18 : 12,
         riskAssessmentUnderstanding: !q2 && !q3 ? 0 : isGenericSlogan(q2) || isGenericSlogan(q3) ? 8 : hasConcreteRisk && hasRiskLevel && hasCause ? 18 : hasConcreteRisk && hasRiskLevel ? 15 : hasConcreteRisk ? 12 : 8,
         proficiency: !q4 ? 0 : isGenericSlogan(q4) ? 5 : q4HasNumeric || (q4ControlCount >= 2 && q4HasProcess && q4HasDetail) ? 24 : q4HasProcess && (q4HasDetail || q4ControlCount >= 1) ? 18 : q4ControlCount >= 1 || q4HasDetail ? 12 : 8,
-        improvementExecution: !q5 ? 0 : isGenericSlogan(q5) ? 5 : q5HasTimeOrActor && q5ActionCount >= 2 ? 16 : q5ActionCount >= 2 ? 13 : q5HasTimeOrActor || q5ActionCount >= 1 ? 10 : 6,
+        improvementExecution: isFourQuestionForm
+            ? (q4 && !isGenericSlogan(q4) ? 14 : totalLength > 0 ? 10 : 0)
+            : (!q5 ? 0 : isGenericSlogan(q5) ? 5 : q5HasTimeOrActor && q5ActionCount >= 2 ? 16 : q5ActionCount >= 2 ? 13 : q5HasTimeOrActor || q5ActionCount >= 1 ? 10 : 6),
         repeatViolationPenalty: 0,
     };
     const heuristicScore = computeScoreFromBreakdown(heuristicBreakdown);
@@ -214,14 +218,22 @@ const buildFallbackScoreBreakdownFromAnswers = (
         : heuristicScore;
     return {
         breakdown: adjustBreakdownToTarget(heuristicBreakdown, targetScore),
-        reasoning: ['AI 응답에 6대 지표 세부점수가 누락되어 Q1~Q5 답변 근거로 보수적 지표를 복원함'],
+        reasoning: [`AI 응답에 6대 지표 세부점수가 누락되어 ${isFourQuestionForm ? 'Q1~Q4' : 'Q1~Q5'} 답변 근거로 보수적 지표를 복원함`],
     };
 };
+
+export interface OcrScoreCalibrationOptions {
+    isFourQuestionForm?: boolean;
+    writingMode?: 'self' | 'assisted' | 'unknown';
+}
 
 export const calibrateScoreBreakdown = (
     breakdown: NormalizedOcrScoreBreakdown,
     handwrittenAnswers: unknown[],
+    options: OcrScoreCalibrationOptions = {},
 ): { breakdown: NormalizedOcrScoreBreakdown; reasoning: string[] } => {
+    const isFourQuestionForm = Boolean(options.isFourQuestionForm);
+    const isAssistedWriting = options.writingMode === 'assisted';
     const calibrated = { ...breakdown };
     const reasoning: string[] = [];
     const answers = Array.isArray(handwrittenAnswers) ? handwrittenAnswers : [];
@@ -229,23 +241,28 @@ export const calibrateScoreBreakdown = (
     const q2 = getScoreAnswerText(answers, '2');
     const q3 = getScoreAnswerText(answers, '3');
     const q4 = getScoreAnswerText(answers, '4');
-    const q5 = getScoreAnswerText(answers, '5');
+    const q5 = isFourQuestionForm ? '' : getScoreAnswerText(answers, '5');
     const totalLength = (q1 + q2 + q3 + q4 + q5).replace(/\s+/g, '').length;
-    const answeredCount = [q1, q2, q3, q4, q5].filter(Boolean).length;
-    const sloganCount = [q1, q2, q3, q4, q5].filter((answer) => answer && isGenericSlogan(answer)).length;
+    const answeredCount = (isFourQuestionForm ? [q1, q2, q3, q4] : [q1, q2, q3, q4, q5]).filter(Boolean).length;
+    const sloganCount = (isFourQuestionForm ? [q1, q2, q3, q4] : [q1, q2, q3, q4, q5]).filter((answer) => answer && isGenericSlogan(answer)).length;
 
     if (totalLength === 0) {
         calibrated.psychological = 0;
         reasoning.push('응답이 작성되지 않아 응답 충실도 0점 처리');
-    } else if (totalLength <= 5) {
+    } else if (totalLength <= 5 && !isAssistedWriting) {
         calibrated.psychological = Math.min(2, calibrated.psychological);
         reasoning.push('응답 글자 수가 너무 짧아(5자 이하) 응답 충실도 감점 적용');
-    } else if (totalLength <= 15) {
+    } else if (totalLength <= 15 && !isAssistedWriting && !isFourQuestionForm) {
         calibrated.psychological = Math.min(5, calibrated.psychological);
         reasoning.push('응답 글자 수가 짧아(15자 이하) 응답 충실도 감점 적용');
     } else if (answeredCount > 0 && sloganCount >= 3) {
         calibrated.psychological = Math.min(4, calibrated.psychological);
         reasoning.push('대부분의 문항에 형식적인 상투어구가 기재되어 응답 충실도 감점 적용');
+    }
+
+    if (isAssistedWriting) {
+        calibrated.psychological = Math.max(calibrated.psychological, totalLength > 0 ? 7 : 0);
+        reasoning.push('도움·대필/구술 작성이 확인되어 짧은 답이나 대필을 안전의식 감점 요인으로 적용하지 않음');
     }
 
     if (!q1) {
@@ -260,7 +277,7 @@ export const calibrateScoreBreakdown = (
     if (!q2 && !q3) {
         calibrated.riskAssessmentUnderstanding = 0;
         reasoning.push('Q2(위험요인) 및 Q3(위험수준) 미작성으로 위험성평가 이해도 0점 처리');
-    } else if (q23Combined.replace(/\s+/g, '').length <= 4) {
+    } else if (q23Combined.replace(/\s+/g, '').length <= 4 && !isFourQuestionForm) {
         calibrated.riskAssessmentUnderstanding = Math.min(5, calibrated.riskAssessmentUnderstanding);
         reasoning.push('Q2, Q3 위험 분석이 부실하여 위험성평가 이해도 감점 적용');
     } else if (isGenericSlogan(q2) || isGenericSlogan(q3)) {
@@ -269,8 +286,13 @@ export const calibrateScoreBreakdown = (
     }
 
     if (!q4) {
-        calibrated.proficiency = 0;
-        reasoning.push('Q4(감소대책) 미작성으로 숙련도 0점 처리');
+        if (isFourQuestionForm) {
+            calibrated.proficiency = Math.min(calibrated.proficiency, 10);
+            reasoning.push('V2.2 Q4 미기재로 기록 보존(다른 제출 의견은 그대로 유지)');
+        } else {
+            calibrated.proficiency = 0;
+            reasoning.push('Q4(감소대책) 미작성으로 숙련도 0점 처리');
+        }
     } else if (isGenericSlogan(q4)) {
         calibrated.proficiency = Math.min(5, calibrated.proficiency);
         reasoning.push('Q4(감소대책)에 형식적인 구호가 기재되어 숙련도 감점 적용');
@@ -289,7 +311,13 @@ export const calibrateScoreBreakdown = (
         }
     }
 
-    if (!q5) {
+    if (isFourQuestionForm) {
+        if (q4 && !isGenericSlogan(q4)) {
+            calibrated.improvementExecution = Math.max(12, Math.min(18, calibrated.improvementExecution || 14));
+        } else if (!q4 && totalLength > 0) {
+            calibrated.improvementExecution = Math.max(8, Math.min(12, calibrated.improvementExecution || 10));
+        }
+    } else if (!q5) {
         calibrated.improvementExecution = 0;
         reasoning.push('Q5(실천행동) 미작성으로 개선이행도 0점 처리');
     } else if (isGenericSlogan(q5)) {
@@ -317,7 +345,7 @@ export const calibrateScoreBreakdown = (
     }
 
     const q4q5Similarity = calcNgramSimilarity(q4, q5);
-    if (q4 && q5 && q4q5Similarity >= 0.72) {
+    if (!isFourQuestionForm && q4 && q5 && q4q5Similarity >= 0.72) {
         calibrated.improvementExecution = Math.min(calibrated.improvementExecution, q4q5Similarity >= 0.88 ? 10 : 13);
         reasoning.push('Q4 감소대책과 Q5 실천행동이 유사하여 개선이행도 감점 적용');
     }
@@ -335,6 +363,7 @@ export const enforceBreakdownDrivenScore = (
     breakdownInput: unknown,
     handwrittenAnswers: unknown,
     fallbackScore: number,
+    options: OcrScoreCalibrationOptions = {},
 ): {
     safetyScore: number;
     safetyLevel: WorkerRecord['safetyLevel'];
@@ -346,7 +375,7 @@ export const enforceBreakdownDrivenScore = (
     const answersArray = Array.isArray(handwrittenAnswers) ? handwrittenAnswers : [];
 
     if (!normalizedBreakdown) {
-        const fallbackBreakdown = buildFallbackScoreBreakdownFromAnswers(answersArray, firstPass.safetyScore);
+        const fallbackBreakdown = buildFallbackScoreBreakdownFromAnswers(answersArray, firstPass.safetyScore, options);
         if (!fallbackBreakdown) return { ...firstPass, scoreBreakdown: undefined };
         const fallbackBreakdownScore = computeScoreFromBreakdown(fallbackBreakdown.breakdown);
         const finalized = enforceScoreGradeConsistency(
@@ -358,7 +387,7 @@ export const enforceBreakdownDrivenScore = (
         return { ...finalized, scoreBreakdown: fallbackBreakdown.breakdown };
     }
 
-    const calibrationResult = calibrateScoreBreakdown(normalizedBreakdown, answersArray);
+    const calibrationResult = calibrateScoreBreakdown(normalizedBreakdown, answersArray, options);
     const breakdownScore = computeScoreFromBreakdown(calibrationResult.breakdown);
     const reasons = [...firstPass.scoreReasoning, ...calibrationResult.reasoning];
     if (Math.abs(firstPass.safetyScore - breakdownScore) >= 2 && calibrationResult.reasoning.length === 0) {

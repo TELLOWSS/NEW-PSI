@@ -58,7 +58,7 @@ export function WorkerVoiceWritingPrompt() {
                 <div aria-hidden="true" className="writing-line" />
                 <div aria-hidden="true" className="writing-line" />
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">기존 1안·2안의 해당 문항을 작성할 때 쓰는 질문입니다. 같은 내용은 한 번만 적으세요.</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">기존 1안·2안 및 V2.2 통합본(PSI-RA-02 · 12개 언어 · 4문항 Q1~Q4) 작성 질문입니다. Q4는 개인·현장 중 한 칸만 적어도 되며, 긴급 안내는 작업중지 → 안전한 곳 대피 → 즉시 보고 순서를 따릅니다.</p>
             <button type="button" onClick={printPrompt} className="mt-2 min-h-11 rounded-lg border px-3 font-bold">선택한 언어로 질문 인쇄</button>
             {printError && <p role="status">인쇄 창을 열 수 없습니다. 팝업을 허용한 뒤 다시 시도해 주세요.</p>}
         </details>

@@ -204,11 +204,74 @@ export interface OcrTraceInfo {
 }
 
 export type OcrDocumentType = 'psi-risk-assessment' | 'other-safety-document' | 'unknown';
-export type PsiFormVariant = 'form-1-legacy' | 'form-2-psi' | 'unknown';
+export type PsiFormVariant = 'form-1-legacy' | 'form-2-psi' | 'form-v21-ko' | 'form-v22-ra02' | 'unknown';
+
+export type PsiRa02LanguageCode =
+    | 'KO'
+    | 'VI'
+    | 'ZH'
+    | 'TH'
+    | 'ID'
+    | 'MN'
+    | 'KM'
+    | 'RU'
+    | 'UZ'
+    | 'MY'
+    | 'KK'
+    | 'HI';
+
+export type PsiRa02WritingMode = 'self' | 'assisted' | 'unknown';
+
+export type PsiRa02Q2HazardKey =
+    | 'fall'
+    | 'falling-object'
+    | 'caught'
+    | 'crushed'
+    | 'collapse'
+    | 'electric'
+    | 'fire'
+    | 'cut'
+    | 'collision'
+    | 'asphyxia'
+    | 'heat'
+    | 'slip-trip'
+    | 'other'
+    | 'unknown'
+    | 'none';
+
+export type PsiRa02Q2ValidationStatus = 'valid' | 'conflict' | 'blank';
+export type PsiRa02ExperienceSource = 'direct' | 'witnessed' | 'anticipated' | 'unknown';
+export type PsiRa02SiteCheckNeed = 'needed' | 'not_needed' | 'unknown';
+
+export interface PsiRa02RecordMetadata {
+    formCode: 'PSI-RA-02' | 'PSI-RA-01' | 'V2.1' | 'FORM-1';
+    revision: string;
+    languageCode: PsiRa02LanguageCode | 'UNKNOWN';
+    sessionRoundId?: string;
+    sessionRoundLabel?: string;
+    writingMode: PsiRa02WritingMode;
+    proxyWriterName?: string;
+    signatureVerified?: boolean;
+    q1WorkLocation?: string;
+    q1WorkTask?: string;
+    q2SelectedHazards: PsiRa02Q2HazardKey[];
+    q2ValidationStatus: PsiRa02Q2ValidationStatus;
+    q3ExperienceSource: PsiRa02ExperienceSource;
+    q3SiteCheckNeed: PsiRa02SiteCheckNeed;
+    q4PersonalAction?: string;
+    q4SiteRequest?: string;
+    q4Status: 'provided' | 'unrecorded';
+    supplyRequestDetected?: boolean;
+    supplyRequestFollowupStatus?: 'unconfirmed' | 'hazard-followup' | 'supply-guidance';
+    extractionCautionLanguage?: boolean;
+}
 
 export interface OcrDocumentValidation {
     documentType: OcrDocumentType;
     formVariant?: PsiFormVariant;
+    formCode?: string;
+    formRevision?: string;
+    languageCode?: PsiRa02LanguageCode;
     isPsiForm: boolean;
     reason: string;
     detectedMarkers: string[];
@@ -502,6 +565,8 @@ export interface WorkerRecord {
     ocrConfidence?: number; // 0-1
     ocrDocumentValidation?: OcrDocumentValidation;
     ocrFieldConfidences?: OcrFieldConfidences;
+    ra02Metadata?: PsiRa02RecordMetadata;
+    sessionRoundId?: string;
     ocrErrorType?: OcrErrorType;
     ocrFailureCode?: OcrFailureCode;
     ocrStatus?: OcrProcessingStatus;

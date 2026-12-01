@@ -2,10 +2,12 @@ import React, { useMemo } from 'react';
 import type { WorkerRecord } from '../../types';
 import { buildWorkerVoiceMeetingCsv, summarizeWorkerVoice } from '../../utils/workerVoiceFollowup';
 import { getSeoulFollowupDay } from '../../utils/workerRiskFollowup';
+import { summarizePsiRa02Rounds } from '../../utils/psiRa02V22';
 
 export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRecord[] }) {
     const today = getSeoulFollowupDay();
     const summary = useMemo(() => summarizeWorkerVoice(records, today), [records, today]);
+    const ra02Rounds = useMemo(() => summarizePsiRa02Rounds(records), [records]);
     const download = () => {
         const url = URL.createObjectURL(new Blob([buildWorkerVoiceMeetingCsv(summary)], { type: 'text/csv;charset=utf-8' }));
         const anchor = document.createElement('a');
@@ -16,11 +18,20 @@ export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRe
     };
     return <details className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900" data-worker-voice-weekly>
         <summary className="min-h-10 cursor-pointer font-bold">주간 회의 · 반복 위험과 회사 답변 {summary.waiting > 0 && <span className="ml-2 text-sm text-amber-800">회신 대기 {summary.waiting}건</span>}</summary>
-        <p className="my-2 text-sm text-slate-600">이 기기에 불러온 기록 기준 · {summary.today}</p>
+        <p className="my-2 text-sm text-slate-600">이 기기에 불러온 기록 기준 · {summary.today} (주간 교육이 없는 현장의 접수 0건은 참여 저하로 해석하지 않습니다)</p>
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
             {Object.entries({ '현장 확인 중': summary.unresolved + '건', '현장 확인 완료': summary.completed + '건', '완료 후 회신': summary.delivered + ' / ' + summary.reachable + '건', '이번 주 다시 열린 사건': summary.reopenedThisWeek + '건' }).map(([label, value]) =>
                 <div className="rounded-xl bg-slate-50 p-3" key={label}><dt>{label}</dt><dd className="mt-1 font-bold">{value}</dd></div>)}
         </dl>
+        <div className="mt-3 rounded-xl border border-teal-100 bg-teal-50/70 p-3 text-xs text-teal-950" data-psi-ra02-round-metrics="true">
+            <p className="font-black">회차별 4대 분리 지표 (V2.2 PSI-RA-02 · 1안·2안 병행)</p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-lg bg-white px-2.5 py-2"><span className="text-slate-500">의견 수</span><strong className="mt-0.5 block text-sm">{ra02Rounds.opinionCount}건</strong></div>
+                <div className="rounded-lg bg-white px-2.5 py-2"><span className="text-slate-500">확인 사건 수(예상 제외)</span><strong className="mt-0.5 block text-sm">{ra02Rounds.confirmedIncidentCount}건</strong></div>
+                <div className="rounded-lg bg-white px-2.5 py-2"><span className="text-slate-500">현장 조치 수</span><strong className="mt-0.5 block text-sm">{ra02Rounds.actionCount}건</strong></div>
+                <div className="rounded-lg bg-white px-2.5 py-2"><span className="text-slate-500">모국어 전달 수</span><strong className="mt-0.5 block text-sm">{ra02Rounds.nativeReplyCount}건</strong></div>
+            </div>
+        </div>
         <p className="mt-3 text-sm">최근 7일 접수 {summary.thisWeek}건 · 회신 대기 {summary.waiting}건{summary.waiting > 0 && ' (최장 ' + summary.oldestWaitingDays + '일)'} · 모든 의견에 회신 경로가 없는 완료 사건 {summary.unreachable}건</p>
         <h4 className="mt-4 font-bold">최근 4주에 접수된 현장 위험</h4>
         <p className="my-1 text-xs text-slate-600">{summary.monthStart} ~ {today} · 관리자가 확인한 현장·구역·공종·위험유형별 집계입니다.</p>

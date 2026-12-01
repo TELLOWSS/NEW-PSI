@@ -6,6 +6,7 @@ import type {
     WorkerRecord,
 } from '../types';
 import { getSafetyLevelFromScore } from './safetyLevelUtils.js';
+import { resolvePsiRa02LanguageCode } from './psiRa02V22.js';
 
 const DOCUMENT_TYPES = new Set<OcrDocumentType>([
     'psi-risk-assessment',
@@ -108,23 +109,30 @@ export const assessPsiDocumentEvidence = (raw: Record<string, unknown>): PsiDocu
     const hasFooterEvidence = /(?:현장\s*등록\s*한글\s*이름|공종|직종|작성자|근로자\s*이름|근로자|작업자|성명|이름|팀명|소속|작성일|서명)/.test(combinedEvidence);
     const hasCroppedLegacyForm1Table = legacyDomainSlotCount >= 3 && hasFooterEvidence && hasSubstantiveContent;
     const hasLegacyForm1Structure = (hasRiskAssessmentTitle && legacyDomainSlotCount >= 2 && hasSubstantiveContent) || hasCroppedLegacyForm1Table;
-    const hasPsiIdentifier = /(?:^|[^a-z0-9])(?:new[-\s]?psi|psi[-\s]?ra[-\s]?0?1|psi)(?:[^a-z0-9]|$)/i.test(combinedEvidence);
+    const hasRa02V22Identifier = /(?:^|[^a-z0-9])(?:psi[-\s]?ra[-\s]?02|rev\.?\s*2\.2|v2\.2)(?:[^a-z0-9]|$)/i.test(combinedEvidence);
+    const hasV21Identifier = /(?:^|[^a-z0-9])v2\.1(?:[^a-z0-9]|$)|안전의견기록지/i.test(combinedEvidence);
+    const hasPsiIdentifier = hasRa02V22Identifier || hasV21Identifier || /(?:^|[^a-z0-9])(?:new[-\s]?psi|psi[-\s]?ra[-\s]?0?1|psi)(?:[^a-z0-9]|$)/i.test(combinedEvidence);
     const questionNumbers = getQuestionNumbers(raw.handwrittenAnswers);
     for (const matched of compactEvidence.matchAll(/(?:^|[^0-9a-z])q?\s*([1-5])(?:[^0-9]|$)/gi)) {
         if (matched[1]) questionNumbers.add(matched[1]);
     }
     const questionCount = questionNumbers.size;
+    const hasFourQuestionCore = ['1', '2', '3', '4'].every((n) => questionNumbers.has(n));
     const hasQuestionStructure = questionCount >= 4 || hasLegacyForm1Structure;
     const hasPsiTitleEvidence = hasPsiIdentifier || (hasRiskAssessmentTitle && hasFooterEvidence) || hasCroppedLegacyForm1Table;
-    const isForm2Explicit = hasPsiIdentifier || /\bq[1-5]\b/i.test(combinedEvidence) || (questionCount >= 4 && !hasLegacyForm1Structure);
-    const formVariant: PsiFormVariant = isForm2Explicit
-        ? 'form-2-psi'
-        : hasLegacyForm1Structure
-            ? 'form-1-legacy'
-            : 'unknown';
+    const isForm2Explicit = !hasRa02V22Identifier && !hasV21Identifier && (hasPsiIdentifier || /\bq[1-5]\b/i.test(combinedEvidence) || (questionCount >= 4 && !hasLegacyForm1Structure));
+    const formVariant: PsiFormVariant = hasRa02V22Identifier
+        ? 'form-v22-ra02'
+        : hasV21Identifier
+            ? 'form-v21-ko'
+            : isForm2Explicit
+                ? 'form-2-psi'
+                : hasLegacyForm1Structure
+                    ? 'form-1-legacy'
+                    : 'unknown';
     return {
         hasPsiTitleEvidence,
-        hasQuestionStructure,
+        hasQuestionStructure: hasQuestionStructure || (hasRa02V22Identifier && hasFourQuestionCore),
         hasFooterEvidence,
         hasRiskAssessmentTitle,
         hasLegacyForm1Structure,
@@ -147,19 +155,38 @@ export const normalizeOcrDocumentMetadata = (raw: Record<string, unknown>) => {
     const rawMarkers = Array.isArray(raw.documentMarkers) ? raw.documentMarkers : [];
     const normalizedMarkers = rawMarkers.map((item) => String(item || '').trim()).filter(Boolean).slice(0, 12);
     const fallbackMarkers = normalizedMarkers.length === 0 && deterministicEvidence.isSufficient
-        ? [deterministicEvidence.formVariant === 'form-1-legacy' ? '위험성평가(1안)' : 'NEW-PSI']
+        ? [
+            deterministicEvidence.formVariant === 'form-1-legacy'
+                ? '위험성평가(1안)'
+                : deterministicEvidence.formVariant === 'form-v22-ra02'
+                    ? 'PSI-RA-02'
+                    : deterministicEvidence.formVariant === 'form-v21-ko'
+                        ? 'V2.1'
+                        : 'NEW-PSI',
+        ]
         : normalizedMarkers;
     const rawConfidences = raw.fieldConfidences && typeof raw.fieldConfidences === 'object'
         ? raw.fieldConfidences as Record<string, unknown>
         : {};
+    const resolvedLang = resolvePsiRa02LanguageCode(
+        (raw.ra02Metadata as Record<string, unknown> | undefined)?.languageCode ?? raw.languageCode,
+        raw.nationality,
+        raw.language,
+    );
 
     const validation: OcrDocumentValidation = {
         documentType,
         formVariant: deterministicEvidence.formVariant,
+        ...(deterministicEvidence.formVariant === 'form-v22-ra02'
+            ? { formCode: 'PSI-RA-02', formRevision: 'Rev. 2.2' }
+            : deterministicEvidence.formVariant === 'form-v21-ko'
+                ? { formCode: 'V2.1', formRevision: 'V2.1' }
+                : {}),
+        ...(resolvedLang !== 'UNKNOWN' ? { languageCode: resolvedLang } : {}),
         isPsiForm,
         reason: deterministicEvidence.isSufficient
             ? String(raw.documentValidationReason || '').trim()
-            : `${String(raw.documentValidationReason || '').trim()}${raw.documentValidationReason ? ' | ' : ''}위험성평가 기록지(1안 기존 양식 또는 2안 NEW-PSI) 제목·작성 항목 증거가 충분하지 않습니다.`,
+            : `${String(raw.documentValidationReason || '').trim()}${raw.documentValidationReason ? ' | ' : ''}위험성평가 기록지(1안 기존 양식 · 2안 NEW-PSI · V2.2 PSI-RA-02) 제목·작성 항목 증거가 충분하지 않습니다.`,
         detectedMarkers: fallbackMarkers,
     };
     const fieldConfidences: OcrFieldConfidences = {

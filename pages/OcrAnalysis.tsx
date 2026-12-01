@@ -1,6 +1,7 @@
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
+import { collectPsiRa02ReviewFlags, isFourQuestionRa02Form } from '../utils/psiRa02V22';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
 import { voiceQuestionNumber } from '../utils/workerVoiceReview';
@@ -6752,10 +6753,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                         <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300">
-                            PSI 핵심 출발점 · 근로자 참여 위험성평가
+                            PSI 핵심 출발점 · 회차별 다국어 위험성평가 (1안·2안·V2.2 PSI-RA-02)
                         </p>
                         <h2 id="ocr-start-title" className="mt-0.5 text-xl font-black text-slate-950">위험성평가 기록지</h2>
-                        <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 바로 보호 조치로 연결하세요.</p>
+                        <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 바로 보호 조치·모국어 회신으로 연결하세요.</p>
                     </div>
                     <div className="psi-ocr-flow-ribbon" aria-hidden="true">
                         <span className="psi-ocr-flow-step"><b>①</b> 기록지 촬영</span>
@@ -6793,10 +6794,24 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         {voiceReviewQueue.slice(0, reviewQueueLimit).map(({ record, reason }) => {
                             const answers = record.handwrittenAnswers || [];
                             const answer = answers.find(item => voiceQuestionNumber(item.questionNumber) === 2 && item.answerText?.trim()) || answers.find(item => item.answerText?.trim());
+                            const ra02Flags = collectPsiRa02ReviewFlags(record);
+                            const isRa02 = isFourQuestionRa02Form(record);
                             return (
                                 <li key={record.id}>
                                     <button type="button" onClick={() => onViewDetails(record)} className="w-full py-3 text-left">
-                                        <span className="block text-xs text-slate-600 dark:text-slate-300">{[reason, record.date, record.jobField, record.name].filter(Boolean).join(' · ')}</span>
+                                        <span className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                            <span>{[reason, record.date, record.jobField, record.name].filter(Boolean).join(' · ')}</span>
+                                            {isRa02 && (
+                                                <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-extrabold text-teal-800 border border-teal-200">
+                                                    PSI-RA-02{record.ra02Metadata?.languageCode && record.ra02Metadata.languageCode !== 'UNKNOWN' ? ` · ${record.ra02Metadata.languageCode}` : ''}
+                                                </span>
+                                            )}
+                                            {ra02Flags[0] && (
+                                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 border border-amber-200">
+                                                    {ra02Flags[0].label}
+                                                </span>
+                                            )}
+                                        </span>
                                         <span className="mt-1 block line-clamp-2 break-words font-bold" lang={record.language || undefined}>{answer?.answerText || '원본에서 근로자의 말을 확인하세요.'}</span>
                                     </button>
                                 </li>

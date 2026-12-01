@@ -78,6 +78,7 @@ import { getHarnessVersionDescriptors } from '../../utils/harnessVersionCatalog'
 import { deriveCompetencyProfile, getApprovalBlockers } from '../../utils/evidenceUtils';
 import { getSafetyLevelDisplayLabel, getSafetyLevelThresholds, getSafetyLevelFromScore, SAFETY_SIGNAL_COPY } from '../../utils/safetyLevelUtils';
 import { getPsiQuestionLabel } from '../../config/psiFormMaster';
+import { getPsiRa02QuestionLabel, isFourQuestionRa02Form } from '../../utils/psiRa02V22';
 import {
     getManagerReviewApprovalBlockers,
     getManagerReviewApprovalReadiness,
@@ -3574,16 +3575,18 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                         >
                                             <></>
                                         </SectionPanelCard>
-                                        {verificationAudit.hasQuestionnairePattern && missingVoiceQuestions(record.handwrittenAnswers || []).length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
-                                            <p>원문을 확인할 문항　{missingVoiceQuestions(record.handwrittenAnswers || []).map(q => 'Q'+q).join(', ')}</p>
-                                            {missingVoiceQuestions(record.handwrittenAnswers || []).filter(q => !(record.handwrittenAnswers || []).some(a => voiceQuestionNumber(a.questionNumber) === q)).map(q =>
+                                        {verificationAudit.hasQuestionnairePattern && missingVoiceQuestions(record.handwrittenAnswers || [], record.ocrDocumentValidation?.formVariant).length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+                                            <p>원문을 확인할 문항　{missingVoiceQuestions(record.handwrittenAnswers || [], record.ocrDocumentValidation?.formVariant).map(q => 'Q'+q).join(', ')}</p>
+                                            {missingVoiceQuestions(record.handwrittenAnswers || [], record.ocrDocumentValidation?.formVariant).filter(q => !(record.handwrittenAnswers || []).some(a => voiceQuestionNumber(a.questionNumber) === q)).map(q =>
                                                 <button key={q} type="button" className="mr-2 mt-2 rounded-lg border p-2" onClick={() => handleChange('handwrittenAnswers', [...(record.handwrittenAnswers || []), {questionNumber: String(q), answerText:'', koreanTranslation:'', nativeTranslation:''}])}>Q{q} 입력 칸 추가</button>)}
                                         </div>}
                                         {(record.handwrittenAnswers || []).map((ans, idx) => {
                                             const isKorean = isKoreanNationality(record.nationality);
                                             const flag = getNationalityFlag(record.nationality);
                                             const nativeLanguage = getNativeLanguageLabel(record.nationality);
-                                            const qInfo = getPsiQuestionLabel(ans.questionNumber);
+                                            const qInfo = isFourQuestionRa02Form(record)
+                                                ? getPsiRa02QuestionLabel(ans.questionNumber)
+                                                : getPsiQuestionLabel(ans.questionNumber);
 
                                             return (
                                                 <OperationalPreviewCard

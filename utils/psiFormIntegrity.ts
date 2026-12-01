@@ -7,6 +7,7 @@ import {
     getPsiQuestionDefinition,
 } from '../config/psiFormMaster';
 import { getNativeLanguageLabel, isKoreanNationality } from './ocrVerificationLanguageUtils';
+import { isFourQuestionRa02Form } from './psiRa02V22';
 
 export type PsiFormIntegrityIssueCode =
     | 'FORM_MASTER_VERSION'
@@ -136,9 +137,23 @@ export const evaluatePsiFormIntegrity = (record: WorkerRecord): PsiFormIntegrity
         });
     }
 
-    PSI_FORM_QUESTIONS.forEach((question) => {
+    const fourQuestionForm = isFourQuestionRa02Form(record);
+    const activeQuestions = fourQuestionForm
+        ? PSI_FORM_QUESTIONS.filter((question) => question.questionNumber !== '5')
+        : PSI_FORM_QUESTIONS;
+
+    activeQuestions.forEach((question) => {
         const answerText = getAnswerText(record, question.questionNumber);
         if (!answerText) {
+            if (fourQuestionForm && question.questionNumber === '4' && record.ra02Metadata?.q4Status === 'unrecorded') {
+                issues.push({
+                    code: 'QUESTION_ANSWER_MISSING',
+                    severity: 'info',
+                    message: 'V2.2 Q4 두 칸이 비어 있어 미기재로 보존했습니다. 다른 제출 의견은 그대로 유지됩니다.',
+                    relatedQuestions: ['Q4'],
+                });
+                return;
+            }
             issues.push({
                 code: 'QUESTION_ANSWER_MISSING',
                 severity: 'warning',
@@ -189,12 +204,28 @@ export const evaluatePsiFormIntegrity = (record: WorkerRecord): PsiFormIntegrity
         }
     }
 
-    if (q4 && q5 && getSimilarity(q4, q5) >= 0.82) {
+    if (!fourQuestionForm && q4 && q5 && getSimilarity(q4, q5) >= 0.82) {
         issues.push({
             code: 'Q4_Q5_DUPLICATE_ACTION',
             severity: 'info',
             message: 'Q4 대책과 Q5 실천행동이 거의 같습니다. 반복위반이 아니라 개선이행도 보강 신호로 봅니다.',
             relatedQuestions: ['Q4', 'Q5'],
+        });
+    }
+
+    if (record.ra02Metadata?.q2ValidationStatus === 'conflict') {
+        issues.push({
+            code: 'Q2_Q3_RISK_LINK_WEAK',
+            severity: 'warning',
+            message: "V2.2 Q2에서 '모름·없음'과 다른 위험이 함께 표시되었습니다. 임의 보정하지 않고 원본을 확인합니다.",
+            relatedQuestions: ['Q2'],
+        });
+    } else if (record.ra02Metadata?.q2ValidationStatus === 'blank') {
+        issues.push({
+            code: 'Q2_Q3_RISK_LINK_WEAK',
+            severity: 'warning',
+            message: 'V2.2 Q2 위험 선택이 비어 있습니다. 임의 보정하지 않고 원본을 확인합니다.',
+            relatedQuestions: ['Q2'],
         });
     }
 
