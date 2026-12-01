@@ -58,28 +58,28 @@ export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
 
   const items = useMemo<QuickJumpItem[]>(() => {
     const pages: Array<{ page: Page; label: string; detail: string; keywords: string }> = [
-      { page: 'dashboard', label: '현장 안전 관제센터', detail: '전체 위험 신호 및 운영 요약', keywords: '대시보드 홈 관제' },
+      { page: 'dashboard', label: '01 · 안전지능 홈', detail: '전체 위험 신호 · 우선 조치 · 운영 브리핑 요약', keywords: '대시보드 홈 안전지능 관제' },
       ...(nexusFeatureFlags.uiEnabled
         ? [
             {
               page: 'safety-nexus' as Page,
-              label: '입체 지휘 센터',
+              label: '01-B · 입체안전관제 (Safety Nexus)',
               detail: '5단계 순환 · 6대 핵심기능 · 10대 골조 지휘 화면',
-              keywords: '입체 3d 지휘 본사 현장 안전지능',
+              keywords: '입체 3d 지휘 본사 현장 안전지능 넥서스',
             },
           ]
         : []),
-      { page: 'ocr-analysis', label: '위험성평가 분석', detail: '기록지 사진·파일 판독 및 취약군 분류', keywords: '위험분석 ocr 기록지 판독' },
-      { page: 'accident-bigdata', label: '사고 빅데이터 허브', detail: '원도급사 사고보고서 AI 변환 가져오기 및 공종·원인 빅데이터', keywords: '사고 보고서 빅데이터 제미나이 챗지피티 변환 원도급사' },
-      { page: 'safety-inspector', label: '사진점검 · 개선관리', detail: '현장 사진점검 등록 · 본사 전현장 개선관제 · 재점검/반려', keywords: '사진 점검 개선 건설기계 본사 전현장 재점검 반려' },
-      { page: 'a4-education-material', label: 'A4 교육자료 제작', detail: '사고 사례·위험성평가 기반 다국어 한 장 교육자료 제작', keywords: '교육자료 a4 포스터 다국어 번역 출력' },
-      { page: 'worker-management', label: '근로자 관리', detail: '근로자별 이력·사진 등록·위험등급 추적 관리', keywords: '근로자 명단 이력 사진 관리' },
-      { page: 'site-issue-management', label: '현장 위험 이슈 관리', detail: '현장 지적사항·위험요인 등록 및 조치 추적', keywords: '이슈 지적사항 위험 현장 조치' },
-      { page: 'reports', label: '종합 보고서', detail: '현장 안전 브리핑 및 월간 종합 보고서 생성', keywords: '보고서 리포트 브리핑 종합' },
-      { page: 'education-return', label: '교육 환류', detail: '다국어 교육자료 발송 및 근로자 서명 현황', keywords: '교육 서명 다국어 환류' },
-      { page: 'safety-compliance-hub', label: '안전조치 통합 허브', detail: '시정조치 · 보호구 · 법정 이행 통합 점검', keywords: '안전조치 허브 시정조치 법정' },
-      { page: 'monthly-guidance-report', label: '월간 계도 리포트', detail: '월별 취약 공종 및 계도 보고서 생성', keywords: '월간 계도 리포트 보고서' },
-      { page: 'settings', label: '시스템 설정', detail: '현장 기본 정보 · 저장 관리 · 출력 기준', keywords: '설정 백업 현장' },
+      { page: 'safety-compliance-hub', label: '02 · 안전보건 이행체계', detail: '경영책임자 핵심 이행 점검 · 시정조치 · ERP/권한 연동', keywords: '안전보건 이행체계 중대재해 법정' },
+      { page: 'ocr-analysis', label: '03 · 위험성평가 · OCR', detail: 'V2.2 PSI-RA-02 다국어 기록지 촬영·판독·회신·조치 추적', keywords: '위험분석 ocr 기록지 판독 다국어' },
+      { page: 'education-return', label: '04 · 교육 환류', detail: 'A4 교육자료 · 다국어 교육 발송 · 근로자 서명 환류', keywords: '교육 서명 다국어 환류 a4' },
+      { page: 'safety-inspector', label: '05 · 사진점검 · 지적조치', detail: '단일 통합 사진점검 · 지적·개선 대장 및 재점검/승인', keywords: '사진 점검 지적 조치 개선 건설기계' },
+      { page: 'worker-management', label: '06 · 근로자 명부 · 이력', detail: '근로자별 이력·사진 등록·위험등급 추적 및 안내 발송', keywords: '근로자 명단 이력 사진 관리 명부' },
+      { page: 'accident-bigdata', label: '07 · 동종재해 · 증빙리포트', detail: '사고 사례 빅데이터 · 종합보고서 · 월간 계도 · 증빙 ZIP', keywords: '사고 보고서 빅데이터 동종재해 증빙 zip' },
+      { page: 'settings', label: '08 · 환경 · ERP · 권한', detail: '사옥 스킨·테마·승인 정책·배치·ERP/Webhook 설정', keywords: '설정 백업 현장 erp 권한 스킨' },
+      { page: 'a4-education-material', label: '연계 · A4 교육자료 제작', detail: '사고 사례·V2.2 조치 회신 기반 다국어 한 장 교육자료 제작', keywords: '교육자료 a4 포스터 다국어 번역 출력' },
+      { page: 'site-issue-management', label: '연계 · 현장 위험 이슈 관리', detail: '현장 지적사항·위험요인 등록 및 실시간 조치 추적', keywords: '이슈 지적사항 위험 현장 조치' },
+      { page: 'reports', label: '연계 · 종합 보고서', detail: '현장 안전 브리핑 및 월간 종합 보고서 PDF 생성', keywords: '보고서 리포트 브리핑 종합' },
+      { page: 'monthly-guidance-report', label: '연계 · 월간 계도 리포트', detail: '월별 취약 공종 및 현장 계도 보고서 생성', keywords: '월간 계도 리포트 보고서' },
     ];
 
     const pageItems: QuickJumpItem[] = pages.map(item => ({

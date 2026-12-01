@@ -1,13 +1,21 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { WorkerRecord } from '../../types';
 import { buildWorkerVoiceMeetingCsv, summarizeWorkerVoice } from '../../utils/workerVoiceFollowup';
 import { getSeoulFollowupDay } from '../../utils/workerRiskFollowup';
 import { summarizePsiRa02Rounds } from '../../utils/psiRa02V22';
+import { publishV22FeedbackToEducation } from '../../utils/v22EducationFeedbackBridge';
 
-export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRecord[] }) {
+export function WorkerVoiceWeeklyPanel({
+    records,
+    onNavigateToEducation,
+}: {
+    records: readonly WorkerRecord[];
+    onNavigateToEducation?: () => void;
+}) {
     const today = getSeoulFollowupDay();
     const summary = useMemo(() => summarizeWorkerVoice(records, today), [records, today]);
     const ra02Rounds = useMemo(() => summarizePsiRa02Rounds(records), [records]);
+    const [bridgeNotice, setBridgeNotice] = useState('');
     const download = () => {
         const url = URL.createObjectURL(new Blob([buildWorkerVoiceMeetingCsv(summary)], { type: 'text/csv;charset=utf-8' }));
         const anchor = document.createElement('a');
@@ -15,6 +23,13 @@ export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRe
         anchor.download = `PSI-현장회의-집계-${today}.csv`;
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const sendFeedbackToA4 = () => {
+        const payload = publishV22FeedbackToEducation(records);
+        setBridgeNotice(
+            `성명·서명을 제외한 익명 조치 요약 ${payload.items.length}건을 다음 회차 A4 교육자료에 전달했습니다.`,
+        );
+        onNavigateToEducation?.();
     };
     return <details className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-900" data-worker-voice-weekly>
         <summary className="min-h-10 cursor-pointer font-bold">주간 회의 · 반복 위험과 회사 답변 {summary.waiting > 0 && <span className="ml-2 text-sm text-amber-800">회신 대기 {summary.waiting}건</span>}</summary>
@@ -42,7 +57,18 @@ export function WorkerVoiceWeeklyPanel({ records }: { records: readonly WorkerRe
         </ul> : <p className="mt-2 text-sm text-slate-500">이 기간에 분류를 확인한 사건이 없습니다.</p>}
         {summary.unclassified > 0 && <p className="mt-2 text-xs">전체 사건 중 분류 대기 {summary.unclassified}건</p>}
         {summary.conflictingRecords > 0 && <p className="mt-2 text-xs">중복 ID의 이력이 서로 달라 집계를 보류한 기록 {summary.conflictingRecords}건</p>}
-        <button type="button" onClick={download} className="mt-3 rounded-lg border px-3 py-2 text-sm font-bold">주간 회의 집계 내려받기 (CSV)</button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={download} className="rounded-lg border px-3 py-2 text-sm font-bold">주간 회의 집계 내려받기 (CSV)</button>
+            <button
+                type="button"
+                onClick={sendFeedbackToA4}
+                data-v22-education-bridge="send"
+                className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-bold text-teal-900 hover:bg-teal-100"
+            >
+                다음 회차 A4 교육자료에 회신 반영 →
+            </button>
+        </div>
+        {bridgeNotice && <p className="mt-2 text-xs font-semibold text-teal-800">{bridgeNotice}</p>}
     </details>;
 }
 

@@ -97,6 +97,23 @@ const SETTINGS_SECTION_LINKS = [
 const SETTINGS_NAV_SCROLL_OFFSET_PX = 148;
 
 type SettingsSectionId = (typeof SETTINGS_SECTION_LINKS)[number]['id'];
+type SettingsTabId = 'site' | 'display' | 'policy' | 'ops' | 'all';
+
+const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
+    { id: 'site', label: '현장 · 주기 · 언어' },
+    { id: 'display', label: '화면 · 테마 · 스킨' },
+    { id: 'policy', label: '승인 · 점수 기준' },
+    { id: 'ops', label: 'AI · ERP · 운영' },
+    { id: 'all', label: '전체 보기' },
+];
+
+const SETTINGS_SECTION_TAB_MAP: Record<SettingsSectionId, SettingsTabId> = {
+    'settings-display': 'display',
+    'settings-core': 'site',
+    'settings-policy': 'policy',
+    'settings-operations': 'ops',
+    'settings-languages': 'site',
+};
 
 type GuideCopyVariant = 'A' | 'B';
 type GuideCopyWinnerLock = {
@@ -376,6 +393,9 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
     const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
     const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => getResolvedTheme(getStoredTheme()));
     const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSectionId>('settings-display');
+    const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>('site');
+    const isSettingsPanelHidden = (tab: Exclude<SettingsTabId, 'all'>) =>
+        activeSettingsTab !== 'all' && activeSettingsTab !== tab;
     const [viewportWidth, setViewportWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
     const [isTouchPointer, setIsTouchPointer] = useState<boolean>(() => (typeof window !== 'undefined' ? window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false : false));
     const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => (typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false : false));
@@ -676,6 +696,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             }
 
             setActiveSettingsSection(hashSection as SettingsSectionId);
+            setActiveSettingsTab(SETTINGS_SECTION_TAB_MAP[hashSection as SettingsSectionId] || 'site');
             window.requestAnimationFrame(() => {
                 document.getElementById(hashSection)?.scrollIntoView({ block: 'start' });
             });
@@ -1642,7 +1663,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             <header className={styles.hero} aria-labelledby="settings-page-title">
                 <div className={styles.heroMain}>
                     <div className={styles.heroHeading}>
-                        <p className={styles.heroEyebrow}>12 · 시스템 설정</p>
+                        <p className={styles.heroEyebrow}>08 · 환경 · ERP · 권한</p>
                         <h2 id="settings-page-title" className={styles.heroTitle}>현장 운영 기준 관리</h2>
                         <p className={styles.heroDescription}>
                             현장 정보, 위험성평가 운영 주기, 6대 지표 기준과 교육 언어를 한 곳에서 확인하고 변경합니다.
@@ -1705,20 +1726,49 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
 
             <section className={styles.overview} aria-labelledby="settings-overview-heading">
                 <h3 id="settings-overview-heading" className="sr-only">설정 운영 요약</h3>
-                <InterpretationCardGrid
-                    items={settingsSummaryCards}
-                    cardClassName="rounded-2xl border p-4"
-                />
-                {isDeveloperExperience && (
-                    <SummaryMetricGrid
-                        items={harnessSettingsMetrics}
-                        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-                        cardClassName="rounded-2xl border p-4"
-                    />
-                )}
+                <details className="rounded-2xl border border-slate-200 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-900/75">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        설정 운영 요약 펼치기 ({settingsSummaryCards.length}개 기준)
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                        <InterpretationCardGrid
+                            items={settingsSummaryCards}
+                            cardClassName="rounded-2xl border p-4"
+                        />
+                        {isDeveloperExperience && (
+                            <SummaryMetricGrid
+                                items={harnessSettingsMetrics}
+                                className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                                cardClassName="rounded-2xl border p-4"
+                            />
+                        )}
+                    </div>
+                </details>
             </section>
 
-            <nav className={styles.sectionNav} aria-label="설정 항목 빠른 이동">
+            <div className="psi-settings-tabs mb-4 items-center justify-between" role="tablist" aria-label="환경 설정 카테고리 탭">
+                <div className="flex flex-wrap gap-1.5">
+                    {SETTINGS_TABS.map((tab) => {
+                        const isActive = activeSettingsTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                data-settings-tab={tab.id}
+                                onClick={() => setActiveSettingsTab(tab.id)}
+                                className={`psi-settings-tab ${isActive ? 'is-active' : ''}`}
+                            >
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </div>
+                <button type="button" onClick={handleSave} className={styles.sectionNavSave}>저장·적용</button>
+            </div>
+
+            <nav data-psi-settings-panel="true" hidden={activeSettingsTab !== 'all'} className={styles.sectionNav} aria-label="설정 항목 빠른 이동">
                 <div className={styles.sectionNavScroller}>
                     {visibleSettingsSectionLinks.map((item) => (
                         <button
@@ -1728,8 +1778,11 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                             aria-current={activeSettingsSection === item.id ? 'location' : undefined}
                             onClick={() => {
                                 setActiveSettingsSection(item.id);
+                                setActiveSettingsTab(SETTINGS_SECTION_TAB_MAP[item.id] || 'site');
                                 window.history.replaceState(null, '', `#${item.id}`);
-                                document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                window.requestAnimationFrame(() => {
+                                    document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                });
                             }}
                             className={styles.sectionNavButton}
                         >
@@ -1741,7 +1794,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             </nav>
 
             {isDeveloperExperience && (
-            <section className={styles.directControl} aria-labelledby="direct-control-heading">
+            <section data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className={styles.directControl} aria-labelledby="direct-control-heading">
                 <div className={styles.directControlHeader}>
                     <div className="min-w-0">
                         <p className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">운영 직접 제어</p>
@@ -1828,7 +1881,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             )}
 
             {isDeveloperExperience && (
-            <aside className={`${styles.quickActions} hidden lg:block`} aria-labelledby="settings-quick-actions-heading">
+            <aside data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className={`${styles.quickActions} hidden lg:block`} aria-labelledby="settings-quick-actions-heading">
                 <p className="text-[10px] font-black uppercase tracking-[0.16em] text-indigo-700">PC 운영 바로가기</p>
                 <p id="settings-quick-actions-heading" className="mt-1 text-[11px] font-semibold text-indigo-700">설정/진단/저장을 상단에서 즉시 실행해 운영 점검 반복 시간을 줄입니다.</p>
                 <div className={styles.quickActionGrid}>
@@ -1843,7 +1896,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             </aside>
             )}
 
-            <section id="settings-display" className={`${styles.sectionBlock} psi-industrial-panel p-5 sm:p-7`} aria-labelledby="settings-display-heading">
+            <section data-psi-settings-panel="true" hidden={isSettingsPanelHidden('display')} id="settings-display" className={`${styles.sectionBlock} psi-industrial-panel p-5 sm:p-7`} aria-labelledby="settings-display-heading">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                         <h3 id="settings-display-heading" className="text-lg sm:text-xl font-bold text-slate-900">테마/다크모드 운영 설정</h3>
@@ -1910,7 +1963,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             </section>
 
             {isDeveloperExperience && (
-            <section className={`${styles.diagnosticsBlock} bg-white p-5 dark:bg-slate-900 sm:p-8 rounded-3xl border border-indigo-100 dark:border-indigo-950/40`} aria-labelledby="settings-ui-metrics-heading">
+            <section data-psi-settings-panel="true" hidden={isSettingsPanelHidden('display')} className={`${styles.diagnosticsBlock} bg-white p-5 dark:bg-slate-900 sm:p-8 rounded-3xl border border-indigo-100 dark:border-indigo-950/40`} aria-labelledby="settings-ui-metrics-heading">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                         <h3 id="settings-ui-metrics-heading" className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">UI 모드 실험 KPI 요약</h3>
@@ -2025,7 +2078,8 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             )}
 
             {isDeveloperExperience && (harnessSummary.immediateAttention > 0 || harnessSummary.approvalBacklog > 0 || harnessSummary.fallback > 0) && (
-                <NoticeCallout
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')}>
+                    <NoticeCallout
                     variant={harnessSummary.immediateAttention > 0 ? 'rose' : harnessSummary.fallback > 0 ? 'amber' : 'indigo'}
                     eyebrow="Harness priority"
                     title={harnessSummary.immediateAttention > 0
@@ -2039,10 +2093,11 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     titleClassName="text-sm font-black"
                     descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
                 />
+                </div>
             )}
 
             {isDeveloperExperience && (
-            <div className="bg-white dark:bg-slate-900 p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-100 dark:border-indigo-950/40">
+            <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className="bg-white dark:bg-slate-900 p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-100 dark:border-indigo-950/40">
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 px-4 py-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
@@ -2234,7 +2289,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
 
             <div id="settings-core" className="grid scroll-mt-24 grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-8">
                 {isDeveloperExperience && (
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-100">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-100">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-5 sm:mb-6">1단계: 브라우저 보조 AI 연결 (서버 OCR과 분리)</h3>
                     <InterpretationCardGrid
                         items={apiInterpretationCards}
@@ -2288,7 +2343,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                 </div>
                 )}
 
-                <div className={`bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 ${isDeveloperExperience ? '' : 'lg:col-span-2'}`}>
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('site')} className={`bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 ${isDeveloperExperience ? '' : 'lg:col-span-2'}`}>
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-5 sm:mb-6">{isDeveloperExperience ? '2단계' : '1단계'}: 현장 정보 설정</h3>
                     <div className="space-y-4">
                         <div>
@@ -2308,7 +2363,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     </div>
                 </div>
 
-                <section className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-sky-200 lg:col-span-2" aria-labelledby="assessment-cycle-heading">
+                <section data-psi-settings-panel="true" hidden={isSettingsPanelHidden('site')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-sky-200 lg:col-span-2" aria-labelledby="assessment-cycle-heading">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-sky-700">Assessment Cycle</p>
@@ -2474,13 +2529,13 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     </div>
                 </section>
 
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('site')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-5 sm:mb-6">{isDeveloperExperience ? '4단계' : '3단계'}: 공종 및 팀 구성</h3>
                     <textarea value={jobFieldInput} onChange={(e) => setJobFieldInput(e.target.value)} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl h-32" placeholder="시스템, 철근, 형틀, 전기..." />
                     <div className="text-xs text-slate-400 mt-2">감지된 공종: <span className="font-bold text-emerald-600">{jobFieldInput.split(',').filter((s) => s.trim()).length}개</span></div>
                 </div>
 
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 lg:col-span-2">
                     <div className="mb-5 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                             <p className="text-[10px] font-black uppercase tracking-[0.16em] text-violet-600">Competency Weight</p>
@@ -2554,7 +2609,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     </div>
                 </div>
 
-                <div id="settings-policy" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-amber-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} id="settings-policy" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-amber-200 lg:col-span-2">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-4">승인 정책</h3>
                     <label className="inline-flex items-center gap-3 cursor-pointer select-none">
                         <input type="checkbox" checked={!!settings.approvalPolicy?.strictRoleGate} onChange={(e) => setSettings({ ...settings, approvalPolicy: { ...(settings.approvalPolicy || { strictRoleGate: false }), strictRoleGate: e.target.checked } })} className="w-5 h-5 rounded border-slate-300 text-amber-600" />
@@ -2562,7 +2617,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     </label>
                 </div>
 
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-emerald-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-emerald-200 lg:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                         <h3 className="text-lg sm:text-xl font-bold text-slate-900">지원단계 기준</h3>
                         <button
@@ -2635,7 +2690,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
 
                 {/* OCR 배치 분할 단위 설정 */}
                 {isDeveloperExperience && (
-                <div id="settings-operations" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} id="settings-operations" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 lg:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                         <div>
                             <h3 className="text-lg sm:text-xl font-bold text-slate-900">문서 일괄 분석 처리 건수</h3>
@@ -2685,7 +2740,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                 )}
 
                 {isDeveloperExperience && (
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-indigo-200 lg:col-span-2">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-5">피드백 전송 연동 (Webhook)</h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="md:col-span-2">
@@ -2747,7 +2802,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                 </div>
                 )}
 
-                <div id="settings-languages" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-cyan-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('site')} id="settings-languages" className="scroll-mt-24 bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-cyan-200 lg:col-span-2">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                         <h3 className="text-lg sm:text-xl font-bold text-slate-900">
                             {isDeveloperExperience ? 'QR/음성 파일럿 기본 언어 세트' : '교육자료 기본 언어'}
@@ -2781,7 +2836,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                 </div>
 
                 {isDeveloperExperience && (
-                <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                         <h3 className="text-lg sm:text-xl font-bold text-slate-900">가중치 버전 변경 이력</h3>
                         <button onClick={handleClearWeightHistory} className="px-3 py-2 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">이력 초기화</button>
@@ -2814,7 +2869,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             </div>
 
             {isDeveloperExperience && (
-            <div className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200">
+            <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('ops')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200">
                 <div className="flex items-center gap-2 mb-5">
                     <svg className="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 4v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V7l7-4z" />

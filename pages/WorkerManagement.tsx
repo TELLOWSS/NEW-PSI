@@ -4722,14 +4722,19 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                         description="문자 발송과 리포트 연결은 유지되지만, 처리 번호 저장 여부를 다시 확인한 뒤 운영 판단을 이어가야 합니다."
                     />
                 )}
-                <InterpretationCardGrid
-                    items={registeredWorkerInterpretationCards}
-                    className="mt-3 grid-cols-1 xl:grid-cols-3"
-                    cardClassName={BRAND_TONE.slateSoft90}
-                    eyebrowClassName="text-slate-500"
-                    titleClassName="text-slate-900"
-                    descriptionClassName="text-slate-600"
-                />
+                <details className={`mt-3 rounded-2xl border px-3.5 py-2.5 ${BRAND_TONE.slateSoft90}`}>
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 select-none">
+                        운영 판단 요약 · 등록 명부 해석 ({registeredWorkerInterpretationCards.length}건)
+                    </summary>
+                    <InterpretationCardGrid
+                        items={registeredWorkerInterpretationCards}
+                        className="mt-3 grid-cols-1 xl:grid-cols-3"
+                        cardClassName={BRAND_TONE.slateSoft90}
+                        eyebrowClassName="text-slate-500"
+                        titleClassName="text-slate-900"
+                        descriptionClassName="text-slate-600"
+                    />
+                </details>
                 {registeredWorkerUpdateMessage && (
                     <p className={`mt-3 text-xs font-bold ${registeredWorkerUpdateMessage.startsWith('✅') ? 'text-emerald-700' : 'text-rose-600'}`}>
                         {registeredWorkerUpdateMessage}
@@ -5007,14 +5012,19 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                                     </div>
                                 </div>
 
-                                <InterpretationCardGrid
-                                    items={messageDashboardInterpretationCards}
-                                    className="mt-4 grid-cols-1 xl:grid-cols-3"
-                                    cardClassName={BRAND_TONE.indigoSoft70}
-                                    eyebrowClassName="text-indigo-600"
-                                    titleClassName="text-slate-900"
-                                    descriptionClassName="text-slate-600"
-                                />
+                                <details className={`mt-4 rounded-2xl border px-3.5 py-2.5 ${BRAND_TONE.indigoSoft70}`}>
+                                    <summary className="cursor-pointer text-xs font-black text-indigo-900 select-none">
+                                        발송 현황 해석 · 운영 기준 펼치기 ({messageDashboardInterpretationCards.length}건)
+                                    </summary>
+                                    <InterpretationCardGrid
+                                        items={messageDashboardInterpretationCards}
+                                        className="mt-3 grid-cols-1 xl:grid-cols-3"
+                                        cardClassName={BRAND_TONE.indigoSoft70}
+                                        eyebrowClassName="text-indigo-600"
+                                        titleClassName="text-slate-900"
+                                        descriptionClassName="text-slate-600"
+                                    />
+                                </details>
 
                                 <SummaryMetricGrid
                                     className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6"

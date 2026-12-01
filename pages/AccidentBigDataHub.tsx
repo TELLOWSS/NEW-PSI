@@ -47,6 +47,7 @@ import {
 interface AccidentBigDataHubProps {
     workerRecords?: WorkerRecord[];
     onNavigateToPage?: (page: Page) => void;
+    embeddedInHub?: boolean;
 }
 
 type HubTab = 'import' | 'dashboard' | 'archive';
@@ -203,6 +204,7 @@ const triggerDownloadFile = (filename: string, content: string, mimeType: string
 export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
     workerRecords = [],
     onNavigateToPage,
+    embeddedInHub = false,
 }) => {
     const [initialStore] = useState(() => readAccidentBigDataStore());
     const [records, setRecords] = useState<AccidentBigDataRecord[]>(initialStore.items);
@@ -710,7 +712,11 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
     }, [analytics.monthlyTrend]);
 
     return (
-        <div data-psi-screen="accident-bigdata" className="pb-10">
+        <div
+            data-psi-screen="accident-bigdata"
+            data-embedded-in-hub={embeddedInHub ? 'true' : undefined}
+            className="pb-10"
+        >
             {/* Hero Banner */}
             <header className="psi-ab-hero">
                 <div className="psi-ab-hero-grid" aria-hidden="true" />

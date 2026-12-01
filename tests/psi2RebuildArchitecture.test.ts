@@ -164,4 +164,30 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
             ocrSource.indexOf('id="ocr-operation-tools"'),
         );
     });
+
+    it('enforces Master Plan Phase 1-3 refinements: slim decision banner, compact hubs, SAPA ERP accordion, 4-tab Settings, and V2.2->A4 feedback bridge', () => {
+        const bannerSource = readSource('components/shell/ConnectedPageDecisionBanner.tsx');
+        const evidenceHubSource = readSource('components/workspaces/UnifiedEvidenceReportHub.tsx');
+        const educationHubSource = readSource('components/workspaces/UnifiedEducationHub.tsx');
+        const sapaSource = readSource('pages/SapaDefenseCenter.tsx');
+        const settingsSource = readSource('pages/Settings.tsx');
+        const a4Source = readSource('pages/A4EducationMaterial.tsx');
+        const quickJumpSource = readSource('components/shell/PsiGlobalQuickJump.tsx');
+
+        expect(bannerSource).toContain("'sapa-defense-center'");
+        expect(bannerSource).toContain("'ocr-analysis'");
+        expect(bannerSource).toContain("'worker-management'");
+        expect(bannerSource).toContain("'settings'");
+
+        expect(evidenceHubSource).toContain('안전보건 이행 증빙 ZIP →');
+        expect(evidenceHubSource).toContain('embeddedInHub={true}');
+        expect(educationHubSource).toContain('embeddedInHub={true}');
+        expect(educationHubSource).toContain('psi-storage-scope-pill');
+
+        expect(sapaSource).toContain('sapa-erp-details');
+        expect(settingsSource).toContain('08 · 환경 · ERP · 권한');
+        expect(settingsSource).toContain('activeSettingsTab');
+        expect(a4Source).toContain('data-v22-feedback-banner="true"');
+        expect(quickJumpSource).toContain('08 · 환경 · ERP · 권한');
+    });
 });

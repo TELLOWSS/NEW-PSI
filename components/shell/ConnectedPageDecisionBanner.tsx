@@ -71,7 +71,12 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
     currentPage === 'safety-inspector' ||
     currentPage === 'accident-bigdata' ||
     currentPage === 'education-return' ||
-    currentPage === 'safety-compliance-hub';
+    currentPage === 'safety-compliance-hub' ||
+    currentPage === 'sapa-defense-center' ||
+    currentPage === 'ocr-analysis' ||
+    currentPage === 'worker-management' ||
+    currentPage === 'settings' ||
+    currentPage === 'dashboard';
   const [authority, setAuthority] = useState(() => readActiveNexusAuthority());
   const [persona, setPersona] = useState<NexusDecisionPersona>(() =>
     readActiveNexusAuthority() === 'field' ? 'field_manager' : 'executive',

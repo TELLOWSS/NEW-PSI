@@ -1605,6 +1605,7 @@ interface OcrAnalysisProps {
     onDeleteRecord: (recordId: string, options?: { confirmed?: boolean }) => Promise<boolean>;
     onUpdateRecord: (record: WorkerRecord) => boolean | void | Promise<boolean | void>;
     onNavigateToPredictive?: () => void;
+    onNavigateToEducation?: () => void;
     isStartChecklistIncomplete?: boolean;
 }
 
@@ -1649,6 +1650,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     onDeleteRecord,
     onUpdateRecord,
     onNavigateToPredictive,
+    onNavigateToEducation,
     isStartChecklistIncomplete = false,
 }) => {
     const { isDevMode } = useDevMode();
@@ -6752,9 +6754,12 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                        <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300">
-                            PSI 핵심 출발점 · 회차별 다국어 위험성평가 (1안·2안·V2.2 PSI-RA-02)
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300">
+                                PSI 핵심 출발점 · 회차별 다국어 위험성평가 (1안·2안·V2.2 PSI-RA-02)
+                            </p>
+                            <span className="psi-storage-scope-pill">로컬 우선 보관 · 월마감 백업</span>
+                        </div>
                         <h2 id="ocr-start-title" className="mt-0.5 text-xl font-black text-slate-950">위험성평가 기록지</h2>
                         <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 바로 보호 조치·모국어 회신으로 연결하세요.</p>
                     </div>
@@ -7139,7 +7144,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </div>
 
                 </div>
-                <div className="bg-slate-900 min-w-0 max-w-full rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl text-white relative overflow-hidden">
+                <div className="psi-ocr-ops-console bg-slate-900 min-w-0 max-w-full rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl text-white relative overflow-hidden">
                     <div data-mobile-overflow-allow="true" className="pointer-events-none absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl -mr-48 -mt-48"></div>
                     <div className="relative z-10 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1.15fr)_360px] gap-6 xl:gap-8 items-start">
                         <div className="min-w-0">
@@ -7655,7 +7660,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
 
             </details>
 
-            <WorkerVoiceWeeklyPanel records={existingRecords} />
+            <WorkerVoiceWeeklyPanel records={existingRecords} onNavigateToEducation={onNavigateToEducation} />
             <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">

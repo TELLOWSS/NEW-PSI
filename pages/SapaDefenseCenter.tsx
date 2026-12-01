@@ -783,9 +783,15 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
               </div>
 
               {/* Structured + Custom ERP Fields Bridge */}
-              <div className="sapa-subpanel">
-                <div className="sapa-subpanel-head">
-                  <h3>3. 회사 기존 ERP 특정항목 연계 매핑 ({SAPA_ERP_STATUS_LABELS[draftErpStatus]})</h3>
+              <details className="sapa-subpanel sapa-erp-details">
+                <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="m-0">3. 회사 기존 ERP 특정항목 연계 매핑 ({SAPA_ERP_STATUS_LABELS[draftErpStatus]}) ▸ 펼치기</h3>
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    {draftErpDocNo ? `문서번호 ${draftErpDocNo}` : '전표·예산·거래처 코드 입력(선택)'}
+                  </span>
+                </summary>
+                <div className="sapa-subpanel-head mt-3">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">필요 시 사내 ERP 전표번호·코드와 결재본을 연결합니다.</span>
                   <label className="sapa-upload-btn">
                     📎 ERP 결재완료본 / 증빙 첨부
                     <input type="file" accept=".pdf,image/*" onChange={e => void handleAttachErpFile(e)} />
@@ -892,6 +898,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                     <p className="sapa-attached-badge">📎 첨부된 ERP 승인본: <b>{selectedCard.erpBridge.erpAttachmentName}</b></p>
                   )}
                 </div>
+              </details>
 
                 <div className="sapa-save-bar">
                   <div className="sapa-seal-info">
@@ -915,7 +922,6 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
             </section>
           )}
         </div>

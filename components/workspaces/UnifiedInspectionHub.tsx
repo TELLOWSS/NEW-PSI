@@ -60,7 +60,10 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
         <div className="psi-glass-hub" data-psi-hub="unified-inspection">
             <header className="psi-glass-hub-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <span className="psi-glass-hub-kicker">현장 핵심 · 사진·지적·개선관제 일원화</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="psi-glass-hub-kicker">현장 핵심 · 사진·지적·개선관제 일원화</span>
+                        <span className="psi-storage-scope-pill">로컬 대장 + 서버 사진조치 SLA</span>
+                    </div>
                     <div>
                         <h1 className="psi-glass-hub-heading">사진점검 · 지적조치 통합 허브</h1>
                         <p className="psi-glass-hub-desc">

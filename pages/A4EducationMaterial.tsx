@@ -69,6 +69,12 @@ import {
     readAccidentEducationHandoff,
     type AccidentEducationHandoff,
 } from '../utils/accidentEducationBridge';
+import {
+    clearV22EducationFeedback,
+    readV22EducationFeedback,
+    V22_EDU_FEEDBACK_UPDATED_EVENT,
+    type V22EducationFeedbackPayload,
+} from '../utils/v22EducationFeedbackBridge';
 
 interface Props {
     workerRecords: WorkerRecord[];
@@ -1227,6 +1233,9 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining })
             }
             : null,
     );
+    const [v22FeedbackNotice, setV22FeedbackNotice] = useState<V22EducationFeedbackPayload | null>(() =>
+        readV22EducationFeedback(),
+    );
     const [sources, setSources] = useState<TbmEvidenceSource[]>(() => {
         const baseSources = initialState?.sources || [];
         if (!initialHandoff) return baseSources;
@@ -1443,6 +1452,12 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining })
         setReviewSaveMessage('');
     }, [previewLanguage, serializedReviewScopes]);
     useEffect(() => setPreparedReviewCsv(null), [serializedReviewScopes, localOutputReviews]);
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const syncV22Feedback = () => setV22FeedbackNotice(readV22EducationFeedback());
+        window.addEventListener(V22_EDU_FEEDBACK_UPDATED_EVENT, syncV22Feedback);
+        return () => window.removeEventListener(V22_EDU_FEEDBACK_UPDATED_EVENT, syncV22Feedback);
+    }, []);
     useEffect(() => {
         let active = true;
         setReviewDigestSnapshot({ scope: '', digests: {} });
@@ -2184,6 +2199,55 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining })
                     >
                         안내 닫기
                     </button>
+                </section>
+            )}
+
+            {v22FeedbackNotice && (
+                <section
+                    data-v22-feedback-banner="true"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-300 bg-indigo-50 px-4 py-3 text-indigo-950 shadow-sm dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-100 no-print"
+                >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-xs font-extrabold sm:text-sm">
+                            PSI-RA-02 회신 환류 도착 (익명 요약 · 성명/서명 제외) · 의견 {v22FeedbackNotice.opinionCount}건 · 조치 {v22FeedbackNotice.actionCount}건 · 모국어 전달 {v22FeedbackNotice.nativeReplyCount}건
+                        </p>
+                        <p className="truncate text-[11px] font-semibold opacity-90">
+                            {v22FeedbackNotice.coreMessageSnippet}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                markPackageDraftChanged(
+                                    (currentDraft) => {
+                                        const existing = currentDraft.coreMessage.trim();
+                                        const nextMessage = existing.includes(v22FeedbackNotice.coreMessageSnippet)
+                                            ? existing
+                                            : existing
+                                            ? `${existing}\n${v22FeedbackNotice.coreMessageSnippet}`
+                                            : v22FeedbackNotice.coreMessageSnippet;
+                                        return { ...currentDraft, coreMessage: nextMessage };
+                                    },
+                                    '이전 회차 익명 조치·회신 요약을 핵심 안전 메시지에 반영했습니다.',
+                                );
+                                setActiveTab('editor');
+                            }}
+                            className="min-h-[34px] rounded-xl bg-indigo-600 px-3 text-xs font-extrabold text-white hover:bg-indigo-700"
+                        >
+                            핵심 메시지에 조치 회신 반영
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                clearV22EducationFeedback();
+                                setV22FeedbackNotice(null);
+                            }}
+                            className="min-h-[34px] rounded-xl border border-indigo-300 bg-white/80 px-3 text-xs font-extrabold text-indigo-900 hover:bg-white dark:border-indigo-500/40 dark:bg-slate-900 dark:text-indigo-100"
+                        >
+                            닫기
+                        </button>
+                    </div>
                 </section>
             )}
 

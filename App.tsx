@@ -1516,6 +1516,7 @@ const App: React.FC = () => {
                                 onDeleteRecord={handleDeleteRecord} 
                                 onUpdateRecord={handleUpdateRecord}
                                 onNavigateToPredictive={() => navigateToPage('predictive-analysis')}
+                                onNavigateToEducation={() => navigateToPage('a4-education-material')}
                                 isStartChecklistIncomplete={false}
                             />
                         )}

@@ -45,7 +45,10 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
         <div className="psi-glass-hub" data-psi-hub="unified-evidence">
             <header className="psi-glass-hub-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <span className="psi-glass-hub-kicker">인원 · 사례 · 제출 증빙</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="psi-glass-hub-kicker">인원 · 사례 · 제출 증빙</span>
+                        <span className="psi-storage-scope-pill">로컬 사례 DB · PDF/ZIP 생성</span>
+                    </div>
                     <div>
                         <h1 className="psi-glass-hub-heading">동종재해 · 증빙리포트 통합 허브</h1>
                         <p className="psi-glass-hub-desc">
@@ -89,7 +92,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                         onClick={() => onNavigateToPage('sapa-defense-center')}
                         className="psi-glass-pill-link"
                     >
-                        🛡️ 시행령 제4조 방어 ZIP →
+                        🛡️ 안전보건 이행 증빙 ZIP →
                     </button>
                 </div>
             </header>
@@ -100,12 +103,14 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                         <AccidentBigDataHub
                             workerRecords={workerRecords}
                             onNavigateToPage={handleHubNavigation}
+                            embeddedInHub={true}
                         />
                     )}
                     {activeTab === 'guidance' && (
                         <MonthlyGuidanceReport
                             workerRecords={workerRecords}
                             onNavigateToPage={handleHubNavigation}
+                            embeddedInHub={true}
                         />
                     )}
                     {activeTab === 'reports' && (
@@ -116,6 +121,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                             forecastData={forecastData}
                             setForecastData={setForecastData}
                             onNavigateToPage={handleHubNavigation}
+                            embeddedInHub={true}
                         />
                     )}
                 </Suspense>
