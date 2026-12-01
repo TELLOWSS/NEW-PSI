@@ -63,7 +63,7 @@ const reviewPosition=()=>{try{return parseReviewPosition(sessionStorage.getItem(
 const forgetReviewPosition=(id?:string)=>{try{if(!id||reviewPosition()?.inspectionId===id)sessionStorage.removeItem(REVIEW_POSITION);}catch{}};
 const lastInspection=()=>{try{const id=sessionStorage.getItem(LAST_INSPECTION)||'';return /^[a-f0-9-]{36}$/i.test(id)?id:'';}catch{return '';}};
 type LocalPhoto={file:File;receipt:OptimizationReceipt;id:string};
-export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsavedChange,onPublishIssueToRegister}:{onAdvanced:()=>void;initialEntry?:RecordResumeEntry;onUnsavedChange?:(dirty:boolean)=>void;onPublishIssueToRegister?:(draft:{location?:string;type?:string;description:string;actionRequired?:string;riskLevel?:'High'|'Medium'|'Low';imageBase64?:string;inspectionId?:string})=>void}) {
+export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsavedChange,onPublishIssueToRegister,embeddedInHub,onOpenHqRegister,externalActionTarget}:{onAdvanced:()=>void;initialEntry?:RecordResumeEntry;onUnsavedChange?:(dirty:boolean)=>void;onPublishIssueToRegister?:(draft:{location?:string;type?:string;description:string;actionRequired?:string;riskLevel?:'High'|'Medium'|'Low';imageBase64?:string;inspectionId?:string})=>void;embeddedInHub?:boolean;onOpenHqRegister?:()=>void;externalActionTarget?:{inspectionId:string;actionId:string;token:number}|null}) {
     const [workspaceTab,setWorkspaceTab]=useState<'field'|'hq'>('field');
     const [entryIntent,setEntryIntent]=useState<RecordResumeIntent|null>(null),[entryNotice,setEntryNotice]=useState('');
     const [reviewNotice,setReviewNotice]=useState(''),[reviewEditRequest,setReviewEditRequest]=useState(0);
@@ -409,6 +409,14 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
     const resume=()=>{const intent=validResumeEntry(initialEntry)?initialEntry.intent:undefined,position=reviewPosition();return loadSaved(resumeId,intent,!intent&&position?.inspectionId===resumeId?position.photoId:undefined);};
     // StrictMode's discarded mount must not start a duplicate read or leave the UI busy.
     useEffect(()=>{if(!validResumeEntry(initialEntry))return;const timer=setTimeout(()=>loadSaved(initialEntry.id,initialEntry.intent),0);return()=>clearTimeout(timer);},[]);
+    const handledExternalTarget=useRef<number>(0);
+    useEffect(()=>{
+        if(!externalActionTarget||handledExternalTarget.current===externalActionTarget.token)return;
+        if(busy||storageBusy||unsavedPhoto||actionDraftDirty||local||photo)return;
+        handledExternalTarget.current=externalActionTarget.token;
+        setWorkspaceTab('field');
+        loadSaved(externalActionTarget.inspectionId,'actions',undefined,externalActionTarget.actionId);
+    },[externalActionTarget?.token,busy,storageBusy,unsavedPhoto,actionDraftDirty,local,photo]);
     const startNew=(alreadyConfirmed=false)=>{if(!alreadyConfirmed&&actionDraftDirty&&!storageLocked&&!window.confirm('저장하지 않은 조치 입력이 있습니다. 정리하고 새 점검을 시작할까요?'))return;forgetReviewPosition();setDeletedResumeId('');setEntryIntent(null);setEntryNotice('');setStorageLocked(false);clearActive();setActionEntry(null);latest.current=null;createId.current=crypto.randomUUID();setItem(null);setEvidence([]);setReportTitle('사진 현장점검');setInspectionKind('');const remembered=readSavedSiteContext();setSiteName(remembered.siteName);setLocation('');setLastLocationHint(remembered.location);setWorkType('');setApiEnabled(false);setConsent(false);setResumeId('');setError('');try{sessionStorage.removeItem(LAST_INSPECTION);}catch{}window.scrollTo({top:0,behavior:'smooth'});};
     const saveAction=async(action:InspectorAction)=>{
         let saved=false;
@@ -510,7 +518,7 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
     const onePhotoEligible=!apiEnabled&&!reference&&!report&&!entryIntent&&!actionDraftDirty&&!!(local||photo)&&(!item||(item.document.photoIds.length<=1&&item.document.photoIds.every(id=>!item.document.analyses[id])&&(!local||!!photo&&item.document.photoIds.includes(photo.id))));
     const handleJourney=(action:ResultAction)=>{switch(action){case 'edit-input':setEditInput(true);setHintOpen(true);requestAnimationFrame(()=>{noteRef.current?.focus();noteRef.current?.scrollIntoView({block:'center',behavior:'smooth'});});break;case 'view-stored':viewStoredResult();break;case 'review-fields':setReviewEditRequest(n=>n+1);break;case 'save-review':saveReviewOnly();break;case 'next-review':continueReview();break;case 'draft-action':draftPhotoAction(!!analysis?.risk_findings?.length);break;case 'return-draft':returnToDraft();break;case 'report':finish();break;}};
     const brief=()=>[...(riskTopic?[`점검자 선택 위험${photo&&(item?.document.photoRiskTopics?.[photo.id]||'')!==riskTopic?' (저장 전)':''}: ${legalTopicTitle(riskTopic)} · AI 판정 아님`]:[]),...(analysis?[`${reviewSaved?'저장한 전문가 검토':'저장 전 검토 선택'}: ${review.decision==='rejected'?'AI 해석 수용 안 함':'AI 참고 활용'}`,review.note.trim()?`전문가 의견${reviewSaved?'':' (저장 전)'}: ${review.note.trim()}`:'']:[]),resultNote,...((review.decision==='rejected'?null:analysis)?.risk_findings?.flatMap(f=>[`문제 제안: ${f.problem}`,`가능 위험: ${f.risk}`,`우선 조치: ${f.action}`])||[]),...((review.decision==='rejected'?null:analysis)?.observed_facts.map(f=>`관찰 제안: ${f.text}`)||[]),...((review.decision==='rejected'?null:analysis)?.recommended_controls.map(c=>`조치 제안: ${c.action}`)||[]),...((effectiveReference?.cards||[]).flatMap(card=>[card.title,sourceReviewState(card.sourceReview).label,'사건 당시 시행본·실제 적용 요건 별도 확인',...card.actions,...card.duties.map(d=>`${d.label}: ${d.summary}\n${d.url}`),...card.sanctions.map(s=>`${s.actor}: ${sanctionText(s)} / 조건: ${s.condition} / 근거: ${s.basis}\n${s.url}`),...(card.sanctionNote?[card.sanctionNote]:[])])),...((effectiveReference?.inspectionCases||[]).flatMap(c=>[`공개 감독사례: ${c.title} (${c.publishedAt})`,sourceReviewState(c.sourceReview).label,c.finding,c.response,c.url])),`공식 원문 대조: ${reference?.reviewedAt} · 금액은 법정상한 · 실제 위반·부과액 확정 아님`].join('\n');
-    return <div className="si-workspace si-quick si-refresh" aria-busy={busy} onFocusCapture={e=>focusField(e.target)} onBlurCapture={blurField} onPaste={e=>{if(e.defaultPrevented||busy||photo)return;const files=pastedPhotos(e.clipboardData);if(files.length){e.preventDefault();choose(files[0]);}}}>
+    return <div className={'si-workspace si-quick si-refresh'+(embeddedInHub?' si-embedded-in-hub':'')} aria-busy={busy} onFocusCapture={e=>focusField(e.target)} onBlurCapture={blurField} onPaste={e=>{if(e.defaultPrevented||busy||photo)return;const files=pastedPhotos(e.clipboardData);if(files.length){e.preventDefault();choose(files[0]);}}}>
         <header className="si-quick-heading si-refresh-hero"><div className="si-refresh-hero-copy">
             <p className="si-eyebrow">NEW-PSI <span aria-hidden="true">/</span> FIELD CANVAS</p>
             <h1>사진만 찍어도 점검을 시작할 수 있습니다</h1>
@@ -529,8 +537,8 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
           <button type="button" className={'si-hub-tab'+(workspaceTab==='field'?' is-active':'')} aria-current={workspaceTab==='field'?'page':undefined} disabled={busy||storageBusy} onClick={()=>setWorkspaceTab('field')}>
             <b>1. 현장 사진점검</b><span>촬영·분석·조치·재점검</span>
           </button>
-          <button type="button" className={'si-hub-tab'+(workspaceTab==='hq'?' is-active':'')} aria-current={workspaceTab==='hq'?'page':undefined} disabled={busy||storageBusy} onClick={()=>setWorkspaceTab('hq')}>
-            <b>2. 본사 · 전현장 개선관제</b><span>현장별 이행률·기한초과·반려 추적</span>
+          <button type="button" className={'si-hub-tab'+(workspaceTab==='hq'?' is-active':'')} aria-current={workspaceTab==='hq'?'page':undefined} disabled={busy||storageBusy} onClick={()=>{if(embeddedInHub&&onOpenHqRegister){if((unsavedPhoto||actionDraftDirty)&&!window.confirm('통합 지적·개선관제로 이동합니다. 저장 전 입력을 확인해 주세요.'))return;onOpenHqRegister();return;}setWorkspaceTab('hq');}}>
+            <b>2. 본사 · 전현장 개선관제</b><span>{embeddedInHub?'통합 대장(상단 2번 탭)에서 일원 관리':'현장별 이행률·기한초과·반려 추적'}</span>
           </button>
           <button type="button" className="si-hub-tab" disabled={busy||storageBusy} onClick={()=>{if(!unsavedPhoto&&!actionDraftDirty||window.confirm('상세 관리로 이동합니다. 저장 전 사진·설명·검토·작성 중인 조치는 이 화면을 닫으면 사라집니다. 이동할까요?'))onAdvanced();}}>
             <b>3. 저장 기록 · 상세 관리</b><span>과거 점검 열기·보관·삭제</span>

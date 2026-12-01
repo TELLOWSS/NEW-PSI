@@ -329,6 +329,41 @@
   }
 }
 
+@keyframes psi-glass-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes psi-popover-spring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.965);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 1px, 0) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes psi-hud-pin-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(217, 151, 59, 0.38);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(217, 151, 59, 0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .psi-app-shell.psi-platform-field-canvas .psi-kinetic-beacon i::after {
     animation: psi-beacon-sonar 2.2s var(--psi-motion-ease) infinite;
@@ -349,6 +384,40 @@
   }
   .psi-app-shell.psi-platform-field-canvas .psi-cd-card:nth-child(4) {
     animation-delay: 135ms;
+  }
+
+  .psi-app-shell.psi-platform-field-canvas .psi-glass-hub-bar {
+    animation: psi-glass-rise 260ms var(--psi-motion-ease) both;
+  }
+
+  .psi-app-shell.psi-platform-field-canvas .psi-glass-hub-body > * {
+    animation: psi-glass-rise 300ms var(--psi-motion-ease) 40ms both;
+  }
+
+  .psi-app-shell.psi-platform-field-canvas .sapa-kpi-card {
+    animation: psi-glass-rise 260ms var(--psi-motion-ease) both;
+  }
+  .psi-app-shell.psi-platform-field-canvas .sapa-kpi-card:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .psi-app-shell.psi-platform-field-canvas .sapa-kpi-card:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .psi-app-shell.psi-platform-field-canvas .sapa-kpi-card:nth-child(4) {
+    animation-delay: 120ms;
+  }
+
+  .psi-app-shell.psi-platform-field-canvas [data-psi-screen="ocr-analysis"] #ocr-start-guide {
+    animation: psi-glass-rise 260ms var(--psi-motion-ease) both;
+  }
+
+  .psi-app-shell.psi-platform-field-canvas .psi-ocr-utility-drawer[open] > *:not(summary) {
+    animation: psi-card-stagger-in 220ms var(--psi-motion-ease) both;
+  }
+
+  .psi-skin-popover {
+    animation: psi-popover-spring 220ms var(--psi-motion-ease) both;
+    transform-origin: top right;
   }
 
   .psi-app-shell.psi-platform-field-canvas .psi-sparkline-path {
@@ -373,19 +442,23 @@
     animation: psi-cta-sheen 4.8s ease-in-out infinite;
   }
 
-  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn, .psi-cd-expand-btn, .psi-cd-authority-pill, .psi-cd-personas button) {
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn, .psi-cd-expand-btn, .psi-cd-authority-pill, .psi-cd-personas button, .psi-glass-tab, .psi-glass-role-btn, .psi-glass-pill-link, .psi-issues-subtab, .psi-ocr-action-card, .nexus-feature-dock button, .nexus-elev-floor) {
     transition: transform var(--psi-motion-fast) var(--psi-motion-ease),
                 background-color var(--psi-motion-fast) ease,
                 border-color var(--psi-motion-fast) ease,
                 box-shadow var(--psi-motion-fast) ease;
   }
 
-  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn):hover:not(:disabled) {
-    transform: translate3d(0, -1px, 0);
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn, .psi-glass-pill-link, .psi-issues-subtab, .psi-ocr-action-card):hover:not(:disabled) {
+    transform: translate3d(0, -1.5px, 0);
   }
 
-  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn, .psi-cd-personas button):active:not(:disabled) {
-    transform: scale(0.975);
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-cd-compact-cta, .psi-cd-action-btn, .psi-cd-inspector-btn, .psi-cd-nexus-btn, .psi-cd-personas button, .psi-glass-tab, .psi-glass-role-btn, .psi-glass-pill-link, .psi-issues-subtab, .psi-ocr-action-card):active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .psi-app-shell.psi-platform-field-canvas .nexus-node-pin {
+    animation: psi-hud-pin-pulse 3.2s ease-in-out infinite;
   }
 
   .psi-app-shell.psi-platform-field-canvas .psi-universal-drawer-backdrop,
@@ -402,15 +475,17 @@
   }
 }
 
-html[data-psi-motion-paused="true"] .psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog),
-html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.psi-kinetic-sweep, .psi-cd-compact-cta::after, .psi-cd-action-btn::after) {
+html[data-psi-motion-paused="true"] .psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog),
+html[data-psi-motion-paused="true"] .psi-skin-popover,
+html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.psi-kinetic-sweep, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .nexus-node-pin) {
   animation: none !important;
   stroke-dashoffset: 0 !important;
   transform: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .psi-app-shell.psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog, .psi-universal-drawer-backdrop, .psi-quickjump-backdrop) {
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog, .psi-universal-drawer-backdrop, .psi-quickjump-backdrop),
+  .psi-skin-popover {
     animation: none !important;
     transition: none !important;
     stroke-dashoffset: 0 !important;

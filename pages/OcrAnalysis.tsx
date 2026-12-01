@@ -6749,18 +6749,36 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 data-mobile-proof="field-mode"
                 className="psi-ocr-field-hero scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm outline-none sm:p-5"
             >
-                <div>
-                    <h2 id="ocr-start-title" className="text-xl font-black text-slate-950">위험성평가 기록지</h2>
-                    <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 확인하세요.</p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300">
+                            PSI 핵심 출발점 · 근로자 참여 위험성평가
+                        </p>
+                        <h2 id="ocr-start-title" className="mt-0.5 text-xl font-black text-slate-950">위험성평가 기록지</h2>
+                        <p className="mt-1 text-sm text-slate-600">근로자가 적은 걱정을 읽고 현장에서 바로 보호 조치로 연결하세요.</p>
+                    </div>
+                    <div className="psi-ocr-flow-ribbon" aria-hidden="true">
+                        <span className="psi-ocr-flow-step"><b>①</b> 기록지 촬영</span>
+                        <span className="psi-ocr-flow-arrow">→</span>
+                        <span className="psi-ocr-flow-step"><b>②</b> 다국어 해독·검수</span>
+                        <span className="psi-ocr-flow-arrow">→</span>
+                        <span className="psi-ocr-flow-step"><b>③</b> 조치·교육 환류</span>
+                    </div>
                 </div>
-                <div className="mt-4 grid gap-2 sm:grid-cols-2" aria-label="작업 선택">
-                    <button type="button" data-mobile-proof="action-scan" aria-pressed={workflowIntent === 'new'} onClick={() => openWorkflowDestination('new')} className="rounded-xl border border-slate-200 p-3 text-left">
-                        <span className="block font-black">기록지 찍기</span>
-                        <span className="block text-sm">카메라로 찍거나 사진·PDF를 선택합니다.</span>
+                <div className="mt-4 grid gap-2.5 sm:grid-cols-2" aria-label="작업 선택">
+                    <button type="button" data-mobile-proof="action-scan" aria-pressed={workflowIntent === 'new'} onClick={() => openWorkflowDestination('new')} className="psi-ocr-action-card is-primary rounded-xl border border-slate-200 p-3 text-left">
+                        <span className="psi-ocr-action-icon" aria-hidden="true">📷</span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block font-black">기록지 찍기</span>
+                            <span className="block text-sm">카메라로 찍거나 사진·PDF를 선택합니다.</span>
+                        </span>
                     </button>
-                    <button type="button" data-worker-voice="open-review-queue" aria-pressed={workflowIntent === 'review'} onClick={() => openWorkflowDestination('review')} className="rounded-xl border border-slate-200 p-3 text-left">
-                        <span className="block font-black">확인이 필요한 기록 {voiceReviewQueue.length}건</span>
-                        <span className="block text-sm">원문과 번역을 읽고 다음 조치를 정합니다.</span>
+                    <button type="button" data-worker-voice="open-review-queue" aria-pressed={workflowIntent === 'review'} onClick={() => openWorkflowDestination('review')} className="psi-ocr-action-card is-review rounded-xl border border-slate-200 p-3 text-left">
+                        <span className="psi-ocr-action-icon" aria-hidden="true">{voiceReviewQueue.length > 0 ? '🔎' : '✅'}</span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block font-black">확인이 필요한 기록 {voiceReviewQueue.length}건</span>
+                            <span className="block text-sm">원문과 번역을 읽고 다음 조치를 정합니다.</span>
+                        </span>
                     </button>
                 </div>
             </section>
@@ -6919,8 +6937,121 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </button>
                 </div>
             )}
+            <div
+                hidden={workflowIntent !== 'new' && !isAnalyzing && files.length === 0}
+                id="new-ocr-capture-section"
+                tabIndex={-1}
+                ref={newOcrCaptureSectionRef}
+                className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-100 overflow-hidden relative"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <h3 className="text-xl sm:text-2xl font-black text-slate-900">신규 기록 분석</h3>
+                    <button type="button" onClick={returnToWorkflowStart} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">처음 작업 선택으로</button>
+                    <button
+                        type="button"
+                        onClick={() => setIsNewOcrSectionCollapsed(prev => !prev)}
+                        className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-black text-xs transition-all flex items-center gap-1.5"
+                    >
+                        {isNewOcrSectionCollapsed ? (
+                            <>
+                                펼치기
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
+                            </>
+                        ) : (
+                            <>
+                                접기
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 15l7-7 7 7" /></svg>
+                            </>
+                        )}
+                    </button>
+                </div>
+
+                {!isNewOcrSectionCollapsed && (
+                    <>
+                        <details className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-400/35 dark:bg-indigo-950/40">
+                            <summary className="cursor-pointer text-sm font-black text-indigo-950 dark:text-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600">
+                                분석 방식 바꾸기 · 현재 {getOcrEngineLabel(ocrEngine)}
+                            </summary>
+                            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-black text-indigo-950 dark:text-indigo-100">문서 분석 방식</p>
+                                    <p className="mt-1 text-xs font-bold leading-5 text-indigo-800 dark:text-indigo-200">현재 선택: {getOcrEngineLabel(ocrEngine)} · 신규 분석과 서버 재분석에 함께 적용됩니다.</p>
+                                </div>
+                                <span className="rounded-full bg-white px-3 py-1.5 text-[11px] font-black text-indigo-800 shadow-sm dark:bg-slate-900 dark:text-indigo-200">상황별 전환</span>
+                            </div>
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                                {([
+                                    ['auto', '자동 가성비 추천', '저비용 1차 판독 후 품질이 부족한 문서만 정밀 모델로 1회 전환'],
+                                    ['gemini-fast', '가성비 우선', '선명한 사진과 대량 처리용 · 정밀 승격 없이 비용 최소화'],
+                                    ['gemini-precise', '고정밀 우선', '흐린 필기·복잡한 표·다국어 혼합 문서를 처음부터 정밀 판독'],
+                                    ['openai-precise', 'OpenAI 정밀 분석', 'ChatGPT Plus와 별도인 개발자용 분석 연결 필요'],
+                                ] as Array<[OcrEngineMode, string, string]>)
+                                    .filter(([value]) => isDeveloperExperience || value !== 'openai-precise')
+                                    .map(([value, label, description]) => {
+                                        const unavailable = value === 'openai-precise';
+                                        const selected = ocrEngine === value;
+                                        return (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                onClick={() => handleOcrEngineChange(value)}
+                                                aria-pressed={selected}
+                                                className={`min-h-24 rounded-xl border p-3 text-left transition-colors ${selected
+                                                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                                                    : unavailable
+                                                        ? 'border-slate-200 bg-slate-100 text-slate-500'
+                                                        : 'border-indigo-100 bg-white text-slate-800 hover:border-indigo-400'
+                                                    }`}
+                                            >
+                                                <span className="block text-sm font-black">{label}</span>
+                                                <span className={`mt-1 block text-[11px] font-bold leading-5 ${selected ? 'text-indigo-100' : 'text-slate-500'}`}>{description}</span>
+                                                {unavailable && <span className="mt-2 inline-block rounded bg-slate-200 px-2 py-1 text-[10px] font-black text-slate-600">현재 연결 안 됨</span>}
+                                            </button>
+                                        );
+                                    })}
+                            </div>
+                        </details>
+                        <FileUpload
+                            files={files}
+                            onFilesChange={(nextFiles) => {
+                                setFiles(nextFiles);
+                                setUploadGateMessage('');
+                                const nextKeys = new Set(nextFiles.map(getOcrFileKey));
+                                setUploadPreflightReports((current) => current.filter((report) => nextKeys.has(report.key)));
+                            }}
+                            onPreflightChange={setUploadPreflightReports}
+                            onAnalyze={() => { }}
+                            isAnalyzing={isAnalyzing}
+                            fileCount={files.length}
+                        />
+                        {uploadGateMessage && (
+                            <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-black text-amber-900">
+                                {uploadGateMessage}
+                            </div>
+                        )}
+                        <WorkerVoiceWritingPrompt />
+                        {files.length > 0 && !isAnalyzing && (
+                            <div className="mt-8 hidden justify-center sm:flex">
+                                <button
+                                    onClick={handleAnalyze}
+                                    disabled={
+                                        uploadPreflightReports.length !== files.length
+                                        || uploadPreflightReports.some((report) => report.status === 'blocked')
+                                    }
+                                    className="w-full max-w-md py-4 sm:py-5 bg-indigo-600 text-white text-xl sm:text-2xl font-black rounded-2xl shadow-2xl hover:bg-indigo-700 transition-all animate-pulse-gold disabled:cursor-not-allowed disabled:bg-slate-400 disabled:animate-none"
+                                >
+                                    {uploadPreflightReports.some((report) => report.status === 'blocked')
+                                        ? '재촬영 필요 파일 확인'
+                                        : uploadGateMessage.includes('완료하지 못한') ? '남은 파일 다시 분석' : '신규 분석 시작'}
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+            <div className="psi-ocr-utility-header">현장 보조 · 주간 회의 · 기록 보관</div>
             {/* Control Panel */}
-            <details id="ocr-operation-tools" open={showWorkflowTools || isAnalyzing || Boolean(importValidationSummary)} onToggle={event => setShowWorkflowTools(event.currentTarget.open)} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <details id="ocr-operation-tools" open={showWorkflowTools || isAnalyzing || Boolean(importValidationSummary)} onToggle={event => setShowWorkflowTools(event.currentTarget.open)} className="psi-ocr-utility-drawer min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm sm:text-base font-semibold text-slate-700 hover:bg-slate-50">운영 도구 · 연결 점검, 일괄 처리, 백업 {isAnalyzing ? '(분석 진행 중)' : ''}</summary>
                 <div className="space-y-3 px-4 py-3">
                     <div className="flex flex-wrap gap-2">
@@ -7508,121 +7639,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 </div>
 
             </details>
-            <div
-                hidden={workflowIntent !== 'new' && !isAnalyzing && files.length === 0}
-                id="new-ocr-capture-section"
-                tabIndex={-1}
-                ref={newOcrCaptureSectionRef}
-                className="bg-white p-5 sm:p-10 rounded-3xl shadow-xl border border-slate-100 overflow-hidden relative"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                    <h3 className="text-xl sm:text-2xl font-black text-slate-900">신규 기록 분석</h3>
-                    <button type="button" onClick={returnToWorkflowStart} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700">처음 작업 선택으로</button>
-                    <button
-                        type="button"
-                        onClick={() => setIsNewOcrSectionCollapsed(prev => !prev)}
-                        className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-black text-xs transition-all flex items-center gap-1.5"
-                    >
-                        {isNewOcrSectionCollapsed ? (
-                            <>
-                                펼치기
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-                            </>
-                        ) : (
-                            <>
-                                접기
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 15l7-7 7 7" /></svg>
-                            </>
-                        )}
-                    </button>
-                </div>
-
-                {!isNewOcrSectionCollapsed && (
-                    <>
-                        <details className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-400/35 dark:bg-indigo-950/40">
-                            <summary className="cursor-pointer text-sm font-black text-indigo-950 dark:text-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-600">
-                                분석 방식 바꾸기 · 현재 {getOcrEngineLabel(ocrEngine)}
-                            </summary>
-                            <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <p className="text-sm font-black text-indigo-950 dark:text-indigo-100">문서 분석 방식</p>
-                                    <p className="mt-1 text-xs font-bold leading-5 text-indigo-800 dark:text-indigo-200">현재 선택: {getOcrEngineLabel(ocrEngine)} · 신규 분석과 서버 재분석에 함께 적용됩니다.</p>
-                                </div>
-                                <span className="rounded-full bg-white px-3 py-1.5 text-[11px] font-black text-indigo-800 shadow-sm dark:bg-slate-900 dark:text-indigo-200">상황별 전환</span>
-                            </div>
-                            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                                {([
-                                    ['auto', '자동 가성비 추천', '저비용 1차 판독 후 품질이 부족한 문서만 정밀 모델로 1회 전환'],
-                                    ['gemini-fast', '가성비 우선', '선명한 사진과 대량 처리용 · 정밀 승격 없이 비용 최소화'],
-                                    ['gemini-precise', '고정밀 우선', '흐린 필기·복잡한 표·다국어 혼합 문서를 처음부터 정밀 판독'],
-                                    ['openai-precise', 'OpenAI 정밀 분석', 'ChatGPT Plus와 별도인 개발자용 분석 연결 필요'],
-                                ] as Array<[OcrEngineMode, string, string]>)
-                                    .filter(([value]) => isDeveloperExperience || value !== 'openai-precise')
-                                    .map(([value, label, description]) => {
-                                        const unavailable = value === 'openai-precise';
-                                        const selected = ocrEngine === value;
-                                        return (
-                                            <button
-                                                key={value}
-                                                type="button"
-                                                onClick={() => handleOcrEngineChange(value)}
-                                                aria-pressed={selected}
-                                                className={`min-h-24 rounded-xl border p-3 text-left transition-colors ${selected
-                                                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                                                    : unavailable
-                                                        ? 'border-slate-200 bg-slate-100 text-slate-500'
-                                                        : 'border-indigo-100 bg-white text-slate-800 hover:border-indigo-400'
-                                                    }`}
-                                            >
-                                                <span className="block text-sm font-black">{label}</span>
-                                                <span className={`mt-1 block text-[11px] font-bold leading-5 ${selected ? 'text-indigo-100' : 'text-slate-500'}`}>{description}</span>
-                                                {unavailable && <span className="mt-2 inline-block rounded bg-slate-200 px-2 py-1 text-[10px] font-black text-slate-600">현재 연결 안 됨</span>}
-                                            </button>
-                                        );
-                                    })}
-                            </div>
-                        </details>
-                        <FileUpload
-                            files={files}
-                            onFilesChange={(nextFiles) => {
-                                setFiles(nextFiles);
-                                setUploadGateMessage('');
-                                const nextKeys = new Set(nextFiles.map(getOcrFileKey));
-                                setUploadPreflightReports((current) => current.filter((report) => nextKeys.has(report.key)));
-                            }}
-                            onPreflightChange={setUploadPreflightReports}
-                            onAnalyze={() => { }}
-                            isAnalyzing={isAnalyzing}
-                            fileCount={files.length}
-                        />
-                        {uploadGateMessage && (
-                            <div role="alert" className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-black text-amber-900">
-                                {uploadGateMessage}
-                            </div>
-                        )}
-                        <WorkerVoiceWritingPrompt />
-                        {files.length > 0 && !isAnalyzing && (
-                            <div className="mt-8 hidden justify-center sm:flex">
-                                <button
-                                    onClick={handleAnalyze}
-                                    disabled={
-                                        uploadPreflightReports.length !== files.length
-                                        || uploadPreflightReports.some((report) => report.status === 'blocked')
-                                    }
-                                    className="w-full max-w-md py-4 sm:py-5 bg-indigo-600 text-white text-xl sm:text-2xl font-black rounded-2xl shadow-2xl hover:bg-indigo-700 transition-all animate-pulse-gold disabled:cursor-not-allowed disabled:bg-slate-400 disabled:animate-none"
-                                >
-                                    {uploadPreflightReports.some((report) => report.status === 'blocked')
-                                        ? '재촬영 필요 파일 확인'
-                                        : uploadGateMessage.includes('완료하지 못한') ? '남은 파일 다시 분석' : '신규 분석 시작'}
-                                </button>
-                            </div>
-                        )}
-                    </>
-                )}
-            </div>
 
             <WorkerVoiceWeeklyPanel records={existingRecords} />
-            <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
+            <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">
             {!isImmediateOperationalMode && (

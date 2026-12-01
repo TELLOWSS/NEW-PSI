@@ -244,7 +244,7 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
             key: 'philosophy-status',
             eyebrow: '지금 상태',
             title: '브랜드 철학이 시각 요소와 함께 설명되고 있습니다.',
-            description: '방패, 비대칭 구조, AI의 눈은 각각 보호, 능동 개입, 따뜻한 관찰이라는 PSI의 태도를 시각화합니다.',
+            description: '건축 육각 실드, 기하학적 Ψ 안전축, 선제 감지 코어 스파크는 각각 보호, 능동 지능, 따뜻한 선제 관찰이라는 PSI의 태도를 시각화합니다.',
             tone: BRAND_TONE.slate,
         },
         {
@@ -1698,57 +1698,58 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
             )}
 
             {/* Philosophy & Values */}
-            <div className="bg-slate-50 rounded-3xl p-12 card-gravity-target">
-                <div className="text-center mb-10">
-                    <h2 className="text-3xl font-bold text-slate-900">PSI 브랜드 철학: 현장의 신호를 보호의 언어로 번역하다</h2>
+            <div className={`rounded-3xl p-8 sm:p-12 border card-gravity-target ${BRAND_TONE.slateSoft90}`}>
+                <div className="text-center mb-8 sm:mb-10">
+                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">PSI 브랜드 철학: 현장의 신호를 보호의 언어로 번역하다</h2>
                 </div>
 
                 <InterpretationCardGrid
                     items={philosophyCards}
-                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
+                    className="mb-10 grid grid-cols-1 xl:grid-cols-3 gap-4"
+                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100 dark:shadow-none"
                 />
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
-                    <div className="flex justify-center">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-10 sm:gap-12 items-center">
+                    <div className="flex justify-center pb-8 md:pb-0">
                         {/* Visual Representation of Logo - LARGE VERSION */}
-                        <div className="w-64 h-64 relative animate-float">
+                        <div className="w-56 h-56 sm:w-64 sm:h-64 relative animate-float">
                             <BrandPhilosophyLogo className="w-full h-full drop-shadow-2xl" />
-                            <div className="absolute -bottom-10 left-1/2 transform -translate-x-1/2 text-4xl font-black text-slate-800 tracking-widest">PSI</div>
+                            <div className="absolute -bottom-9 left-1/2 -translate-x-1/2 text-3xl sm:text-4xl font-black text-slate-800 dark:text-slate-100 tracking-widest">PSI</div>
                         </div>
                     </div>
                     
-                    <div className="space-y-8">
-                        <p className="text-slate-600 leading-relaxed">
-                            PSI 로고는 단순한 상징이 아닙니다. 현장의 신호를 읽고, 그것을 보호와 실행의 언어로 바꾸는 브랜드 철학을 담고 있습니다. 각 요소는 정확함, 신뢰, 보호라는 핵심 가치를 시각적으로 표현합니다.
+                    <div className="space-y-7">
+                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                            PSI 로고는 단순한 상징이 아닙니다. 현장의 신호를 읽고, 그것을 보호와 실행의 언어로 바꾸는 브랜드 철학을 담고 있습니다. 각 기하학적 조형은 보호의 약속, 능동 지능, 선제적 관찰이라는 핵심 가치를 시각적으로 표현합니다.
                         </p>
                         
                         <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-blue-100 rounded-xl text-blue-600 shrink-0">
+                            <div className="p-3 bg-blue-100 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-300 shrink-0">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-800 text-lg">견고한 방패 (The Shield)</h3>
-                                <p className="text-slate-500 text-sm mt-1">기본 형태인 방패는 현장과 근로자를 위험으로부터 지키겠다는 굳건한 약속, 그리고 PSI가 끝까지 사용자 편에 서겠다는 브랜드 태도를 상징합니다.</p>
+                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">건축 육각 실드 (Architectural Shield)</h3>
+                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">모서리가 다듬어진 챔퍼드 육각 방패와 이중 베벨 프레임은 건설 현장의 구조적 견고함과 근로자를 위험으로부터 끝까지 지켜내겠다는 PSI의 안전 약속을 상징합니다.</p>
                             </div>
                         </div>
 
                         <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-indigo-100 rounded-xl text-indigo-600 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                            <div className="p-3 bg-indigo-100 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-300 shrink-0">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m-5-11c0 4 2.2 6.5 5 6.5s5-2.5 5-6.5M9 20h6" /></svg>
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-800 text-lg">비대칭적 형태 (The Asymmetry)</h3>
-                                <p className="text-slate-500 text-sm mt-1">정적인 대칭을 벗어난 형태는 위험을 기다리는 수동적 방어가 아니라, <span className="font-bold text-indigo-600">먼저 읽고 먼저 개입하는 능동적 보호</span>와 실행 중심의 안전 문화를 의미합니다.</p>
+                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">기하학적 Ψ 안전축 (Geometric Ψ Axis)</h3>
+                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">방패 중심을 세우는 황금비율 프사이(Ψ) 기둥과 균형 잡힌 양측 팔은 <em>Proactive Safety Intelligence</em> — 현장의 수기 기록과 위험 신호를 편견 없이 읽어내어 <span className="font-bold text-indigo-600 dark:text-indigo-400">먼저 해석하고 먼저 보호하는 능동 지능</span>을 의미합니다.</p>
                             </div>
                         </div>
 
                         <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-violet-100 rounded-xl text-violet-600 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                            <div className="p-3 bg-amber-100 dark:bg-amber-950/60 rounded-xl text-amber-600 dark:text-amber-300 shrink-0">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2L12 3z" /></svg>
                             </div>
                             <div>
-                                <h3 className="font-bold text-slate-800 text-lg">AI의 눈 (The AI Eye)</h3>
-                                <p className="text-slate-500 text-sm mt-1">중심부의 눈동자는 보이지 않는 패턴을 읽어내는 AI의 예리함을 나타내지만, 그 목적은 감시가 아니라 현장의 작은 신호까지 놓치지 않는 따뜻한 관찰입니다.</p>
+                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">선제 감지 코어 스파크 (Intelligence Core Spark)</h3>
+                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Ψ 축 정점에서 빛나는 앰버 골드 다이아몬드 코어는 사람을 감시하는 눈이 아니라, 근로자의 작고 투박한 한 문장 속 위험 신호까지 가장 먼저 포착해 현장 조치로 밝히는 따뜻한 선제 관찰의 신호등입니다.</p>
                             </div>
                         </div>
                     </div>
@@ -1820,26 +1821,11 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
                                     <p className="text-slate-400 text-xs mt-0.5">PSI 서비스 책임자</p>
                                 </div>
                                 <div className="relative group shrink-0">
-                                    {/* Golden Glow Effect */}
-                                    <div className="absolute -inset-1 bg-gradient-to-tr from-amber-200 to-yellow-500 rounded-xl blur opacity-20 group-hover:opacity-40 transition duration-500"></div>
-                                    <div className={`relative w-12 h-12 rounded-xl flex items-center justify-center border shadow-xl overflow-hidden ${BRAND_TONE.slateDarkSoft}`}>
-                                        {/* Metallic Texture Overlay */}
-                                        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20"></div>
-                                        
-                                        {/* Stylized 'P' Logo */}
-                                        <svg className="w-7 h-7 z-10" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <defs>
-                                                <linearGradient id="gold-leaf-intro" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-                                                    <stop offset="0%" stopColor="#FDE68A" /> {/* Amber 200 */}
-                                                    <stop offset="40%" stopColor="#D97706" /> {/* Amber 600 */}
-                                                    <stop offset="70%" stopColor="#F59E0B" /> {/* Amber 500 */}
-                                                    <stop offset="100%" stopColor="#FFFBEB" /> {/* Amber 50 */}
-                                                </linearGradient>
-                                            </defs>
-                                            <path d="M7 4V20" stroke="url(#gold-leaf-intro)" strokeWidth="2.5" strokeLinecap="round"/>
-                                            <path d="M7 6H12C15.5 6 18 8.5 18 12C18 15.5 15.5 18 12 18H7" stroke="url(#gold-leaf-intro)" strokeWidth="2.5" strokeLinecap="round" strokeOpacity="0.9"/>
-                                            <circle cx="13" cy="12" r="1.5" fill="url(#gold-leaf-intro)" />
-                                        </svg>
+                                    {/* Golden Obsidian Seal Glow */}
+                                    <div className="absolute -inset-1 bg-gradient-to-tr from-amber-200/70 via-amber-400/50 to-sky-400/30 rounded-2xl blur-sm opacity-35 group-hover:opacity-65 transition duration-500"></div>
+                                    <div className={`relative w-12 h-12 rounded-xl flex items-center justify-center border border-amber-300/35 shadow-xl overflow-hidden ${BRAND_TONE.slateDarkSoft}`}>
+                                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(253,230,138,0.16),transparent_65%)]"></div>
+                                        <BrandPhilosophyLogo variant="gold" className="w-9 h-9 relative z-10 drop-shadow-sm" />
                                     </div>
                                 </div>
                             </div>

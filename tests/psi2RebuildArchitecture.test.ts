@@ -135,4 +135,33 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(brandLogoSource).toContain('PsiBrandMarkVariant');
         expect(complianceSource).toContain('readUnifiedInspectionIssues');
     });
+
+    it('keeps Introduction brand copy & bottom emblem aligned, consolidates HQ register in Hub Tab 2, upgrades motion, and places OCR capture before utility drawers', () => {
+        const introSource = readSource('pages/Introduction.tsx');
+        const workerMgmtSource = readSource('pages/WorkerManagement.tsx');
+        const inspectionHubSource = readSource('components/workspaces/UnifiedInspectionHub.tsx');
+        const motionCss = readSource('styles/psi-living-motion.css');
+        const ocrSource = readSource('pages/OcrAnalysis.tsx');
+
+        expect(introSource).toContain('건축 육각 실드');
+        expect(introSource).toContain('기하학적 Ψ 안전축');
+        expect(introSource).toContain('선제 감지 코어 스파크');
+        expect(introSource).toContain('<BrandPhilosophyLogo variant="gold"');
+        expect(introSource).not.toContain('transparenttextures.com');
+        expect(workerMgmtSource).not.toContain('transparenttextures.com');
+
+        expect(inspectionHubSource).toContain('본사 · 전현장 사진조치 SLA 관제');
+        expect(inspectionHubSource).toContain('InspectorGlobalActionRegister');
+        expect(inspectionHubSource).toContain('embeddedInHub={true}');
+
+        expect(motionCss).toContain('psi-glass-rise');
+        expect(motionCss).toContain('psi-popover-spring');
+        expect(motionCss).toContain('psi-hud-pin-pulse');
+        expect(motionCss).not.toMatch(/@import\s|https?:\/\//);
+
+        expect(ocrSource.indexOf('id="new-ocr-capture-section"')).toBeGreaterThan(-1);
+        expect(ocrSource.indexOf('id="new-ocr-capture-section"')).toBeLessThan(
+            ocrSource.indexOf('id="ocr-operation-tools"'),
+        );
+    });
 });

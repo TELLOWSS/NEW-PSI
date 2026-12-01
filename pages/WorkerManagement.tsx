@@ -718,7 +718,7 @@ const PremiumIDCard: React.FC<{ worker: WorkerRecord }> = React.memo(({ worker }
             </div>
 
             {/* Body */}
-            <div className="flex-1 flex flex-col items-center pt-4 px-3 relative bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]">
+            <div className="flex-1 flex flex-col items-center pt-4 px-3 relative bg-gradient-to-b from-slate-50/80 to-white">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"></div>
                 
                 {/* Photo Frame */}

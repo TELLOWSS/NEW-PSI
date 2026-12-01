@@ -1,4 +1,4 @@
-import React,{lazy,Suspense,useState} from 'react';
+import React,{lazy,Suspense,useEffect,useState} from 'react';
 import InspectorQuickWorkspace from '../components/inspector/InspectorQuickWorkspace';
 import type {RecordResumeEntry} from '../lib/inspector/recordResume';
 import '../components/inspector/inspector.css';
@@ -19,15 +19,32 @@ export interface PhotoIssuePublishDraft {
     inspectionId?: string;
 }
 
+export interface ExternalActionTarget {
+    inspectionId: string;
+    actionId: string;
+    token: number;
+}
+
 export default function SafetyInspector({
     onUnsavedChange,
     onPublishIssueToRegister,
+    embeddedInHub,
+    onOpenHqRegister,
+    externalActionTarget,
 }: {
     onUnsavedChange?: (dirty: boolean) => void;
     onPublishIssueToRegister?: (draft: PhotoIssuePublishDraft) => void;
+    embeddedInHub?: boolean;
+    onOpenHqRegister?: () => void;
+    externalActionTarget?: ExternalActionTarget | null;
 } = {}) {
     const [view, setView] = useState<{ advanced: boolean; entry?: RecordResumeEntry }>({ advanced: false });
+    useEffect(() => {
+        if (externalActionTarget) {
+            setView(prev => (prev.advanced ? { advanced: false } : prev));
+        }
+    }, [externalActionTarget?.token]);
     return view.advanced
         ? <Suspense fallback={<p role="status">저장 기록을 준비합니다…</p>}><InspectorAdvancedWorkspace onUnsavedChange={onUnsavedChange} onQuick={() => setView({ advanced: false })} onResume={entry => setView({ advanced: false, entry })} /></Suspense>
-        : <InspectorQuickWorkspace onUnsavedChange={onUnsavedChange} onPublishIssueToRegister={onPublishIssueToRegister} initialEntry={view.entry} onAdvanced={() => setView({ advanced: true })} />;
+        : <InspectorQuickWorkspace onUnsavedChange={onUnsavedChange} onPublishIssueToRegister={onPublishIssueToRegister} embeddedInHub={embeddedInHub} onOpenHqRegister={onOpenHqRegister} externalActionTarget={externalActionTarget} initialEntry={view.entry} onAdvanced={() => setView({ advanced: true })} />;
 }

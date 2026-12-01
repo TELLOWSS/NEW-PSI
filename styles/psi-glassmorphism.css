@@ -967,6 +967,257 @@ html.dark .psi-platform-field-canvas [data-psi-screen="accident-bigdata"] {
     }
 }
 
+/* Integrated Inspection · HQ SLA Subview Bar & Embedded Inspector Polish */
+.psi-issues-subview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    background: var(--psi-glass-g2-grad);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-top: 1px solid var(--psi-glass-rim-top);
+    border-left: 1px solid var(--psi-glass-rim-left);
+    border-right: 1px solid var(--psi-glass-rim-right);
+    border-bottom: 1px solid var(--psi-glass-rim-bottom);
+    box-shadow: var(--psi-glass-shadow-sm);
+}
+
+.psi-issues-subview-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    flex: 1 1 520px;
+}
+
+.psi-issues-subtab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 9px 13px;
+    border-radius: 13px;
+    border: 1px solid var(--psi-glass-rim-bottom);
+    background: rgba(255, 255, 255, 0.56);
+    color: var(--psi-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
+}
+
+.psi-issues-subtab span {
+    font-size: 13px;
+    font-weight: 820;
+    letter-spacing: -0.015em;
+}
+
+.psi-issues-subtab small {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--psi-text-muted);
+    line-height: 1.35;
+}
+
+.psi-issues-subtab:hover:not(.is-active) {
+    background: rgba(255, 255, 255, 0.84);
+    border-color: var(--psi-glass-accent-border);
+}
+
+.psi-issues-subtab.is-active {
+    background: var(--psi-glass-tab-active-bg);
+    color: var(--psi-glass-tab-active-text);
+    border-color: rgba(255, 255, 255, 0.34);
+    box-shadow: 0 8px 18px rgba(15, 39, 68, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.psi-issues-subtab.is-active small {
+    color: rgba(226, 248, 243, 0.88);
+}
+
+html.dark .psi-issues-subtab {
+    background: rgba(15, 23, 42, 0.56);
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #e2e8f0;
+}
+
+html.dark .psi-issues-subtab:hover:not(.is-active) {
+    background: rgba(30, 41, 59, 0.72);
+}
+
+html.dark .psi-issues-subtab.is-active {
+    background: linear-gradient(135deg, #0d5e64, #147a73);
+    color: #f8fafc;
+    border-color: rgba(94, 234, 212, 0.4);
+}
+
+.psi-glass-hq-register-shell {
+    padding: 18px;
+    border-radius: 22px;
+    background: var(--psi-glass-g2-grad);
+    backdrop-filter: blur(18px) saturate(185%);
+    -webkit-backdrop-filter: blur(18px) saturate(185%);
+    border-top: 1px solid var(--psi-glass-rim-top);
+    border-left: 1px solid var(--psi-glass-rim-left);
+    border-right: 1px solid var(--psi-glass-rim-right);
+    border-bottom: 1px solid var(--psi-glass-rim-bottom);
+    box-shadow: var(--psi-glass-shadow);
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub {
+    padding-top: 2px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-heading.si-refresh-hero {
+    min-height: 168px;
+    padding: clamp(18px, 2.2vw, 26px);
+    border-radius: 22px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-hub-tabs {
+    border-radius: 16px;
+}
+
+@media (max-width: 720px) {
+    .psi-issues-subview-tabs {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* OCR Risk Assessment Record Workspace Simplification */
+.psi-ocr-flow-ribbon {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 10px;
+}
+
+.psi-ocr-flow-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    font-size: 11.5px;
+    font-weight: 750;
+    color: var(--psi-text);
+}
+
+.psi-ocr-flow-step b {
+    color: var(--psi-brand-strong);
+    font-weight: 900;
+}
+
+.psi-ocr-flow-arrow {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--psi-text-muted);
+    opacity: 0.7;
+}
+
+html.dark .psi-ocr-flow-step {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: rgba(148, 163, 184, 0.24);
+    color: #e2e8f0;
+}
+
+html.dark .psi-ocr-flow-step b {
+    color: #7dd3fc;
+}
+
+.psi-ocr-action-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.psi-ocr-action-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.psi-ocr-action-card[aria-pressed="true"] .psi-ocr-action-icon {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.34);
+    color: #ffffff;
+}
+
+html.dark .psi-ocr-action-icon {
+    background: rgba(15, 23, 42, 0.65);
+    border-color: rgba(148, 163, 184, 0.25);
+}
+
+.psi-ocr-utility-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    padding: 0 4px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--psi-text-muted);
+}
+
+.psi-ocr-utility-header::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(100, 116, 139, 0.28), transparent);
+}
+
+.psi-ocr-utility-drawer {
+    background: var(--psi-glass-g2-grad) !important;
+    backdrop-filter: blur(14px) saturate(165%);
+    -webkit-backdrop-filter: blur(14px) saturate(165%);
+    border-color: var(--psi-glass-rim-bottom) !important;
+    box-shadow: var(--psi-glass-shadow-sm) !important;
+}
+
+html.dark .psi-ocr-utility-drawer {
+    background: rgba(15, 23, 42, 0.68) !important;
+    border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+@media (max-width: 560px) {
+    .psi-ocr-flow-ribbon {
+        display: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .psi-app-shell.psi-platform-field-canvas [data-psi-screen="ocr-analysis"] #ocr-start-guide .psi-ocr-action-card[data-mobile-proof="action-scan"] {
+        background: linear-gradient(135deg, #1d4ed8, #1e40af) !important;
+        border-color: rgba(147, 197, 253, 0.55) !important;
+        color: #ffffff !important;
+        box-shadow: 0 10px 22px rgba(29, 78, 216, 0.24) !important;
+    }
+
+    .psi-app-shell.psi-platform-field-canvas [data-psi-screen="ocr-analysis"] #ocr-start-guide .psi-ocr-action-card[data-mobile-proof="action-scan"] span {
+        color: #ffffff !important;
+    }
+
+    .psi-app-shell.psi-platform-field-canvas [data-psi-screen="ocr-analysis"] #ocr-start-guide .psi-ocr-action-card[data-mobile-proof="action-scan"] span:last-child {
+        color: #dbeafe !important;
+    }
+}
+
 /* Accessibility & Outdoor Safety Guardrails */
 html[data-psi-sunlight="true"] .psi-app-shell.psi-platform-field-canvas,
 html.psi-sunlight .psi-app-shell.psi-platform-field-canvas {

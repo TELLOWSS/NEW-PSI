@@ -11,8 +11,10 @@ import { Spinner } from '../Spinner';
 const SafetyInspector = lazy(() => import('../../pages/SafetyInspector'));
 const SiteIssueManagement = lazy(() => import('../../pages/SiteIssueManagement'));
 const FieldSafetyComplianceHub = lazy(() => import('../../pages/FieldSafetyComplianceHub'));
+const InspectorGlobalActionRegister = lazy(() => import('../inspector/InspectorGlobalActionRegister'));
 
 export type UnifiedInspectionTab = 'inspector' | 'issues' | 'compliance';
+export type UnifiedIssueSubView = 'site-ledger' | 'hq-sla';
 
 interface UnifiedInspectionHubProps {
     workerRecords: WorkerRecord[];
@@ -28,6 +30,12 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
     initialTab = 'inspector',
 }) => {
     const [activeTab, setActiveTab] = useState<UnifiedInspectionTab>(initialTab);
+    const [issueRegisterView, setIssueRegisterView] = useState<UnifiedIssueSubView>('site-ledger');
+    const [resumeActionTarget, setResumeActionTarget] = useState<{
+        inspectionId: string;
+        actionId: string;
+        token: number;
+    } | null>(null);
     const [issueSummary, setIssueSummary] = useState(() =>
         summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items),
     );
@@ -52,11 +60,11 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
         <div className="psi-glass-hub" data-psi-hub="unified-inspection">
             <header className="psi-glass-hub-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <span className="psi-glass-hub-kicker">현장 핵심 · 사진·지적·이행 일원화</span>
+                    <span className="psi-glass-hub-kicker">현장 핵심 · 사진·지적·개선관제 일원화</span>
                     <div>
                         <h1 className="psi-glass-hub-heading">사진점검 · 지적조치 통합 허브</h1>
                         <p className="psi-glass-hub-desc">
-                            사진점검 분석 결과를 단일 통합 지적·개선 대장(원청·외부·자체 통합)으로 바로 발행하고 정기 이행점검까지 하나로 연결합니다.
+                            현장 사진점검에서 발행한 조치, 본사·전현장 사진조치 SLA 관제, 원청·외부·자체 지적 대장을 단일 허브에서 일원화합니다.
                         </p>
                     </div>
                 </div>
@@ -70,7 +78,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             className={`psi-glass-tab ${activeTab === 'inspector' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('inspector')}
                         >
-                            📷 사진점검 · AI 분석
+                            📷 현장 사진점검
                         </button>
                         <button
                             type="button"
@@ -79,7 +87,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             className={`psi-glass-tab ${activeTab === 'issues' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('issues')}
                         >
-                            📋 통합 지적 · 개선조치 대장
+                            📋 통합 지적 · 개선관제
                             {issueSummary.pendingTotal > 0 && (
                                 <span className="ml-1.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-black text-white">
                                     {issueSummary.pendingTotal}
@@ -127,6 +135,12 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'inspector' && (
                         <SafetyInspector
+                            embeddedInHub={true}
+                            externalActionTarget={resumeActionTarget}
+                            onOpenHqRegister={() => {
+                                setIssueRegisterView('hq-sla');
+                                setActiveTab('issues');
+                            }}
                             onUnsavedChange={onUnsavedChange}
                             onPublishIssueToRegister={(draft) => {
                                 const res = publishPhotoInspectionToUnifiedIssues(draft);
@@ -135,22 +149,92 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                     return;
                                 }
                                 setBridgeNotice(
-                                    `사진점검 결과('${res.issue?.location}')를 통합 지적·개선조치 대장으로 발행했습니다.`,
+                                    `사진점검 결과('${res.issue?.location}')를 통합 지적·개선관제 대장으로 발행했습니다.`,
                                 );
+                                setIssueRegisterView('site-ledger');
                                 setActiveTab('issues');
                             }}
                         />
                     )}
                     {activeTab === 'issues' && (
-                        <SiteIssueManagement
-                            workerRecords={workerRecords}
-                            onOpenInspector={() => setActiveTab('inspector')}
-                        />
+                        <div className="space-y-4">
+                            <div className="psi-issues-subview-bar no-print" data-psi-issues-subview="true">
+                                <div className="psi-issues-subview-tabs" role="tablist" aria-label="통합 지적·개선관제 세부 보기">
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={issueRegisterView === 'site-ledger'}
+                                        onClick={() => setIssueRegisterView('site-ledger')}
+                                        className={`psi-issues-subtab ${issueRegisterView === 'site-ledger' ? 'is-active' : ''}`}
+                                    >
+                                        <span>📋 현장 통합 지적 · 시정 대장</span>
+                                        <small>원청·외부·자체·사진발행 통합, 공문 AI 추출</small>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={issueRegisterView === 'hq-sla'}
+                                        onClick={() => setIssueRegisterView('hq-sla')}
+                                        className={`psi-issues-subtab ${issueRegisterView === 'hq-sla' ? 'is-active' : ''}`}
+                                    >
+                                        <span>🏢 본사 · 전현장 사진조치 SLA 관제</span>
+                                        <small>사진점검 서버 기반 이행률·기한초과·재점검 추적</small>
+                                    </button>
+                                </div>
+                                {issueRegisterView === 'hq-sla' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setActiveTab('inspector')}
+                                        className="psi-glass-pill-link shrink-0"
+                                    >
+                                        ← 현장 사진점검으로
+                                    </button>
+                                )}
+                            </div>
+
+                            {issueRegisterView === 'site-ledger' ? (
+                                <SiteIssueManagement
+                                    workerRecords={workerRecords}
+                                    onOpenInspector={() => setActiveTab('inspector')}
+                                />
+                            ) : (
+                                <section className="psi-glass-hq-register-shell" aria-label="본사 · 전현장 사진조치 SLA 관제">
+                                    <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300 uppercase">
+                                                HQ · Multi-Site Photo Action SLA
+                                            </p>
+                                            <h2 className="mt-0.5 text-lg font-black text-slate-900 dark:text-slate-100">
+                                                여러 현장의 사진점검 미결 조치·기한 초과·재점검 대기를 통합 관제합니다
+                                            </h2>
+                                            <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                                기존 사진점검 내부에 중첩되어 있던 본사 관제 기능을 통합 지적·개선관제 탭으로 일원화했습니다. 각 조치 카드를 누르면 해당 원점검 재점검 화면으로 즉시 이동합니다.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <InspectorGlobalActionRegister
+                                        defaultOpen={true}
+                                        blocked={false}
+                                        onOpenAction={(inspectionId, actionId) => {
+                                            setResumeActionTarget({
+                                                inspectionId,
+                                                actionId,
+                                                token: Date.now(),
+                                            });
+                                            setActiveTab('inspector');
+                                        }}
+                                    />
+                                </section>
+                            )}
+                        </div>
                     )}
                     {activeTab === 'compliance' && (
                         <FieldSafetyComplianceHub
                             workerRecords={workerRecords}
-                            onOpenUnifiedIssues={() => setActiveTab('issues')}
+                            onOpenUnifiedIssues={() => {
+                                setIssueRegisterView('site-ledger');
+                                setActiveTab('issues');
+                            }}
                         />
                     )}
                 </Suspense>
