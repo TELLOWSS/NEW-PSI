@@ -22,32 +22,40 @@ export default defineConfig(({ mode }) => {
       },
       plugins: [react(),{
         name:'inspector-product-metadata',
+        configureServer(server) {
+          server.middlewares.use((request,_response,next)=>{
+            const [pathname,query]=String(request.url || '').split('?');
+            if(pathname==='/psi'||pathname==='/psi/')request.url='/brand-experience/index.html'+(query?'?'+query:'');
+            next();
+          });
+        },
         configurePreviewServer(server) {
           // Match the explicit Vercel product rewrite when validating a local build.
           server.middlewares.use((request,_response,next)=>{
             const [pathname,query]=String(request.url || '').split('?');
             if(pathname==='/product'||pathname==='/product/')request.url='/product/index.html'+(query?'?'+query:'');
+            if(pathname==='/psi'||pathname==='/psi/')request.url='/brand-experience/index.html'+(query?'?'+query:'');
             next();
           });
         },
         async writeBundle(output,bundle) {
           const directory=path.resolve(output.dir || 'dist');
           const html=await readFile(path.join(directory,'index.html'),'utf8');
-          const title='NEW-PSI 사진점검 | 사진 한 장에서 조치·보고서까지';
+          const title='PSI 사진점검 | 사진 한 장에서 조치·보고서까지';
           const description='무엇이 문제인지 몰라도 사진 한 장에서 시작하세요. 위험 단서·전문가 검토·담당과 기한·개선 증빙·보고서와 조치대장까지, 로그인 없는 샘플 체험.';
           const product=html.replace(/<title>[\s\S]*?<\/title>/,`<title>${title}</title>`)
             .replace(/<meta name="description"[^>]*>/,`<meta name="description" content="${description}" />`)
             .replace('</head>',`<link rel="canonical" href="https://new-psi-eta.vercel.app/product" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ko_KR" />
-    <meta property="og:site_name" content="NEW-PSI" />
+    <meta property="og:site_name" content="PSI" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
     <meta property="og:url" content="https://new-psi-eta.vercel.app/product" />
     <meta property="og:image" content="https://new-psi-eta.vercel.app/inspector-product-preview-v2.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="NEW-PSI 사진점검 제품 화면 · 체험용 도해" />
+    <meta property="og:image:alt" content="PSI 사진점검 제품 화면 · 체험용 도해" />
     <meta name="twitter:card" content="summary_large_image" />
     </head>`);
           await mkdir(path.join(directory,'product'),{recursive:true});

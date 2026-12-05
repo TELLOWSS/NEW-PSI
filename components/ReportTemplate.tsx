@@ -1166,7 +1166,7 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                     <div className="text-center shrink-0 h-[25mm] overflow-hidden">
                         <div className="flex justify-center mb-1">
                             <div className="w-9 h-9 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-                                <BrandPhilosophyLogo className="w-6 h-6" />
+                                <BrandPhilosophyLogo variant="monochrome" decorative className="w-7 h-7 text-slate-900" />
                             </div>
                         </div>
                         <p className="text-[7px] font-black uppercase tracking-[0.18em] text-indigo-600">{labels.officialRecord} · {labels.documentId} {documentId}</p>

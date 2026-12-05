@@ -1,3 +1,4 @@
+import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Page } from '../types';
 import { BrandPhilosophyLogo } from './shared/BrandPhilosophyLogo';
@@ -233,15 +234,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return (
         <div className="psi-sidebar psi-sidebar-surface flex h-full w-[248px] shrink-0 flex-col border-r text-slate-800 transition-colors dark:text-slate-100">
             <div className="psi-sidebar-brand border-b border-slate-200 px-5 pb-4 pt-5 dark:border-slate-800/80">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/75 p-1 shadow-sm backdrop-blur-md dark:border-sky-300/20 dark:bg-slate-900/60">
-                        <BrandPhilosophyLogo variant="sapphire" className="h-9 w-9" />
-                    </div>
-                    <div>
-                        <p className="psi-sidebar-brand-eyebrow">SAFETY INTELLIGENCE</p>
-                        <p className="psi-sidebar-wordmark">PSI</p>
-                        <p className="psi-small-note mt-1">근로자 참여형 안전관리</p>
-                    </div>
+                <div>
+                    <BrandPhilosophyLogo lockup decorative className="h-10 w-[114px] dark:hidden" />
+                    <BrandPhilosophyLogo lockup decorative variant="reverse" className="hidden h-10 w-[114px] dark:block" />
+                    <p className="psi-sidebar-brand-eyebrow">{PSI_BRAND.descriptor}</p>
+                    <p className="psi-small-note mt-1">{PSI_BRAND.tagline}</p>
                 </div>
                 <div className="psi-glass-role-switch mt-3" role="group" aria-label="권한 보기 전환">
                     <button

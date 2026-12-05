@@ -1022,7 +1022,7 @@ const AdminTraining: React.FC = () => {
             setSelectedLanguages(validLangs);
         }
         setMessage(
-            `SAFETY NEXUS 3D 구체 [${handoff.matchedCaseCode} · 구체 #${handoff.structuralNodeIndex}]에서 04 대표이사 안전교육 12개 국어 초안을 불러왔습니다.`,
+            `PSI 3D 위험 관제 [${handoff.matchedCaseCode} · 구체 #${handoff.structuralNodeIndex}]에서 04 대표이사 안전교육 12개 국어 초안을 불러왔습니다.`,
         );
     }, []);
 
@@ -1589,7 +1589,7 @@ const AdminTraining: React.FC = () => {
                 {linkedNexusCampaign && (
                     <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-500/40 dark:bg-amber-500/10">
                         <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-800 dark:text-amber-200">
-                            SAFETY NEXUS 3D 구체 · 04 대표이사 안전교육 연동
+                            PSI 3D 위험 관제 · 04 대표이사 안전교육 연동
                         </p>
                         <p className="mt-1 text-sm font-black text-slate-900 dark:text-slate-100">
                             [{linkedNexusCampaign.matchedCaseCode} · 구체 포인트 #{linkedNexusCampaign.structuralNodeIndex}] {linkedNexusCampaign.title}

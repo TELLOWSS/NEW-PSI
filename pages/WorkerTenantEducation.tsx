@@ -1,4 +1,5 @@
 import '../styles.css';
+import { PsiBrandMark } from '../components/shared/BrandPhilosophyLogo';
 import React, { useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/tenantWorkspaceRequest';
@@ -46,7 +47,7 @@ export default function WorkerTenantEducation() {
   }finally{if(ticket===generation.current){pending.current=false;abort.current=null;setPassword('');setBusy(false);}}
  }
  return <main className="min-h-screen bg-slate-100 px-4 py-8"><div className="mx-auto max-w-3xl rounded-xl bg-white p-6 shadow-sm">
-  <h1 className="text-2xl font-bold">NEW-PSI 개인 교육</h1>
+  <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="text-2xl font-bold">PSI 개인 교육</h1></header>
   {!link?<p role="alert" className="mt-4">올바른 교육 링크가 아닙니다. 관리자에게 새 링크를 요청해 주세요.</p>:<>
    <p className="mt-3 leading-7 text-slate-600">관리자가 연결한 개인 계정으로 로그인해 주세요. 지정 대상자만 교육을 볼 수 있습니다.</p>
    {!signedIn?<form className="mt-6 space-y-4" onSubmit={event=>{event.preventDefault();void load(true);}}>

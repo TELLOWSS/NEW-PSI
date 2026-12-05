@@ -22,8 +22,10 @@ try {
   await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({body:'',contentType:'text/css'}));
   await page.addInitScript(()=>sessionStorage.setItem('isAdminAuthenticated','true'));
   await page.goto(root+'/',{waitUntil:'domcontentloaded'});
+  // The role-aware landing page can start on the 3D tab. Enter the real operations tab first.
+  await page.getByTestId('psi-home-ops-tab').click();
   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:40000});
-  await page.getByRole('button',{name:'시스템 설정',exact:true}).click();
+  await page.getByTestId('psi-nav-settings').click();
   const header=page.locator('.psi-app-shell.psi-platform-field-canvas .psi-page-header.psi-living-page-enter').first();
   await header.waitFor({state:'visible'});
   const state=await page.evaluate(()=>{

@@ -24,7 +24,7 @@ export const WorkerRiskFollowupAppendix: React.FC<WorkerRiskFollowupAppendixProp
                     <div className="absolute inset-0 m-4 border border-slate-200 pointer-events-none" />
                     <div className="relative h-full flex flex-col gap-3 px-[12mm] py-[11mm]">
                         <header className="border-b-2 border-slate-800 pb-3">
-                            <p className="text-[10px] font-black tracking-[0.2em] text-indigo-600">NEW-PSI · FIELD SAFETY FOLLOW-UP</p>
+                            <p className="text-[10px] font-black tracking-[0.2em] text-indigo-600">PSI · 현장 조치 추적</p>
                             <h2 className="mt-1 text-[22px] font-black">현장 조치·재확인 환류 기록</h2>
                             <p className="mt-1 text-[10px] text-slate-600">{record.name || '근로자 미확인'} · {record.jobField || '공종 미확인'} · 위험성평가 {record.date || '기록일 미확인'} · {pageIndex+1}/{pages.length}쪽</p>
                             <div className="mt-3 grid grid-cols-4 gap-2">

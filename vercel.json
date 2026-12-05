@@ -21,6 +21,14 @@
       "destination": "/field-local/index.html"
     },
     {
+      "source": "/psi",
+      "destination": "/brand-experience/index.html"
+    },
+    {
+      "source": "/psi/",
+      "destination": "/brand-experience/index.html"
+    },
+    {
       "source": "/product",
       "destination": "/product/index.html"
     },

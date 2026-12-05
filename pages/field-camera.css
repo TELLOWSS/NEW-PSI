@@ -12,7 +12,7 @@
 /* Keep the capture and photo-selection journey ahead of secondary tools. */
 .field-camera{display:flex;flex-direction:column;gap:14px;padding-top:24px;padding-bottom:max(28px,env(safe-area-inset-bottom));background:#edf5f1}
 .field-camera>header{padding:4px 2px 6px}
-.field-camera>header span{display:inline-block;padding:6px 10px;border-radius:999px;background:#dceee5;color:#176c5a;letter-spacing:.08em}
+.field-camera>header .field-camera-brand{display:inline-flex;align-items:center;gap:8px;padding:6px 11px 6px 6px;border-radius:999px;background:#dceee5;color:#176c5a;letter-spacing:.08em}
 .field-camera>header h1{margin:12px 0 6px;line-height:1.18}
 .field-camera>header p{margin:0;max-width:34rem;font-size:14px}
 .field-camera>.field-camera-card{padding:22px}
@@ -32,8 +32,10 @@
 .field-camera-inspector{padding:20px 24px}
 .field-camera-foot{margin:0;font-size:12px}
 .dark .field-camera{background:#102723}
-.dark .field-camera>header span{background:#31594c;color:#b8e9d2}
+.dark .field-camera>header .field-camera-brand{background:#31594c;color:#b8e9d2}
 .dark .field-camera-list li{background:#203e35}
 .dark .field-camera-active-actions button:first-child{background:#b8e9d2;border-color:#b8e9d2;color:#103c30}
 .dark .field-camera-active-actions .field-camera-primary{background:#24473c;border-color:#507b6c;color:#e6f2ee}
 @media(max-width:400px){.field-camera{padding:18px 14px max(24px,env(safe-area-inset-bottom));gap:12px}.field-camera>.field-camera-card,.field-camera-next{padding:20px 16px}.field-camera-inspector{padding:18px 16px}}
+
+.field-camera-brand-mark{display:block;width:28px;height:28px;flex:none}

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="PSI는 수기 위험성평가 기록을 분석하고 관리자 확인, 안전 리포트, 교육자료, 운영 주기별 추적관리를 연결하는 위험성평가 안전 운영 플랫폼입니다." />
+    <meta name="description" content="PSI는 근로자가 직접 쓴 위험성평가 기록을 관리자 확인·조치·교육·재확인으로 연결하는 현장 위험관리 시스템입니다." />
     <meta name="application-name" content="PSI" />
     <meta name="apple-mobile-web-app-title" content="PSI" />
     <meta name="color-scheme" content="light dark" />
@@ -14,8 +14,10 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>PSI | 위험성평가 안전 운영 플랫폼</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cpath d='M24 3L41 10.5L42.5 25.5C42.5 34.8 34.6 42.1 24 45C13.4 42.1 5.5 34.8 5.5 25.5L7 10.5L24 3Z' fill='%230e305f' stroke='%23ffffff' stroke-opacity='0.8' stroke-width='1.5'/%3E%3Cpath d='M24 14.5V35.5M14.5 18C14.5 25.8 18.7 29.4 24 29.4C29.3 29.4 33.5 25.8 33.5 18M20.5 35.5H27.5' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round'/%3E%3Cpath d='M24 9.6L26.5 12.3L24 15L21.5 12.3L24 9.6Z' fill='%23f4c572'/%3E%3C/svg%3E" />
+    <title>PSI | 현장 위험관리 시스템</title>
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <link rel="apple-touch-icon" href="/brand/touch-180.png" />
+    <link rel="manifest" href="/brand/manifest.webmanifest" />
     <!-- FOUC 방지: 렌더 전 다크모드 클래스 및 배경 스킨 적용 -->
     <script>
         (function () {
@@ -55,7 +57,7 @@
         (function () {
             // The public product uses system fonts; operational multilingual fonts load only there.
             if (location.pathname.replace(/\/$/, '') === '/product') {
-                document.title = 'NEW-PSI 사진점검 | 사진 한 장에서 조치·보고서까지';
+                document.title = 'PSI 사진점검 | 사진 한 장에서 조치·보고서까지';
                 document.querySelector('meta[name="description"]').content = '사진 한 장으로 위험·조치·관련 법령을 검토하고, 개선 전후 증빙과 보고서까지 연결하세요. 로그인 없이 예시 체험과 현장 도입 구성을 확인할 수 있습니다.';
                 return;
             }

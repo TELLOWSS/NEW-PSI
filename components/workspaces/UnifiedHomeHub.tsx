@@ -1,3 +1,4 @@
+import { PSI_BRAND } from '../../lib/brand/ridgeline.mjs';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../../types';
 import type { NexusViewState } from '../../pages/SafetyNexus';
@@ -70,13 +71,16 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
             <header className="psi-glass-hub-bar is-compact-home-bar no-print">
                 <div className="psi-glass-hub-title">
                     <span className="psi-glass-hub-kicker">
-                        {authority === 'hq' ? '본사 · 경영진 관제' : '현장 실행 모드'}
+                        {PSI_BRAND.descriptor}
                     </span>
-                    <h1 className="psi-glass-hub-heading">안전지능 홈</h1>
+                    <h1 className="psi-glass-hub-heading">{authority === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</h1>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="psi-glass-tabs" role="tablist" aria-label="안전지능 홈 보기 전환">
+                    <a href={PSI_BRAND.experience} className="psi-glass-pill-link">
+                        PSI 소개 · 한 현장의 한 달
+                    </a>
+                    <div className="psi-glass-tabs" role="tablist" aria-label="위험관리 홈 보기 전환">
                         <button
                             type="button"
                             role="tab"
@@ -85,7 +89,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             className={`psi-glass-tab ${activeTab === 'nexus' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('nexus')}
                         >
-                            ✨ 안전지능 황금구체
+                            3D 위험 관제
                         </button>
                         <button
                             type="button"
@@ -95,7 +99,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             className={`psi-glass-tab ${activeTab === 'ops' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('ops')}
                         >
-                            📋 현장 오늘 할 일
+                            오늘 확인할 일
                         </button>
                     </div>
                     <button

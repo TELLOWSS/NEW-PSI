@@ -51,7 +51,7 @@ describe('NEW-PSI R70–R73 Field Canvas platform design contract',()=>{
   expect(sidebar).toContain('reorderSidebarPage');
   expect(sidebar).toContain('compositionEditMode');
   expect(sidebar).toContain("aria-current={isActive ? 'page' : undefined}");
-  expect(sidebar).toContain('psi-sidebar-wordmark');
+  expect(sidebar).toContain('<BrandPhilosophyLogo lockup');
   expect(canvas).toContain('.psi-sidebar-item.is-active');
  });
  it('sustains accessible shell, legibility, mobile, dark mode and print isolation',()=>{

@@ -273,16 +273,9 @@
 }
 
 .nexus-symbol {
-  display: grid;
-  place-items: center;
   width: 47px;
   height: 47px;
-  border-radius: 13px;
-  color: #ffd5a4;
-  border: 1px solid #ffce9057;
-  background: linear-gradient(145deg, #ae753224, #22394c45);
-  font: 800 31px Georgia, serif;
-  box-shadow: inset 0 0 22px #efb77812, 0 0 18px #de8c3e0b
+  flex: 0 0 auto;
 }
 
 .nexus-brand small {
@@ -7491,12 +7484,6 @@
 
 .safety-nexus[data-nexus-theme="light"] .nexus-header {
   border-bottom: 1px solid #d7e0e8;
-}
-
-.safety-nexus[data-nexus-theme="light"] .nexus-symbol {
-  background: linear-gradient(135deg, #fff7eb, #fde8c8);
-  color: #9c5209;
-  border-color: #e0b478;
 }
 
 .safety-nexus[data-nexus-theme="light"] .nexus-brand small {

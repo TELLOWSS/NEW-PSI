@@ -1,3 +1,4 @@
+import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Page, WorkerRecord } from '../types';
@@ -243,8 +244,8 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
         {
             key: 'philosophy-status',
             eyebrow: '지금 상태',
-            title: '브랜드 철학이 시각 요소와 함께 설명되고 있습니다.',
-            description: '건축 육각 실드, 기하학적 Ψ 안전축, 선제 감지 코어 스파크는 각각 보호, 능동 지능, 따뜻한 선제 관찰이라는 PSI의 태도를 시각화합니다.',
+            title: '한 사람의 기록이 현장 전체의 위험을 보여줍니다.',
+            description: '근로자의 자기기입, 관리자의 조치, 다음 교육과 재확인이 함께 이어질 때 반복위험의 윤곽이 보입니다.',
             tone: BRAND_TONE.slate,
         },
         {
@@ -1697,64 +1698,26 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
             </div>
             )}
 
-            {/* Philosophy & Values */}
-            <div className={`rounded-3xl p-8 sm:p-12 border card-gravity-target ${BRAND_TONE.slateSoft90}`}>
-                <div className="text-center mb-8 sm:mb-10">
-                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100">PSI 브랜드 철학: 현장의 신호를 보호의 언어로 번역하다</h2>
+            {/* PSI Ridgeline: the shared brand, not an approval seal. */}
+            <section className={`rounded-3xl p-6 sm:p-10 border ${BRAND_TONE.slateSoft90}`} aria-labelledby="psi-ridgeline-story">
+                <div className="grid gap-8 md:grid-cols-[1fr_1.4fr] md:items-center">
+                    <div className="rounded-2xl bg-[#172d27] p-7 text-white">
+                        <BrandPhilosophyLogo lockup decorative variant="reverse" className="h-auto w-full max-w-52" />
+                        <p className="mt-4 text-sm text-emerald-100">{PSI_BRAND.descriptor}</p>
+                    </div>
+                    <div>
+                        <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">PSI 브랜드 스토리 · 능선</p>
+                        <h2 id="psi-ridgeline-story" className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{PSI_BRAND.tagline}</h2>
+                        <p className="mt-3 text-sm leading-7 text-slate-700 dark:text-slate-300">숲의 겹친 윤곽처럼, 한 사람의 위험 기록이 모이면 현장 전체의 반복위험이 보입니다. 근로자는 쓰면서 배우고, 관리자는 원본을 확인하고 조치합니다. 그 결과는 다음 교육과 재확인으로 돌아갑니다.</p>
+                        <a href={PSI_BRAND.experience} className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[#29473e] px-4 py-2 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4">한 현장의 한 달 체험하기</a>
+                    </div>
                 </div>
-
                 <InterpretationCardGrid
                     items={philosophyCards}
-                    className="mb-10 grid grid-cols-1 xl:grid-cols-3 gap-4"
-                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100 dark:shadow-none"
+                    className="mt-7 grid grid-cols-1 gap-4 xl:grid-cols-3"
+                    cardClassName="rounded-2xl border p-4"
                 />
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-10 sm:gap-12 items-center">
-                    <div className="flex justify-center pb-8 md:pb-0">
-                        {/* Visual Representation of Logo - LARGE VERSION */}
-                        <div className="w-56 h-56 sm:w-64 sm:h-64 relative animate-float">
-                            <BrandPhilosophyLogo className="w-full h-full drop-shadow-2xl" />
-                            <div className="absolute -bottom-9 left-1/2 -translate-x-1/2 text-3xl sm:text-4xl font-black text-slate-800 dark:text-slate-100 tracking-widest">PSI</div>
-                        </div>
-                    </div>
-                    
-                    <div className="space-y-7">
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                            PSI 로고는 단순한 상징이 아닙니다. 현장의 신호를 읽고, 그것을 보호와 실행의 언어로 바꾸는 브랜드 철학을 담고 있습니다. 각 기하학적 조형은 보호의 약속, 능동 지능, 선제적 관찰이라는 핵심 가치를 시각적으로 표현합니다.
-                        </p>
-                        
-                        <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-blue-100 dark:bg-blue-950/60 rounded-xl text-blue-600 dark:text-blue-300 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">건축 육각 실드 (Architectural Shield)</h3>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">모서리가 다듬어진 챔퍼드 육각 방패와 이중 베벨 프레임은 건설 현장의 구조적 견고함과 근로자를 위험으로부터 끝까지 지켜내겠다는 PSI의 안전 약속을 상징합니다.</p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-indigo-100 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-300 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m-5-11c0 4 2.2 6.5 5 6.5s5-2.5 5-6.5M9 20h6" /></svg>
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">기하학적 Ψ 안전축 (Geometric Ψ Axis)</h3>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">방패 중심을 세우는 황금비율 프사이(Ψ) 기둥과 균형 잡힌 양측 팔은 <em>Proactive Safety Intelligence</em> — 현장의 수기 기록과 위험 신호를 편견 없이 읽어내어 <span className="font-bold text-indigo-600 dark:text-indigo-400">먼저 해석하고 먼저 보호하는 능동 지능</span>을 의미합니다.</p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-start space-x-4">
-                            <div className="p-3 bg-amber-100 dark:bg-amber-950/60 rounded-xl text-amber-600 dark:text-amber-300 shrink-0">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2L12 3z" /></svg>
-                            </div>
-                            <div>
-                                <h3 className="font-bold text-slate-800 dark:text-slate-100 text-lg">선제 감지 코어 스파크 (Intelligence Core Spark)</h3>
-                                <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Ψ 축 정점에서 빛나는 앰버 골드 다이아몬드 코어는 사람을 감시하는 눈이 아니라, 근로자의 작고 투박한 한 문장 속 위험 신호까지 가장 먼저 포착해 현장 조치로 밝히는 따뜻한 선제 관찰의 신호등입니다.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            </section>
 
             {/* Latest Upgrade Snapshot */}
             {isDeveloperExperience && (
@@ -1820,14 +1783,7 @@ const Introduction: React.FC<IntroductionProps> = ({ workerRecords, onNavigateTo
                                     <p className="text-indigo-600 text-sm font-bold">(주)휘강건설</p>
                                     <p className="text-slate-400 text-xs mt-0.5">PSI 서비스 책임자</p>
                                 </div>
-                                <div className="relative group shrink-0">
-                                    {/* Golden Obsidian Seal Glow */}
-                                    <div className="absolute -inset-1 bg-gradient-to-tr from-amber-200/70 via-amber-400/50 to-sky-400/30 rounded-2xl blur-sm opacity-35 group-hover:opacity-65 transition duration-500"></div>
-                                    <div className={`relative w-12 h-12 rounded-xl flex items-center justify-center border border-amber-300/35 shadow-xl overflow-hidden ${BRAND_TONE.slateDarkSoft}`}>
-                                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(253,230,138,0.16),transparent_65%)]"></div>
-                                        <BrandPhilosophyLogo variant="gold" className="w-9 h-9 relative z-10 drop-shadow-sm" />
-                                    </div>
-                                </div>
+                                <BrandPhilosophyLogo decorative className="h-12 w-12 shrink-0" />
                             </div>
                         </div>
                     </div>

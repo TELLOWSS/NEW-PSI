@@ -28,7 +28,7 @@ try {
   const root = page.locator('.safety-nexus');
   await root.waitFor({ state: 'visible', timeout: 20000 });
   check('전용 페이지 진입 및 렌더', await root.isVisible(), 'safety-nexus route');
-  check('PSI 브랜딩 표시', await root.getByRole('heading', { name: /SAFETY NEXUS/ }).count() === 1, 'new brand');
+  check('PSI 브랜딩 표시', await root.getByRole('heading', { name: /^(본사 위험관리|현장 위험관리)$/ }).count() === 1, 'new brand');
   check('위험성평가 Q1–Q5 탐색', await root.locator('.nexus-node').count() === 5, '5 nodes');
   check('6대 안전인식 항목 노출', await root.locator('.nexus-metric').count() === 6, '6 metrics');
   check('기본 입자 캔버스', await root.locator('canvas.nexus-core-canvas').count() === 1, 'canvas');

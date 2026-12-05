@@ -1,3 +1,4 @@
+import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Page, WorkerRecord } from '../types';
@@ -1595,7 +1596,7 @@ const SafetyNexus: React.FC<Props> = ({
   const surface = <main role={immersive ? 'dialog' : undefined} aria-modal={immersive ? true : undefined} className={'safety-nexus' + (immersive ? ' is-immersive' : '')} data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} data-workspace-role={effectiveRole} data-reduced-motion={reduced ? 'true' : 'false'} data-motion-paused={paused ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크">
     <div className="nexus-background" aria-hidden="true" />
     <header className="nexus-header">
-      <div className="nexus-brand"><span className="nexus-symbol"><BrandPhilosophyLogo variant="gold" className="h-9 w-9" /></span><div><small>PSI · 골조 3D 안전지능</small><h1>SAFETY <b>NEXUS</b></h1></div></div>
+      <div className="nexus-brand"><BrandPhilosophyLogo decorative className="nexus-symbol" /><div><small>{PSI_BRAND.name} · {PSI_BRAND.descriptor}</small><h1>{effectiveRole === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</h1></div></div>
       <div className="nexus-header-nav-tabs" role="tablist" aria-label="안전지능 빠른 작업 전환">
         {effectiveRole === 'hq' ? (
           <>
@@ -2446,7 +2447,7 @@ const SafetyNexus: React.FC<Props> = ({
           <div className="nexus-core-label" aria-hidden="true">
             <span className="nexus-core-crest">◈ PSI 안전 중심 ◈</span>
             <strong>PSI</strong>
-            <small>SAFETY NEXUS</small>
+            <small>3D 위험 관제</small>
           </div>
           {layerNodes.map((topic, i) => {
             const proj = projectedNodes[i];
@@ -3111,7 +3112,7 @@ const SafetyNexus: React.FC<Props> = ({
           {complianceNotice && <p role="status" className="nexus-3axis-feedback">{complianceNotice}</p>}
         </section>
       </>)}
-    <footer className="nexus-footer"><span>PSI / SAFETY NEXUS</span><span>현재 불러온 기록의 탐색 화면입니다. 실제 현장 승인 통계와의 대조는 미완료입니다.</span>
+    <footer className="nexus-footer"><span>PSI · {effectiveRole === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</span><span>현재 불러온 기록의 탐색 화면입니다. 실제 현장 승인 통계와의 대조는 미완료입니다.</span>
       <label><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} /> 움직임 줄이기</label></footer>
 
     {effectiveRole === 'field' && (

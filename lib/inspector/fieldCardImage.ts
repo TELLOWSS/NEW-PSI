@@ -1,3 +1,4 @@
+import { PSI_BRAND, PSI_RIDGE_PATH } from '../brand/ridgeline.mjs';
 import {drawPhotoMarks,type PhotoMark} from './photoMarks';
 import {FIELD_CARD_FOOTER,fieldCardLine,validateFieldCard,type FieldCardDraft} from './fieldCard';
 
@@ -20,7 +21,11 @@ export async function renderFieldCard(photo:Blob,draft:FieldCardDraft,basis:stri
         const height=extra+(options.qrSvg?340:0)+850+blocks.reduce((sum,block)=>sum+88+block.lines.length*block.lineHeight,0)+190;
         if(height>3600)throw new Error('카드가 너무 길어집니다. 문구를 줄여 다시 만들어 주세요.');
         canvas.height=height;ctx.fillStyle='#f1f5f5';ctx.fillRect(0,0,1080,height);
-        ctx.fillStyle='#102f43';ctx.fillRect(0,0,1080,174);ctx.fillStyle='#a2e3d3';ctx.font=`700 24px ${fontFamily}`;ctx.fillText('PSI  /  FIELD NOTE',56,47);
+        ctx.fillStyle=PSI_BRAND.dark;ctx.fillRect(0,0,1080,174);
+        // Mark the shared card header, never the original photo or its evidence bytes.
+        ctx.save();ctx.translate(54,21);ctx.scale(.58,.58);ctx.fillStyle=PSI_BRAND.paper;
+        ctx.fill(new Path2D(PSI_RIDGE_PATH));ctx.restore();
+        ctx.fillStyle=PSI_BRAND.paper;ctx.font=`700 24px ${fontFamily}`;ctx.fillText('PSI  /  현장 확인',102,47);
         ctx.fillStyle='#ffffff';ctx.font=`700 44px ${fontFamily}`;ctx.fillText('현장 확인 · 조치 요청',56,111);ctx.font=`500 22px ${fontFamily}`;ctx.fillText(basis,56,150);
         ctx.fillStyle='#dfe7eb';ctx.fillRect(40,202,1000,540);
         const scale=Math.min(1000/image.naturalWidth,540/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;ctx.drawImage(image,40+(1000-w)/2,202+(540-h)/2,w,h);drawPhotoMarks(ctx,options.marks||[],40+(1000-w)/2,202+(540-h)/2,w,h);

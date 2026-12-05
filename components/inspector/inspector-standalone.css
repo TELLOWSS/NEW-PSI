@@ -31,3 +31,5 @@
 .dark .inspector-standalone-login strong{color:#e8f8f2}
 @media(max-width:640px){.inspector-standalone-header{padding:13px 14px}.inspector-standalone main{padding:4px 8px 60px}.inspector-standalone-header nav{width:100%;justify-content:space-between}.inspector-standalone-header nav a,.inspector-standalone-header nav button{flex:1;text-align:center;padding:10px 6px;font-size:11px;min-width:0}.inspector-standalone-brand strong{font-size:19px}}
 @media print{.inspector-standalone-header,.inspector-standalone-footer{display:none!important}.inspector-standalone main{padding:0}}
+
+.psi-inspector-standalone-mark{width:28px;height:28px;flex:none}

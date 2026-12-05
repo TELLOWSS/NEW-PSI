@@ -27,7 +27,7 @@ export const WorkerInterpretationAppendix: React.FC<WorkerInterpretationAppendix
             <div className="absolute inset-0 m-4 border border-slate-200 pointer-events-none" />
             <div className="relative flex h-full flex-col px-[12mm] py-[11mm] gap-3">
                 <header className="border-b-2 border-slate-800 pb-3">
-                    <p className="text-[10px] font-black tracking-[0.22em] text-indigo-600">NEW-PSI · WORKER INTERPRETATION NOTE</p>
+                    <p className="text-[10px] font-black tracking-[0.22em] text-indigo-600">PSI · 근로자 해석노트</p>
                     <h2 className="mt-1 text-[23px] font-black tracking-tight">근로자 원문 · 현장식 번역 해석노트</h2>
                     <p className="mt-1 text-[10px] text-slate-600">
                         OCR 입력 기록에서 자동 구성한 검토본입니다. 원문은 근로자 서술, 번역은 관리자 확인 대상으로 구분합니다.
@@ -96,7 +96,7 @@ export const WorkerInterpretationAppendix: React.FC<WorkerInterpretationAppendix
                             관리 기록 승인 표시: {note.managerRecordApproved ? '있음 (번역 검수 인증은 아님)' : '미확인'}.
                             이 문서는 점수 재산정·법 위반 판정·조치 완료 인증 문서가 아닙니다.
                         </p>
-                        <p className="text-[8px] font-black text-slate-500 text-right">NEW-PSI · 근로자 해석노트<br />관리자 확인용 보조 문서</p>
+                        <p className="text-[8px] font-black text-slate-500 text-right">PSI · 근로자 해석노트<br />관리자 확인용 보조 문서</p>
                     </div>
                 </footer>
             </div>

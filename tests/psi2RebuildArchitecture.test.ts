@@ -131,7 +131,7 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         const complianceSource = readSource('pages/FieldSafetyComplianceHub.tsx');
 
         expect(nexusSource).toContain('nexus-hud-leader');
-        expect(nexusSource).toContain('<BrandPhilosophyLogo variant="gold"');
+        expect(nexusSource).toContain('<BrandPhilosophyLogo decorative className="nexus-symbol"');
         expect(brandLogoSource).toContain('PsiBrandMarkVariant');
         expect(complianceSource).toContain('readUnifiedInspectionIssues');
     });
@@ -143,10 +143,10 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         const motionCss = readSource('styles/psi-living-motion.css');
         const ocrSource = readSource('pages/OcrAnalysis.tsx');
 
-        expect(introSource).toContain('건축 육각 실드');
-        expect(introSource).toContain('기하학적 Ψ 안전축');
-        expect(introSource).toContain('선제 감지 코어 스파크');
-        expect(introSource).toContain('<BrandPhilosophyLogo variant="gold"');
+        expect(introSource).toContain('PSI 브랜드 스토리 · 능선');
+        expect(introSource).toContain('한 현장의 한 달 체험하기');
+        expect(introSource).toContain('<BrandPhilosophyLogo lockup decorative variant="reverse"');
+        expect(introSource).not.toContain('건축 육각 실드');
         expect(introSource).not.toContain('transparenttextures.com');
         expect(workerMgmtSource).not.toContain('transparenttextures.com');
 
