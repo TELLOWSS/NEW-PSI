@@ -25,6 +25,7 @@ try{
    if(!localStorage.getItem('psi_theme_mode'))localStorage.setItem('psi_theme_mode','light');
   });
   await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+  await page.getByRole('tab',{name:'오늘 확인할 일',exact:true}).click();
   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:30000});
   const rail=page.getByRole('region',{name:'오늘 현장 업무, 여기서 시작하세요'});
   await rail.waitFor();
@@ -56,8 +57,8 @@ try{
   });
   assert.equal(state.missing,false,'Field Canvas root not found');
   assert.equal(state.brand,'#117668','brand token mismatch at '+width);
-  assert.match(state.heroBackground,/119deg/i,'Field Canvas teal hero overridden by legacy styling at '+width);
-  assert.match(state.heroBackground,/rgb\(18, 99, 88\)/i,'teal end stop not applied at '+width);
+  assert.match(state.heroBackground,/125deg/i,'Field Canvas teal hero overridden by legacy styling at '+width);
+  assert.match(state.heroBackground,/rgba\(18, 99, 88, 0\.74\)/i,'teal end stop not applied at '+width);
   assert.equal(state.overflow,false,'horizontal overflow on '+width);
   assert.ok(state.minButtonHeight>=44,'route tap target must be >=44px on '+width);
   assert.ok(state.heroWidth<=width+1,'hero spills on '+width);
@@ -70,9 +71,11 @@ try{
    await page.getByRole('heading',{name:'사진만 찍어도 점검을 시작할 수 있습니다'}).waitFor({timeout:30000});
    assert.ok(await page.locator('.si-refresh-hero').count()>=1,'real photo inspection did not open');
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.getByRole('tab',{name:'오늘 확인할 일',exact:true}).click();
    await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:30000});
    await page.evaluate(()=>localStorage.setItem('psi_theme_mode','dark'));
    await page.reload({waitUntil:'domcontentloaded'});
+   await page.getByRole('tab',{name:'오늘 확인할 일',exact:true}).click();
    await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:30000});
    assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('dark')),'dark mode root not active');
    const brand=await page.locator('.psi-platform-field-canvas').evaluate(el=>getComputedStyle(el).getPropertyValue('--psi-brand').trim());
