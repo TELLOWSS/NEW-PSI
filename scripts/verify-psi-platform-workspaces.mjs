@@ -33,7 +33,7 @@ try {
   const goEducation=async()=>{
    await goHome();
    await page.getByRole('button',{name:'교육 환류 화면으로 이동'}).click();
-   await page.getByRole('tab',{name:'3. 환류 · 서명 현황',exact:true}).click();
+   assert.equal(await page.getByRole('tab',{name:'3. 환류 · 서명 현황',exact:true}).getAttribute('aria-selected'),'true');
    await page.locator('[data-psi-screen="education-return"]').waitFor({timeout:32000});
   };
   const inspect=async(id,selector)=>{

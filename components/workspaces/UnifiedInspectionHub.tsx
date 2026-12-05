@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { Page, WorkerRecord } from '../../types';
 import {
     publishPhotoInspectionToUnifiedIssues,
@@ -40,6 +40,22 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
         summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items),
     );
     const [bridgeNotice, setBridgeNotice] = useState<string>('');
+    const inspectorDirty = useRef(false);
+    const reportInspectorDirty = useCallback((dirty: boolean) => {
+        inspectorDirty.current = dirty;
+        onUnsavedChange?.(dirty);
+    }, [onUnsavedChange]);
+
+    const switchInspectionTab = (next: UnifiedInspectionTab) => {
+        if (next === activeTab) return;
+        if (activeTab === 'inspector' && inspectorDirty.current &&
+            !window.confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 탭으로 이동할까요?')) return;
+        reportInspectorDirty(false);
+        // An SLA target must not reopen after an intentional ordinary return to Photo.
+        setResumeActionTarget(null);
+        setActiveTab(next);
+    };
+
 
     useEffect(() => {
         const refreshIssues = () => {
@@ -79,7 +95,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'inspector'}
                             className={`psi-glass-tab ${activeTab === 'inspector' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('inspector')}
+                            onClick={() => switchInspectionTab('inspector')}
                         >
                             📷 현장 사진점검
                         </button>
@@ -88,7 +104,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'issues'}
                             className={`psi-glass-tab ${activeTab === 'issues' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('issues')}
+                            onClick={() => switchInspectionTab('issues')}
                         >
                             📋 통합 지적 · 개선관제
                             {issueSummary.pendingTotal > 0 && (
@@ -102,7 +118,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'compliance'}
                             className={`psi-glass-tab ${activeTab === 'compliance' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('compliance')}
+                            onClick={() => switchInspectionTab('compliance')}
                         >
                             ✅ 정기 이행점검 · 행동코칭
                         </button>
@@ -142,9 +158,10 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             externalActionTarget={resumeActionTarget}
                             onOpenHqRegister={() => {
                                 setIssueRegisterView('hq-sla');
+                                setResumeActionTarget(null);
                                 setActiveTab('issues');
                             }}
-                            onUnsavedChange={onUnsavedChange}
+                            onUnsavedChange={reportInspectorDirty}
                             onPublishIssueToRegister={(draft) => {
                                 const res = publishPhotoInspectionToUnifiedIssues(draft);
                                 if (!res.ok) {
@@ -155,6 +172,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                     `사진점검 결과('${res.issue?.location}')를 통합 지적·개선관제 대장으로 발행했습니다.`,
                                 );
                                 setIssueRegisterView('site-ledger');
+                                setResumeActionTarget(null);
                                 setActiveTab('issues');
                             }}
                         />
@@ -187,7 +205,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                 {issueRegisterView === 'hq-sla' && (
                                     <button
                                         type="button"
-                                        onClick={() => setActiveTab('inspector')}
+                                        onClick={() => switchInspectionTab('inspector')}
                                         className="psi-glass-pill-link shrink-0"
                                     >
                                         ← 현장 사진점검으로
@@ -198,7 +216,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             {issueRegisterView === 'site-ledger' ? (
                                 <SiteIssueManagement
                                     workerRecords={workerRecords}
-                                    onOpenInspector={() => setActiveTab('inspector')}
+                                    onOpenInspector={() => switchInspectionTab('inspector')}
                                 />
                             ) : (
                                 <section className="psi-glass-hq-register-shell" aria-label="본사 · 전현장 사진조치 SLA 관제">

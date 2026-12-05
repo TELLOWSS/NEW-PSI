@@ -211,6 +211,9 @@ export function publishPhotoInspectionToUnifiedIssues(draft: {
     inspectionId?: string;
     now?: Date;
 }): { ok: boolean; issue?: UnifiedInspectionIssue; warning?: string } {
+    if (draft.riskLevel !== 'High' && draft.riskLevel !== 'Medium' && draft.riskLevel !== 'Low') {
+        return { ok: false, warning: '관리자가 확인한 위험등급을 선택해 주세요.' };
+    }
     const store = readUnifiedInspectionIssues();
     if (!store.safe) {
         return { ok: false, warning: store.warning || '기존 대장 데이터를 확인할 수 없어 저장을 중단했습니다.' };
@@ -229,7 +232,7 @@ export function publishPhotoInspectionToUnifiedIssues(draft: {
         actionRequired: String(draft.actionRequired || '').trim() || '현장 시정 조치 및 완료 사진 등록 필요',
         status: '검토 필요',
         responsiblePerson: String(draft.responsiblePerson || '').trim() || '현장 안전담당',
-        riskLevel: draft.riskLevel || 'High',
+        riskLevel: draft.riskLevel,
         source: 'photo-inspector',
         image: draft.imageBase64 || undefined,
         linkedInspectionId: draft.inspectionId,

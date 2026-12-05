@@ -1,3 +1,5 @@
+import { BrandPhilosophyLogo } from '../shared/BrandPhilosophyLogo';
+import type { FieldFlowEntry, FieldFlowNavigate, FieldFlowPurpose } from '../../config/psiFieldFlow';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../../types';
 import { nexusFeatureFlags } from '../../config/nexusFeatureFlags';
@@ -40,10 +42,10 @@ import {
 interface PrecisionOperationsBoardProps {
     workerRecords: WorkerRecord[];
     safetyCheckRecords: SafetyCheckRecord[];
-    setCurrentPage: (page: Page) => void;
+    setCurrentPage: FieldFlowNavigate;
     onOpenAdvanced: () => void;
     onOpenRecord?: (record: WorkerRecord) => void;
-    onOpenNexus?: (trade: string, view: OperationsViewState) => void;
+    onOpenNexus?: (trade: string, view: OperationsViewState, purpose?: FieldFlowPurpose) => void;
     onOperationsViewChange?: (trade: string, view: OperationsViewState) => void;
     initialTrade?: string;
     initialView?: OperationsViewState | null;
@@ -366,20 +368,24 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
         },
     ] as const;
 
-    const quickLinks: Array<{ key: string; page: Page; title: string; description: string; status: string }> = [
+    const quickLinks: Array<{ key: string; page: Page; title: string; description: string; status: string; entry?: FieldFlowEntry }> = [
         { key: 'capture', page: 'ocr-analysis', title: '1. 기록·분석', description: '촬영하고 원문 확인', status: `${filteredRecords.length}건` },
         { key: 'review', page: 'ocr-analysis', title: '2. 관리자 확인', description: '근거 대조·승인', status: statusCounts.pending ? `${statusCounts.pending}건 대기` : '대기 없음' },
-        { key: 'protect', page: 'safety-compliance-hub', title: '3. 현장 보호조치', description: '담당·기한·이행', status: statusCounts.immediate ? `${statusCounts.immediate}건 우선` : '우선 없음' },
-        { key: 'educate', page: 'education-return', title: '4. 교육 환류', description: '원페이지·개인 안내', status: '확인 기록 기반' },
+        { key: 'protect', page: 'safety-compliance-hub', entry: 'inspection-ledger', title: '3. 현장 보호조치', description: '담당·기한·이행', status: statusCounts.immediate ? `${statusCounts.immediate}건 우선` : '우선 없음' },
+        { key: 'educate', page: 'education-return', entry: 'education-feedback', title: '4. 교육 환류', description: '원페이지·개인 안내', status: '확인 기록 기반' },
         { key: 'track', page: 'monthly-guidance-report', title: '5. 반복위험 추적', description: cycleCopy.trackingLabel, status: cycleCopy.shortLabel },
         { key: 'report', page: 'reports', title: '6. 공식 리포트', description: '승인 근거·수정 이력', status: '내부 확인용' },
     ];
 
-    const fieldRouteActions: Array<{key: string; step: string; label: string; helper: string; page: Page}> = [
-        {key:'source',step:'01',label:'위험성평가 원문 확인',helper:'근로자의 위험 인식을 확인하고 관리자 검토로 연결',page:'ocr-analysis'},
-        {key:'photo',step:'02',label:'현장 사진점검',helper:'확인된 사실을 기록하고 개선·재점검 항목 관리',page:'safety-inspector'},
-        {key:'education',step:'03',label:'교육 환류',helper:'검토된 기록을 근로자 안전계도와 다음 교육으로 연결',page:'education-return'},
+    const fieldRouteActions: Array<{key: string; step: string; label: string; helper: string; page: Page; entry?: FieldFlowEntry; purpose?: FieldFlowPurpose}> = [
+        {key:'source', step:'01', label:'위험성평가 원문 확인', helper:'근로자가 적은 상황과 위험을 확인합니다.', page:'ocr-analysis'},
+        {key:'photo', step:'02', label:'현장 사진점검', helper:'현장에서 확인한 사실과 사진을 기록합니다.', page:'safety-compliance-hub'},
+        {key:'action', step:'03', label:'조치·개선대장', helper:'담당과 기한을 확인하고 미조치를 추적합니다.', page:'safety-compliance-hub', entry:'inspection-ledger'},
+        {key:'education', step:'04', label:'교육 환류', helper:'확인한 내용을 교육에 반영하고 서명·이해를 확인합니다.', page:'education-return', entry:'education-feedback'},
     ];
+    if (nexusFeatureFlags.uiEnabled && onOpenNexus) fieldRouteActions.push(
+        {key:'recheck', step:'05', label:'재확인 대기', helper:'같은 위험이 아직 남았는지 확인합니다.', page:'safety-nexus', purpose:'recheck'},
+    );
 
     return (
         <div className="psi-ops-dashboard">
@@ -431,9 +437,10 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
             <section className="psi-ops-field-route" aria-labelledby="psi-field-route-title">
                 <div className="psi-ops-field-route-heading">
                     <div>
-                        <p className="psi-ops-route-eyebrow">FIELD WORKFLOW / 3 STEPS</p>
+                        <p className="psi-ops-route-eyebrow psi-ridge-flow-kicker"><BrandPhilosophyLogo decorative variant="primary" className="psi-ridge-flow-symbol" /> PSI 능선 · 현장 업무 흐름</p>
                         <h2 id="psi-field-route-title">오늘 현장 업무, 여기서 시작하세요</h2>
-                        <p>근로자 기록을 이해하고, 실제 위험을 확인하며, 다음 교육으로 이어갑니다.</p>
+                        <p className="psi-ridge-flow-tagline">한 줄에서, 현장 전체로.</p>
+                        <p>근로자의 기록을 현장 확인과 조치, 다음 교육과 재확인으로 잇습니다.</p>
                     </div>
                     <span className="psi-ops-route-manual">최종 판단 · 현장 관리자 확인</span>
                 </div>
@@ -443,7 +450,9 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                             type="button"
                             key={action.key}
                             className={`psi-ops-route-action psi-ops-route-action--${action.key}`}
-                            onClick={() => setCurrentPage(action.page)}
+                            onClick={() => action.purpose && onOpenNexus
+                                ? onOpenNexus(tradeFilter === 'all' ? '' : tradeFilter, {period: periodFilter, trend: trendPeriod}, action.purpose)
+                                : setCurrentPage(action.page, action.entry)}
                             aria-label={`${action.label} 화면으로 이동`}
                         >
                             <span className="psi-ops-route-number" aria-hidden="true">{action.step}</span>
@@ -456,8 +465,8 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                     ))}
                 </div>
                 {nexusFeatureFlags.uiEnabled && <button type="button" className="psi-ops-text-action" onClick={() => onOpenNexus ? onOpenNexus(tradeFilter === 'all' ? '' : tradeFilter, {period:periodFilter,trend:trendPeriod}) : setCurrentPage('safety-nexus')}>안전지능 연결 보기 · 시제품</button>}
-                <p className="psi-ops-route-note">선택한 공종을 전달합니다. 기간은 안전지능 화면에서 다시 선택해 주세요.</p>
-                <p className="psi-ops-route-note">AI 분석·인계·상태 표시는 검토를 돕는 정보입니다. 현장 위험 해소나 작업 재개를 자동 승인하지 않습니다.</p>
+                <p className="psi-ops-route-note">관제로 이동하면 공종을 전달합니다. 작성 기간은 관제 화면에서 확인해 주세요.</p>
+                <p className="psi-ops-route-note">바로가기는 단계 완료 표시가 아닙니다. 교육 기록·조치 기록과 실제 위험 해소 여부는 따로 확인합니다.</p>
             </section>
 
             <section className="psi-ops-assurance" aria-labelledby="operations-assurance-title">
@@ -741,7 +750,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                 </header>
                 <div className="psi-ops-quick-grid">
                     {quickLinks.map((item, index) => (
-                        <button type="button" key={item.key} onClick={() => setCurrentPage(item.page)}>
+                        <button type="button" key={item.key} onClick={() => setCurrentPage(item.page, item.entry)}>
                             <span className="psi-ops-quick-number" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                             <span>
                                 <strong>{item.title}</strong>
