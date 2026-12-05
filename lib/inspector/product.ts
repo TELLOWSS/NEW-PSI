@@ -14,7 +14,7 @@ export function productProposal(config:ProductConfiguration) {
     const {count,mb}=photoBudget(config);
     const scope=PRODUCT_SCOPES.find(s=>s.id===config.scope)!;
     return [
-        '# NEW-PSI 사진점검 · 현장 도입 검토안',
+        '# PSI 사진점검 · 현장 도입 검토안',
         '',`도입 범위: ${scope.name}`,scope.description,
         '', '## 도입 목적',
         '사진·짧은 설명 → 위험·조치·관련 법령 검토 → 전문가 확인 → 개선 전후 증빙 → 검토용 보고서',

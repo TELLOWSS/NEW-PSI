@@ -1,3 +1,4 @@
+import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Page, WorkerRecord } from '../types';
@@ -1595,7 +1596,7 @@ const SafetyNexus: React.FC<Props> = ({
   const surface = <main role={immersive ? 'dialog' : undefined} aria-modal={immersive ? true : undefined} className={'safety-nexus' + (immersive ? ' is-immersive' : '')} data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} data-workspace-role={effectiveRole} data-reduced-motion={reduced ? 'true' : 'false'} data-motion-paused={paused ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크">
     <div className="nexus-background" aria-hidden="true" />
     <header className="nexus-header">
-      <div className="nexus-brand"><span className="nexus-symbol"><BrandPhilosophyLogo variant="gold" className="h-9 w-9" /></span><div><small>PSI · 골조 3D 안전지능</small><h1>SAFETY <b>NEXUS</b></h1></div></div>
+      <div className="nexus-brand"><BrandPhilosophyLogo decorative className="nexus-symbol" /><div><small>{PSI_BRAND.name} · {PSI_BRAND.descriptor}</small><h1>{effectiveRole === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</h1></div></div>
       <div className="nexus-header-nav-tabs" role="tablist" aria-label="안전지능 빠른 작업 전환">
         {effectiveRole === 'hq' ? (
           <>

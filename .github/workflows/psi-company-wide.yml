@@ -70,7 +70,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Build production client for full-product browser checks
         run: npm run build
-      - name: Independently verify seven product and transparency journeys
+      - name: Verify PSI brand entry points and synthetic walkthrough
+        run: node scripts/verify-psi-brand-browser.mjs
+      - name: Independently verify product and transparency journeys
         run: node scripts/verify-psi-company-browser.mjs
       - name: Verify actual Living UI page animations and reduced-motion CSS in Chromium
         run: node scripts/verify-psi-living-motion-browser.mjs

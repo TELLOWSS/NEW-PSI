@@ -390,7 +390,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                     </div>
                     <p className="psi-ops-eyebrow">PSI · 현장 운영 대시보드</p>
                     <h1 id="operations-page-title" className="psi-ops-title">현장 안전, 한눈에.</h1>
-                    <p className="psi-ops-subtitle">오늘 처리할 위험 신호를 먼저 확인하고, 검토·조치·교육까지 끊김 없이 이어갑니다.</p>
+                    <p className="psi-ops-subtitle">오늘 확인할 위험과 조치를 먼저 보고, 바뀐 내용을 다음 교육과 점검에 돌려주세요.</p>
                     <div className="psi-ops-hero-pills"><span>선택 기간 기록 <b>{filteredRecords.length}건</b></span><span>검토 대기 <b>{statusCounts.pending}건</b></span><span>확인 완료 <b>{statusCounts.completed}건</b></span></div>
                 </div>
 

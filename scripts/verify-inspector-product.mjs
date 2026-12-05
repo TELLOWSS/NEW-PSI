@@ -28,7 +28,7 @@ await page.route('**/*',async r=>{const url=new URL(r.request().url());if(url.pa
 try{
     const entryResponse=await page.goto(base+'/product',{waitUntil:'networkidle'});
     const entryHtml=await entryResponse.text();
-    assert.match(entryHtml,/<meta property="og:title" content="NEW-PSI 사진점검/);
+    assert.match(entryHtml,/<meta property="og:title" content="PSI 사진점검/);
     assert.match(entryHtml,/<meta property="og:image" content="https:\/\/new-psi-eta.vercel.app\/inspector-product-preview-v2.png"/);
     assert.match(entryHtml,/<link rel="canonical" href="https:\/\/new-psi-eta.vercel.app\/product"/);
     await page.getByRole('heading',{name:/무엇이 문제인지 몰라도,.*사진 한 장에서 시작/}).waitFor();await Promise.all(jobs);collect=false;
@@ -77,7 +77,7 @@ await page.getByRole('button',{name:'샘플 요약 복사',exact:true}).click();
     await page.getByLabel('하루 사진',{exact:true}).selectOption('50');await page.getByLabel('사용 일수',{exact:true}).selectOption('30');await page.getByLabel('장당 사본 가정',{exact:true}).selectOption('1000');
     assert.match(await page.locator('output').innerText(),/1,500장 · 약 1,464\.8MB/);
     await page.getByRole('button',{name:'검토안 복사',exact:true}).click();const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.match(copied,/1500장/);assert.match(copied,/1464\.8MB/);assert.match(copied,/추가 구축 필요/);assert.match(copied,/견적·주문·상담 접수·계약이 아닙니다/);
-    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'도입 검토안 파일 저장',exact:true}).click()]);assert.equal(download.suggestedFilename(),'NEW-PSI-도입검토안.md');const stream=await download.createReadStream(),parts=[];for await(const part of stream)parts.push(part);assert.equal(Buffer.concat(parts).toString('utf8'),copied);
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'도입 검토안 파일 저장',exact:true}).click()]);assert.equal(download.suggestedFilename(),'PSI-사진점검-도입검토안.md');const stream=await download.createReadStream(),parts=[];for await(const part of stream)parts.push(part);assert.equal(Buffer.concat(parts).toString('utf8'),copied);
     await page.evaluate(()=>{window.__productShares=[];Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.__productShares.push({data,active:navigator.userActivation.isActive})});});
     await page.getByRole('button',{name:'기기 공유창 열기',exact:true}).click();const shares=await page.evaluate(()=>window.__productShares);assert.equal(shares.length,1);assert.equal(shares[0].active,true);assert.equal(shares[0].data.text,copied);assert.equal(shares[0].data.url,origin+'/product');
     await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:undefined}));await page.getByRole('button',{name:'기기 공유창 열기',exact:true}).click();await page.getByRole('status').getByText(/지원하지 않습니다/).waitFor();
@@ -96,9 +96,9 @@ await page.getByRole('button',{name:'샘플 요약 복사',exact:true}).click();
     assert.equal(apiRequests.length,0,'local visit must not authenticate or access cloud');
     assert.equal(await page.locator('a[href="/inspector"]').count()>0,true,'admin access remains a distinct explicit link');
     await page.goto(base+'/inspector',{waitUntil:'networkidle'});
-    await page.getByText('PSI INSPECTOR · 독립 사진점검',{exact:true}).waitFor();
+    await page.getByText('PSI 사진점검 · 관리자 클라우드',{exact:true}).waitFor();
     await page.getByRole('link',{name:'로그인 없이 기기 점검 · 기록은 내 브라우저에'}).waitFor();if(process.env.PSI_QA_KOREAN_FONT){await page.addStyleTag({content:"@font-face{font-family:PSIQA;src:url('/__qa-korean.otf')}body{font-family:PSIQA,system-ui!important}"});await page.evaluate(()=>document.fonts.load('16px PSIQA','현장점검'));}await page.getByRole('link',{name:'로그인 없이 기기 점검 · 기록은 내 브라우저에'}).scrollIntoViewIfNeeded();await page.screenshot({path:out+'/login-sample-entry.png',fullPage:false});
-    for(const [path,heading] of [['/saas/access','기업 계정 확인'],['/saas/education','NEW-PSI 개인 교육']]){
+    for(const [path,heading] of [['/saas/access','기업 계정 확인'],['/saas/education','PSI 개인 교육']]){
         await page.goto(base+path,{waitUntil:'networkidle'});await page.getByRole('heading',{name:heading,exact:true}).waitFor();
         assert.ok(await page.locator('link[rel="stylesheet"][href*="/assets/styles-"]').count()>0,'separate account routes retain operational CSS');
         assert.ok(await page.getByRole('heading',{name:heading,exact:true}).evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=24,'account route typography');

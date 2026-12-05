@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import { PsiBrandMark } from '../components/shared/BrandPhilosophyLogo';
 import SafetyInspector from './SafetyInspector';
 import {currentReleaseLabel} from '../utils/releaseGate';
 import {AdminLockScreen} from '../components/AdminLockScreen';
@@ -37,7 +38,7 @@ export default function InspectorStandalone(){
     };
     if(status==='checking')return <div className="inspector-standalone-auth" role="status">사진점검 관리자 인증 상태를 확인하고 있습니다…</div>;
     if(status==='locked')return <div className="inspector-standalone-auth">
-        <div className="inspector-standalone-login"><strong>PSI INSPECTOR · 독립 사진점검</strong>
+        <div className="inspector-standalone-login"><strong>PSI 사진점검 · 관리자 클라우드</strong>
             <p>이 화면은 운영자용 클라우드 점검입니다. 서버 인증 뒤 사진·조치·재점검 자료를 중앙에 보관합니다. 일반 체험자는 아래 기기 점검을 이용하세요.</p>
             <a href="/field-local/">로그인 없이 기기 점검 · 기록은 내 브라우저에</a>{' · '}<a href="/camera">간편 현장 카메라</a>{' · '}
             <a href="/product">로그인 없이 예시 체험 보기</a>
@@ -47,7 +48,7 @@ export default function InspectorStandalone(){
     return <div className="inspector-standalone">
         <a className="inspector-standalone-skip" href="#inspector-standalone-main">사진점검 본문으로 이동</a>
         <header className="inspector-standalone-header">
-            <div className="inspector-standalone-brand"><small>FIELD SAFETY · PSI INSPECTOR</small><strong>사진점검 전용 작업공간</strong>
+            <div className="inspector-standalone-brand"><small>PSI · 관리자 클라우드</small><strong style={{display:'flex',alignItems:'center',gap:8}}><PsiBrandMark decorative className="psi-inspector-standalone-mark"/>사진점검 전용 작업공간</strong>
             <p>사진 한 장 → 위험 검토 → 현장 조치 → 재점검 → 보고서</p><p aria-label="실행 코드 버전">{currentReleaseLabel()}</p></div>
             <details className="inspector-standalone-navigation"><summary>사용 안내 · 이동 · 로그아웃</summary><nav aria-label="독립 사진점검 탐색">
                 <a href="/product">사용 안내</a>
@@ -57,7 +58,7 @@ export default function InspectorStandalone(){
         </header>
         <main id="inspector-standalone-main"><SafetyInspector onUnsavedChange={setUnsaved}/></main>
         <footer className="inspector-standalone-footer">
-            별도 접속 화면이지만 인증·저장은 현재 NEW-PSI 점검 서비스와 공유합니다. 협력사 안전관리비·안전시설비·신호수 인건비는 이 화면에서 집계하거나 처리하지 않습니다.
+            별도 접속 화면이지만 인증·저장은 현재 PSI 점검 서비스와 공유합니다. 협력사 안전관리비·안전시설비·신호수 인건비는 이 화면에서 집계하거나 처리하지 않습니다.
         </footer>
     </div>;
 }

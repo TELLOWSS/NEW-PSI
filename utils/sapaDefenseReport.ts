@@ -1,3 +1,4 @@
+import { printPsiMarkSvg } from '../lib/brand/ridgeline.mjs';
 import {
   SAPA_ERP_STATUS_LABELS,
   type SapaDefenseHydratedCard,
@@ -5,7 +6,7 @@ import {
   type SapaGovernanceMode,
 } from './sapaDefenseLedger';
 
-const PSI_REPORT_EMBLEM_SVG = `<svg width="32" height="32" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;" aria-hidden="true"><path d="M24 3L41 10.5L42.5 25.5C42.5 34.8 34.6 42.1 24 45C13.4 42.1 5.5 34.8 5.5 25.5L7 10.5L24 3Z" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/><path d="M24 14.5V35.5M14.5 18C14.5 25.8 18.7 29.4 24 29.4C29.3 29.4 33.5 25.8 33.5 18M20.5 35.5H27.5" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round"/><path d="M24 9.6L26.5 12.3L24 15L21.5 12.3L24 9.6Z" fill="#0f172a"/></svg>`;
+const PSI_REPORT_EMBLEM_SVG = printPsiMarkSvg();
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')

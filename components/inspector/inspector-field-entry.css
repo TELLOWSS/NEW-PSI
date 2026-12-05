@@ -107,3 +107,5 @@
 .dark .si-quick .si-local-inspection{background:#153b35;color:#edf9f3;border-color:#4b8876}
 .dark .si-quick .si-local-inspection>summary{color:#d4f7e8}
 .dark .si-quick .si-local-inspection article,.dark .si-quick .si-local-inspection [aria-label="입력 내용으로 찾은 기준"]{background:#193f39;border-color:#4b8876;color:#edf9f3}
+
+.psi-field-entry-brand{display:flex;align-items:center;gap:10px}.psi-field-entry-mark{width:36px;height:36px;flex:none}
