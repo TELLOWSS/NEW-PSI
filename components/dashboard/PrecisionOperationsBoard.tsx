@@ -44,6 +44,7 @@ interface PrecisionOperationsBoardProps {
     onOpenAdvanced: () => void;
     onOpenRecord?: (record: WorkerRecord) => void;
     onOpenNexus?: (trade: string, view: OperationsViewState) => void;
+    onOperationsViewChange?: (trade: string, view: OperationsViewState) => void;
     initialTrade?: string;
     initialView?: OperationsViewState | null;
 }
@@ -134,6 +135,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
     onOpenAdvanced,
     onOpenRecord,
     onOpenNexus,
+    onOperationsViewChange,
     initialTrade,
     initialView,
 }) => {
@@ -141,6 +143,9 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
     const [periodFilter, setPeriodFilter] = useState<PeriodFilter>(initialView?.period ?? 'cycle');
     const [tradeFilter, setTradeFilter] = useState(initialTrade || 'all');
     const [trendPeriod, setTrendPeriod] = useState<TrendGranularity>(initialView?.trend ?? 'monthly');
+    useEffect(() => {
+        onOperationsViewChange?.(tradeFilter === 'all' ? '' : tradeFilter, { period: periodFilter, trend: trendPeriod });
+    }, [onOperationsViewChange, periodFilter, tradeFilter, trendPeriod]);
     const protectionPriorityThreshold = getSafetyLevelThresholds().intermediateMin;
 
     const [nexusCases, setNexusCases] = useState<NexusPipelineCase[]>(() => readNexusPipelineCases());

@@ -125,8 +125,9 @@ export const collectPracticeRecheckCases = (record: WorkerRecord, entries: reado
     [1, 2, 3, 4, 5].flatMap(question => {
         const latest = [...entries].reverse().find(entry => entry.questionNumber === question && (entry.stage === 'field_check' || entry.stage === 'recheck'));
         if (!latest || !['correction_required', 'unable_to_verify'].includes(latest.result)) return [];
-        const dueDate = String(latest.nextCheckDueDate || '');
-        return [{ recordId: record.id, question, latest, overdue: validDay(dueDate) && dueDate < asOfDate }];
+        const candidate = String(latest.nextCheckDueDate || '');
+        const dueDate = validDay(candidate) ? candidate : '';
+        return [{ recordId: record.id, question, latest, dueDate, overdue: dueDate !== '' && dueDate < asOfDate }];
     });
 
 const groupPracticeRecords = (records: readonly WorkerRecord[], asOfDate: string, workType?: string) => {

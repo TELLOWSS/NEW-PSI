@@ -27,11 +27,13 @@ try {
   });
   const goHome=async()=>{
    await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+   await page.getByRole('tab',{name:'오늘 확인할 일',exact:true}).click();
    await page.getByRole('button',{name:'위험성평가 원문 확인 화면으로 이동'}).waitFor({timeout:32000});
   };
   const goEducation=async()=>{
    await goHome();
    await page.getByRole('button',{name:'교육 환류 화면으로 이동'}).click();
+   await page.getByRole('tab',{name:'3. 환류 · 서명 현황',exact:true}).click();
    await page.locator('[data-psi-screen="education-return"]').waitFor({timeout:32000});
   };
   const inspect=async(id,selector)=>{
@@ -63,7 +65,7 @@ try {
   assert.ok(await page.locator('[data-education-return="three-step-flow"]').count()>0,'Education 3-step verification missing');
   assert.ok(await page.getByText('교육 이수·이해 답변과 작업 중 실제 안전행동 관찰은 별개입니다.',{exact:false}).count()>0,'Education completion is not field completion');
   const eduBg=await page.locator('[data-education-return="hero"]').evaluate(el=>getComputedStyle(el).backgroundImage);
-  assert.match(eduBg,/120deg/i,'Education hero must have Field Canvas gradient');
+  assert.match(eduBg,/linear-gradient\(135deg, rgba\(255, 255, 255, 0\.52\)/i,'Education hero must have Field Canvas gradient');
   const steps=await page.locator('[data-education-return="three-step-flow"]').evaluate(el=>{
    const grid=el.querySelector(':scope>div');
    const first=grid?.querySelector(':scope>div');

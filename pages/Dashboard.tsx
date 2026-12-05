@@ -65,6 +65,7 @@ interface DashboardProps {
     setCurrentPage: (page: Page) => void;
     onOpenRecord?: (record: WorkerRecord) => void;
     onOpenNexus?: (trade: string, view: OperationsViewState) => void;
+    onOperationsViewChange?: (trade: string, view: OperationsViewState) => void;
     initialTrade?: string;
     initialView?: OperationsViewState | null;
 }
@@ -368,7 +369,7 @@ const DeferredSection: React.FC<{ children: React.ReactNode; fallback?: React.Re
     return <div ref={containerRef}>{isVisible ? children : fallback}</div>;
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords, setCurrentPage, onOpenRecord, onOpenNexus, initialTrade, initialView }) => {
+const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords, setCurrentPage, onOpenRecord, onOpenNexus, onOperationsViewChange, initialTrade, initialView }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const isImmediateOperationalMode = operationalMode === 'immediate';
@@ -2591,6 +2592,7 @@ const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords
                 setCurrentPage={setCurrentPage}
                 onOpenRecord={onOpenRecord}
                 onOpenNexus={onOpenNexus}
+                onOperationsViewChange={onOperationsViewChange}
                 initialTrade={initialTrade}
                 initialView={initialView}
                 onOpenAdvanced={() => {
