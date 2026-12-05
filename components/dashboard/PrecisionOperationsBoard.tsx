@@ -466,7 +466,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                 </div>
                 {nexusFeatureFlags.uiEnabled && <button type="button" className="psi-ops-text-action" onClick={() => onOpenNexus ? onOpenNexus(tradeFilter === 'all' ? '' : tradeFilter, {period:periodFilter,trend:trendPeriod}) : setCurrentPage('safety-nexus')}>안전지능 연결 보기 · 시제품</button>}
                 <p className="psi-ops-route-note">관제로 이동하면 공종을 전달합니다. 작성 기간은 관제 화면에서 확인해 주세요.</p>
-                <p className="psi-ops-route-note">바로가기는 단계 완료 표시가 아닙니다. 교육 기록·조치 기록과 실제 위험 해소 여부는 따로 확인합니다.</p>
+                <p className="psi-ops-route-note">바로가기는 단계 완료 표시가 아닙니다. 현장 위험 해소나 작업 재개를 자동 승인하지 않습니다.</p>
             </section>
 
             <section className="psi-ops-assurance" aria-labelledby="operations-assurance-title">
