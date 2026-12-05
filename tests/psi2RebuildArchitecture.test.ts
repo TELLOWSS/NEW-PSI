@@ -112,7 +112,8 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         const sidebarSource = readSource('components/Sidebar.tsx');
         const layoutSource = readSource('components/Layout.tsx');
 
-        expect(appSource).toContain("useState<Page>('safety-nexus')");
+        expect(appSource).toContain("nexusFeatureFlags.uiEnabled ? 'safety-nexus' : 'dashboard'");
+        expect(appSource).toContain("useState<Page>(defaultOperationsPage)");
         expect(appSource).toContain('<UnifiedHomeHub');
         expect(appSource).toContain('<UnifiedEducationHub');
         expect(appSource).toContain('<UnifiedInspectionHub');
