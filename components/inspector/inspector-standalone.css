@@ -33,3 +33,19 @@
 @media print{.inspector-standalone-header,.inspector-standalone-footer{display:none!important}.inspector-standalone main{padding:0}}
 
 .psi-inspector-standalone-mark{width:28px;height:28px;flex:none}
+
+/* The brand header must not push the primary photo action below a phone viewport.
+   Move repeated description into the already present quick-workspace lead. */
+@media (max-width: 800px) {
+  .inspector-standalone-header { padding: 8px 12px; gap: 5px; }
+  .inspector-standalone-brand > p:not([aria-label]) { display: none; }
+  .inspector-standalone .si-refresh-hero-points { display: none; }
+  .inspector-standalone .si-quick.si-refresh .si-quick-heading.si-refresh-hero { padding: 8px 12px; gap: 4px; margin-bottom: 4px; }
+  .inspector-standalone .si-quick.si-refresh .si-refresh-paths { gap: 6px; margin-block: 5px; }
+  .inspector-standalone .si-quick.si-refresh .si-refresh-path { padding: 8px; }
+}
+
+@media (min-width: 801px) {
+  .inspector-standalone .si-quick.si-refresh .si-quick-heading.si-refresh-hero { padding-block: 10px; margin-bottom: 6px; }
+  .inspector-standalone .si-quick.si-refresh .si-refresh-paths { margin-block: 6px; }
+}
