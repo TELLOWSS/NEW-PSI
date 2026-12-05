@@ -56,3 +56,15 @@
   .inspector-standalone .si-quick.si-refresh .si-hub-tab { min-height: 44px; padding-block: 5px; }
   .inspector-standalone .si-quick.si-refresh .si-quick-photo.si-field-entry { padding-block: 12px; gap: 6px; }
 }
+
+/* A short desktop window has the same priority: controls before ornament. */
+@media (min-width: 801px) and (max-height: 950px) {
+  .inspector-standalone .si-quick.si-refresh .si-quick-heading.si-refresh-hero { min-height: 118px; }
+  .inspector-standalone .si-quick.si-refresh .si-refresh-hero-points { display: none; }
+  .inspector-standalone .si-quick.si-refresh .si-hub-tabs { margin-bottom: 9px; }
+  .inspector-standalone .si-quick.si-refresh .si-quick-photo.si-field-entry {
+    justify-content: flex-start;
+    padding-block: 16px;
+    gap: 8px;
+  }
+}
