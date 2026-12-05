@@ -49,3 +49,10 @@
   .inspector-standalone .si-quick.si-refresh .si-quick-heading.si-refresh-hero { padding-block: 10px; margin-bottom: 6px; }
   .inspector-standalone .si-quick.si-refresh .si-refresh-paths { margin-block: 6px; }
 }
+
+/* Leave room for the first camera action even when fallback fonts wrap. */
+@media (max-width: 700px) {
+  .inspector-standalone .si-quick.si-refresh .si-hub-tabs { gap: 4px; margin-bottom: 7px; }
+  .inspector-standalone .si-quick.si-refresh .si-hub-tab { min-height: 44px; padding-block: 5px; }
+  .inspector-standalone .si-quick.si-refresh .si-quick-photo.si-field-entry { padding-block: 12px; gap: 6px; }
+}
