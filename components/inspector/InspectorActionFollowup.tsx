@@ -30,8 +30,8 @@ const REJECT_PRESETS=[
     '임시 조치만 확인됨 (근본 보완 필요)',
     '사진 흐림·식별 불가 (재촬영 요청)',
 ] as const;
-export default function InspectorActionFollowup({item,action,evidence,busy,loadPhoto,onSubmit,onVerify,onReject,onDirty}:{key?:string;item:Inspection;action:InspectorAction;evidence:Evidence[];busy:boolean;loadPhoto:(id:string)=>Promise<Blob>;onSubmit:(input:ImprovementSubmission)=>Promise<boolean>;onVerify:(actionId:string,note:string)=>Promise<boolean>;onReject?:(actionId:string,reason:string)=>Promise<boolean>;onDirty:(id:string,dirty:boolean)=>void}){
-    const prefix=useId(),[open,setOpen]=useState(false),[prepared,setPrepared]=useState<PreparedImprovement|null>(null),[choosing,setChoosing]=useState(false),[camera,setCamera]=useState(false),[error,setError]=useState(''),[submitted,setSubmitted]=useState(false),[sending,setSending]=useState(false);
+export default function InspectorActionFollowup({item,action,evidence,busy,loadPhoto,onSubmit,onVerify,onReject,onDirty,initialOpen=false,onOpenChange}:{key?:string;item:Inspection;action:InspectorAction;evidence:Evidence[];busy:boolean;loadPhoto:(id:string)=>Promise<Blob>;onSubmit:(input:ImprovementSubmission)=>Promise<boolean>;onVerify:(actionId:string,note:string)=>Promise<boolean>;onReject?:(actionId:string,reason:string)=>Promise<boolean>;onDirty:(id:string,dirty:boolean)=>void;initialOpen?:boolean;onOpenChange?:(open:boolean)=>void}){
+    const prefix=useId(),[open,setOpen]=useState(initialOpen),[prepared,setPrepared]=useState<PreparedImprovement|null>(null),[choosing,setChoosing]=useState(false),[camera,setCamera]=useState(false),[error,setError]=useState(''),[submitted,setSubmitted]=useState(false),[sending,setSending]=useState(false);
     const [beforeId,setBeforeId]=useState(action.sourcePhotoIds?.[0]||''),[afterId,setAfterId]=useState(action.completionPhotoId),[note,setNote]=useState(action.status==='review-requested'?action.note:''),[checked,setChecked]=useState(false),[verification,setVerification]=useState(''),[rechecked,setRechecked]=useState(false),[zoom,setZoom]=useState('');
     const [rejectOpen,setRejectOpen]=useState(false),[rejectReason,setRejectReason]=useState(''),[rejectChecked,setRejectChecked]=useState(false);
     const choosingRef=useRef(false),sendingRef=useRef(false);
@@ -60,7 +60,7 @@ export default function InspectorActionFollowup({item,action,evidence,busy,loadP
             setError('요청 결과를 확인하지 못했습니다. 같은 사진·내용으로 다시 시도하거나 저장 기록에서 먼저 확인하세요.');
         }finally{sendingRef.current=false;setSending(false);}
     };
-    return <details className="si-action-followup" open={open} onToggle={e=>setOpen(e.currentTarget.open)} onPaste={e=>{const files=pastedPhotos(e.clipboardData);if(files.length){e.preventDefault();if(!verified&&!locked&&!submitted)void choose(files[0]);}}}>
+    return <details className="si-action-followup" open={open} onToggle={e=>{const next=e.currentTarget.open;setOpen(next);onOpenChange?.(next);}} onPaste={e=>{const files=pastedPhotos(e.clipboardData);if(files.length){e.preventDefault();if(!verified&&!locked&&!submitted)void choose(files[0]);}}}>
         <summary>개선사진·전후 비교·재점검</summary>
         {open&&<>
             <nav className="si-followup-steps" aria-label="개선조치 세 단계"><ol><li className={followupStage===0?'is-current':'is-past'}><b>1. 개선 전후 사진</b><span>개선 내용 저장</span></li><li className={followupStage===1?'is-current':followupStage===2?'is-past':''}><b>2. 현장 재점검</b><span>실제 시공·안전조치 대조</span></li><li className={followupStage===2?'is-current':''}><b>3. 확인 기록</b><span>검토자 확인 후 완료 표시</span></li></ol><p>{followupStage===0?'미조치 상태입니다. 개선 후 사진을 연결해 완료 검토를 요청하세요.':followupStage===1?'개선사진을 받았습니다. 아직 완료가 아닙니다. 현장을 확인하고 판단을 기록하세요.':'현장 재점검 확인 기록이 저장된 상태입니다. 새 보고서에는 최신 기록을 반영하세요.'}</p></nav>
