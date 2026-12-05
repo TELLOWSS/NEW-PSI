@@ -21,9 +21,9 @@ async function openAnalysis(page, width) {
     await page.waitForFunction(() => document.documentElement.dataset.psiMounted === '1');
     if (width < 640) {
         await page.getByRole('navigation', { name: '모바일 하단 탐색' }).getByRole('button', { name: '더보기' }).click();
-        await page.getByRole('dialog', { name: '전체 메뉴' }).getByRole('button', { name: '위험성평가 분석', exact: true }).click();
+        await page.getByRole('dialog', { name: '전체 메뉴' }).getByTestId('psi-nav-ocr-analysis').click();
     } else {
-        await page.locator('.psi-sidebar nav').getByRole('button', { name: '위험성평가 분석', exact: true }).click();
+        await page.locator('.psi-sidebar nav').getByTestId('psi-nav-ocr-analysis').click();
     }
     await page.locator('#ocr-start-guide').waitFor();
 }

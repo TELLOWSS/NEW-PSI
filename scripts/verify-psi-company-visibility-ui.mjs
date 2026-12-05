@@ -21,7 +21,7 @@ await page.route('**/api/admin/auth',r=>r.fulfill({json:{ok:true,authenticated:t
 const check=(name,passed,details)=>checks.push({name,passed:Boolean(passed),details});
 try{
  await page.goto(baseUrl,{waitUntil:'networkidle'});
- await page.getByText('시스템 설정',{exact:true}).first().click();
+ await page.getByTestId('psi-nav-settings').filter({visible:true}).first().click();
  await page.locator('details#settings-company-qa > summary').click();
  await page.getByRole('heading',{name:'부서별 품질·개선 현황'}).waitFor({state:'visible'});
  const panel=page.getByRole('region',{name:'부서별 품질·개선 현황'});

@@ -528,6 +528,8 @@ export type HarnessApprovalState =
     | 'REJECTED';
 
 export interface WorkerRecord {
+    /** 명시적으로 연결한 현장 ID. 미지정 기록은 현장별 법정 증빙에 집계하지 않습니다. */
+    siteId?: string;
     id: string; // Unique ID for each record
     /** 실제 OCR 분석 완료 시각(UTC ISO). 문서 작성일·수정일과 구분한다. */
     ocrAnalyzedAt?: string;

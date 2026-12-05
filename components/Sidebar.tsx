@@ -336,6 +336,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         key={item.id}
                                         type="button"
                                         onClick={() => setCurrentPage(item.id)}
+                                        data-testid={`psi-nav-${item.id}`}
                                         className={`psi-sidebar-item w-full flex min-h-[44px] items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] font-semibold transition-colors ${
                                             isActive
                                                 ? 'is-active border-blue-200 bg-blue-50 text-[#102a43] dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100'

@@ -4,7 +4,7 @@ import { getKoreanCalendarDay } from '../utils/monthlyFieldFollowup';
 import { downloadNexusComplianceZip } from '../utils/nexusComplianceBundle';
 import { readEquipmentPhotoSubmissions } from '../utils/nexusEquipmentPhotoReport';
 import { readExecutiveTrainingCampaigns } from '../utils/nexusExecutiveTrainingPipeline';
-import { readAiInvestigations, readHqVisitPlans, seedMultiSiteOperationalSimulation } from '../utils/nexusHqCommandLoop';
+import { readAiInvestigations, readHqVisitPlans } from '../utils/nexusHqCommandLoop';
 import { readNexusPipelineCases } from '../utils/nexusQuickPipeline';
 import {
   SAPA_APPROVAL_PRESETS,
@@ -18,7 +18,7 @@ import {
   applyCeoDirectiveAndSealCard,
   hydrateSapaDefenseMatrix,
   readSapaGovernanceMode,
-  seedSapaDefensePortfolio,
+  summarizeSapaDefenseCards,
   updateCardApprovalSteps,
   upsertSapaDefenseCardRecord,
   writeSapaGovernanceMode,
@@ -34,6 +34,7 @@ import {
   openErpAttachmentSummaryPrint,
   openSapaDefenseSummaryPrint,
 } from '../utils/sapaDefenseReport';
+import { NEXUS_SITE_MASTER_UPDATED_EVENT, readManagedNexusSites } from '../utils/nexusSiteRegistry';
 import './SapaDefenseCenter.css';
 
 interface SapaDefenseCenterProps {
@@ -99,9 +100,11 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       setRevisionNonce(n => n + 1);
     };
     window.addEventListener(SAPA_DEFENSE_UPDATED_EVENT, sync);
+    window.addEventListener(NEXUS_SITE_MASTER_UPDATED_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
       window.removeEventListener(SAPA_DEFENSE_UPDATED_EVENT, sync);
+      window.removeEventListener(NEXUS_SITE_MASTER_UPDATED_EVENT, sync);
       window.removeEventListener('storage', sync);
     };
   }, []);
@@ -110,6 +113,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
     void revisionNonce;
     return hydrateSapaDefenseMatrix({
       workerRecords,
+      sites: readManagedNexusSites(false).filter(site => !site.isDefaultSeed),
       asOfDate: getKoreanCalendarDay(),
     });
   }, [workerRecords, revisionNonce]);
@@ -124,12 +128,11 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
 
   const selectedCard = useMemo(() => {
     return (
-      matrix.cards.find(c => c.recordKey === selectedRecordKey) ??
+      filteredCards.find(c => c.recordKey === selectedRecordKey) ??
       filteredCards[0] ??
-      matrix.cards[0] ??
       null
     );
-  }, [matrix.cards, filteredCards, selectedRecordKey]);
+  }, [filteredCards, selectedRecordKey]);
 
   useEffect(() => {
     if (!selectedCard) return;
@@ -171,18 +174,6 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
         ? 'Stage 1 (ERP 연계·공존 모드)로 전환했습니다. ERP 기안 첨부 요약지 출력 및 ERP 문서번호 역연결이 활성화됩니다.'
         : 'Stage 2 (PSI 단독 안전결재 대체 모드)로 전환했습니다. 전 현장 안전 결재를 PSI 내부 동적 결재라인으로 직접 봉인합니다.',
     );
-  };
-
-  const handleSeedDemo = async () => {
-    setBusyAction(true);
-    try {
-      seedMultiSiteOperationalSimulation();
-      await seedSapaDefensePortfolio(matrix.asOfDate);
-      setRevisionNonce(n => n + 1);
-      setStatusNotice('3개 골조 현장(지하RC · 103동 갱폼 · 전이층 동바리) 실무 시나리오 및 9대 의무 이행 항목 데이터를 생성했습니다.');
-    } finally {
-      setBusyAction(false);
-    }
   };
 
   const handleSaveCardFields = (overrides?: Partial<SapaDefenseHydratedCard['erpBridge']>) => {
@@ -318,6 +309,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       const res = await downloadNexusComplianceZip({
         asOfDate: matrix.asOfDate,
         siteScopeLabel: scopeLabel,
+        allowedSiteIds: siteFilterId ? [siteFilterId] : matrix.sites.map(site => site.siteId),
         periodLabel: `${matrix.periodKey} 안전보건 확보의무 이행 증빙 편철팩`,
         pipelineCases: readNexusPipelineCases(),
         equipmentReports: readEquipmentPhotoSubmissions(),
@@ -348,7 +340,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       siteScopeLabel: scopeLabel,
       asOfDate: matrix.asOfDate,
       mode,
-      summary: matrix.summary,
+      summary: summarizeSapaDefenseCards(filteredCards),
       cards: filteredCards,
     });
   };
@@ -385,14 +377,14 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
             </button>
           </div>
 
-          <div className="sapa-primary-btns">
-            <button type="button" className="sapa-btn-secondary" disabled={busyAction} onClick={() => void handleSeedDemo()}>
-              🏗️ 3대 골조현장 예시 채우기
-            </button>
-            <button type="button" className="sapa-btn-secondary" onClick={handlePrintDefensePdf}>
+          <p role="status">{matrix.sites.length === 0
+          ? '실제 등록 현장이 없습니다. 현장 관리에서 새 현장을 등록하면 증빙을 집계합니다. 예시 현장은 포함하지 않습니다.'
+          : '등록 현장만 집계합니다. 현장 미지정 기록은 현장별 집계·ZIP에서 제외됩니다. 공식 결재 원본은 ERP에 보관하세요.'}</p>
+        <div className="sapa-primary-btns">
+            <button type="button" className="sapa-btn-secondary" disabled={filteredCards.length === 0} onClick={handlePrintDefensePdf}>
               🖨️ 법정 이행 요약서 (PDF)
             </button>
-            <button type="button" className="sapa-btn-primary" disabled={busyAction} onClick={() => void handleDownloadDefenseZip()}>
+            <button type="button" className="sapa-btn-primary" disabled={busyAction || filteredCards.length === 0} onClick={() => void handleDownloadDefenseZip()}>
               📦 법정 이행 증빙 패키지 (ZIP)
             </button>
             {onNavigateToPage && (
@@ -579,7 +571,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
 
             {pendingExecutiveCards.length === 0 ? (
               <div className="sapa-empty-box">
-                모든 현장 의무 이행 항목이 완료·봉인 상태입니다. 상단의 ‘법정 이행 증빙 패키지 (ZIP)’로 제출팩을 보관하세요.
+                {filteredCards.length ? '선택 범위의 마감 경보가 없습니다.' : '선택 범위에 등록된 의무 이행 항목이 없습니다.'}
               </div>
             ) : (
               <div className="sapa-inbox-list">

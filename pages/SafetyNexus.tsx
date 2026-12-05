@@ -1234,9 +1234,16 @@ const SafetyNexus: React.FC<Props> = ({
 
   const handleDownloadComplianceZip = async () => {
     try {
+      const sites = managedSites.filter(site => !site.isDefaultSeed &&
+        (!scopedData.effectiveSiteId || site.siteId === scopedData.effectiveSiteId));
+      if (sites.length === 0) {
+        setComplianceNotice('등록된 실제 현장이 없어 증빙 ZIP을 만들지 않았습니다.');
+        return;
+      }
       const res = await downloadNexusComplianceZip({
         asOfDate: followup.asOfDate,
         siteScopeLabel: scopedData.activeSiteMeta?.siteName || '전사 통합 포트폴리오',
+        allowedSiteIds: sites.map(site => site.siteId),
         pipelineCases: scopedData.pipelineCases,
         equipmentReports: scopedData.equipmentReports,
         trainingCampaigns: scopedData.trainingCampaigns,

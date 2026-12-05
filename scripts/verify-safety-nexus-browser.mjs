@@ -24,7 +24,7 @@ try {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
   // Production builds intentionally do not expose the developer-only __setCurrentPage helper.
   // Enter via the actual end-user navigation so this test also checks sidebar composition.
-  await page.getByRole('button', { name: '안전지능 네트워크 · 시제품' }).first().click();
+  await page.getByTestId('psi-home-nexus-tab').first().click();
   const root = page.locator('.safety-nexus');
   await root.waitFor({ state: 'visible', timeout: 20000 });
   check('전용 페이지 진입 및 렌더', await root.isVisible(), 'safety-nexus route');
@@ -174,7 +174,7 @@ try {
   let movie;
   try{
     await moviePage.goto(baseUrl,{waitUntil:'domcontentloaded'});
-    await moviePage.getByRole('button',{name:'안전지능 네트워크 · 시제품'}).first().click();
+    await moviePage.getByTestId('psi-home-nexus-tab').first().click();
     await moviePage.locator('.safety-nexus').waitFor({state:'visible',timeout:20000});
     await moviePage.getByRole('button',{name:/^몰입 ⤢$/}).click();
     await moviePage.getByRole('button',{name:'12초 시네마틱 보기'}).click();
@@ -217,7 +217,7 @@ try {
   }));
   try {
     await fallbackPage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await fallbackPage.getByRole('button', { name: '안전지능 네트워크 · 시제품' }).first().click();
+    await fallbackPage.getByTestId('psi-home-nexus-tab').first().click();
     const fallbackRoot = fallbackPage.locator('.safety-nexus');
     await fallbackRoot.waitFor({ state: 'visible', timeout: 20000 });
     // Enter through the visible real desktop menu, then verify the 390px viewport.
@@ -247,7 +247,7 @@ try {
   }));
   try {
     await lossPage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await lossPage.getByRole('button', { name: '안전지능 네트워크 · 시제품' }).first().click();
+    await lossPage.getByTestId('psi-home-nexus-tab').first().click();
     const lossRoot = lossPage.locator('.safety-nexus');
     await lossRoot.waitFor({ state: 'visible', timeout: 20000 });
     const isGpu = await lossRoot.locator('canvas[data-renderer="webgl"]').count() === 1;
@@ -286,7 +286,8 @@ try {
     await mobilePage.getByRole('navigation',{name:'모바일 하단 탐색'})
       .getByRole('button',{name:/더보기/}).click();
     await mobilePage.getByRole('dialog',{name:'전체 메뉴'})
-      .getByRole('button',{name:'안전지능 네트워크 · 시제품'}).click();
+      .getByTestId('psi-nav-safety-nexus').click();
+    await mobilePage.getByTestId('psi-home-nexus-tab').click();
     const mobileRoot=mobilePage.locator('.safety-nexus');
     await mobileRoot.waitFor({state:'visible',timeout:20000});
     const mobileCanvas=mobileRoot.locator('canvas.nexus-core-canvas');

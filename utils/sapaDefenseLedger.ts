@@ -9,7 +9,6 @@ import {
   type NexusExecutiveTrainingCampaign,
 } from './nexusExecutiveTrainingPipeline';
 import {
-  matchesScopedSiteRecord,
   readAiInvestigations,
   readHqVisitPlans,
   type NexusAiInvestigationRecord,
@@ -619,27 +618,16 @@ const buildSiteAutoEvidence = (
   },
 ): SapaAutoEvidenceSnapshot => {
   const siteId = site.siteId;
-  const matchedWorkers = deps.workerRecords.filter(w =>
-    matchesScopedSiteRecord(undefined, `${w.jobField || ''} ${w.teamLeader || ''}`, siteId) || deps.workerRecords.length <= 25,
-  );
-  const matchedCases = deps.pipelineCases.filter(c =>
-    matchesScopedSiteRecord(c.siteId, `${c.locationLabel} ${c.actionTitle}`, siteId),
-  );
-  const matchedEq = deps.equipmentReports.filter(e =>
-    matchesScopedSiteRecord(e.siteId, `${e.siteName} ${e.workActivity}`, siteId),
-  );
+  // For formal evidence only explicit attribution counts; no name/keyword fallbacks.
+  const matchedWorkers = deps.workerRecords.filter(w => w.siteId === siteId);
+  const matchedCases = deps.pipelineCases.filter(c => c.siteId === siteId);
+  const matchedEq = deps.equipmentReports.filter(e => e.siteId === siteId);
   const signatureCount = deps.trainingCampaigns.reduce(
-    (sum, c) =>
-      sum +
-      (c.workerSignatureReceipts ?? []).filter(r => !r.siteId || r.siteId === siteId).length,
+    (sum, c) => sum + (c.workerSignatureReceipts ?? []).filter(r => r.siteId === siteId).length,
     0,
   );
-  const matchedVisits = deps.visitPlans.filter(v =>
-    matchesScopedSiteRecord(v.siteId, `${v.siteName} ${v.purpose}`, siteId),
-  );
-  const matchedInvs = deps.investigations.filter(inv =>
-    matchesScopedSiteRecord(inv.siteId, `${inv.siteName} ${inv.incidentTitle}`, siteId),
-  );
+  const matchedVisits = deps.visitPlans.filter(v => v.siteId === siteId);
+  const matchedInvs = deps.investigations.filter(inv => inv.siteId === siteId);
 
   return {
     ocrRiskRecordCount: matchedWorkers.length,
@@ -755,6 +743,35 @@ export interface HydrateSapaDefenseInput {
   asOfDate?: string;
 }
 
+export const summarizeSapaDefenseCards = (cards: readonly SapaDefenseHydratedCard[]): SapaDefensePortfolioSummary => {
+  const totalCells = cards.length;
+  const greenCount = cards.filter(c => c.signal === 'green').length;
+  const purpleCount = cards.filter(c => c.signal === 'purple').length;
+  const yellowCount = cards.filter(c => c.signal === 'yellow').length;
+  const redCount = cards.filter(c => c.signal === 'red').length;
+  const erpConnectedCount = cards.filter(
+    c => Boolean(c.erpBridge.erpDocNo.trim()) || c.erpBridge.erpApprovalStatus === 'approved',
+  ).length;
+  const psiSealedCount = cards.filter(c => Boolean(c.sealHash)).length;
+  const criticalGapCount = cards.filter(
+    c => c.spec.isCritical && (c.signal === 'red' || c.signal === 'yellow'),
+  ).length;
+
+  return {
+      totalCells,
+      greenCount,
+      purpleCount,
+      yellowCount,
+      redCount,
+      defenseReadinessPct: totalCells > 0 ? Math.round((greenCount / totalCells) * 100) : 0,
+      pendingCeoCount: purpleCount,
+      erpConnectedCount,
+      psiSealedCount,
+      criticalGapCount,
+
+  };
+};
+
 export const hydrateSapaDefenseMatrix = (
   input: HydrateSapaDefenseInput = {},
 ): {
@@ -840,18 +857,6 @@ export const hydrateSapaDefenseMatrix = (
     }
   }
 
-  const totalCells = hydratedCards.length;
-  const greenCount = hydratedCards.filter(c => c.signal === 'green').length;
-  const purpleCount = hydratedCards.filter(c => c.signal === 'purple').length;
-  const yellowCount = hydratedCards.filter(c => c.signal === 'yellow').length;
-  const redCount = hydratedCards.filter(c => c.signal === 'red').length;
-  const erpConnectedCount = hydratedCards.filter(
-    c => Boolean(c.erpBridge.erpDocNo.trim()) || c.erpBridge.erpApprovalStatus === 'approved',
-  ).length;
-  const psiSealedCount = hydratedCards.filter(c => Boolean(c.sealHash)).length;
-  const criticalGapCount = hydratedCards.filter(
-    c => c.spec.isCritical && (c.signal === 'red' || c.signal === 'yellow'),
-  ).length;
 
   return {
     asOfDate,
@@ -859,18 +864,7 @@ export const hydrateSapaDefenseMatrix = (
     mode,
     sites,
     cards: hydratedCards,
-    summary: {
-      totalCells,
-      greenCount,
-      purpleCount,
-      yellowCount,
-      redCount,
-      defenseReadinessPct: totalCells > 0 ? Math.round((greenCount / totalCells) * 100) : 0,
-      pendingCeoCount: purpleCount,
-      erpConnectedCount,
-      psiSealedCount,
-      criticalGapCount,
-    },
+    summary: summarizeSapaDefenseCards(hydratedCards),
   };
 };
 
@@ -1167,5 +1161,8 @@ export const seedSapaDefensePortfolio = async (
     }
   }
 
-  return writeSapaDefenseRecords(seeded);
+  // A test seed must never replace an existing ledger, even if called repeatedly.
+  const stored = readSapaDefenseRecords();
+  const existingKeys = new Set(stored.map(record => record.recordKey));
+  return writeSapaDefenseRecords([...stored, ...seeded.filter(record => !existingKeys.has(record.recordKey))]);
 };

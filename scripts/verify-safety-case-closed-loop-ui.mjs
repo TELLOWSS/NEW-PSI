@@ -171,10 +171,12 @@ const seedDatabase = async () => {
 };
 
 const openInterventionPage = async () => {
-    const expand = page.getByRole('button', {name:/상세 분석 대시보드/});
-    if(await expand.isVisible().catch(()=>false))await expand.click();
+    await page.getByTestId('psi-home-ops-tab').click();
+    const expand = page.getByRole('button', { name: '상세 분석 대시보드', exact: true });
+    const flow = page.locator('details#field-mobile-flow');
+    await expand.or(flow).filter({ visible: true }).first().waitFor({ state: 'visible', timeout: 15000 });
+    if (await expand.isVisible()) await expand.click();
     await page.addStyleTag({content:'*{animation-duration:0s!important;transition-duration:0s!important}'});
-    const flow=page.locator('details#field-mobile-flow');
     await flow.locator('summary').click();
     await flow.getByRole('button',{name:/현장 개입 추천/}).click({timeout:15000});
     await page.getByText(caseId, { exact: true }).waitFor({ state: 'visible' });
