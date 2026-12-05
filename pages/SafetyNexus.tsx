@@ -96,6 +96,8 @@ import {
   type NexusDecisionPersona,
 } from '../utils/nexusDecisionBrief';
 import { NexusDecisionFirstBrief } from '../components/shared/NexusDecisionFirstBrief';
+import { NexusVoiceOrbConsole } from '../components/nexus/NexusVoiceOrbConsole';
+import type { NexusVoiceIntent, NexusVoiceSnapshot } from '../utils/nexusVoiceCommander';
 import WebGLNexusCore from './NexusWebGLCore';
 import { ScoreMetricEvidencePanel } from '../components/shared/ScoreMetricEvidencePanel';
 import { PracticeEvidencePanel, type PracticeEvidenceSelection } from '../components/shared/PracticeEvidencePanel';
@@ -490,6 +492,7 @@ const SafetyNexus: React.FC<Props> = ({
   const [cmdQuery, setCmdQuery] = useState('');
   const [cmdActiveIdx, setCmdActiveIdx] = useState(0);
   const [floatingToast, setFloatingToast] = useState('');
+  const [voiceOrbState, setVoiceOrbState] = useState<'idle' | 'listening' | 'speaking'>('idle');
   const [nexusTheme, setNexusTheme] = useState<ResolvedTheme>(() => {
     if (typeof window === 'undefined') return 'light';
     try {
@@ -1408,6 +1411,152 @@ const SafetyNexus: React.FC<Props> = ({
     }
   };
 
+  const voiceSnapshot = useMemo<NexusVoiceSnapshot>(
+    () => ({
+      scopeLabel: scopedData.activeSiteMeta?.siteName || (effectiveRole === 'hq' ? '전사 통합 현장' : '담당 현장'),
+      asOfDate: followup.asOfDate,
+      workspaceRole: effectiveRole,
+      orbitLayer,
+      selectedNodeIndex: selected.index,
+      selectedNodeTitle: selected.title,
+      selectedNodeDetail: selected.detail,
+      stopWorkCount: stopWorkCountLive,
+      openCaseCount: fieldOpenCount,
+      equipmentPendingCount: hqEquipPendingCount,
+      investigationPendingCount: hqInvPendingCount,
+      incompleteTrainingCount: fieldIncompleteTrainCount,
+      workerRecordCount: workerRecords.length,
+      managedSites: managedSites.map(site => ({
+        siteId: site.siteId,
+        siteName: site.siteName,
+        shortLabel: site.shortLabel,
+      })),
+    }),
+    [
+      scopedData.activeSiteMeta?.siteName,
+      effectiveRole,
+      followup.asOfDate,
+      orbitLayer,
+      selected.index,
+      selected.title,
+      selected.detail,
+      stopWorkCountLive,
+      fieldOpenCount,
+      hqEquipPendingCount,
+      hqInvPendingCount,
+      fieldIncompleteTrainCount,
+      workerRecords.length,
+      managedSites,
+    ],
+  );
+
+  const handleExecuteVoiceIntent = (intent: NexusVoiceIntent): { handledMessage?: string } => {
+    switch (intent.kind) {
+      case 'switch_layer': {
+        if (flat) setFlat(false);
+        setSelectedSeedIdx(0);
+        handleLayerSwitch(intent.layer);
+        const layerTitle = NEXUS_ORBIT_LAYERS.find(item => item.id === intent.layer)?.label || intent.layer;
+        const msg = `${layerTitle} 궤도로 구체를 전환했습니다.`;
+        triggerToast(`🌐 ${msg}`);
+        return { handledMessage: msg };
+      }
+      case 'focus_node': {
+        if (flat) setFlat(false);
+        setSelectedSeedIdx(0);
+        if (orbitLayer !== intent.layer) {
+          setOrbitLayer(intent.layer);
+        }
+        lockOntoNode(intent.nodeIndex, intent.layer, { syncWorkbenchTab: true });
+        const msg = `구체를 ${intent.label} 항목으로 회전했습니다.`;
+        triggerToast(`🎯 ${msg}`);
+        return { handledMessage: msg };
+      }
+      case 'step_node': {
+        if (flat) setFlat(false);
+        setSelectedSeedIdx(0);
+        lockOntoNode(safeActive + intent.delta, orbitLayer, { syncWorkbenchTab: true });
+        const msg = intent.delta > 0 ? '다음 구체 항목으로 회전했습니다.' : '이전 구체 항목으로 회전했습니다.';
+        triggerToast(`🧭 ${msg}`);
+        return { handledMessage: msg };
+      }
+      case 'zoom_sphere': {
+        if (flat) setFlat(false);
+        if (intent.mode === 'reset') {
+          setZoomScale(1);
+          lockOntoNode(safeActive);
+          triggerToast('◎ 구체를 정면 기본 배율로 맞췄습니다');
+          return { handledMessage: '구체를 정면 기본 배율로 맞췄습니다.' };
+        }
+        setZoomScale(z =>
+          intent.mode === 'in'
+            ? Math.min(1.32, Number((z + 0.14).toFixed(2)))
+            : Math.max(0.8, Number((z - 0.14).toFixed(2))),
+        );
+        const msg = intent.mode === 'in' ? '구체를 확대했습니다.' : '구체를 축소했습니다.';
+        triggerToast(`🔍 ${msg}`);
+        return { handledMessage: msg };
+      }
+      case 'toggle_motion': {
+        setCinematicPlaying(false);
+        setPaused(intent.paused);
+        persistGlobalMotionPaused(intent.paused);
+        const msg = intent.paused ? '구체 회전을 일시정지했습니다.' : '구체 모션 회전을 다시 시작했습니다.';
+        triggerToast(intent.paused ? '⏸️ 구체 모션 일시정지' : '▶️ 구체 모션 재생');
+        return { handledMessage: msg };
+      }
+      case 'toggle_immersive': {
+        const nextVal = intent.enabled ?? !immersive;
+        setImmersive(nextVal);
+        const msg = nextVal ? '구체 몰입 전체화면으로 전환했습니다.' : '일반 화면으로 복귀했습니다.';
+        triggerToast(msg);
+        return { handledMessage: msg };
+      }
+      case 'select_site': {
+        if (effectiveRole === 'hq') {
+          setHqSelectedSiteId(intent.siteId);
+          const msg = intent.siteId ? `${intent.label} 범위로 필터링했습니다.` : '전사 전체 현장 범위로 전환했습니다.';
+          triggerToast(`🏗️ ${msg}`);
+          return { handledMessage: msg };
+        }
+        const matchedSite = managedSites.find(s => s.siteId === intent.siteId);
+        if (matchedSite) {
+          lockOntoNode(Math.max(0, Number(matchedSite.focusNodeIndex) - 1), 'structural');
+        }
+        const msg = `현장 권한 모드입니다. ${intent.label} 포커스로 안내합니다.`;
+        return { handledMessage: msg };
+      }
+      case 'open_view': {
+        if (effectiveRole === 'hq') {
+          handleSelectWorkspaceView(intent.view);
+        } else {
+          const fallbackView =
+            intent.view === 'hq_command'
+              ? 'field_sphere'
+              : intent.workbenchTab === 'equipment_photo' || intent.workbenchTab === 'inspect_03_06'
+                ? 'field_ops'
+                : 'field_inbox';
+          handleSelectWorkspaceView(fallbackView);
+        }
+        if (intent.workbenchTab) {
+          setWorkbenchTab(intent.workbenchTab);
+        }
+        const msg = `${intent.label} 화면을 열었습니다.`;
+        triggerToast(`📋 ${msg}`);
+        return { handledMessage: msg };
+      }
+      case 'navigate_page': {
+        setImmersive(false);
+        onNavigateToPage(intent.page);
+        const msg = `${intent.label} 화면으로 이동합니다.`;
+        triggerToast(`➡️ ${msg}`);
+        return { handledMessage: msg };
+      }
+      default:
+        return {};
+    }
+  };
+
   const handleLoadMultiSiteSimulation = () => {
     const seeded = seedMultiSiteOperationalSimulation();
     setPipelineCases([...seeded.cases]);
@@ -2021,9 +2170,20 @@ const SafetyNexus: React.FC<Props> = ({
           )}
         </div>}
         <div
-          className={'nexus-stage' + (flat ? ' is-flat' : '') + (cinematicPlaying ? ' is-cinematic' : '') + (isDraggingSphere ? ' is-dragging' : '')}
+          className={
+            'nexus-stage' +
+            (flat ? ' is-flat' : '') +
+            (cinematicPlaying ? ' is-cinematic' : '') +
+            (isDraggingSphere ? ' is-dragging' : '') +
+            (voiceOrbState === 'listening'
+              ? ' is-voice-listening'
+              : voiceOrbState === 'speaking'
+                ? ' is-voice-speaking'
+                : '')
+          }
           data-cinematic={cinematicPlaying ? 'playing' : 'idle'}
           data-orbit-layer={orbitLayer}
+          data-voice-state={voiceOrbState}
           onPointerDown={handleStagePointerDown}
           onPointerMove={handleStagePointerMove}
           onPointerUp={handleStagePointerUp}
@@ -2270,6 +2430,12 @@ const SafetyNexus: React.FC<Props> = ({
             <span>입체 안전 관제 · {currentLayerMeta.code}</span>
             <small className="nexus-caption-sub">그래픽 시연 / 실시간 위험 경보 아님</small>
           </div>}
+          {voiceOrbState !== 'idle' && (
+            <div className={`nexus-stage-voice-pill is-${voiceOrbState}`} role="status" aria-live="polite">
+              <span className="voice-pill-dot" aria-hidden="true" />
+              <span>{voiceOrbState === 'listening' ? '🎙️ 구체 음성 지휘 대기 중' : '🔊 안전 브리핑 안내 중'}</span>
+            </div>
+          )}
           <div className="nexus-core-label" aria-hidden="true">
             <span className="nexus-core-crest">◈ PSI 안전 중심 ◈</span>
             <strong>PSI</strong>
@@ -2368,6 +2534,11 @@ const SafetyNexus: React.FC<Props> = ({
             <button type="button" onClick={() => { setSelectedSeedIdx(0); lockOntoNode(safeActive + 1); }} aria-label="다음 구체 포인트">다음 ▶</button>
           </div>
         </div>
+        <NexusVoiceOrbConsole
+          snapshot={voiceSnapshot}
+          onExecuteIntent={handleExecuteVoiceIntent}
+          onVoiceStateChange={setVoiceOrbState}
+        />
       </section>
       <aside className="nexus-detail" data-active-tone={selected.tone} data-orbit-layer={orbitLayer}>
         <div className="nexus-section-title">

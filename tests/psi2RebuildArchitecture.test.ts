@@ -189,5 +189,11 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(settingsSource).toContain('activeSettingsTab');
         expect(a4Source).toContain('data-v22-feedback-banner="true"');
         expect(quickJumpSource).toContain('08 · 환경 · ERP · 권한');
+
+        const nexusVoiceSource = readSource('pages/SafetyNexus.tsx');
+        const vercelSource = readSource('vercel.json');
+        expect(nexusVoiceSource).toContain('NexusVoiceOrbConsole');
+        expect(nexusVoiceSource).toContain('handleExecuteVoiceIntent');
+        expect(vercelSource).toContain('microphone=(self)');
     });
 });

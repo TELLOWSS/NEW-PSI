@@ -14,7 +14,7 @@ describe('Vercel production security headers', () => {
         expect(headers.get('x-frame-options')).toBe('DENY');
         expect(headers.get('x-content-type-options')).toBe('nosniff');
         expect(headers.get('permissions-policy')).toContain('camera=(self)');
-        expect(headers.get('permissions-policy')).toContain('microphone=()');
+        expect(headers.get('permissions-policy')).toContain('microphone=(self)');
         expect(headers.get('permissions-policy')).toContain('geolocation=()');
     });
 
