@@ -2447,7 +2447,7 @@ const SafetyNexus: React.FC<Props> = ({
           <div className="nexus-core-label" aria-hidden="true">
             <span className="nexus-core-crest">◈ PSI 안전 중심 ◈</span>
             <strong>PSI</strong>
-            <small>SAFETY NEXUS</small>
+            <small>3D 위험 관제</small>
           </div>
           {layerNodes.map((topic, i) => {
             const proj = projectedNodes[i];
@@ -3112,7 +3112,7 @@ const SafetyNexus: React.FC<Props> = ({
           {complianceNotice && <p role="status" className="nexus-3axis-feedback">{complianceNotice}</p>}
         </section>
       </>)}
-    <footer className="nexus-footer"><span>PSI / SAFETY NEXUS</span><span>현재 불러온 기록의 탐색 화면입니다. 실제 현장 승인 통계와의 대조는 미완료입니다.</span>
+    <footer className="nexus-footer"><span>PSI · {effectiveRole === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</span><span>현재 불러온 기록의 탐색 화면입니다. 실제 현장 승인 통계와의 대조는 미완료입니다.</span>
       <label><input type="checkbox" checked={reduced} onChange={e => setReduced(e.target.checked)} /> 움직임 줄이기</label></footer>
 
     {effectiveRole === 'field' && (

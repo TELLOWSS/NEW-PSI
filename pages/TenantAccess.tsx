@@ -94,7 +94,7 @@ export default function TenantAccess() {
 
     return <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-900">
         <section className={`mx-auto ${selected ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
-            <p className="text-sm font-bold text-indigo-700">NEW-PSI</p>
+            <p className="text-sm font-bold text-indigo-700">PSI</p>
             <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">기업 계정 확인</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600">개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">

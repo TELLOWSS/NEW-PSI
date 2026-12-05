@@ -1,3 +1,4 @@
+import { PsiBrandMark } from '../shared/BrandPhilosophyLogo';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {ProductReportSnapshot} from '../../lib/inspector/productReport';
@@ -11,7 +12,7 @@ export default function InspectorProductReport({snapshot,onClose}:{snapshot:Prod
   <header className="ip-report-toolbar"><div><b>샘플 보고서 미리보기</b><span>열었을 때의 내용 · 실제 업무 기록 아님</span></div><button type="button" autoFocus onClick={onClose}>닫기</button></header>
   <div className="ip-report-actions"><button type="button" onClick={print}>인쇄 · PDF로 저장</button><p>인쇄창에서 PDF 저장을 선택하세요. 기기·브라우저에 따라 메뉴가 다를 수 있습니다.</p>{message&&<p role="status">{message}</p>}</div>
   <article className="ip-sample-report" aria-label="체험용 사진점검 보고서">
-   <header><div><span className="ip-report-wordmark">NEW-PSI / FIELD INSPECTOR</span><strong>체험용 가상 자료 · SAMPLE</strong></div><h1>사진점검 샘플 보고서</h1><p>{snapshot.title} · 실제 사진 판독·현장 확인·안전 승인 기록이 아닙니다.</p></header>
+   <header><div><span className="ip-report-wordmark" style={{display:'inline-flex',alignItems:'center',gap:5}}><PsiBrandMark variant="monochrome" decorative className="psi-print-brand-mark"/>PSI · 사진점검</span><strong>체험용 가상 자료 · SAMPLE</strong></div><h1>사진점검 샘플 보고서</h1><p>{snapshot.title} · 실제 사진 판독·현장 확인·안전 승인 기록이 아닙니다.</p></header>
    <section className="ip-report-overview"><figure><FieldDrawing topic={snapshot.scene}/><figcaption>체험용 도해 · 실제 현장 사진 아님</figcaption></figure><div><h2>선택 장면과 확인 한계</h2><p>{snapshot.proof}</p><p>{snapshot.hint}</p><p className="ip-report-caution">높이·강도·통전 여부와 법령 적용은 실제 현장에서 별도 확인해야 합니다.</p></div></section>
    <section className="ip-report-section"><h2>01 / {snapshot.rejected?'전문가 보완 의견':'검토할 조치 예시'}</h2><div className="ip-report-proposal">{snapshot.proposal}</div><p>{snapshot.review}</p>{snapshot.expert&&!snapshot.rejected&&<p className="ip-report-expert">전문가 의견 예시: {snapshot.expert}</p>}<p>저장 전 입력은 포함하지 않았습니다. 해석 미수용 시 원래 AI 조치 예시를 전달하지 않습니다.</p></section>
    <section className="ip-report-section"><h2>02 / 담당과 기한 예시</h2><dl><div><dt>가상 담당자</dt><dd>{snapshot.owner}</dd></div><div><dt>가상 완료기한</dt><dd>{snapshot.due}</dd></div></dl><p>{snapshot.assignmentLabel}. 적용 전 변경 입력은 제외했습니다.</p></section>

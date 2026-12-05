@@ -520,7 +520,7 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
     const brief=()=>[...(riskTopic?[`점검자 선택 위험${photo&&(item?.document.photoRiskTopics?.[photo.id]||'')!==riskTopic?' (저장 전)':''}: ${legalTopicTitle(riskTopic)} · AI 판정 아님`]:[]),...(analysis?[`${reviewSaved?'저장한 전문가 검토':'저장 전 검토 선택'}: ${review.decision==='rejected'?'AI 해석 수용 안 함':'AI 참고 활용'}`,review.note.trim()?`전문가 의견${reviewSaved?'':' (저장 전)'}: ${review.note.trim()}`:'']:[]),resultNote,...((review.decision==='rejected'?null:analysis)?.risk_findings?.flatMap(f=>[`문제 제안: ${f.problem}`,`가능 위험: ${f.risk}`,`우선 조치: ${f.action}`])||[]),...((review.decision==='rejected'?null:analysis)?.observed_facts.map(f=>`관찰 제안: ${f.text}`)||[]),...((review.decision==='rejected'?null:analysis)?.recommended_controls.map(c=>`조치 제안: ${c.action}`)||[]),...((effectiveReference?.cards||[]).flatMap(card=>[card.title,sourceReviewState(card.sourceReview).label,'사건 당시 시행본·실제 적용 요건 별도 확인',...card.actions,...card.duties.map(d=>`${d.label}: ${d.summary}\n${d.url}`),...card.sanctions.map(s=>`${s.actor}: ${sanctionText(s)} / 조건: ${s.condition} / 근거: ${s.basis}\n${s.url}`),...(card.sanctionNote?[card.sanctionNote]:[])])),...((effectiveReference?.inspectionCases||[]).flatMap(c=>[`공개 감독사례: ${c.title} (${c.publishedAt})`,sourceReviewState(c.sourceReview).label,c.finding,c.response,c.url])),`공식 원문 대조: ${reference?.reviewedAt} · 금액은 법정상한 · 실제 위반·부과액 확정 아님`].join('\n');
     return <div className={'si-workspace si-quick si-refresh'+(embeddedInHub?' si-embedded-in-hub':'')} aria-busy={busy} onFocusCapture={e=>focusField(e.target)} onBlurCapture={blurField} onPaste={e=>{if(e.defaultPrevented||busy||photo)return;const files=pastedPhotos(e.clipboardData);if(files.length){e.preventDefault();choose(files[0]);}}}>
         <header className="si-quick-heading si-refresh-hero"><div className="si-refresh-hero-copy">
-            <p className="si-eyebrow">NEW-PSI <span aria-hidden="true">/</span> FIELD CANVAS</p>
+            <p className="si-eyebrow">PSI · 현장 사진점검</p>
             <h1>사진만 찍어도 점검을 시작할 수 있습니다</h1>
             <p className="si-refresh-lead">사진으로 현장을 남기고, 확인한 사실을 구분하고, 필요한 조치와 재점검까지 이어갑니다.</p>
             <div className="si-refresh-hero-points" aria-label="점검 운영 원칙">
@@ -719,7 +719,7 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
         <details className="si-quick-basics" open={showBasics} onToggle={e=>setShowBasics(e.currentTarget.open)}><summary>현장 필수 법령 요지 · 금액 전체 보기 ({LEGAL_CARDS.length}개 주제)</summary>{showBasics&&<InspectorLegalResult reference={{...legalForText(''),cards:LEGAL_CARDS.filter(card=>card.sourceReview?.status!=='withdrawn')}}/>}</details>
         {report&&<><section className="si-quick-print si-report-delivery" aria-label="보고서 저장·공유" data-psi-report-delivery="true">
             <div className="si-report-delivery-heading">
-                <span className="si-eyebrow">NEW-PSI · 검토용 보고서 저장됨</span>
+                <span className="si-eyebrow">PSI · 검토용 보고서 저장됨</span>
                 <h2>보고서 작성 완료 · 이제 저장하거나 공유하세요</h2>
                 <p>사진 {report.snapshot.evidence.length}장 · 미결 조치 {report.snapshot.inspection.document.actions.filter(a=>a.status!=='verified').length}건 · 개선조치 완료 확인서가 아닙니다.</p>
             </div>

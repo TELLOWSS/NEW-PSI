@@ -24,7 +24,7 @@ export const WorkerPracticeVerificationAppendix: React.FC<{ record: WorkerRecord
             style={{ fontFamily: "'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif" }}>
             <div className="absolute inset-4 border border-slate-200 pointer-events-none" />
             <header className="relative shrink-0 border-b-2 border-slate-800 pb-3">
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-600">NEW-PSI · VERIFIED PRACTICE TRAIL</p>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-600">PSI · 교육 후 실천 확인</p>
                 <h2 className="mt-1 text-[22px] font-black">교육 후 실천 확인·재점검 이력</h2>
                 <p className="mt-1 text-[10px] text-slate-600">
                     {record.name || '근로자 미확인'} · {record.jobField || '공종 미확인'} · 평가기록 {record.date || '일자 미확인'} · {page + 1}/{pages.length}쪽
