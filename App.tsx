@@ -24,6 +24,7 @@ import { getSafetyLevelThresholds } from './utils/safetyLevelUtils';
 import { useOperationalMode } from './contexts/OperationalModeContext';
 import { isPageVisibleByOperationalMode } from './utils/operationalModeUtils';
 import { isRouteAccessibleInMode } from './config/routeMeta';
+import { nexusFeatureFlags } from './config/nexusFeatureFlags';
 import { useUiAudienceMode } from './hooks/useUiAudienceMode';
 import { requestServerOcrAnalysis } from './services/ocrGatewayService';
 import { getAiEngineSettings } from './utils/aiEngineSettings';
@@ -743,10 +744,12 @@ const sanitizeRecords = (records: unknown[]): WorkerRecord[] => {
     });
 };
 
+const defaultOperationsPage: Page = nexusFeatureFlags.uiEnabled ? 'safety-nexus' : 'dashboard';
+
 const App: React.FC = () => {
     const { mode: operationalMode } = useOperationalMode();
     const uiAudienceMode = useUiAudienceMode();
-    const [currentPage, setCurrentPage] = useState<Page>('safety-nexus');
+    const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
     const [reportReturnPage, setReportReturnPage] = useState<Page>('ocr-analysis');
     // Contextual education handoff may open an admin-only tool even when its sidebar entry is hidden.
@@ -865,12 +868,12 @@ const App: React.FC = () => {
         if (currentPage === 'admin-training' && safetyTrainingHandoffOpen) return;
         // 운영 모드 기반 가드
         if (!isPageVisibleByOperationalMode(currentPage, operationalMode)) {
-            setCurrentPage('safety-nexus');
+            setCurrentPage(defaultOperationsPage);
             return;
         }
         // 역할(UiAudienceMode) 기반 가드 — 사이드바 표시 조건과 동일하게 맞춤
         if (!isRouteAccessibleInMode(currentPage, uiAudienceMode)) {
-            setCurrentPage('safety-nexus');
+            setCurrentPage(defaultOperationsPage);
             return;
         }
     }, [currentPage, operationalMode, uiAudienceMode, isWorkerKioskMode, safetyTrainingHandoffOpen]);
@@ -903,12 +906,12 @@ const App: React.FC = () => {
             : page;
         // 운영 모드 기반 방어
         if (!isPageVisibleByOperationalMode(resolvedPage, operationalMode)) {
-            setCurrentPage('safety-nexus');
+            setCurrentPage(defaultOperationsPage);
             return;
         }
         // 역할(UiAudienceMode) 기반 방어 — 사이드바 표시 조건과 동일하게 맞춤
         if (!isRouteAccessibleInMode(resolvedPage, uiAudienceMode)) {
-            setCurrentPage('safety-nexus');
+            setCurrentPage(defaultOperationsPage);
             return;
         }
         setCurrentPage(resolvedPage);
@@ -937,7 +940,7 @@ const App: React.FC = () => {
         setNexusView(null);
         setDashboardView(null);
         setIsAdminUnlocked(false);
-        setCurrentPage('safety-nexus');
+        setCurrentPage(defaultOperationsPage);
     }, []);
 
     useEffect(() => {

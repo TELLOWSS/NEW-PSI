@@ -11480,3 +11480,16 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
     border-color: black !important
   }
 }
+/* The four follow-up actions remain visible without a sideways gesture. */
+@media (max-width: 790px) {
+  .safety-nexus .nexus-priority-counts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .safety-nexus .nexus-priority-counts button {
+    min-height: 44px;
+    padding: 5px 6px;
+    white-space: normal;
+  }
+}

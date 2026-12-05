@@ -6,7 +6,7 @@ import { filterLoadedNexusRecords, sliceLoadedNexusRecords } from '../utils/safe
 import { setActiveBackdropSiteId } from '../utils/backdropSkinUtils';
 import { BrandPhilosophyLogo } from '../components/shared/BrandPhilosophyLogo';
 import { buildMonthlyFieldFollowupSummary, collectMonthlyFollowupCases, getKoreanCalendarDay } from '../utils/monthlyFieldFollowup';
-import { buildPracticeVerificationSummary, collectOverduePracticeRechecks, PRACTICE_RESULT_LABELS } from '../utils/practiceVerification';
+import { buildPracticeVerificationSummary, collectPracticeRechecks, PRACTICE_RESULT_LABELS } from '../utils/practiceVerification';
 import { FOLLOWUP_STATUS_LABELS } from '../utils/workerRiskFollowup';
 import {
   NEXUS_ORBIT_LAYERS,
@@ -120,7 +120,7 @@ const NEXUS_THEME_OVERRIDE_KEY = 'psi_nexus_theme_override_v1';
 
 const FOLLOWUP_FILTER_LABELS = { overdue: '기한 초과', unresolved: '미완료', interim_control: '임시 통제 중', scheduled: '조치 예정', reopened: '재개방 이력', completed: '완료로 기록된' } as const;
 type FollowupFilter = keyof typeof FOLLOWUP_FILTER_LABELS;
-export type NexusViewState = { month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer };
+export type NexusViewState = { month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | 'recheck-all' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer };
 export type NexusWorkspaceView =
   | 'hq_command'
   | 'hq_bi'
@@ -689,7 +689,7 @@ const SafetyNexus: React.FC<Props> = ({
   const [filterMonth, setFilterMonth] = useState(initialView?.month ?? '');
   const [filterTrade, setFilterTrade] = useState(initialView?.trade ?? initialTrade);
   const [selectedQuestion, setSelectedQuestion] = useState<number | null>(initialView?.question ?? null);
-  const [priorityFilter, setPriorityFilter] = useState<FollowupFilter | 'recheck' | null>(initialView?.priority ?? null);
+  const [priorityFilter, setPriorityFilter] = useState<NexusViewState['priority']>(initialView?.priority ?? null);
   const [practiceFilter, setPracticeFilter] = useState<PracticeEvidenceSelection | null>(initialView?.practice ?? null);
   const [axisFilter, setAxisFilter] = useState<NexusThreeAxisFilter>({
     zoneAxis: '',
@@ -897,7 +897,13 @@ const SafetyNexus: React.FC<Props> = ({
     () => buildPracticeVerificationSummary(filteredRecords, asOfWindow),
     [filteredRecords, asOfWindow]
   );
-  const overdueRechecks = useMemo(() => collectOverduePracticeRechecks(filteredRecords, practice.asOfDate), [filteredRecords, practice.asOfDate]);
+  const pendingRechecks = useMemo(() => collectPracticeRechecks(filteredRecords, practice.asOfDate)
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue)
+      || (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31')),
+    [filteredRecords, practice.asOfDate]);
+  const isRecheckFilter = priorityFilter === 'recheck' || priorityFilter === 'recheck-all';
+  const visibleRechecks = priorityFilter === 'recheck' ? pendingRechecks.filter(item => item.overdue) : pendingRechecks;
+  const recheckHeading = priorityFilter === 'recheck' ? '재확인 기한초과' : '재확인 대기';
   const count = snapshot.loadedRecordRows;
 
   const nodeUnitVecs = useMemo(
@@ -1583,7 +1589,7 @@ const SafetyNexus: React.FC<Props> = ({
       target.focus({ preventScroll: true });
       return;
     }
-    setActiveView(effectiveRole === 'hq' ? 'hq_audit' : 'field_ops');
+    setActiveView('hq_audit');
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         const delayed = document.getElementById('nexus-followup-details');
@@ -1592,7 +1598,7 @@ const SafetyNexus: React.FC<Props> = ({
       });
     }
   };
-  if (loadState !== 'ready') return <main className="safety-nexus" data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크"><section className="nexus-followup" role="status"><h1>안전지능 네트워크</h1><p>{loadState === 'loading' ? '저장된 기록을 불러오고 있습니다.' : '기록을 불러오지 못했습니다. 화면을 다시 불러와 주세요.'}</p><button type="button" onClick={() => onNavigateToPage('dashboard')}>기존 관제센터로 돌아가기</button></section></main>;
+  if (loadState !== 'ready') return <main className="safety-nexus" data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크"><section className="nexus-followup" role="status"><h1>안전지능 네트워크</h1><p>{loadState === 'loading' ? '저장된 기록을 불러오고 있습니다.' : '기록을 불러오지 못했습니다. 화면을 다시 불러와 주세요.'}</p><button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>기존 관제센터로 돌아가기</button></section></main>;
   const surface = <main role={immersive ? 'dialog' : undefined} aria-modal={immersive ? true : undefined} className={'safety-nexus' + (immersive ? ' is-immersive' : '')} data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} data-workspace-role={effectiveRole} data-reduced-motion={reduced ? 'true' : 'false'} data-motion-paused={paused ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크">
     <div className="nexus-background" aria-hidden="true" />
     <header className="nexus-header">
@@ -1635,21 +1641,27 @@ const SafetyNexus: React.FC<Props> = ({
     </header>
     <section className="nexus-priority-summary" aria-label="우선 확인할 후속조치">
       <div className="nexus-priority-ribbon-head">
-        <strong>실시간 후속조치 현황</strong>
-        <p>{filterMonth || '전체 기간'} · {filterTrade || '전체 공종'} · 기준 {followup.asOfDate}</p>
+        <strong>지금 확인할 조치와 재확인</strong>
+        <p>불러온 기록 · {filterMonth || '전체 기간'} · {filterTrade || '전체 공종'} · 기준 {followup.asOfDate}</p>
       </div>
-      <div className="nexus-priority-counts"><button type="button" aria-pressed={priorityFilter === 'overdue'} onClick={() => setPriorityFilter('overdue')}>기한 초과 <b>{followup.overdue}</b>건</button><button type="button" aria-pressed={priorityFilter === 'unresolved'} onClick={() => setPriorityFilter('unresolved')}>미완료 <b>{followup.unresolved}</b>건</button><button type="button" aria-pressed={priorityFilter === 'recheck'} onClick={() => setPriorityFilter('recheck')}>재확인 기한초과 <b>{practice.overdueFieldRecheck}</b>건</button></div>
-      <button type="button" className="nexus-priority-jump" onClick={showFollowupDetails}>조치 내역과 범위 확인</button>
+      <div className="nexus-priority-counts" role="group" aria-label="후속조치 상태 선택">
+        <button type="button" aria-pressed={priorityFilter === 'overdue'} onClick={() => setPriorityFilter('overdue')}>기한 초과 <b>{followup.overdue}</b>건</button>
+        <button type="button" aria-pressed={priorityFilter === 'unresolved'} onClick={() => setPriorityFilter('unresolved')}>미완료 <b>{followup.unresolved}</b>건</button>
+        <button type="button" aria-pressed={priorityFilter === 'recheck'} onClick={() => setPriorityFilter('recheck')}>재확인 기한초과 <b>{practice.overdueFieldRecheck}</b>건</button>
+        <button type="button" aria-pressed={priorityFilter === 'recheck-all'} onClick={() => setPriorityFilter('recheck-all')}>재확인 대기 <b>{pendingRechecks.length}</b>건</button>
+      </div>
+      {effectiveRole === 'hq' && <button type="button" className="nexus-priority-jump" onClick={showFollowupDetails}>조치 내역과 범위 확인</button>}
       {recordNotice && <p role="alert">{recordNotice}</p>}
       {practice.conflictingRecords > 0 && <p role="alert">재확인 이력의 내용이 충돌한 기록 {practice.conflictingRecords}건은 집계에서 제외했습니다. 원본을 확인해 주세요.</p>}
       {followup.conflictingRecords > 0 && <p role="alert">조치 이력의 내용이 충돌한 기록 {followup.conflictingRecords}건은 집계에서 제외했습니다. 원본을 확인해 주세요.</p>}
-      {priorityFilter === 'recheck' && <div className="nexus-priority-drawer" aria-live="polite"><h3>재확인 기한초과 {overdueRechecks.length}건</h3>
-        {overdueRechecks.length === 0 ? <p>선택 범위에 해당 기록이 없습니다.</p> : <ul>{overdueRechecks.map(item => {
+      {isRecheckFilter && <div className="nexus-priority-drawer" aria-live="polite"><h3>{recheckHeading} {visibleRechecks.length}건</h3>
+        <p>{priorityFilter === 'recheck-all' && '기한 초과 건도 포함합니다. '}{'조치 완료와 별개로 현장을 다시 확인할 기록입니다.'}</p>
+        {visibleRechecks.length === 0 ? <p>선택 범위에 해당 기록이 없습니다.</p> : <ul>{visibleRechecks.map(item => {
           const record = filteredRecords.find(row => row.id === item.recordId);
-          return <li key={item.recordId + '-' + item.question}>Q{item.question} · {PRACTICE_RESULT_LABELS[item.latest.result] || '확인 필요'} · 예정일 {item.latest.nextCheckDueDate} {record && onOpenRecord && <button type="button" onClick={() => onOpenRecord(record)}>관련 기록 열기</button>}</li>;
+          return <li key={item.recordId + '-' + item.question}>Q{item.question} · {PRACTICE_RESULT_LABELS[item.latest.result] || '확인 필요'} · {item.dueDate ? (item.overdue ? '기한 초과 ' : '재확인 예정 ') + item.dueDate : '예정일 미확인'} {record && onOpenRecord && <button type="button" onClick={() => onOpenRecord(record)}>관련 기록 열기</button>}</li>;
         })}</ul>}
       </div>}
-      {priorityFilter && priorityFilter !== 'recheck' && <div className="nexus-priority-drawer" aria-live="polite"><h3>{FOLLOWUP_FILTER_LABELS[priorityFilter]} 조치 {priorityCases.length}건</h3>
+      {priorityFilter && priorityFilter !== 'recheck' && priorityFilter !== 'recheck-all' && <div className="nexus-priority-drawer" aria-live="polite"><h3>{FOLLOWUP_FILTER_LABELS[priorityFilter]} 조치 {priorityCases.length}건</h3>
         {priorityCases.length === 0 ? <p>선택 범위에 해당 조치가 없습니다.</p> : <ul>{priorityCases.map(({ recordId, item, dueDate }) => {
           const record = filteredRecords.find(row => String(row.id || '').trim() === recordId);
           return <li key={recordId + '-' + item.caseId}>Q{item.opened.questionNumber} · {FOLLOWUP_STATUS_LABELS[item.latest.status] || '상태 확인 필요'} · 기한 {dueDate || '미지정'} {record && onOpenRecord && <button type="button" onClick={() => onOpenRecord(record)}>관련 기록 열기</button>}</li>;

@@ -1,5 +1,5 @@
 import { PSI_BRAND } from '../../lib/brand/ridgeline.mjs';
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../../types';
 import type { NexusViewState } from '../../pages/SafetyNexus';
 import type { OperationsViewState } from '../dashboard/PrecisionOperationsBoard';
@@ -51,10 +51,62 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
         readAuthority() === 'field' ? 'ops' : 'nexus',
     );
 
+    const authorityRef = useRef(authority);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const scrollByTab = useRef<Partial<Record<UnifiedHomeTab, number>>>({});
+    const operationsSelection = useRef<{ trade: string; view: OperationsViewState } | null>(null);
+    const saveOperationsSelection = useCallback((trade: string, view: OperationsViewState) => {
+        operationsSelection.current = { trade, view };
+    }, []);
+
+    const switchTab = (next: UnifiedHomeTab) => {
+        if (next === activeTab) return;
+        const scroll = bodyRef.current?.closest<HTMLElement>('#psi-main-content');
+        if (scroll) scrollByTab.current[activeTab] = scroll.scrollTop;
+        setActiveTab(next);
+    };
+
+    useLayoutEffect(() => {
+        const body = bodyRef.current;
+        const scroll = body?.closest<HTMLElement>('#psi-main-content');
+        if (!body || !scroll) return;
+        const target = scrollByTab.current[activeTab] ?? 0;
+        let stopped = false;
+        const stop = () => {
+            stopped = true;
+            observer.disconnect();
+            clearTimeout(timer);
+            scroll.removeEventListener('wheel', stop);
+            scroll.removeEventListener('touchstart', stop);
+            scroll.removeEventListener('keydown', stop);
+        };
+        const restore = () => {
+            if (stopped || scroll.scrollHeight - scroll.clientHeight < target) return;
+            scroll.scrollTo({ top: target, behavior: 'instant' });
+            stop();
+        };
+        const observer = new ResizeObserver(restore);
+        const timer = setTimeout(() => {
+            if (!stopped) scroll.scrollTo({ top: target, behavior: 'instant' });
+            stop();
+        }, 2000);
+        observer.observe(body);
+        scroll.addEventListener('wheel', stop, { passive: true });
+        scroll.addEventListener('touchstart', stop, { passive: true });
+        scroll.addEventListener('keydown', stop);
+        restore();
+        return stop;
+    }, [activeTab]);
+
     useEffect(() => {
         if (typeof window === 'undefined') return;
-        const syncAuthority = () => {
+        const syncAuthority = (event: Event) => {
+            if (event instanceof StorageEvent && event.key !== null && event.key !== 'psi_nexus_workspace_authority_v1') return;
             const next = readAuthority();
+            if (authorityRef.current === next) return;
+            authorityRef.current = next;
+            scrollByTab.current = {};
+            operationsSelection.current = null;
             setAuthority(next);
             setActiveTab(next === 'field' ? 'ops' : 'nexus');
         };
@@ -87,7 +139,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             aria-selected={activeTab === 'nexus'}
                             data-testid="psi-home-nexus-tab"
                             className={`psi-glass-tab ${activeTab === 'nexus' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('nexus')}
+                            onClick={() => switchTab('nexus')}
                         >
                             3D 위험 관제
                         </button>
@@ -97,7 +149,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             aria-selected={activeTab === 'ops'}
                             data-testid="psi-home-ops-tab"
                             className={`psi-glass-tab ${activeTab === 'ops' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('ops')}
+                            onClick={() => switchTab('ops')}
                         >
                             오늘 확인할 일
                         </button>
@@ -112,7 +164,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                 </div>
             </header>
 
-            <div className="psi-glass-hub-body">
+            <div className="psi-glass-hub-body" ref={bodyRef}>
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'nexus' ? (
                         <SafetyNexus
@@ -123,8 +175,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             onViewChange={onViewChange}
                             onNavigateToPage={onNavigateToPage}
                             onReturnDashboard={(trade) => {
-                                onSetDashboardReturnTrade(trade);
-                                setActiveTab('ops');
+                                onSetDashboardReturnTrade(operationsSelection.current?.trade ?? trade);
+                                switchTab('ops');
                             }}
                             onOpenRecord={(record) => onOpenRecord(record)}
                         />
@@ -133,14 +185,15 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             workerRecords={workerRecords}
                             safetyCheckRecords={safetyCheckRecords}
                             setCurrentPage={onNavigateToPage}
-                            initialTrade={dashboardReturnTrade}
-                            initialView={dashboardView}
+                            initialTrade={operationsSelection.current?.trade ?? dashboardReturnTrade}
+                            initialView={operationsSelection.current?.view ?? dashboardView}
+                            onOperationsViewChange={saveOperationsSelection}
                             onOpenRecord={(record) => onOpenRecord(record, 'ocr-analysis')}
                             onOpenNexus={(trade, view) => {
                                 onSetDashboardView(view);
                                 onSetNexusInitialTrade(trade);
                                 onViewChange(initialView?.trade === trade ? initialView : null);
-                                setActiveTab('nexus');
+                                switchTab('nexus');
                             }}
                         />
                     )}

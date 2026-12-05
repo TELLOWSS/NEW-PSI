@@ -12,8 +12,8 @@ try {
   assert.equal(await practice.getByText('가상 교육 전달 근거입니다',{exact:true}).isVisible(),true);
   await practice.getByRole('button',{name:'이 근거의 기록 열기'}).first().click();
   assert.notEqual(await page.title(),'synthetic-one');
-  await practice.getByRole('button',{name:'재확인 필요 1개 문항·기록'}).click();
-  assert.equal(await practice.getByRole('heading',{name:'재확인 필요 근거 1개 문항·기록'}).count(),1);
+  await practice.getByRole('button',{name:'재확인 필요 2개 문항·기록'}).click();
+  assert.equal(await practice.getByRole('heading',{name:'재확인 필요 근거 2개 문항·기록'}).count(),1);
   await priority.getByRole('button',{name:'기한 초과 1건'}).click();
   assert.equal(await priority.getByRole('heading',{name:'기한 초과 조치 1건'}).count(),1);
   assert.equal(await priority.getByRole('button',{name:'관련 기록 열기'}).count(),1);
@@ -39,6 +39,16 @@ try {
   assert.equal(await priority.getByRole('button',{name:'관련 기록 열기'}).count(),1);
   await priority.getByRole('button',{name:'관련 기록 열기'}).click();
   assert.equal(await page.title(),'synthetic-one');
+  const assertWaiting = async (scope) => {
+    await scope.getByRole('button',{name:'재확인 대기 2건',exact:true}).click();
+    await scope.getByRole('heading',{name:'재확인 대기 2건'}).waitFor();
+    const rows = scope.getByRole('listitem');
+    assert.equal(await rows.count(),2,'completed observation is not awaiting another check');
+    assert.match(await rows.first().textContent(),/Q3.*기한 초과/);
+    assert.match(await rows.last().textContent(),/Q4.*재확인 예정/);
+    assert.equal(await scope.getByRole('button',{name:'관련 기록 열기'}).count(),2);
+  };
+  await assertWaiting(priority);
   await priority.getByRole('button',{name:'미완료 2건'}).click();
   await page.getByRole('combobox',{name:'공종 선택'}).selectOption('다른 공종');
   assert.equal(await priority.getByRole('heading',{name:'미완료 조치 0건'}).count(),1);
@@ -53,5 +63,15 @@ try {
   assert.equal(await page.getByRole('combobox',{name:'공종 선택'}).inputValue(),'가상 공종');
   assert.equal(await page.getByRole('combobox',{name:'작성 월 선택'}).inputValue(),'2020-01');
   assert.match(await page.getByRole('combobox',{name:'공종 선택'}).locator('option:checked').textContent(),/현재 기록 없음/);
+  await page.setViewportSize({width:320,height:844});
+  const fieldUrl = new URL(page.url());
+  fieldUrl.searchParams.set('field','');
+  await page.goto(fieldUrl.href);
+  await assertWaiting(priority);
+  const actions = priority.getByRole('group',{name:'후속조치 상태 선택'});
+  const bounds = await actions.evaluate(el=>({viewport:innerWidth,buttons:[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect().toJSON())}));
+  assert.equal(bounds.buttons.length,4);
+  assert.ok(bounds.buttons.every(b=>b.left>=0 && b.right<=bounds.viewport && b.height>=44),'all four actions must fit without sideways scrolling');
+  assert.equal(await priority.getByRole('button',{name:'조치 내역과 범위 확인'}).count(),0,'field view must not link to an HQ-only section');
   console.log('PASS: 중복 이력 제거, 상태별 목록·건수, 기록 연결 및 필터');
 } finally { await browser.close(); }

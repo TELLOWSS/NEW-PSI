@@ -55,6 +55,12 @@ describe('worker practice verification is separate from training and corrective 
             expect(formatPracticeVerificationEducationLines(summary).join(' ')).toContain('원본 확인');
         }
     });
+    it('keeps an unverified due date in the pending queue without calling it overdue', () => {
+        const outcome = evt('invalid-due', 'field_check', 'unable_to_verify', '2026-09-03T01:00:00Z', {nextCheckDueDate:'2026-09-31'});
+        const rows = [record('synthetic-date', [outcome])];
+        expect(collectPracticeRechecks(rows, '2026-10-01')).toMatchObject([{dueDate:'', overdue:false}]);
+        expect(collectOverduePracticeRechecks(rows, '2026-10-01')).toHaveLength(0);
+    });
     it('matches overdue detail rows to the summary with duplicates and later rechecks', () => {
         const concern=evt('concern','field_check','correction_required','2026-09-03T01:00:00Z',{nextCheckDueDate:'2026-09-05'});
         const later=evt('later','recheck','observed_safe','2026-10-03T01:00:00Z');
