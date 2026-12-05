@@ -61,23 +61,8 @@ const recordCheck = (name, passed, evidence) => {
 
 await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
-const navigationLabels = {
-    'survey-intelligence': '근로자 의견 분석',
-    'ocr-analysis': '위험성평가 분석',
-    reports: '근로자 리포트 (관리자 분석)',
-    'worker-management': '근로자 안전 프로파일',
-    settings: '시스템 설정',
-};
-
-const clickVisibleText = async (text) => {
-    const matches = await page.getByText(text, { exact: true }).all();
-    for (const match of matches) {
-        if (await match.isVisible()) {
-            await match.click();
-            return;
-        }
-    }
-    throw new Error(`화면 이동 항목을 찾지 못했습니다: ${text}`);
+const navigateUsingSidebar = async (id) => {
+    await page.getByTestId(`psi-nav-${id}`).filter({ visible: true }).first().click({ timeout: 8000 });
 };
 
 const pages = [
@@ -141,7 +126,7 @@ for (const target of pages) {
     if (canNavigateDirectly) {
         await page.evaluate((pageName) => window.__setCurrentPage(pageName), target.page);
     } else if (target.page !== 'dashboard') {
-        await clickVisibleText(navigationLabels[target.page]);
+        await navigateUsingSidebar(target.page);
     }
     await page.getByText(target.anchor, { exact: false }).filter({ visible: true }).first().waitFor({ state: 'visible' });
     await page.waitForTimeout(350);

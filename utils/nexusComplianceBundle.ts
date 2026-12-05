@@ -165,6 +165,8 @@ export interface NexusComplianceBundleInput {
   asOfDate?: string;
   periodLabel?: string;
   siteScopeLabel?: string;
+  /** When provided, include only evidence explicitly assigned to these sites. */
+  allowedSiteIds?: readonly string[];
   pipelineCases: readonly NexusPipelineCase[];
   equipmentReports: readonly NexusEquipmentPhotoSubmission[];
   trainingCampaigns: readonly NexusExecutiveTrainingCampaign[];
@@ -201,10 +203,38 @@ export interface NexusComplianceBundleResult {
   summaryText: string;
 }
 
-export const buildNexusComplianceBundle = async (
+export const scopeNexusComplianceEvidence = (
   input: NexusComplianceBundleInput,
+): NexusComplianceBundleInput => {
+  if (input.allowedSiteIds === undefined) return input;
+  const allowed = new Set(input.allowedSiteIds);
+  const includesSite = (row: { siteId?: string }) =>
+    typeof row.siteId === 'string' && row.siteId.length > 0 && allowed.has(row.siteId);
+  const pipelineCases = input.pipelineCases.filter(includesSite);
+  const scopedCaseIds = new Set(pipelineCases.map(item => item.caseId));
+  const trainingCampaigns = input.trainingCampaigns.flatMap(campaign => {
+    const receipts = (campaign.workerSignatureReceipts ?? []).filter(includesSite);
+    const linkedToScope = typeof campaign.sourcePipelineCaseId === 'string'
+      && scopedCaseIds.has(campaign.sourcePipelineCaseId);
+    if (!linkedToScope && receipts.length === 0) return [];
+    return [{ ...campaign, workerSignatureReceipts: receipts }];
+  });
+  return {
+    ...input,
+    pipelineCases,
+    equipmentReports: input.equipmentReports.filter(includesSite),
+    trainingCampaigns,
+    visitPlans: input.visitPlans.filter(includesSite),
+    investigations: input.investigations.filter(includesSite),
+    defenseCards: input.defenseCards?.filter(includesSite),
+  };
+};
+
+export const buildNexusComplianceBundle = async (
+  rawInput: NexusComplianceBundleInput,
   nowIso = new Date().toISOString(),
 ): Promise<NexusComplianceBundleResult> => {
+  const input = scopeNexusComplianceEvidence(rawInput);
   const asOfDate = input.asOfDate || getKoreanCalendarDay();
   const compactDate = asOfDate.replace(/-/g, '');
   const bundleId = `PSI-SAPA-${compactDate}`;

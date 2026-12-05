@@ -171,6 +171,7 @@ const seedDatabase = async () => {
 };
 
 const openInterventionPage = async () => {
+    await page.getByTestId('psi-home-ops-tab').click();
     const expand = page.getByRole('button', {name:/상세 분석 대시보드/});
     if(await expand.isVisible().catch(()=>false))await expand.click();
     await page.addStyleTag({content:'*{animation-duration:0s!important;transition-duration:0s!important}'});

@@ -112,6 +112,7 @@ try{
  await page.goto(baseUrl,{waitUntil:'networkidle'});
  await seedDatabase();
  await page.reload({waitUntil:'networkidle'});
+ await page.getByTestId('psi-home-ops-tab').click();
  // BASIC mode is the product's default as of 2026-10; it does not show old advanced metric cards.
  await page.getByRole('region',{name:'주요 안전 지표'}).waitFor({timeout:15000});
  const initialBoard=await page.getByRole('region',{name:'주요 안전 지표'}).innerText();

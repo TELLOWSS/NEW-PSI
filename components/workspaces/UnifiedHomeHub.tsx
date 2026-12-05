@@ -81,6 +81,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             type="button"
                             role="tab"
                             aria-selected={activeTab === 'nexus'}
+                            data-testid="psi-home-nexus-tab"
                             className={`psi-glass-tab ${activeTab === 'nexus' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('nexus')}
                         >
@@ -90,6 +91,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             type="button"
                             role="tab"
                             aria-selected={activeTab === 'ops'}
+                            data-testid="psi-home-ops-tab"
                             className={`psi-glass-tab ${activeTab === 'ops' ? 'is-active' : ''}`}
                             onClick={() => setActiveTab('ops')}
                         >
