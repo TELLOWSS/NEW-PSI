@@ -44,3 +44,8 @@
   .inspector-standalone .si-quick.si-refresh .si-refresh-paths { gap: 6px; margin-block: 5px; }
   .inspector-standalone .si-quick.si-refresh .si-refresh-path { padding: 8px; }
 }
+
+@media (min-width: 801px) {
+  .inspector-standalone .si-quick.si-refresh .si-quick-heading.si-refresh-hero { padding-block: 10px; margin-bottom: 6px; }
+  .inspector-standalone .si-quick.si-refresh .si-refresh-paths { margin-block: 6px; }
+}
