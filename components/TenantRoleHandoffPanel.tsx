@@ -1,4 +1,5 @@
 import React,{useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
+import PsiEvidenceOriginalField,{evidenceMedia,isEvidenceOriginal} from './PsiEvidenceOriginalField';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 
 type Site={id:string;name:string;role:'field'|'hq'|'executive'};
@@ -53,7 +54,7 @@ type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
 type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon';
 const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) : ['submitted','recheck_pending'].includes(state);
-const allowed=['image/jpeg','image/png','application/pdf'];
+const allowed=evidenceMedia;
 const extensions: Record<string,string> = {'image/jpeg':'.jpg','image/png':'.png','application/pdf':'.pdf'};
 const followups=(role:Site['role'],state:string)=>role==='field' ? (
  state==='returned'?['resubmit']:state==='confirmed'?['submit_recheck']:[]
@@ -266,7 +267,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      setError('제목과 내용은 공백을 제외하고 두 글자 이상 입력해 주세요.');return;
    }
    const withFile=['submit','resubmit','submit_recheck'].includes(action);
-   if(withFile&&(!file||file.size>2097152||!allowed.includes(file.type))){setError('JPG·PNG·PDF 원본 1개(2MB 이하)를 선택하세요.');return;}
+   if(withFile&&(!file||!isEvidenceOriginal(file))){setError('JPG·PNG·PDF 원본 1개(2MB 이하)를 선택하세요.');return;}
    if(action==='report'&&!reportReviewed){setError('경영진 공개 범위를 먼저 확인해 주세요.');return;}
    if(action==='report')setReportReview(null);
    confirming.current=true;
@@ -679,8 +680,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
       {action==='resubmit'&&requestedFix&&<p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">보완본과 새 설명을 추가합니다. 최초 제출 원본은 이력에 보존됩니다.</p>}
       <label className="block">내용 또는 확인 근거<textarea aria-describedby={noteGuideId} required minLength={2} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} className={control}/></label>
       <p id={noteGuideId} className="text-sm text-slate-700">{noteGuides[action]}</p>
-      {['submit','resubmit','submit_recheck'].includes(action)&&<label className="block">사진·파일 원본 (JPG·PNG·PDF, 2MB 이하)<input key={action} type="file" required accept={allowed.join(',')} onChange={e=>{const f=e.target.files?.[0];setError('');if(f&&(f.size>2097152||!allowed.includes(f.type))){e.target.value='';setFile(null);setError('JPG·PNG·PDF 파일 한 개를 2MB 이하로 선택하세요.');return;}setFile(f||null);}} className={control}/></label>}
-      {file&&<p className="break-all text-sm text-slate-700">선택한 파일: {file.name}</p>}
+      {['submit','resubmit','submit_recheck'].includes(action)&&<PsiEvidenceOriginalField key={action} file={file} inputClass={control}
+        onSelect={(next,errorMessage)=>{setFile(next);setError(errorMessage||'');}}/>}
       </fieldset>
       {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
       <button className={button+' w-full sm:w-auto'} disabled={busy||Boolean(recovery)||(action==='report'&&!reportReviewed)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':action==='report'?'보고 반영 확정':actions[action]+' 저장'}</button>
