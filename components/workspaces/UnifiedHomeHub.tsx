@@ -25,6 +25,8 @@ interface UnifiedHomeHubProps {
     onSetDashboardReturnTrade: (trade: string) => void;
     onSetNexusInitialTrade: (trade: string) => void;
     onNavigateToPage: FieldFlowNavigate;
+    onNavigateFromSphere?: FieldFlowNavigate;
+    resumeSphere?: boolean;
     onOpenRecord: (record: WorkerRecord, source?: 'ocr-analysis') => void;
 }
 
@@ -46,11 +48,13 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     onSetDashboardReturnTrade,
     onSetNexusInitialTrade,
     onNavigateToPage,
+    onNavigateFromSphere,
+    resumeSphere,
     onOpenRecord,
 }) => {
     const [authority, setAuthority] = useState<'hq' | 'field'>(() => readAuthority());
     const [activeTab, setActiveTab] = useState<UnifiedHomeTab>(() =>
-        readAuthority() === 'field' && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus',
+        readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus',
     );
 
     const authorityRef = useRef(authority);
@@ -174,8 +178,11 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             loadState={loadState}
                             initialTrade={initialTrade}
                             initialView={initialView}
+                            initialRole={authority}
+                            resumeSphere
                             onViewChange={onViewChange}
                             onNavigateToPage={onNavigateToPage}
+                            onNavigateFromSphere={onNavigateFromSphere}
                             onReturnDashboard={(trade) => {
                                 onSetDashboardReturnTrade(operationsSelection.current?.trade ?? trade);
                                 switchTab('ops');

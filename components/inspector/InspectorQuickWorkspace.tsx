@@ -63,7 +63,7 @@ const reviewPosition=()=>{try{return parseReviewPosition(sessionStorage.getItem(
 const forgetReviewPosition=(id?:string)=>{try{if(!id||reviewPosition()?.inspectionId===id)sessionStorage.removeItem(REVIEW_POSITION);}catch{}};
 const lastInspection=()=>{try{const id=sessionStorage.getItem(LAST_INSPECTION)||'';return /^[a-f0-9-]{36}$/i.test(id)?id:'';}catch{return '';}};
 type LocalPhoto={file:File;receipt:OptimizationReceipt;id:string};
-export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsavedChange,onPublishIssueToRegister,embeddedInHub,onOpenHqRegister,externalActionTarget}:{onAdvanced:()=>void;initialEntry?:RecordResumeEntry;onUnsavedChange?:(dirty:boolean)=>void;onPublishIssueToRegister?:(draft:{location?:string;type?:string;description:string;actionRequired?:string;riskLevel?:'High'|'Medium'|'Low';imageBase64?:string;inspectionId?:string})=>void;embeddedInHub?:boolean;onOpenHqRegister?:()=>void;externalActionTarget?:{inspectionId:string;actionId:string;token:number}|null}) {
+export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsavedChange,onPublishIssueToRegister,embeddedInHub,onOpenHqRegister,externalActionTarget}:{onAdvanced:()=>void;initialEntry?:RecordResumeEntry;onUnsavedChange?:(dirty:boolean)=>void;onPublishIssueToRegister?:(draft:{location?:string;type?:string;description:string;actionRequired?:string;riskLevel?:'High'|'Medium'|'Low';imageBase64?:string;inspectionId?:string})=>void;embeddedInHub?:boolean;onOpenHqRegister?:()=>void;externalActionTarget?:{inspectionId:string;actionId?:string;token:number}|null}) {
     const [workspaceTab,setWorkspaceTab]=useState<'field'|'hq'>('field');
     const [entryIntent,setEntryIntent]=useState<RecordResumeIntent|null>(null),[entryNotice,setEntryNotice]=useState('');
     const [reviewNotice,setReviewNotice]=useState(''),[reviewEditRequest,setReviewEditRequest]=useState(0);
@@ -418,7 +418,7 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
         if(busy||storageBusy||unsavedPhoto||actionDraftDirty||local||photo)return;
         handledExternalTarget.current=externalActionTarget.token;
         setWorkspaceTab('field');
-        loadSaved(externalActionTarget.inspectionId,'actions',undefined,externalActionTarget.actionId);
+        loadSaved(externalActionTarget.inspectionId,externalActionTarget.actionId?'actions':'overview',undefined,externalActionTarget.actionId);
     },[externalActionTarget?.token,busy,storageBusy,unsavedPhoto,actionDraftDirty,local,photo]);
     const startNew=(alreadyConfirmed=false)=>{if(!alreadyConfirmed&&actionDraftDirty&&!storageLocked&&!window.confirm('저장하지 않은 조치 입력이 있습니다. 정리하고 새 점검을 시작할까요?'))return;forgetReviewPosition();setDeletedResumeId('');setEntryIntent(null);setEntryNotice('');setStorageLocked(false);clearActive();setActionEntry(null);latest.current=null;createId.current=crypto.randomUUID();setItem(null);setEvidence([]);setReportTitle('사진 현장점검');setInspectionKind('');const remembered=readSavedSiteContext();setSiteName(remembered.siteName);setLocation('');setLastLocationHint(remembered.location);setWorkType('');setApiEnabled(false);setConsent(false);setResumeId('');setError('');try{sessionStorage.removeItem(LAST_INSPECTION);}catch{}window.scrollTo({top:0,behavior:'smooth'});};
     const saveAction=async(action:InspectorAction)=>{

@@ -53,8 +53,8 @@ try {
   await root.getByRole('button',{name:'조치 내역과 범위 확인'}).click();
   check('우선 확인에서 조치 내역으로 키보드 포커스 이동', await root.locator('#nexus-followup-details').evaluate(el=>document.activeElement===el), 'focus follows navigation');
 
-  await root.locator('.nexus-node.node-3').click();
-  check('선택 노드의 상태 변경', await root.locator('.nexus-node.node-3').getAttribute('aria-pressed') === 'true', 'Q4 selected');
+  await root.locator('.nexus-dock-chip').nth(3).click();
+  check('선택 노드의 상태 변경', await root.locator('.nexus-node.node-3').getAttribute('aria-current') === 'true', 'Q4 selected');
   check('조치 지연과 재점검 의미 노출', await root.locator('.nexus-detail-text').innerText().then(v => /즉시 조치|임시 보호조치|재점검/.test(v)), 'Q4 detail');
 
   await root.getByRole('button', { name: '간결한 보기' }).click();
@@ -193,7 +193,7 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await root.getByRole('button', { name: /안전조치 현황 열기/ }).click();
+  await root.getByRole('button', { name: '안전조치 현황 열기 ↗', exact: true }).click();
   check('기존 업무 화면 이동', await page.locator('.safety-nexus').count() === 0, 'navigated Q4');
   check('런타임 스크립트 오류 없음', failures.length === 0, failures);
 
@@ -227,8 +227,8 @@ try {
     check('WebGL 비활성 기기에서 Canvas 2D로 자동 복귀',
       await fallbackRoot.locator('canvas.nexus-core-canvas:not([data-renderer])').count() === 1,
       'forced getContext(webgl) = null');
-    await fallbackRoot.locator('.nexus-node.node-4').click();
-    check('2D 대체 엔진에서 Q5 노드 탐색', await fallbackRoot.locator('.nexus-node.node-4').getAttribute('aria-pressed') === 'true',
+    await fallbackRoot.locator('.nexus-dock-chip').nth(4).click();
+    check('2D 대체 엔진에서 Q5 노드 탐색', await fallbackRoot.locator('.nexus-node.node-4').getAttribute('aria-current') === 'true',
       'Q5 selected without GPU');
     await fallbackPage.screenshot({ path: resolve(output, 'nexus-forced-canvas-fallback-390.png'), fullPage: true });
     check('GPU 없이 런타임 오류 없음', fallbackErrors.length === 0, fallbackErrors);

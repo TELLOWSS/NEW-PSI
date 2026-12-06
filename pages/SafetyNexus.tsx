@@ -1,7 +1,9 @@
 import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Page, WorkerRecord } from '../types';
+import type { WorkerRecord } from '../types';
+import type { FieldFlowNavigate } from '../config/psiFieldFlow';
+import { nexusNodeDestination, nexusWorkbenchView } from '../utils/nexusNavigation';
 import { filterLoadedNexusRecords, sliceLoadedNexusRecords } from '../utils/safetyNexusViewModel';
 import { setActiveBackdropSiteId } from '../utils/backdropSkinUtils';
 import { BrandPhilosophyLogo } from '../components/shared/BrandPhilosophyLogo';
@@ -18,6 +20,7 @@ import {
   projectConstellationToStage,
   projectNodeToStage,
   shortestAngleStep,
+  spaceMobileNexusNodes,
   type NexusOrbitLayer,
 } from '../utils/nexusSphereProjection';
 import { getNodeConstellation } from '../utils/nexusConstellations';
@@ -137,8 +140,10 @@ type Props = {
   lockedRole?: NexusWorkspaceAuthority;
   lockedSiteId?: string;
   initialRole?: NexusWorkspaceAuthority;
+  resumeSphere?: boolean;
   onViewChange?: (view: NexusViewState) => void;
-  onNavigateToPage: (page: Page) => void;
+  onNavigateToPage: FieldFlowNavigate;
+  onNavigateFromSphere?: FieldFlowNavigate;
   onReturnDashboard?: (trade: string) => void;
   onOpenRecord?: (record: WorkerRecord) => void;
 };
@@ -403,15 +408,17 @@ const SafetyNexus: React.FC<Props> = ({
   lockedRole,
   lockedSiteId,
   initialRole = 'hq',
+  resumeSphere = false,
   onViewChange,
   onNavigateToPage,
+  onNavigateFromSphere,
   onReturnDashboard,
   onOpenRecord: requestOpenRecord,
 }) => {
   const [orbitLayer, setOrbitLayer] = useState<NexusOrbitLayer>(initialView?.orbitLayer ?? 'cycle');
   const layerNodes = NEXUS_SPHERE_NODES_BY_LAYER[orbitLayer];
   const [active, setActive] = useState(initialView?.active ?? 0);
-  const safeActive = active < layerNodes.length ? active : 0;
+  const safeActive = Number.isInteger(active) && active >= 0 && active < layerNodes.length ? active : 0;
   const selected = layerNodes[safeActive];
 
   // Spherical rotation state (yaw/pitch) locked onto the active node or dragged by the user
@@ -592,19 +599,13 @@ const SafetyNexus: React.FC<Props> = ({
   const lockOntoNode = (
     nextIndex: number,
     nextLayer: NexusOrbitLayer = orbitLayer,
-    options?: { syncWorkbenchTab?: boolean },
   ) => {
     const list = NEXUS_SPHERE_NODES_BY_LAYER[nextLayer];
     const bounded = ((nextIndex % list.length) + list.length) % list.length;
     const targetNode = list[bounded];
     setActive(bounded);
     setSphereAngles(computeTargetAnglesForLatLon(targetNode.latDeg, targetNode.lonDeg));
-    if (options?.syncWorkbenchTab && nextLayer === 'modules') {
-      if (bounded === 0) setWorkbenchTab('visit_01');
-      else if (bounded === 1 || bounded === 4) setWorkbenchTab('investigate_05_02');
-      else if (bounded === 3) setWorkbenchTab('training_04');
-      else setWorkbenchTab('inspect_03_06');
-    }
+
   };
 
   const handleLayerSwitch = (nextLayer: NexusOrbitLayer) => {
@@ -616,9 +617,9 @@ const SafetyNexus: React.FC<Props> = ({
   };
 
   const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (flat) return;
+    if (flat || !event.isPrimary || event.button !== 0) return;
     const targetEl = event.target as HTMLElement | null;
-    if (targetEl?.closest('button')) return;
+    if (targetEl?.closest('button:not(.nexus-core-entry)')) return;
     if (inertiaRafRef.current) cancelAnimationFrame(inertiaRafRef.current);
     dragStateRef.current = {
       active: true,
@@ -632,28 +633,29 @@ const SafetyNexus: React.FC<Props> = ({
       lastX: event.clientX,
       lastY: event.clientY,
     };
-    setIsDraggingSphere(true);
   };
 
   const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragStateRef.current.active || flat) return;
+    if (!event.isPrimary || !dragStateRef.current.active || flat) return;
     const dx = event.clientX - dragStateRef.current.startX;
     const dy = event.clientY - dragStateRef.current.startY;
+    if (!dragStateRef.current.moved && Math.hypot(dx, dy) < 8) return;
+    if (!dragStateRef.current.moved) setIsDraggingSphere(true);
+    dragStateRef.current.moved = true;
     dragStateRef.current.vx = (event.clientX - dragStateRef.current.lastX) * 0.0075;
     dragStateRef.current.vy = (event.clientY - dragStateRef.current.lastY) * 0.0065;
     dragStateRef.current.lastX = event.clientX;
     dragStateRef.current.lastY = event.clientY;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragStateRef.current.moved = true;
     const nextYaw = normalizeAngleRad(dragStateRef.current.startYaw + dx * 0.0075);
     const nextPitch = Math.max(-0.78, Math.min(0.78, dragStateRef.current.startPitch + dy * 0.0065));
     setSphereAngles({ yaw: nextYaw, pitch: nextPitch });
   };
 
-  const handleStagePointerUp = () => {
-    if (!dragStateRef.current.active) return;
+  const handleStagePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!event.isPrimary || !dragStateRef.current.active) return;
     dragStateRef.current.active = false;
     setIsDraggingSphere(false);
-    if (paused || reduced) return;
+    if (!dragStateRef.current.moved || event.type === 'pointercancel' || paused || reduced) return;
     let vx = dragStateRef.current.vx;
     let vy = dragStateRef.current.vy;
     if (inertiaRafRef.current) {
@@ -716,12 +718,35 @@ const SafetyNexus: React.FC<Props> = ({
     lockedSiteId || readManagedNexusSites(false)[0]?.siteId || 'SITE-01-SUBRC',
   );
   const [activeView, setActiveView] = useState<NexusWorkspaceView>(
-    (lockedRole ?? initialRole) === 'field' ? 'field_ops' : 'hq_command',
+    (lockedRole ?? initialRole) === 'field' ? (resumeSphere ? 'field_sphere' : 'field_ops') : 'hq_command',
   );
   const [showAxisFilterBar, setShowAxisFilterBar] = useState<boolean>(false);
   const [workbenchTab, setWorkbenchTab] = useState<NexusWorkbenchTab>(
     (lockedRole ?? initialRole) === 'field' ? 'inspect_03_06' : 'equipment_photo',
   );
+  const [handoff, setHandoff] = useState<{ id: string } | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState({ width: 320, height: 350 });
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !isMobileViewport || flat) return;
+    const updateSize = () => {
+      const width = stage.clientWidth;
+      const height = stage.clientHeight;
+      setStageSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+    };
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [activeView, isMobileViewport, flat, loadState, immersive]);
+  useLayoutEffect(() => {
+    if (!handoff) return;
+    const destination = document.getElementById(handoff.id);
+    if (!destination) return;
+    destination.scrollIntoView({ block: 'start', behavior: 'instant' });
+    destination.focus({ preventScroll: true });
+  }, [handoff]);
   const [dailyCeoBriefing, setDailyCeoBriefing] = useState<NexusUnifiedCeoDailyBriefing | null>(null);
   const [dailyBriefingNotice, setDailyBriefingNotice] = useState<string>('');
   const [offlinePendingCount, setOfflinePendingCount] = useState<number>(() => getPendingOfflineQueueCount());
@@ -910,17 +935,16 @@ const SafetyNexus: React.FC<Props> = ({
     () => layerNodes.map(node => latLonToUnitVec3(node.latDeg, node.lonDeg)),
     [layerNodes],
   );
-  const projectedNodes = useMemo(
-    () =>
-      layerNodes.map((node, idx) =>
-        projectNodeToStage(node.latDeg, node.lonDeg, sphereAngles.yaw, sphereAngles.pitch, {
-          isMobile: isMobileViewport,
-          nodeIndex: idx,
-          totalNodes: layerNodes.length,
-        }),
-      ),
-    [layerNodes, sphereAngles.yaw, sphereAngles.pitch, isMobileViewport],
-  );
+  const projectedNodes = useMemo(() => {
+    const nodes = layerNodes.map((node, idx) =>
+      projectNodeToStage(node.latDeg, node.lonDeg, sphereAngles.yaw, sphereAngles.pitch, {
+        isMobile: isMobileViewport,
+        nodeIndex: idx,
+        totalNodes: layerNodes.length,
+      }),
+    );
+    return isMobileViewport && !flat ? spaceMobileNexusNodes(nodes, stageSize.width, stageSize.height, safeActive) : nodes;
+  }, [layerNodes, sphereAngles.yaw, sphereAngles.pitch, isMobileViewport, flat, stageSize, safeActive]);
   const activeConstellation = useMemo(
     () => getNodeConstellation(orbitLayer, selected.index),
     [orbitLayer, selected.index],
@@ -1104,15 +1128,6 @@ const SafetyNexus: React.FC<Props> = ({
   );
 
   const handleDecisionBriefAction = (target: NexusDecisionActionTarget) => {
-    const scrollToWorkbench = () => {
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          document
-            .getElementById('nexus-closed-loop-workbench')
-            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-      }
-    };
     if (target === 'open_ceo_briefing' && effectiveRole === 'hq') {
       const pack = buildUnifiedCeoDailyBriefing({
         asOfDate: followup.asOfDate,
@@ -1134,38 +1149,28 @@ const SafetyNexus: React.FC<Props> = ({
       return;
     }
     if (target === 'open_stopwork') {
-      setActiveView(effectiveRole === 'hq' ? 'hq_ops' : 'field_ops');
-      setWorkbenchTab('inspect_03_06');
-      scrollToWorkbench();
+      openWorkbench('inspect_03_06');
       triggerToast('⛔ 작업중지·시정조치 관리 화면으로 이동');
       return;
     }
     if (target === 'open_equip_review' || target === 'open_equip_upload') {
-      setActiveView(effectiveRole === 'hq' ? 'hq_ops' : 'field_ops');
-      setWorkbenchTab('equipment_photo');
-      scrollToWorkbench();
+      openWorkbench('equipment_photo');
       triggerToast('📷 건설기계 사용전 점검 사진함으로 이동');
       return;
     }
     if (target === 'open_visit_ack') {
-      setActiveView(effectiveRole === 'hq' ? 'hq_ops' : 'field_inbox');
-      setWorkbenchTab('visit_01');
-      scrollToWorkbench();
+      openWorkbench('visit_01');
       triggerToast('📋 본사 순회점검 확인함으로 이동');
       return;
     }
     if (target === 'open_training_qr') {
-      setActiveView(effectiveRole === 'hq' ? 'hq_ops' : 'field_inbox');
-      setWorkbenchTab('training_04');
-      scrollToWorkbench();
+      openWorkbench('training_04');
       triggerToast('📱 12개국어 교육·QR 자필 서명함으로 이동');
       return;
     }
     if (target === 'trigger_stopwork') {
-      setActiveView(effectiveRole === 'hq' ? 'hq_ops' : 'field_ops');
-      setWorkbenchTab('inspect_03_06');
+      openWorkbench('inspect_03_06');
       setQuickStopWorkTrigger(v => v + 1);
-      scrollToWorkbench();
       triggerToast('⛔ 작업중지 즉시 등록 폼을 활성화했습니다');
       return;
     }
@@ -1341,14 +1346,7 @@ const SafetyNexus: React.FC<Props> = ({
       handleSelectWorkspaceView(cmd.targetValue as NexusWorkspaceView);
     } else if (cmd.targetKind === 'workbench_tab' && cmd.targetValue) {
       const tab = cmd.targetValue as NexusWorkbenchTab;
-      if (effectiveRole === 'hq') {
-        setActiveView('hq_ops');
-      } else {
-        setActiveView(
-          tab === 'inspect_03_06' || tab === 'equipment_photo' ? 'field_ops' : 'field_inbox',
-        );
-      }
-      setWorkbenchTab(tab);
+      openWorkbench(tab);
     } else if (cmd.targetKind === 'export_pptx') {
       void handleExportCeoPptx();
     } else if (cmd.targetKind === 'export_compliance_zip') {
@@ -1411,18 +1409,35 @@ const SafetyNexus: React.FC<Props> = ({
     return nodeUnitVecs[safeActive] ?? nodeUnitVecs[0];
   }, [firstAlertCase, nodeUnitVecs, safeActive]);
 
-  const handleSelectWorkspaceView = (nextView: NexusWorkspaceView) => {
-    setActiveView(nextView);
-    if (nextView === 'field_ops' && workbenchTab !== 'inspect_03_06' && workbenchTab !== 'equipment_photo') {
-      setWorkbenchTab('inspect_03_06');
-    } else if (
-      nextView === 'field_inbox' &&
-      workbenchTab !== 'training_04' &&
-      workbenchTab !== 'investigate_05_02' &&
-      workbenchTab !== 'visit_01'
-    ) {
-      setWorkbenchTab('training_04');
+  const openWorkbench = (tab: NexusWorkbenchTab) => {
+    setActiveView(nexusWorkbenchView(effectiveRole, tab));
+    setWorkbenchTab(tab);
+    setHandoff({ id: 'nexus-closed-loop-workbench' });
+  };
+
+  const openSphereNode = (index: number) => {
+    setSelectedSeedIdx(0);
+    lockOntoNode(index, orbitLayer);
+    const destination = nexusNodeDestination(orbitLayer, index, effectiveRole);
+    if (destination.kind === 'workbench') openWorkbench(destination.tab);
+    else {
+      // A parent page change can unmount Nexus before the selection effect runs.
+      onViewChange?.({ month: filterMonth, trade: filterTrade, active: index, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer });
+      (onNavigateFromSphere ?? onNavigateToPage)(destination.page, destination.entry);
     }
+  };
+
+  const returnToSphere = () => {
+    setActiveView(effectiveRole === 'hq' ? 'hq_command' : 'field_sphere');
+    setHandoff({ id: 'nexus-sphere-view' });
+  };
+  const selectedDestination = nexusNodeDestination(orbitLayer, safeActive, effectiveRole);
+
+  const handleSelectWorkspaceView = (nextView: NexusWorkspaceView) => {
+    if (nextView === 'hq_ops') openWorkbench(workbenchTab);
+    else if (nextView === 'field_ops') openWorkbench(nexusWorkbenchView('field', workbenchTab) === 'field_ops' ? workbenchTab : 'inspect_03_06');
+    else if (nextView === 'field_inbox') openWorkbench(nexusWorkbenchView('field', workbenchTab) === 'field_inbox' ? workbenchTab : 'training_04');
+    else setActiveView(nextView);
   };
 
   const voiceSnapshot = useMemo<NexusVoiceSnapshot>(
@@ -1481,7 +1496,7 @@ const SafetyNexus: React.FC<Props> = ({
         if (orbitLayer !== intent.layer) {
           setOrbitLayer(intent.layer);
         }
-        lockOntoNode(intent.nodeIndex, intent.layer, { syncWorkbenchTab: true });
+        lockOntoNode(intent.nodeIndex, intent.layer);
         const msg = `구체를 ${intent.label} 항목으로 회전했습니다.`;
         triggerToast(`🎯 ${msg}`);
         return { handledMessage: msg };
@@ -1489,7 +1504,7 @@ const SafetyNexus: React.FC<Props> = ({
       case 'step_node': {
         if (flat) setFlat(false);
         setSelectedSeedIdx(0);
-        lockOntoNode(safeActive + intent.delta, orbitLayer, { syncWorkbenchTab: true });
+        lockOntoNode(safeActive + intent.delta, orbitLayer);
         const msg = intent.delta > 0 ? '다음 구체 항목으로 회전했습니다.' : '이전 구체 항목으로 회전했습니다.';
         triggerToast(`🧭 ${msg}`);
         return { handledMessage: msg };
@@ -1541,20 +1556,10 @@ const SafetyNexus: React.FC<Props> = ({
         return { handledMessage: msg };
       }
       case 'open_view': {
-        if (effectiveRole === 'hq') {
-          handleSelectWorkspaceView(intent.view);
-        } else {
-          const fallbackView =
-            intent.view === 'hq_command'
-              ? 'field_sphere'
-              : intent.workbenchTab === 'equipment_photo' || intent.workbenchTab === 'inspect_03_06'
-                ? 'field_ops'
-                : 'field_inbox';
-          handleSelectWorkspaceView(fallbackView);
-        }
-        if (intent.workbenchTab) {
-          setWorkbenchTab(intent.workbenchTab);
-        }
+        if (intent.workbenchTab) openWorkbench(intent.workbenchTab);
+        else if (effectiveRole === 'hq') handleSelectWorkspaceView(intent.view);
+        else if (intent.view === 'hq_command') returnToSphere();
+        else handleSelectWorkspaceView('field_inbox');
         const msg = `${intent.label} 화면을 열었습니다.`;
         triggerToast(`📋 ${msg}`);
         return { handledMessage: msg };
@@ -1895,8 +1900,7 @@ const SafetyNexus: React.FC<Props> = ({
                 type="button"
                 className="nexus-sync-pill is-alert is-interactive"
                 onClick={() => {
-                  setActiveView('hq_ops');
-                  setWorkbenchTab('inspect_03_06');
+                  openWorkbench('inspect_03_06');
                   triggerToast('⛔ 전 현장 작업중지·시정조치 관제로 이동');
                 }}
               >
@@ -1906,8 +1910,7 @@ const SafetyNexus: React.FC<Props> = ({
                 type="button"
                 className="nexus-sync-pill is-interactive"
                 onClick={() => {
-                  setActiveView('hq_ops');
-                  setWorkbenchTab('equipment_photo');
+                  openWorkbench('equipment_photo');
                   triggerToast('🏗️ 건설기계 사진 검토함으로 이동');
                 }}
               >
@@ -1919,8 +1922,7 @@ const SafetyNexus: React.FC<Props> = ({
               type="button"
               className="nexus-sync-pill is-alert is-interactive"
               onClick={() => {
-                setActiveView('field_ops');
-                setWorkbenchTab(fieldEquipRevCount > 0 ? 'equipment_photo' : 'inspect_03_06');
+                openWorkbench(fieldEquipRevCount > 0 ? 'equipment_photo' : 'inspect_03_06');
                 triggerToast('🏛️ 본사 지시·보완 처리함으로 이동');
               }}
             >
@@ -2017,28 +2019,28 @@ const SafetyNexus: React.FC<Props> = ({
           <button
             type="button"
             className={'nexus-morning-chip' + (stopWorkCountLive > 0 ? ' is-urgent' : '')}
-            onClick={() => { setActiveView('hq_ops'); setWorkbenchTab('inspect_03_06'); }}
+            onClick={() => { openWorkbench('inspect_03_06'); }}
           >
             ⛔ 작업중지 통제 <b>{stopWorkCountLive}건</b>
           </button>
           <button
             type="button"
             className={'nexus-morning-chip' + (hqEquipPendingCount > 0 ? ' is-warn' : '')}
-            onClick={() => { setActiveView('hq_ops'); setWorkbenchTab('equipment_photo'); }}
+            onClick={() => { openWorkbench('equipment_photo'); }}
           >
             🏗️ 기계사진 검토대기 <b>{hqEquipPendingCount}건</b>
           </button>
           <button
             type="button"
             className={'nexus-morning-chip' + (hqInvPendingCount > 0 ? ' is-warn' : '')}
-            onClick={() => { setActiveView('hq_ops'); setWorkbenchTab('investigate_05_02'); }}
+            onClick={() => { openWorkbench('investigate_05_02'); }}
           >
             🔍 사고조사 결재대기 <b>{hqInvPendingCount}건</b>
           </button>
           <button
             type="button"
             className={'nexus-morning-chip' + (hqUnackedVisitCount > 0 ? ' is-warn' : '')}
-            onClick={() => { setActiveView('hq_ops'); setWorkbenchTab('visit_01'); }}
+            onClick={() => { openWorkbench('visit_01'); }}
           >
             📋 미접수 순회점검 <b>{hqUnackedVisitCount}건</b>
           </button>
@@ -2055,7 +2057,7 @@ const SafetyNexus: React.FC<Props> = ({
           <button
             type="button"
             className={'nexus-morning-chip' + (fieldStopCount > 0 ? ' is-urgent' : '')}
-            onClick={() => { setActiveView('field_ops'); setWorkbenchTab('inspect_03_06'); }}
+            onClick={() => { openWorkbench('inspect_03_06'); }}
           >
             ⛔ 작업중지·미결 <b>{fieldOpenCount}건</b>{fieldStopCount > 0 ? ` (중지 ${fieldStopCount})` : ''}
           </button>
@@ -2064,11 +2066,9 @@ const SafetyNexus: React.FC<Props> = ({
             className={'nexus-morning-chip' + (fieldTotalRevCount > 0 ? ' is-urgent' : '')}
             onClick={() => {
               if (fieldEquipRevCount > 0) {
-                setActiveView('field_ops');
-                setWorkbenchTab('equipment_photo');
+                openWorkbench('equipment_photo');
               } else {
-                setActiveView('field_inbox');
-                setWorkbenchTab('investigate_05_02');
+                openWorkbench('investigate_05_02');
               }
             }}
           >
@@ -2077,14 +2077,14 @@ const SafetyNexus: React.FC<Props> = ({
           <button
             type="button"
             className={'nexus-morning-chip' + (fieldUnackedVisitCount > 0 ? ' is-warn' : '')}
-            onClick={() => { setActiveView('field_inbox'); setWorkbenchTab('visit_01'); }}
+            onClick={() => { openWorkbench('visit_01'); }}
           >
             📋 본사 순회 미접수 <b>{fieldUnackedVisitCount}건</b>
           </button>
           <button
             type="button"
             className={'nexus-morning-chip' + (fieldIncompleteTrainCount > 0 ? ' is-warn' : '')}
-            onClick={() => { setActiveView('field_inbox'); setWorkbenchTab('training_04'); }}
+            onClick={() => { openWorkbench('training_04'); }}
           >
             🌐 미이수 12개국어 교육 <b>{fieldIncompleteTrainCount}건</b>
           </button>
@@ -2103,7 +2103,7 @@ const SafetyNexus: React.FC<Props> = ({
         <>
           {activeView !== 'hq_command' && activeView !== 'field_sphere' && opsDeck}
           {(activeView === 'hq_command' || activeView === 'field_sphere') && <div className="nexus-main">
-            <section className="nexus-visual" aria-label="5단계 위험성평가 네트워크 탐색">
+            <section id="nexus-sphere-view" tabIndex={-1} className="nexus-visual" aria-label="5단계 위험성평가 네트워크 탐색">
         <div className="nexus-visual-head"><span><i /> 입체 안전 관제 · {currentLayerMeta.code}</span><div>
           <button type="button" disabled={!nexusFeatureFlags.threeDEnabled} aria-pressed={flat} onClick={() => { setCinematicPlaying(false); setFlat(v => !v) }}>{!nexusFeatureFlags.threeDEnabled ? '간결한 보기 · 입체 기능 꺼짐' : flat ? '입체 보기' : '간결한 보기'}</button>
           <button type="button" disabled={flat || reduced} onClick={() => { setCinematicPlaying(false); setPaused(v => { const next = !v; persistGlobalMotionPaused(next); return next; }); }}>{paused ? '모션 재생' : '모션 일시정지'}</button>
@@ -2190,6 +2190,7 @@ const SafetyNexus: React.FC<Props> = ({
           )}
         </div>}
         <div
+          ref={stageRef}
           className={
             'nexus-stage' +
             (flat ? ' is-flat' : '') +
@@ -2456,11 +2457,15 @@ const SafetyNexus: React.FC<Props> = ({
               <span>{voiceOrbState === 'listening' ? '🎙️ 구체 음성 지휘 대기 중' : '🔊 안전 브리핑 안내 중'}</span>
             </div>
           )}
-          <div className="nexus-core-label" aria-hidden="true">
-            <span className="nexus-core-crest">◈ PSI 안전 중심 ◈</span>
+          {!flat && <button type="button" className="nexus-core-label nexus-core-entry"
+            aria-label={`선택한 업무 열기: ${selectedDestination.label}`}
+            onClick={event => {
+              if (event.detail !== 0 && dragStateRef.current.moved) return;
+              openSphereNode(safeActive);
+            }}>
             <strong>PSI</strong>
-            <small>3D 위험 관제</small>
-          </div>
+            <small>선택 업무 열기 ↗</small>
+          </button>}
           {layerNodes.map((topic, i) => {
             const proj = projectedNodes[i];
             const nodeSig = layerLiveSignals[i];
@@ -2490,12 +2495,13 @@ const SafetyNexus: React.FC<Props> = ({
                 data-axis-match={nodeSig?.matchesAxisFilter ? 'true' : 'false'}
                 data-live-count={liveCount > 0 ? String(liveCount) : undefined}
                 className={'nexus-node node-' + i + (safeActive === i ? ' selected' : '')}
-                aria-pressed={safeActive === i}
+                aria-label={`${topic.index} ${topic.title} 업무 열기`}
+                aria-current={safeActive === i ? 'true' : undefined}
                 onMouseEnter={() => setHoveredNodeIdx(i)}
                 onMouseLeave={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
                 onFocus={() => setHoveredNodeIdx(i)}
                 onBlur={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
-                onClick={() => { setSelectedSeedIdx(0); lockOntoNode(i, orbitLayer, { syncWorkbenchTab: true }); }}
+                onClick={() => openSphereNode(i)}
               >
                 <span className="nexus-node-glyph" aria-hidden="true">{renderNexusNodeGlyph(orbitLayer, topic.index)}</span>
                 <b>{topic.index}</b>
@@ -2508,9 +2514,10 @@ const SafetyNexus: React.FC<Props> = ({
             );
           })}
           <div className="nexus-crosshair" aria-hidden="true">
-            {currentLayerMeta.label} · {formatSphericalCoord(selected.latDeg, selected.lonDeg)} · 드래그 회전 · 항목 선택
+            {currentLayerMeta.label} · {formatSphericalCoord(selected.latDeg, selected.lonDeg)} · 드래그로 회전 · 점을 눌러 업무 열기
           </div>
         </div>
+        <p className="nexus-sphere-help">{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '구체의 점을 누르면 해당 업무가 바로 열립니다. 아래 목록에서는 항목을 미리 볼 수 있습니다.'}</p>
         <div className="nexus-feature-dock" data-orbit-layer={orbitLayer} role="group" aria-label="현재 보기 기능 빠른 전환">
           {layerNodes.map((topic, i) => {
             const nodeSig = layerLiveSignals[i];
@@ -2534,7 +2541,7 @@ const SafetyNexus: React.FC<Props> = ({
                 onMouseLeave={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
                 onFocus={() => setHoveredNodeIdx(i)}
                 onBlur={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
-                onClick={() => { setSelectedSeedIdx(0); lockOntoNode(i, orbitLayer, { syncWorkbenchTab: true }); }}
+                onClick={() => { setSelectedSeedIdx(0); lockOntoNode(i, orbitLayer); }}
               >
                 <span className="nexus-dock-glyph" aria-hidden="true">{renderNexusNodeGlyph(orbitLayer, topic.index)}</span>
                 <b>{topic.index}</b>
@@ -2688,8 +2695,7 @@ const SafetyNexus: React.FC<Props> = ({
                         dispatchImmediately: true,
                       });
                       setTrainingCampaigns(readExecutiveTrainingCampaigns());
-                      setWorkbenchTab('training_04');
-                      setActiveView('hq_ops');
+                      openWorkbench('training_04');
                       if (created.structuralNodeIndex && orbitLayer === 'modules') {
                         lockOntoNode(3, 'modules');
                       }
@@ -2716,8 +2722,7 @@ const SafetyNexus: React.FC<Props> = ({
                   type="button"
                   className="nexus-seed-ceo-btn"
                   onClick={() => {
-                    setWorkbenchTab('training_04');
-                    setActiveView('field_inbox');
+                    openWorkbench('training_04');
                   }}
                 >
                   04 우리 현장 12개국어 교육·서명 열기 →
@@ -2742,7 +2747,7 @@ const SafetyNexus: React.FC<Props> = ({
             </button>
           )}
         </div>
-        <button type="button" className="nexus-primary" onClick={() => onNavigateToPage(selected.page)}>{selected.action}<span>↗</span></button>
+        <button type="button" className="nexus-primary" onClick={() => openSphereNode(safeActive)}>{selectedDestination.label}<span>↗</span></button>
         <div className="nexus-next"><span>현장 안전 순환 절차</span><ol><li>현장 위험·사진 수집</li><li>AI 구조화 · 본사 대조</li><li>시정조치 · 재점검·인계</li><li>다국어 교육 · 전 현장 환류</li></ol></div>
       </aside>
       <aside className="nexus-aside">
@@ -2939,40 +2944,31 @@ const SafetyNexus: React.FC<Props> = ({
             setHqSelectedSiteId(siteId === hqSelectedSiteId ? '' : siteId);
           }}
           onSelectKpi={kpiKey => {
-            setActiveView('hq_ops');
-            if (kpiKey === 'equipment') setWorkbenchTab('equipment_photo');
-            else if (kpiKey === 'training') setWorkbenchTab('training_04');
-            else if (kpiKey === 'hq_command') setWorkbenchTab('investigate_05_02');
-            else setWorkbenchTab('inspect_03_06');
+            openWorkbench(kpiKey === 'equipment' ? 'equipment_photo' :
+              kpiKey === 'training' ? 'training_04' :
+              kpiKey === 'hq_command' ? 'investigate_05_02' : 'inspect_03_06');
           }}
         />
       </div>
     )}
     {(activeView === 'hq_ops' || activeView === 'field_ops' || activeView === 'field_inbox') && (
-      <div id="nexus-closed-loop-workbench">
+      <div id="nexus-closed-loop-workbench" tabIndex={-1}>
+        <button type="button" className="nexus-back-sphere" onClick={returnToSphere}>← 구체로 돌아가기</button>
         <NexusHqCommandWorkbench
           workspaceRole={effectiveRole}
           fieldSection={activeView === 'field_inbox' ? 'inbox' : 'execute'}
           effectiveSiteId={scopedData.effectiveSiteId}
           activeSiteLabel={scopedData.activeSiteMeta?.siteName || '전사 통합 포트폴리오'}
           activeTab={workbenchTab}
-          onTabChange={setWorkbenchTab}
+          onTabChange={openWorkbench}
           activeSeed={activeSeed}
           pipelineCases={scopedData.pipelineCases}
-          onPipelineCreated={() => {
-            const latest = readNexusPipelineCases();
-            setPipelineCases(latest);
-            const created = latest[0];
-            if (created) {
-              const targetIdx = Math.max(0, Number(created.structuralNodeIndex) - 1);
-              if (orbitLayer === 'structural') {
-                lockOntoNode(targetIdx, 'structural');
-              } else if (orbitLayer === 'modules') {
-                lockOntoNode(5, 'modules');
-              } else {
-                lockOntoNode(3, 'cycle');
-              }
-            }
+          onPipelineCreated={created => {
+            setPipelineCases(readNexusPipelineCases());
+            const targetIdx = Math.max(0, Number(created.structuralNodeIndex) - 1);
+            if (orbitLayer === 'structural') lockOntoNode(targetIdx, 'structural');
+            else if (orbitLayer === 'modules') lockOntoNode(5, 'modules');
+            else lockOntoNode(3, 'cycle');
           }}
           onPipelineUpdated={() => setPipelineCases(readNexusPipelineCases())}
           trainingCampaigns={scopedData.trainingCampaigns}
@@ -3134,11 +3130,7 @@ const SafetyNexus: React.FC<Props> = ({
             type="button"
             className="nexus-dock-quick-photo"
             onClick={() => {
-              setActiveView('field_ops');
-              setWorkbenchTab('equipment_photo');
-              document
-                .getElementById('nexus-closed-loop-workbench')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              openWorkbench('equipment_photo');
               triggerToast('📷 건설기계·현장 사진 바로 보고로 이동');
             }}
           >
@@ -3148,12 +3140,8 @@ const SafetyNexus: React.FC<Props> = ({
             type="button"
             className="nexus-dock-quick-stopwork"
             onClick={() => {
-              setActiveView('field_ops');
-              setWorkbenchTab('inspect_03_06');
+              openWorkbench('inspect_03_06');
               setQuickStopWorkTrigger(v => v + 1);
-              document
-                .getElementById('nexus-closed-loop-workbench')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               triggerToast('⛔ 작업중지 즉시 등록 폼을 열었습니다');
             }}
           >
@@ -3165,7 +3153,7 @@ const SafetyNexus: React.FC<Props> = ({
             type="button"
             className={activeView === 'field_ops' && workbenchTab === 'inspect_03_06' ? 'is-active' : undefined}
             aria-current={activeView === 'field_ops' && workbenchTab === 'inspect_03_06' ? 'page' : undefined}
-            onClick={() => { setActiveView('field_ops'); setWorkbenchTab('inspect_03_06'); }}
+            onClick={() => { openWorkbench('inspect_03_06'); }}
           >
             ⚡ 30초 점검
             {fieldOpenCount > 0 && <em className="nexus-dock-badge">{fieldOpenCount}</em>}
@@ -3174,7 +3162,7 @@ const SafetyNexus: React.FC<Props> = ({
             type="button"
             className={activeView === 'field_ops' && workbenchTab === 'equipment_photo' ? 'is-active' : undefined}
             aria-current={activeView === 'field_ops' && workbenchTab === 'equipment_photo' ? 'page' : undefined}
-            onClick={() => { setActiveView('field_ops'); setWorkbenchTab('equipment_photo'); }}
+            onClick={() => { openWorkbench('equipment_photo'); }}
           >
             🏗️ 기계사진
             {fieldEquipRevCount > 0 && <em className="nexus-dock-badge is-urgent">{fieldEquipRevCount}</em>}
@@ -3183,7 +3171,7 @@ const SafetyNexus: React.FC<Props> = ({
             type="button"
             className={activeView === 'field_inbox' && workbenchTab === 'training_04' ? 'is-active' : undefined}
             aria-current={activeView === 'field_inbox' && workbenchTab === 'training_04' ? 'page' : undefined}
-            onClick={() => { setActiveView('field_inbox'); setWorkbenchTab('training_04'); }}
+            onClick={() => { openWorkbench('training_04'); }}
           >
             📱 QR 서명
             {fieldIncompleteTrainCount > 0 && <em className="nexus-dock-badge">{fieldIncompleteTrainCount}</em>}

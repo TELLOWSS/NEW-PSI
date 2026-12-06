@@ -32,7 +32,7 @@ try {
       mime_type:'image/jpeg',byte_size:bytes.length,created_at:new Date().toISOString(),optimization_receipt:b.optimizationReceipt};result.photo=photo;
     } else if(b.op==='save'){
      assert.equal(b.expectedRevision,item.revision);item={...item,revision:item.revision+1,document:structuredClone(b.document)};result.item=item;
-    } else if(b.op==='detail')Object.assign(result,{item,evidence:[photo],control:{state:'active'}});
+    } else if(b.op==='detail'){assert.equal(b.id,item.id,'open exactly the linked source inspection');Object.assign(result,{item,evidence:[photo],control:{state:'active'}});}
     else if(b.op==='photo')result.url=origin+'/__flow-photo';
     else if(['list','events','reports'].includes(b.op))result.items=[];
     else if(b.op==='usage')result.usage={projectBytes:100,uploadCeilingBytes:900000000};
@@ -102,6 +102,13 @@ try {
   assert.ok(ledger[0].image);
   assert.equal(ops.filter(op=>op==='upload').length,1);
   assert.equal(ops.includes('analyze-photo'),false);
+  const detailCount=ops.filter(op=>op==='detail').length;
+  const writesBeforeReturn=ops.filter(op=>['create','upload','save','analyze-photo'].includes(op));
+  await hub.getByRole('button',{name:'연결된 원본 사진점검 열기 ↗',exact:true}).click();
+  await page.waitForFunction(()=>!!document.querySelector('.si-quick'));
+  await hub.getByRole('region',{name:'현재 저장 점검'}).getByText(/사진 1장/).waitFor();
+  assert.equal(ops.filter(op=>op==='detail').length,detailCount+1);
+  assert.deepEqual(ops.filter(op=>['create','upload','save','analyze-photo'].includes(op)),writesBeforeReturn);
   assert.deepEqual(faults,[]);
   console.log('PASS '+width+'px: five field routes, protected draft, explicit grade, and linked photo issue');
   await context.close();

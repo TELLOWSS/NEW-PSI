@@ -754,6 +754,8 @@ const App: React.FC = () => {
     const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
     const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
+    const [nexusReturnPage, setNexusReturnPage] = useState<Page | null>(null);
+    const [resumeSphere, setResumeSphere] = useState(false);
     const [reportReturnPage, setReportReturnPage] = useState<Page>('ocr-analysis');
     // Contextual education handoff may open an admin-only tool even when its sidebar entry is hidden.
     const [safetyTrainingHandoffOpen, setSafetyTrainingHandoffOpen] = useState(false);
@@ -884,7 +886,7 @@ const App: React.FC = () => {
     const navigateToPage = useCallback((page: Page, entry?: FieldFlowEntry) => {
         if ((currentPage === 'safety-inspector' || currentPage === 'safety-compliance-hub') && page !== currentPage && inspectorDirtyRef.current) {
             if (!confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 화면으로 이동할까요?')) {
-                return;
+                return false;
             }
             inspectorDirtyRef.current = false;
         }
@@ -896,12 +898,14 @@ const App: React.FC = () => {
                 window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
             }
         }
+        setNexusReturnPage(null);
+        setResumeSphere(false);
         setNexusInitialTrade('');
         setDashboardReturnTrade('');
         if (page === 'admin-training') {
             setSafetyTrainingHandoffOpen(true);
             setCurrentPage('admin-training');
-            return;
+            return true;
         }
         setSafetyTrainingHandoffOpen(false);
         const resolvedPage: Page = page === 'ppt-pdf-one-page-summary'
@@ -910,15 +914,16 @@ const App: React.FC = () => {
         // 운영 모드 기반 방어
         if (!isPageVisibleByOperationalMode(resolvedPage, operationalMode)) {
             setCurrentPage(defaultOperationsPage);
-            return;
+            return false;
         }
         // 역할(UiAudienceMode) 기반 방어 — 사이드바 표시 조건과 동일하게 맞춤
         if (!isRouteAccessibleInMode(resolvedPage, uiAudienceMode)) {
             setCurrentPage(defaultOperationsPage);
-            return;
+            return false;
         }
         setFieldFlowEntry(resolveFieldFlowEntry(resolvedPage, entry));
         setCurrentPage(resolvedPage);
+        return true;
     }, [currentPage, operationalMode, uiAudienceMode]);
 
     const openAdminTrainingHandoff = useCallback(() => {
@@ -944,6 +949,8 @@ const App: React.FC = () => {
         setNexusView(null);
         setDashboardView(null);
         setFieldFlowEntry(undefined);
+        setNexusReturnPage(null);
+        setResumeSphere(false);
         setIsAdminUnlocked(false);
         setCurrentPage(defaultOperationsPage);
     }, []);
@@ -1477,6 +1484,11 @@ const App: React.FC = () => {
                     safetyCheckRecords={safetyCheckRecords}
                     onOpenWorkerRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                 >
+                    {nexusReturnPage === currentPage && (
+                        <button type="button" className="psi-glass-pill-link no-print mb-3 min-h-11" onClick={() => {
+                            if (navigateToPage('safety-nexus')) setResumeSphere(true);
+                        }}>← 구체로 돌아가기</button>
+                    )}
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
                         {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>nextNexusEntryView(previous, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
@@ -1486,6 +1498,7 @@ const App: React.FC = () => {
                                 loadState={workerRecordsLoadState}
                                 initialTrade={nexusInitialTrade}
                                 initialView={nexusView}
+                                resumeSphere={resumeSphere}
                                 onViewChange={setNexusView}
                                 dashboardReturnTrade={dashboardReturnTrade}
                                 dashboardView={dashboardView}
@@ -1493,6 +1506,9 @@ const App: React.FC = () => {
                                 onSetDashboardReturnTrade={setDashboardReturnTrade}
                                 onSetNexusInitialTrade={setNexusInitialTrade}
                                 onNavigateToPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)}
+                                onNavigateFromSphere={(page, entry) => {
+                                    if (navigateToPage(page, entry)) setNexusReturnPage(page);
+                                }}
                                 onOpenRecord={(record, source) => setModalState({ type: 'recordDetail', record, source })}
                             />
                         )}
