@@ -2332,33 +2332,11 @@ const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords
         });
     }, [audienceView]);
 
-    const handleNavigateToUnassignedRecords = () => {
-        const params = new URLSearchParams(window.location.search);
-        params.set('filter', 'unassigned');
-        const query = params.toString();
-        const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
-        window.history.replaceState({}, '', nextUrl);
-        setCurrentPage('worker-management');
-    };
+    const handleNavigateToUnassignedRecords = () =>
+        setCurrentPage('worker-management', { kind: 'worker-list', drilldown: 'unassigned' });
 
-    const navigateToWorkerManagementWithHarnessFilter = (drilldown: { type: HarnessDashboardDrilldownType; trade?: string } | null) => {
-        const params = new URLSearchParams(window.location.search);
-        params.delete('filter');
-        params.delete('harnessFilter');
-        params.delete('harnessTrade');
-
-        if (drilldown) {
-            params.set('harnessFilter', drilldown.type);
-            if (drilldown.type === 'trade-hotspot' && drilldown.trade) {
-                params.set('harnessTrade', drilldown.trade);
-            }
-        }
-
-        const query = params.toString();
-        const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
-        window.history.replaceState({}, '', nextUrl);
-        setCurrentPage('worker-management');
-    };
+    const navigateToWorkerManagementWithHarnessFilter = (drilldown: { type: HarnessDashboardDrilldownType; trade?: string } | null) =>
+        setCurrentPage('worker-management', { kind: 'worker-list', drilldown });
 
     const openHarnessTradeDrilldown = (trade: string) => {
         setSelectedTeam('ALL');

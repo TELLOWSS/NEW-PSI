@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {resolveFieldFlowEntry} from '../config/psiFieldFlow';
+import {getWorkerListEntry, resolveFieldFlowEntry, type WorkerListEntry} from '../config/psiFieldFlow';
 import {nextNexusEntryView} from '../utils/nexusEntryView';
 import type {NexusViewState} from '../pages/SafetyNexus';
 
@@ -10,6 +10,15 @@ describe('PSI field flow preserves route intent without extending access',()=>{
         expect(resolveFieldFlowEntry('reports','inspection-ledger')).toBeUndefined();
         expect(resolveFieldFlowEntry('education-return','inspection-ledger')).toBeUndefined();
         expect(resolveFieldFlowEntry('safety-compliance-hub')).toBeUndefined();
+    });
+
+    it('hands dashboard filters to worker management without changing other routes', () => {
+        const pending: WorkerListEntry = {kind: 'worker-list', drilldown: {type: 'approval-backlog'}};
+        const all: WorkerListEntry = {kind: 'worker-list', drilldown: null};
+        expect(resolveFieldFlowEntry('worker-management', pending)).toBe(pending);
+        expect(resolveFieldFlowEntry('worker-management', all)).toBe(all);
+        expect(resolveFieldFlowEntry('education-return', pending)).toBeUndefined();
+        expect(getWorkerListEntry('inspection-ledger')).toBeUndefined();
     });
 
     it('keeps in-session filters only when the selected trade still matches',()=>{

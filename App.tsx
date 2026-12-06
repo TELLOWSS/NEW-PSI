@@ -1,4 +1,4 @@
-import { resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
+import { getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
 import { nextNexusEntryView } from './utils/nexusEntryView';
 import React, { useState, useEffect, useRef, useCallback, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
 import { preserveEvidenceText } from './utils/evidenceText';
@@ -943,6 +943,16 @@ const App: React.FC = () => {
         isPageVisibleByOperationalMode(page, operationalMode) &&
         ((page === 'admin-training' && trainingHandoff) || isRouteAccessibleInMode(page, uiAudienceMode));
 
+    const clearLegacyWorkerFilter = () => {
+        if (currentPage === 'worker-management') {
+            const url = new URL(window.location.href);
+            if (['filter', 'harnessFilter', 'harnessTrade'].some(key => url.searchParams.has(key))) {
+                for (const key of ['filter', 'harnessFilter', 'harnessTrade']) url.searchParams.delete(key);
+                window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+            }
+        }
+    };
+
     const navigateToPage = (page: Page, entry?: FieldFlowEntry) => {
         const resolvedPage: Page = page === 'ppt-pdf-one-page-summary' ? 'a4-education-material' : page;
         const trainingHandoff = resolvedPage === 'admin-training';
@@ -958,14 +968,7 @@ const App: React.FC = () => {
         boardPositionRef.current = undefined;
         setNavigationNotice('');
         setReturnedFrame(null);
-        if (currentPage === 'worker-management') {
-            const url = new URL(window.location.href);
-            if (url.searchParams.has('filter') || url.searchParams.has('harnessFilter')) {
-                url.searchParams.delete('filter');
-                url.searchParams.delete('harnessFilter');
-                window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-            }
-        }
+        clearLegacyWorkerFilter();
         setNexusInitialTrade('');
         setDashboardReturnTrade('');
         setSafetyTrainingHandoffOpen(trainingHandoff);
@@ -980,6 +983,7 @@ const App: React.FC = () => {
     const returnToFeature = () => {
         const { target, remaining } = getPreviousFeature();
         if (!target || !canLeaveFeature()) return false;
+        if (target.page !== 'worker-management') clearLegacyWorkerFilter();
         setNavigationNotice('');
         setFeatureTrail(remaining);
         workspacePositionRef.current = target.position;
@@ -1577,7 +1581,7 @@ const App: React.FC = () => {
                 >
                     {navigationNotice && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{navigationNotice}</p>}
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
-                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>nextNexusEntryView(previous, trade, purpose)); }} />}
+                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { if (!navigateToPage('safety-nexus')) return; setDashboardView(view); setNexusInitialTrade(trade); reportNexusView(nextNexusEntryView(nexusViewRef.current, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
                                 workerRecords={workerRecords}
@@ -1623,7 +1627,10 @@ const App: React.FC = () => {
                             />
                         )}
                         {currentPage === 'ocr-analysis' && (
-                            <OcrAnalysis 
+                            <OcrAnalysis
+                                key={remountKey}
+                                initialPosition={restored?.hub === 'ocr' ? restored : undefined}
+                                onPositionChange={reportWorkspacePosition}
                                 onAnalysisComplete={addWorkerRecords} 
                                 existingRecords={workerRecords} 
                                 onDeleteAll={handleDeleteAll} 
@@ -1639,13 +1646,14 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'monthly-guidance-report' && <MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'a4-education-material' && <A4EducationMaterial workerRecords={workerRecords} onOpenTraining={openAdminTrainingHandoff} />}
-                        {currentPage === 'worker-management' && <WorkerManagement workerRecords={workerRecords} onViewDetails={(r) => setModalState({type:'workerHistory', record:r, workerName:r.name})} onOpenPhotoRegistration={(r, queueRecordIds) => setModalState({type:'recordDetail', record:r, source:'worker-management-photo-queue', queueRecordIds})} onUpdateRecord={handleUpdateRecord} />}
+                        {currentPage === 'worker-management' && <WorkerManagement key={remountKey} initialEntry={getWorkerListEntry(fieldFlowEntry)} initialPosition={restored?.hub === 'workers' ? restored : undefined} onPositionChange={reportWorkspacePosition} workerRecords={workerRecords} onViewDetails={(r) => setModalState({type:'workerHistory', record:r, workerName:r.name})} onOpenPhotoRegistration={(r, queueRecordIds) => setModalState({type:'recordDetail', record:r, source:'worker-management-photo-queue', queueRecordIds})} onUpdateRecord={handleUpdateRecord} />}
                         {currentPage === 'individual-report' && (
                             recordForReport ? (
                                 <IndividualReport 
                                     record={recordForReport} 
                                     isQrScanMode={isQrScanMode}
                                     history={workerRecords.filter(r => isSameWorkerTimeline(recordForReport, r))}
+                                    backLabel={previousFeature ? returnLabel : undefined}
                                     onBack={() => { if (!returnToFeature() && !previousFeature) navigateToPage(reportReturnPage); }}
                                     onUpdateRecord={async (updated) => {
                                         const normalized = applyIdentityPolicy(updated, workerRecordsRef.current);

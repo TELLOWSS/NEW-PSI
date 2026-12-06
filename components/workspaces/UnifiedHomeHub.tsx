@@ -78,6 +78,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
 
     const switchTab = (next: UnifiedHomeTab) => {
         if (next === activeTab) return;
+        onPositionChange?.({ hub: 'home', tab: next }, true, { hub: 'home', tab: activeTab });
         const scroll = bodyRef.current?.closest<HTMLElement>('#psi-main-content');
         if (scroll) scrollByTab.current[activeTab] = scroll.scrollTop;
         restoreInternalTab.current = true;
@@ -216,8 +217,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             onOpenNexus={(trade, view, purpose) => {
                                 onSetDashboardView(view);
                                 onSetNexusInitialTrade(trade);
-                                onViewChange(nextNexusEntryView(initialView, trade, purpose));
                                 switchTab('nexus');
+                                onViewChange(nextNexusEntryView(initialView, trade, purpose));
                             }}
                         />
                     )}
