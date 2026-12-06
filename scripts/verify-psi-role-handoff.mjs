@@ -460,10 +460,23 @@ try{
  await siteTwoSummary.getByRole('button',{name:'본사 검토 대기 0건',exact:true}).waitFor();
  assert.equal(await hqOverview.getByText('합성 기한 초과',{exact:true}).count(),0);
  assert.equal(await hqOverview.getByText('합성 보완 안내',{exact:true}).count(),0);
- await siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true}).click();
+ const overdueSummaryButton=siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true});
+ const hqStamp=await hqOverview.getByText(/^조회 완료/).innerText();
+ await overdueSummaryButton.click();
  await panel(hq).getByRole('button',{name:/합성 오늘 기한.*기한 지남/}).waitFor();
  assert.equal(await workSearch.inputValue(),'');
  assert.equal(await panel(hq).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/기한 지남.*2건/}).getAttribute('aria-pressed'),'true');
+ const returnHqOverview=panel(hq).getByRole('button',{name:'← 이전 현장별 요약으로',exact:true});
+ let hqReadsOnReturn=0;
+ const countHqReads=req=>{if(req.url().includes('resource=role-handoff'))hqReadsOnReturn++;};
+ hq.on('request',countHqReads);
+ await returnHqOverview.click();
+ await overdueSummaryButton.waitFor();
+ assert.equal(await overdueSummaryButton.evaluate(n=>n===document.activeElement),true);
+ assert.equal(await hqOverview.getByText(/^조회 완료/).innerText(),hqStamp);
+ assert.equal(hqReadsOnReturn,0);
+ hq.off('request',countHqReads);
+ await hqOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
  const failSiteRead=url=>url.pathname==='/api/saas/access'&&url.searchParams.get('resource')==='role-handoff'&&url.searchParams.get('site')===secondSite&&!url.searchParams.get('id');
  const failSite=route=>route.fulfill({status:503,json:{ok:false,code:'HANDOFF_UNAVAILABLE',message:'Synthetic outage'}});
  await hq.route(failSiteRead,failSite);
@@ -496,9 +509,13 @@ try{
  assert.equal(await executiveOverview.getByText(privateTitle,{exact:true}).count(),0);
  assert.equal(await executiveOverview.getByText(title,{exact:true}).count(),0);
  assert.equal(await executiveOverview.getByRole('button',{name:/검토 대기|기한 지남|원본/}).count(),0);
- await publishedSummary.getByRole('button',{name:'재점검 확인 1건',exact:true}).click();
+ const publishedDone=publishedSummary.getByRole('button',{name:'재점검 확인 1건',exact:true});
+ await publishedDone.click();
  await panel(ceoAcross).getByText('위험성평가',{exact:true}).waitFor();
  assert.equal(await panel(ceoAcross).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/재점검 확인.*1건/}).getAttribute('aria-pressed'),'true');
+ await panel(ceoAcross).getByRole('button',{name:'← 이전 현장별 요약으로',exact:true}).click();
+ assert.equal(await publishedDone.evaluate(n=>n===document.activeElement),true);
+ await executiveOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
  await ceoAcross.route(failSiteRead,failSite);
  await executiveButton.click();
  await unpublishedSummary.getByText('조회 실패 · 건수를 확인하지 못했습니다.',{exact:true}).waitFor();
@@ -578,6 +595,18 @@ try{
  await hq.setViewportSize({width:320,height:800});
  assert.equal(await reportStatus.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
  assert.equal(await reportStatus.getByText('보고 없음',{exact:true}).count(),0);
+ await hq.setViewportSize({width:1440,height:800});
+ await back(hq).click();
+ await hqOverviewButton.click();
+ const initialSummary=siteOneSummary.getByRole('button',{name:/^최초 증빙 검토/});
+ await initialSummary.waitFor();
+ const revokedSiteRead=url=>url.pathname==='/api/saas/access'&&url.searchParams.get('resource')==='role-handoff'&&url.searchParams.get('site')===siteId;
+ await hq.route(revokedSiteRead,route=>route.fulfill({status:403,json:{ok:false,code:'HANDOFF_FORBIDDEN',message:'Synthetic assignment removed'}}));
+ await initialSummary.click();
+ await panel(hq).getByRole('alert').getByText('Synthetic assignment removed',{exact:true}).waitFor();
+ assert.equal(await returnHqOverview.count(),0,'a revoked assignment cannot restore the cached summary');
+ assert.equal(await hqOverview.count(),0);
+
  assert.deepEqual(errors,[]);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
 }finally{
