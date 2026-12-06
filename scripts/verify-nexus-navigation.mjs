@@ -53,7 +53,13 @@ try {
     const workbench = root.locator('#nexus-closed-loop-workbench');
     const selectedTab = () => workbench.locator('[role="tab"][aria-selected="true"]').textContent({ timeout: 10000 });
     const node = name => stage.getByRole('button', { name, exact: true });
-    const clickName = control => click(control.locator('.nexus-orbit-name'));
+    const clickName = async control => {
+      const label = control.locator('.nexus-orbit-name');
+      if (isMobile) {
+        await label.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      }
+      await click(label);
+    };
     const assertFocusedWorkbench = async () => {
       await workbench.waitFor();
       assert.equal(await workbench.evaluate(el => el === document.activeElement), true);

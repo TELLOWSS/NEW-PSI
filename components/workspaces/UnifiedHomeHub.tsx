@@ -60,6 +60,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     const authorityRef = useRef(authority);
     const bodyRef = useRef<HTMLDivElement>(null);
     const scrollByTab = useRef<Partial<Record<UnifiedHomeTab, number>>>({});
+    const restoreInternalTab = useRef(false);
     const operationsSelection = useRef<{ trade: string; view: OperationsViewState } | null>(null);
     const saveOperationsSelection = useCallback((trade: string, view: OperationsViewState) => {
         operationsSelection.current = { trade, view };
@@ -69,10 +70,14 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
         if (next === activeTab) return;
         const scroll = bodyRef.current?.closest<HTMLElement>('#psi-main-content');
         if (scroll) scrollByTab.current[activeTab] = scroll.scrollTop;
+        restoreInternalTab.current = true;
         setActiveTab(next);
     };
 
     useLayoutEffect(() => {
+        // The app shell owns page-entry scroll; this hub restores only switches inside the page.
+        if (!restoreInternalTab.current) return;
+        restoreInternalTab.current = false;
         const body = bodyRef.current;
         const scroll = body?.closest<HTMLElement>('#psi-main-content');
         if (!body || !scroll) return;
