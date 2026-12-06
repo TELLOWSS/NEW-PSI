@@ -1,4 +1,4 @@
-import { getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
+import { getOcrReviewEntry, getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
 import { nextNexusEntryView } from './utils/nexusEntryView';
 import React, { useState, useEffect, useRef, useCallback, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
 import { preserveEvidenceText } from './utils/evidenceText';
@@ -767,6 +767,10 @@ const App: React.FC = () => {
     const uiAudienceMode = useUiAudienceMode();
     const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
+    const ocrWorkRef = useRef({ running: false, files: 0 });
+    const reportOcrWork = useCallback((running: boolean, files: number) => {
+        ocrWorkRef.current = { running, files };
+    }, []);
     const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
     const [freshEntryRevision, setFreshEntryRevision] = useState(0);
     const [featureTrail, setFeatureTrail] = useState<FeatureFrame[]>([]);
@@ -941,6 +945,13 @@ const App: React.FC = () => {
     }, []);
 
     const canLeaveFeature = () => {
+        if (currentPage === 'ocr-analysis') {
+            if (ocrWorkRef.current.running) {
+                setNavigationNotice('판독이 진행 중입니다. 완료하거나 중지한 뒤 이동해 주세요.');
+                return false;
+            }
+            return !ocrWorkRef.current.files || confirm('아직 분석하지 않은 기록 파일이 있습니다. 파일 선택을 취소하고 이동할까요?');
+        }
         if ((currentPage !== 'safety-inspector' && currentPage !== 'safety-compliance-hub') || !inspectorDirtyRef.current) return true;
         if (!confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 화면으로 이동할까요?')) return false;
         inspectorDirtyRef.current = false;
@@ -973,7 +984,9 @@ const App: React.FC = () => {
         const targetTab = targetEntry === 'inspection-ledger' ? 'issues' : targetEntry === 'inspection-photo' ? 'inspector'
             : targetEntry === 'education-feedback' ? 'return' : targetEntry === 'education-qr' ? 'qr' : undefined;
         const samePage = resolvedPage === currentPage;
-        if (samePage && (!targetTab || (position && 'tab' in position && position.tab === targetTab))) return true;
+        const sameOcrCapture = targetEntry === 'ocr-capture' && position?.hub === 'ocr' && position.intent === 'new';
+        const ocrTask = targetEntry === 'ocr-capture' || getOcrReviewEntry(targetEntry);
+        if (samePage && (sameOcrCapture || (!ocrTask && (!targetTab || (position && 'tab' in position && position.tab === targetTab))))) return true;
         if (!canLeaveFeature()) return false;
         const frame = captureFeatureFrame();
         setFeatureTrail(previous => pushTrail(previous, frame));
@@ -1650,6 +1663,9 @@ const App: React.FC = () => {
                             <OcrAnalysis
                                 key={remountKey}
                                 initialPosition={restored?.hub === 'ocr' ? restored : undefined}
+                                initialCapture={fieldFlowEntry === 'ocr-capture'}
+                                reviewScope={getOcrReviewEntry(fieldFlowEntry)?.scope}
+                                onWorkChange={reportOcrWork}
                                 onPositionChange={reportWorkspacePosition}
                                 onAnalysisComplete={addWorkerRecords} 
                                 existingRecords={workerRecords} 

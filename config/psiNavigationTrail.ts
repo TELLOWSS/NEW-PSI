@@ -18,8 +18,13 @@ export type WorkerListPosition = {
   harnessExpanded: boolean;
 };
 
+export type OcrWorkflowIntent = 'new' | 'backup' | 'records' | 'review' | 'board-review' | null;
+
 export type OcrPosition = {
   hub: 'ocr';
+  intent: OcrWorkflowIntent;
+  reviewLimit: number;
+  captureCollapsed: boolean;
   recordsExpanded: boolean;
   drawerExpanded: boolean;
   controlsExpanded: boolean;

@@ -1,5 +1,5 @@
 import { BrandPhilosophyLogo } from '../shared/BrandPhilosophyLogo';
-import type { FieldFlowEntry, FieldFlowNavigate, FieldFlowPurpose } from '../../config/psiFieldFlow';
+import type { FieldFlowEntry, FieldFlowNavigate, FieldFlowPurpose, OperationsReviewScope } from '../../config/psiFieldFlow';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../../types';
 import { nexusFeatureFlags } from '../../config/nexusFeatureFlags';
@@ -31,9 +31,8 @@ import { resolveAssessmentPeriod } from '../../utils/assessmentCycle';
 import { getSafetyLevelThresholds } from '../../utils/safetyLevelUtils';
 import { buildOperationsTrend, TREND_PERIODS, type TrendGranularity } from '../../utils/operationsTrend';
 import {
-    isOperationsRecordCompleted,
-    isOperationsRecordInProgress,
-    isPendingOperationsReviewRecord,
+    classifyOperationsRecord,
+    isInOperationsScope,
     isProtectionPriorityRecord,
     selectOperationsPriorityQueue,
     type OperationsQueueTone,
@@ -195,7 +194,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
         [operationalRecords],
     );
 
-    const filteredRecords = useMemo(() => {
+    const reviewScope = useMemo<OperationsReviewScope>(() => {
         const now = new Date();
         const periodDays = periodFilter === '7' || periodFilter === '30' ? Number(periodFilter) : null;
         const currentCycle = periodFilter === 'cycle' ? resolveAssessmentPeriod(now, cycle) : null;
@@ -204,13 +203,16 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
         const cutoff = periodDays ? new Date(now.getTime() - (periodDays - 1) * 24 * 60 * 60 * 1000) : cycleStart;
         cutoff?.setHours(0, 0, 0, 0);
 
-        return operationalRecords.filter((record) => {
-            if (tradeFilter !== 'all' && record.jobField !== tradeFilter) return false;
-            if (!cutoff) return true;
-            const recordDate = parseRecordDate(record.date);
-            return recordDate ? recordDate >= cutoff && (!cycleEnd || recordDate <= cycleEnd) : false;
-        });
-    }, [cycle, operationalRecords, periodFilter, tradeFilter]);
+        return {
+            trade: tradeFilter, from: cutoff?.getTime(), through: cycleEnd?.getTime(),
+            periodLabel: periodDays ? `최근 ${periodDays}일` : currentCycle ? cycleCopy.shortLabel : '전체 기간',
+        };
+    }, [cycle, cycleCopy.shortLabel, periodFilter, tradeFilter]);
+    const filteredRecords = useMemo(
+        () => operationalRecords.filter(record => isInOperationsScope(record, reviewScope)),
+        [operationalRecords, reviewScope],
+    );
+    const reviewEntry = { kind: 'ocr-review', scope: reviewScope } as const;
 
     const summary = useMemo(
         () => calculateCoreMetricSnapshot(filteredRecords),
@@ -225,20 +227,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
             completed: 0,
         };
 
-        filteredRecords.forEach((record) => {
-            if (isProtectionPriorityRecord(record, protectionPriorityThreshold)) {
-                result.immediate += 1;
-            } else if (isPendingOperationsReviewRecord(record)) {
-                result.pending += 1;
-            } else if (isOperationsRecordInProgress(record)) {
-                result.progress += 1;
-            } else if (isOperationsRecordCompleted(record)) {
-                result.completed += 1;
-            } else {
-                result.pending += 1;
-            }
-        });
-
+        for (const record of filteredRecords) result[classifyOperationsRecord(record, protectionPriorityThreshold)] += 1;
         return result;
     }, [filteredRecords, protectionPriorityThreshold]);
 
@@ -369,8 +358,8 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
     ] as const;
 
     const quickLinks: Array<{ key: string; page: Page; title: string; description: string; status: string; entry?: FieldFlowEntry }> = [
-        { key: 'capture', page: 'ocr-analysis', title: '1. 기록·분석', description: '촬영하고 원문 확인', status: `${filteredRecords.length}건` },
-        { key: 'review', page: 'ocr-analysis', title: '2. 관리자 확인', description: '근거 대조·승인', status: statusCounts.pending ? `${statusCounts.pending}건 대기` : '대기 없음' },
+        { key: 'capture', page: 'ocr-analysis', entry: 'ocr-capture', title: '1. 기록·분석', description: '촬영하고 원문 확인', status: `${filteredRecords.length}건` },
+        { key: 'review', page: 'ocr-analysis', entry: reviewEntry, title: '2. 관리자 확인', description: '근거 대조·승인', status: statusCounts.pending ? `${statusCounts.pending}건 대기` : '대기 없음' },
         { key: 'protect', page: 'safety-compliance-hub', entry: 'inspection-ledger', title: '3. 현장 보호조치', description: '담당·기한·이행', status: statusCounts.immediate ? `${statusCounts.immediate}건 우선` : '우선 없음' },
         { key: 'educate', page: 'education-return', entry: 'education-feedback', title: '4. 교육 환류', description: '원페이지·개인 안내', status: '확인 기록 기반' },
         { key: 'track', page: 'monthly-guidance-report', title: '5. 반복위험 추적', description: cycleCopy.trackingLabel, status: cycleCopy.shortLabel },
@@ -402,7 +391,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                     <p className="psi-ops-eyebrow">PSI · 현장 운영 대시보드</p>
                     <h1 id="operations-page-title" className="psi-ops-title">현장 안전, 한눈에.</h1>
                     <p className="psi-ops-subtitle">오늘 확인할 위험과 조치를 먼저 보고, 바뀐 내용을 다음 교육과 점검에 돌려주세요.</p>
-                    <div className="psi-ops-hero-pills"><span>선택 기간 기록 <b>{filteredRecords.length}건</b></span><span>검토 대기 <b>{statusCounts.pending}건</b></span><span>확인 완료 <b>{statusCounts.completed}건</b></span></div>
+                    <div className="psi-ops-hero-pills"><span>선택 기간 기록 <b>{filteredRecords.length}건</b></span><button type="button" className="psi-ops-review-shortcut" onClick={() => setCurrentPage('ocr-analysis', reviewEntry)}>검토 대기 <b>{statusCounts.pending}건</b> <span aria-hidden="true">↗</span></button><span>확인 완료 <b>{statusCounts.completed}건</b></span></div>
                 </div>
 
                 <div className="psi-ops-toolbar" role="group" aria-label="안전 운영 필터와 주요 작업">
@@ -425,7 +414,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                     </label>
                     <button
                         type="button"
-                        onClick={() => setCurrentPage('ocr-analysis')}
+                        onClick={() => setCurrentPage('ocr-analysis', 'ocr-capture')}
                         className="psi-ops-primary-action"
                     >
                         <PlusIcon />
@@ -629,7 +618,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                                 <h3>{operationalRecords.length ? '선택한 조건에 해당하는 기록이 없습니다.' : '첫 안전 기록을 등록해 주세요.'}</h3>
                                 <p>{operationalRecords.length ? '기간이나 공종 필터를 변경해 다시 확인할 수 있습니다.' : '사진, PDF 또는 수기 내용을 등록하면 우선 확인 목록이 자동으로 구성됩니다.'}</p>
                             </div>
-                            <button type="button" onClick={() => setCurrentPage('ocr-analysis')}>기록 등록</button>
+                            <button type="button" onClick={() => setCurrentPage('ocr-analysis', 'ocr-capture')}>기록 등록</button>
                         </div>
                     )}
                 </article>
@@ -729,7 +718,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                             </span>
                         </div>
                         <div className="psi-ops-ai-actions">
-                            <button type="button" onClick={() => setCurrentPage('ocr-analysis')}>근거 기록 검토</button>
+                            <button type="button" onClick={() => setCurrentPage('ocr-analysis', reviewEntry)}>검토 대기 보기</button>
                             <button type="button" onClick={() => setCurrentPage('safety-compliance-hub')}>조치 현황 확인</button>
                         </div>
                     </div>

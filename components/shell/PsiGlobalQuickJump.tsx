@@ -15,6 +15,7 @@ interface Task {
 }
 
 const tasks: readonly Task[] = [
+  { key: 'capture', page: 'ocr-analysis', entry: 'ocr-capture', label: '기록지 촬영 준비', detail: '새 기록의 카메라·파일 선택 화면을 엽니다.', aliases: '기록지 촬영|촬영 준비|새 기록|기록지 찍기|스캔' },
   { key: 'risk', page: 'ocr-analysis', label: '위험성평가 기록', detail: '기록지를 촬영하거나 이전 원문을 확인합니다.', aliases: 'OCR|위험평가|위평|수기|기록지|원문|판독|위험성평가', pinned: true },
   { key: 'photo', page: 'safety-compliance-hub', entry: 'inspection-photo', label: '현장 사진점검', detail: '현장 사진을 선택하고 점검 내용을 기록합니다.', aliases: '사진점검|사진 촬영|카메라|건설기계|현장점검', pinned: true },
   { key: 'ledger', page: 'safety-compliance-hub', entry: 'inspection-ledger', label: '조치·개선대장', detail: '지적사항과 조치 기한, 재점검 기록을 확인합니다.', aliases: '개선대장|조치대장|지적조치|시정조치|재점검|SLA|등록', pinned: true },
