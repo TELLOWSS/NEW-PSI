@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const origin = process.env.PSI_NEXUS_NAV_URL || "http://127.0.0.1:4193";
 const server = await preview({ build: { outDir: process.env.PSI_NEXUS_NAV_DIST || 'dist' }, preview: { host: '127.0.0.1', port: Number(new URL(origin).port), strictPort: true } });
+const captureDir = process.env.PSI_NEXUS_CAPTURE_DIR;
+if (captureDir) await mkdir(captureDir, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PSI_CHROMIUM_PATH });
 
 try {
@@ -43,7 +46,6 @@ try {
     });
     const root = page.locator('.safety-nexus');
     const stage = root.locator('.nexus-stage');
-    const core = stage.locator('.nexus-core-entry');
     const click = control => isMobile ? control.tap() : control.click();
     const view = status => root.getByRole('tab', { name: status, exact: true });
     const selectLayer = n => root.locator('.nexus-layer-tabs').getByRole('button', { name: new RegExp('보기 ' + n) }).click();
@@ -51,6 +53,7 @@ try {
     const workbench = root.locator('#nexus-closed-loop-workbench');
     const selectedTab = () => workbench.locator('[role="tab"][aria-selected="true"]').textContent({ timeout: 10000 });
     const node = name => stage.getByRole('button', { name, exact: true });
+    const clickName = control => click(control.locator('.nexus-orbit-name'));
     const assertFocusedWorkbench = async () => {
       await workbench.waitFor();
       assert.equal(await workbench.evaluate(el => el === document.activeElement), true);
@@ -63,9 +66,21 @@ try {
       await page.getByTestId('psi-home-nexus-tab').click();
     }
     await stage.waitFor();
-    console.log('Globe ready: ' + role);
+    assert.equal(await stage.locator('.nexus-core-entry').count(), 0, 'neither a central button nor its plate covers the crystal');
+    const clearCenter = await stage.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll('button')).every(button => {
+        const b = button.getBoundingClientRect();
+        return Math.abs(b.x + b.width/2 - (r.x + r.width/2)) >= 46 ||
+          Math.abs(b.y + b.height/2 - (r.y + r.height/2)) >= 35;
+      });
+    });
+    assert.equal(clearCenter, true, 'labels leave an open crystal center');
     assert.equal(await root.getAttribute('data-workspace-role'), role, 'workspace role is preserved on entry');
-    if (isMobile) await stage.locator('canvas.nexus-core-canvas:not([data-renderer])').waitFor();
+    if (isMobile) {
+      await stage.locator('canvas.nexus-core-canvas:not([data-renderer])').waitFor();
+      assert.equal(await root.locator('.nexus-mobile-thumb-dock').evaluate(el => getComputedStyle(el).position), 'static', 'quick bar does not overlay the mobile globe');
+    }
     if (isMobile) {
       await page.setViewportSize({ width: 320, height: 740 });
       for (const layer of ['01', '02', '03']) {
@@ -74,22 +89,26 @@ try {
           el.scrollIntoView({ block: 'center', behavior: 'instant' });
           return Array.from(el.querySelectorAll('.nexus-node')).map(button => {
             const r = button.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            const name = button.querySelector('.nexus-orbit-name');
+            const textBox = name?.getBoundingClientRect();
+            const hit = textBox && document.elementFromPoint(textBox.x + textBox.width / 2, textBox.y + textBox.height / 2);
             return {
-              label: button.getAttribute('aria-label'), width: r.width, height: r.height,
-              top: r.top, hit: hit?.closest('button')?.className || hit?.tagName,
-              reachable: r.width >= 43 && r.height >= 43 && button.contains(hit),
+              label: name?.textContent, width: r.width, height: r.height,
+              reachable: !!name && /[가-힣]/.test(name.textContent || '') &&
+                name.scrollWidth <= name.offsetWidth + 1 &&
+                r.width >= 80 && r.height >= 43 && button.contains(hit),
             };
           });
         });
+        assert.equal(points.length, { '01': 5, '02': 6, '03': 10 }[layer]);
         assert.ok(points.every(p => p.reachable), 'Touch targets obstructed at 320px: ' + JSON.stringify(points.filter(p => !p.reachable)));
       }
       await page.setViewportSize({ width, height: 844 });
       await selectLayer('01');
     }
     if (!isMobile) {
-      await core.scrollIntoViewIfNeeded();
-      const box = await core.boundingBox();
+      await stage.scrollIntoViewIfNeeded();
+      const box = await stage.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2 + 13, box.y + box.height / 2, { steps: 4 });
@@ -97,31 +116,31 @@ try {
       assert.equal(await stage.isVisible(), true, 'drag from globe center does not navigate');
       assert.equal(await page.getByRole('button', { name: /구체로 돌아가기/ }).count(), 0);
     }
-    await click(core);
-    console.log('Center activated: ' + role);
+    if (captureDir) await stage.screenshot({path: captureDir + '/PSI-구체-' + width + '.png'});
+    await clickName(node('01 위험작업 업무 열기'));
     await page.locator('[data-psi-screen="ocr-analysis"]').waitFor();
     await returnToSphere();
     await stage.waitFor();
     assert.equal(await root.getAttribute('data-workspace-role'), role);
-    await click(node('05 실천약속 업무 열기'));
+    await clickName(node('05 실천약속 업무 열기'));
     await page.locator('[data-psi-screen="education-return"]').waitFor();
     assert.equal(await page.getByRole('tab', { name: '3. 환류 · 서명 현황', exact: true }).getAttribute('aria-selected'), 'true');
     await returnToSphere();
     assert.equal(await node('05 실천약속 업무 열기').getAttribute('aria-current'), 'true');
 
     await selectLayer('02');
-    await click(node('01 행선지·현장점검 업무 열기'));
+    await clickName(node('01 행선지·현장점검 업무 열기'));
     await assertFocusedWorkbench();
     assert.match(await selectedTab(), /순회/);
     await returnToSphere();
-    await click(node('02 사고사례 데이터 DB 업무 열기'));
+    await clickName(node('02 사고사례 데이터 DB 업무 열기'));
     await page.locator('[data-psi-hub="unified-evidence"]').waitFor();
     await returnToSphere();
     assert.equal(await node('02 사고사례 데이터 DB 업무 열기').getAttribute('aria-current'), 'true');
 
-    // Keep the preview dock as a nonnavigating alternative, then open via the central target.
+    // The dock is a preview, not a replacement for clicking the labeled sphere point.
     await root.locator('.nexus-dock-chip').nth(2).click();
-    await click(core);
+    await clickName(node('03 AI 사진점검 업무 열기'));
     const photoHub = page.locator('[data-psi-hub="unified-inspection"]');
     await photoHub.locator('.si-quick').waitFor();
     assert.equal(await photoHub.getByRole('tab', { name: /현장 사진점검/ }).getAttribute('aria-selected'), 'true');
@@ -143,6 +162,13 @@ try {
     await stage.waitFor();
     assert.equal(await node('03 AI 사진점검 업무 열기').getAttribute('aria-current'), 'true');
 
+    await selectLayer('03');
+    if (captureDir) await stage.screenshot({path: captureDir + '/PSI-골조-' + width + '.png'});
+    await clickName(node('01 지하 RC구조물 업무 열기'));
+    await photoHub.locator('.si-quick').waitFor();
+    await returnToSphere();
+    assert.equal(await node('01 지하 RC구조물 업무 열기').getAttribute('aria-current'), 'true');
+    await selectLayer('02');
     await root.getByRole('button', { name: '간결한 보기', exact: true }).click();
     await stage.locator('canvas').waitFor({ state: 'detached' });
     await click(node('04 대표이사 안전교육 업무 열기'));
@@ -158,6 +184,7 @@ try {
     await assertFocusedWorkbench();
     assert.match(await selectedTab(), /조치|사진점검/);
     if (isMobile) {
+      assert.equal(await root.locator('.nexus-mobile-thumb-dock').evaluate(el => getComputedStyle(el).position), 'sticky', 'quick bar stays available while working');
       await root.getByRole('button', { name: /바로 사진보고/ }).click();
       await assertFocusedWorkbench();
       assert.match(await selectedTab(), /건설기계 사용전 사진/);

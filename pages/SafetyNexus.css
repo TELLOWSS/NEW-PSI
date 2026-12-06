@@ -1860,28 +1860,6 @@
   filter: saturate(.72)
 }
 
-/* Keep distant labels as small markers only where desktop pointers are precise. */
-@media (min-width: 701px) {
-  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible),
-  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) {
-    padding: 2px 5px;
-    gap: 0;
-    min-width: 24px;
-    min-height: 22px;
-    justify-content: center;
-    border-bottom-color: rgba(245, 193, 120, 0.34);
-    background: rgba(8, 18, 29, 0.22);
-    box-shadow: none
-  }
-
-  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
-  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap,
-  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
-  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap {
-    display: none
-  }
-}
-
 .nexus-node[data-tone="cyan"] {
   --node-color: #72e0ea;
   border-bottom-color: rgba(114, 224, 234, .48)
@@ -11468,27 +11446,6 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   }
 }
 
-/* Globe handoff: only the visible control is interactive; dragging the globe is still supported. */
-.safety-nexus .nexus-core-entry {
-  pointer-events: auto;
-  cursor: pointer;
-  min-height: 48px;
-  padding: 7px 10px;
-  z-index: 3;
-  border: 1px solid #e9bf7bba;
-  border-radius: 14px;
-  background: #142130f2;
-}
-
-.safety-nexus .nexus-core-entry small {
-  color: #ffe5b0;
-  opacity: 1;
-  font-size: 10px;
-  letter-spacing: .03em;
-  text-indent: 0;
-}
-
-.safety-nexus .nexus-core-entry:focus-visible,
 .safety-nexus .nexus-node:focus-visible,
 .safety-nexus .nexus-back-sphere:focus-visible {
   outline: 2px solid #58dcfa;
@@ -11569,38 +11526,88 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   display: inline-flex;
 }
 
-/* On a narrow orb the full selected pill can cover an adjacent point.
-   Keep every 3D beacon's footprint stable; the title is in its dock and detail panel. */
-@media (max-width: 700px) {
-  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node,
-  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node.selected {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
-    max-width: 44px;
-    padding: 0;
-    gap: 0;
-    justify-content: center;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-  }
-
-  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node .nexus-node-glyph,
-  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node .nexus-node-label-wrap {
-    display: none;
-  }
-
-  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node b {
-    margin: 0;
-    font-size: 11px;
-  }
-}
-
-@media (max-width: 360px) {
-  /* On the smallest screens the two-row shortcut bar is taller than the space
-     under the globe. Keep it in the page while exploring, but sticky in the workbench. */
+@media (max-width: 790px) {
+  /* The shortcut bar belongs to execution, not on top of the globe.
+     It stays in the page while exploring and remains sticky in the workbench. */
   .safety-nexus:has(.nexus-stage) .nexus-mobile-thumb-dock {
     position: static;
   }
+}
+
+/* Printed-light typography, not floating buttons: keep the gold crystal unobstructed. */
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node {
+  --beacon: var(--node-color, #eac285);
+  box-sizing: border-box;
+  width: 82px;
+  min-width: 82px;
+  max-width: 82px;
+  height: 44px;
+  min-height: 44px;
+  display: grid;
+  grid-template-rows: 8px auto;
+  justify-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  filter: none;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  align-self: center;
+  transform: rotate(45deg);
+  background: var(--beacon);
+  box-shadow: 0 0 9px var(--beacon);
+}
+
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node.selected::before,
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node:hover::before,
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node:focus-visible::before {
+  outline: 1px solid var(--beacon);
+  outline-offset: 3px;
+}
+
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-orbit-name {
+  max-width: 80px;
+  font-size: clamp(11px, 1vw, 13px);
+  font-weight: 680;
+  letter-spacing: .015em;
+  line-height: 1.12;
+  color: #f0e7d7;
+  text-shadow: 0 1px 3px #02050a, 0 0 6px #050a11, 0 0 11px #02050a;
+  white-space: nowrap;
+}
+
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node.selected .nexus-orbit-name,
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node:hover .nexus-orbit-name {
+  color: #fff7e7;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--beacon);
+}
+
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-node .nexus-node-signal {
+  position: absolute;
+  inset: 2px 7px auto auto;
+  min-width: 13px;
+  height: 13px;
+  font-size: 8px;
+  box-shadow: 0 0 8px #120a06aa;
+}
+
+.safety-nexus .nexus-crosshair,
+.safety-nexus .nexus-sphere-help {
+  pointer-events: none;
 }

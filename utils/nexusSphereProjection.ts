@@ -6,6 +6,7 @@ export type NexusNodeTone = 'gold' | 'cyan' | 'violet' | 'amber';
 export interface NexusSphereNode {
   index: string;
   title: string;
+  orbitLabel?: string;
   en: string;
   detail: string;
   page: Page;
@@ -167,6 +168,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '01',
       title: '행선지·현장점검',
+      orbitLabel: '순회점검',
       en: 'PRE-VISIT & FIELD AUDIT',
       detail: '본사 순회점검 방문 일정·목적을 등록하고, 방문 전 해당 현장의 미해결·기한초과 위험 브리핑과 현장 사진점검·이행 추적을 연결합니다.',
       page: 'safety-inspector',
@@ -184,6 +186,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '02',
       title: '사고사례 데이터 DB',
+      orbitLabel: '사고사례 DB',
       en: 'INCIDENT KNOWLEDGE BASE',
       detail: '기초·지하 RC·지상 구간과 골조 공종별 사고·아차사고를 3축(구간×공종×가설·장비)으로 표준화하여 축적하고 유사사례를 탐색합니다.',
       page: 'site-issue-management',
@@ -218,6 +221,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '04',
       title: '대표이사 안전교육',
+      orbitLabel: '안전교육',
       en: 'EXECUTIVE MULTILINGUAL TRAINING',
       detail: '본사·대표이사 중점 안전교육 자료를 제작하고, 사고사례·현장 위험을 반영해 12개 국어 모국어 안내·음성·서명으로 전 현장에 배포합니다.',
       page: 'admin-training',
@@ -235,6 +239,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '05',
       title: 'AI 사고조사·원인분석',
+      orbitLabel: 'AI 사고조사',
       en: 'AI ROOT-CAUSE INVESTIGATION',
       detail: '사고·아차사고 접수 시 6하원칙·시계열 분석과 직접원인·기여요인·근본원인 구조화 초안을 생성하고 본사 승인 후 전 현장에 전파합니다.',
       page: 'site-issue-management',
@@ -252,6 +257,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '06',
       title: '조치·재점검·인계',
+      orbitLabel: '조치·재점검',
       en: 'CLOSURE & SHIFT HANDOVER',
       detail: '시정조치부터 재점검 확인, 교대·인계 업무 기록, 변경이력 감사 추적까지 하나의 사건 흐름으로 닫아 미해결 위험 방치를 차단합니다.',
       page: 'safety-behavior-management',
@@ -271,6 +277,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '01',
       title: '지하 RC구조물',
+      orbitLabel: '지하 RC',
       en: 'SUBSTRUCTURE RC · 전용 관리',
       detail: '지하층 형틀·지지체 안전성, 지하외벽 부력·측압 대응, 수직이동·개구부 추락, 밀폐공간 유해가스·환기, 방수·타설 안전을 별도 집중 관리합니다.',
       page: 'safety-inspector',
@@ -305,6 +312,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '03',
       title: '갱폼 인상·해체',
+      orbitLabel: '갱폼',
       en: 'GANG FORM OPERATION',
       detail: '외벽 갱폼 인상·해체 시 추락·낙하물·협착 위험을 예방하기 위해 인양 고리·앵커볼트 체결 상태와 작업발판·케이지를 중점 점검합니다.',
       page: 'safety-inspector',
@@ -322,6 +330,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '04',
       title: 'AL폼 설치·해체',
+      orbitLabel: 'AL폼',
       en: 'AL-FORM ASSEMBLY & STRIPPING',
       detail: '알루미늄폼 조립·해체 중 패널 낙하물·협착·붕괴 위험을 막기 위해 핀·웨지핀 체결, 서포트 존치 및 해체 순서를 집중 관리합니다.',
       page: 'safety-inspector',
@@ -356,6 +365,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '06',
       title: '콘크리트 타설',
+      orbitLabel: '콘크리트',
       en: 'CONCRETE POURING',
       detail: '타설 중 거푸집·동바리 변형 감시와 펌프카 아웃트리거·배관·호스 요동에 의한 끼임·비산·협착 위험을 실시간 관리합니다.',
       page: 'safety-checks',
@@ -390,6 +400,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '08',
       title: '외부 시스템비계',
+      orbitLabel: '시스템비계',
       en: 'EXTERNAL SYSTEM SCAFFOLD',
       detail: '외부 비계 작업 중 추락·낙하물·도괴 위험을 막기 위해 벽이음 간격, 작업발판 틈새, 안전난간 및 수직보호망 상태를 확인합니다.',
       page: 'safety-checks',
@@ -407,6 +418,7 @@ export const NEXUS_SPHERE_NODES_BY_LAYER: Record<NexusOrbitLayer, readonly Nexus
     {
       index: '09',
       title: '타워크레인·양중',
+      orbitLabel: '타워크레인',
       en: 'TOWER CRANE & RIGGING',
       detail: '형틀·철근 등 중량물 양중 시 낙하·협착·충돌 사고를 예방하기 위해 줄걸이 용구, 신호수 배치, 인양 경로 하부 통제를 관리합니다.',
       page: 'safety-checks',
@@ -648,41 +660,58 @@ export const projectConstellationToStage = (
   };
 };
 
-/** Separate touch targets that project to the same part of a small globe.
- * Only the labeled endpoints move; their leaders still indicate the original 3D anchors.
+/** Separate the labeled endpoints while keeping the true 3D anchors and the
+ * crystal's center clear. Fixed-size labels do not obscure one another on hover.
  */
-export function spaceMobileNexusNodes(
+export function spaceNexusLabels(
   nodes: readonly NexusProjectedNode[],
   width: number,
   height: number,
   activeIndex: number,
+  gridOnly = false,
 ): NexusProjectedNode[] {
-  if (width < 220 || height < 240) return [...nodes];
-  const spacing = 50; // 44px physical hit target, with a gap.
-  const centerX = width / 2;
-  const centerY = height / 2;
+  if (width < 175 || height < 240) return [...nodes];
+  const gapX = 88; // 82px label target + 6px spacing.
+  const gapY = 49; // 44px label target + 5px spacing.
+  const minX = 43, maxX = width - 43;
+  const minY = 29, maxY = height - 30;
+  const centerX = width / 2, centerY = height / 2;
+  const reserveX = width < 280 ? 51 : 77;
+  const reserveY = 48;
   const used: Array<{ x: number; y: number }> = [];
   const out = [...nodes];
   const order = nodes.map((_, i) => i).sort((a, b) =>
     Number(b === activeIndex) - Number(a === activeIndex) || nodes[b].depthZ - nodes[a].depthZ,
   );
+
   for (const index of order) {
     const node = nodes[index];
     const x0 = width * node.leftPct / 100;
     const y0 = height * node.topPct / 100;
     let best: { x: number; y: number; delta: number } | undefined;
-    for (let dy = -4; dy <= 4; dy++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        const x = Math.max(27, Math.min(width - 27, x0 + dx * spacing));
-        const y = Math.max(40, Math.min(height - 35, y0 + dy * spacing));
-        const delta = (x - x0) ** 2 + (y - y0) ** 2;
-        if (best && delta >= best.delta) continue;
-        if (Math.abs(x - centerX) < 85 && Math.abs(y - centerY) < 51) continue;
-        if (used.some(point => Math.abs(point.x - x) < spacing && Math.abs(point.y - y) < spacing)) continue;
-        best = { x, y, delta };
+    const consider = (x: number, y: number) => {
+      const delta = (x - x0) ** 2 + (y - y0) ** 2;
+      if (best && delta >= best.delta) return;
+      if (Math.abs(x - centerX) < reserveX && Math.abs(y - centerY) < reserveY) return;
+      if (used.some(p => Math.abs(p.x - x) < gapX - 0.01 && Math.abs(p.y - y) < gapY - 0.01)) return;
+      best = { x, y, delta };
+    };
+    if (width >= 280 && !gridOnly) {
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          consider(Math.max(minX, Math.min(maxX, x0 + dx * gapX)), Math.max(minY, Math.min(maxY, y0 + dy * gapY)));
+        }
       }
     }
-    if (!best) continue;
+    // At phone widths the two side paths leave a reliable opening for the crystal.
+    const columns = Math.max(2, Math.floor((maxX-minX)/gapX)+1);
+    const rows = Math.max(2, Math.floor((maxY-minY)/gapY)+1);
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        consider(minX+(maxX-minX)*column/(columns-1), minY+(maxY-minY)*row/(rows-1));
+      }
+    }
+    if (!best) return gridOnly ? [...nodes] : spaceNexusLabels(nodes, width, height, activeIndex, true);
     used.push(best);
     out[index] = {
       ...node,
