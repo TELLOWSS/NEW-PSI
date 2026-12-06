@@ -36,7 +36,7 @@ async function transport(user,method,path,body) {
 }
 const errors=[];
 async function signIn(user,mobile){
- const page=await browser.newPage({viewport:{width:mobile?390:1440,height:800},isMobile:mobile,hasTouch:mobile});
+ const page=await browser.newPage({viewport:{width:mobile?320:1440,height:800},isMobile:mobile,hasTouch:mobile});
  page.on('pageerror',e=>errors.push(e.message));
  const email=user.name+'@example.invalid';
  const userObj={id:user.id,aud:'authenticated',role:'authenticated',email,app_metadata:{},user_metadata:{},created_at:new Date().toISOString()};
@@ -69,7 +69,9 @@ async function signIn(user,mobile){
 const panel=page=>page.getByRole('region',{name:'역할별 증빙 업무함'});
 const note=async(page,value)=>panel(page).getByLabel('내용 또는 확인 근거').fill(value);
 const file=async page=>panel(page).getByLabel(/사진·파일 원본/).setInputFiles(inputFile);
-const select=async page=>panel(page).getByRole('button',{name:new RegExp(title)}).click();
+const row=page=>panel(page).getByRole('button',{name:new RegExp(title)});
+const select=async page=>row(page).click();
+const back=page=>panel(page).getByRole('button',{name:'← 업무 목록으로'});
 const submit=async(page,label)=>{await panel(page).getByRole('button',{name:label+' 저장',exact:true}).click();await panel(page).getByText('서버 저장을 확인했습니다.').waitFor();};
 const refresh=async(page,user)=>{await panel(page).getByRole('button',{name:new RegExp('합성 현장 · '+user.label)}).click();};
 try{
@@ -91,13 +93,29 @@ try{
  await panel(field).getByLabel('우선도').selectOption('high');
  await panel(field).getByLabel('조치 기한').fill('2026-12-25');
  await note(field,'합성 최초 위험 근거');
+ field.once('dialog',d=>d.dismiss());
+ await back(field).click();
+ assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),title);
  await file(field);await submit(field,'본사에 제출');
  await refresh(hq,personas[1]);await select(hq);
  await panel(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
  await note(hq,'합성 보완 안내');await submit(hq,'보완 요청');
- await refresh(field,personas[0]);await select(field);
+ await refresh(field,personas[0]);
+ const fieldFilter=panel(field).getByRole('button',{name:/현장 처리 대기.*1건/});
+ await fieldFilter.click();
+ const search=panel(field).getByRole('searchbox',{name:'업무 찾기'});
+ await search.fill('철근단부');
+ await select(field);
  await panel(field).getByText('합성 보완 안내').waitFor();
+ assert.equal(await search.count(),0,'detail replaces list instead of rendering below it');
+ assert.equal(await field.evaluate(()=>document.activeElement?.textContent),title);
+ await back(field).click();
+ assert.equal(await search.inputValue(),'철근단부');
+ assert.equal(await fieldFilter.getAttribute('aria-pressed'),'true');
+ assert.equal(await row(field).evaluate(n=>n===document.activeElement),true,'focus returns to opening row');
+ assert.equal(await panel(field).evaluate(n=>n.scrollWidth<=n.clientWidth),true,'320px panel does not overflow');
+ await select(field);
  await panel(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
  await note(field,'합성 보완본 근거');await file(field);await submit(field,'보완본 제출');
  await refresh(hq,personas[1]);await select(hq);
@@ -116,10 +134,24 @@ try{
  hq.once('dialog',d=>d.accept());
  await submit(hq,'경영진 결과에 반영');
  await refresh(ceo,personas[2]);
- await panel(ceo).getByText('재점검 확인 1건').waitFor();
+ await panel(ceo).getByRole('button',{name:/재점검 확인.*1건/}).click();
+ await panel(ceo).getByText('위험성평가',{exact:true}).waitFor();
+ await panel(ceo).getByRole('button',{name:/고위험 미확인.*0건/}).click();
+ await panel(ceo).getByText('선택한 조건에 맞는 보고가 없습니다.').waitFor();
  assert.equal(await panel(ceo).getByText(title).count(),0);
  assert.equal(await panel(ceo).getByRole('button',{name:/원본|제출|확인 저장/}).count(),0);
  assert.deepEqual(errors,[]);
+ await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
+   status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
+ }));
+ // Open a fresh company panel to trigger assignment discovery again.
+   await field.reload();
+   await field.getByLabel('이메일').fill('field@example.invalid');
+   await field.getByLabel('비밀번호').fill('synthetic-test-password');
+   await field.getByRole('button',{name:'로그인',exact:true}).click();
+   await field.getByRole('button',{name:/Synthetic Co/}).click();
+ await panel(field).getByRole('heading',{name:'운영 업무함 준비 중'}).waitFor();
+ assert.equal(await panel(field).getByRole('button',{name:'새 증빙 제출'}).count(),0);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; executive receives only published results.');
 }finally{
  await browser.close();await db.close();await new Promise(resolve=>server.httpServer.close(resolve));
