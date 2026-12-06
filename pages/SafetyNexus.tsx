@@ -123,7 +123,9 @@ const NEXUS_THEME_OVERRIDE_KEY = 'psi_nexus_theme_override_v1';
 
 const FOLLOWUP_FILTER_LABELS = { overdue: '기한 초과', unresolved: '미완료', interim_control: '임시 통제 중', scheduled: '조치 예정', reopened: '재개방 이력', completed: '완료로 기록된' } as const;
 type FollowupFilter = keyof typeof FOLLOWUP_FILTER_LABELS;
-export type NexusViewState = { month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | 'recheck-all' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer };
+type NexusWorkFrame = { view: NexusWorkspaceView; tab: NexusWorkbenchTab };
+const isNexusWorkbench = (view: NexusWorkspaceView) => view === 'hq_ops' || view === 'field_ops' || view === 'field_inbox';
+export type NexusViewState = { month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | 'recheck-all' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer; workspaceRole?: NexusWorkspaceAuthority; workspaceView?: NexusWorkspaceView; workbenchTab?: NexusWorkbenchTab; workbenchTrail?: NexusWorkFrame[] };
 export type NexusWorkspaceView =
   | 'hq_command'
   | 'hq_bi'
@@ -717,13 +719,16 @@ const SafetyNexus: React.FC<Props> = ({
   const [assignedFieldSiteId, setAssignedFieldSiteId] = useState<string>(
     lockedSiteId || readManagedNexusSites(false)[0]?.siteId || 'SITE-01-SUBRC',
   );
+  const initialWorkspaceRole = lockedRole ?? initialRole;
+  const restoredWorkspace = initialView?.workspaceRole === initialWorkspaceRole ? initialView : null;
   const [activeView, setActiveView] = useState<NexusWorkspaceView>(
-    (lockedRole ?? initialRole) === 'field' ? (resumeSphere ? 'field_sphere' : 'field_ops') : 'hq_command',
+    restoredWorkspace?.workspaceView ?? (initialWorkspaceRole === 'field' ? (resumeSphere ? 'field_sphere' : 'field_ops') : 'hq_command'),
   );
   const [showAxisFilterBar, setShowAxisFilterBar] = useState<boolean>(false);
   const [workbenchTab, setWorkbenchTab] = useState<NexusWorkbenchTab>(
-    (lockedRole ?? initialRole) === 'field' ? 'inspect_03_06' : 'equipment_photo',
+    restoredWorkspace?.workbenchTab ?? (initialWorkspaceRole === 'field' ? 'inspect_03_06' : 'equipment_photo'),
   );
+  const [workbenchTrail, setWorkbenchTrail] = useState<NexusWorkFrame[]>(restoredWorkspace?.workbenchTrail ?? []);
   const [handoff, setHandoff] = useState<{ id: string } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 320, height: 350 });
@@ -888,7 +893,7 @@ const SafetyNexus: React.FC<Props> = ({
       window.removeEventListener('storage', handleStorageChange);
     };
   }, [assignedFieldSiteId, lockedSiteId]);
-  useEffect(() => { onViewChange?.({ month: filterMonth, trade: filterTrade, active: safeActive, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer }); }, [filterMonth, filterTrade, safeActive, flat, selectedQuestion, priorityFilter, practiceFilter, orbitLayer, onViewChange]);
+  useEffect(() => { onViewChange?.({ month: filterMonth, trade: filterTrade, active: safeActive, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail }); }, [filterMonth, filterTrade, safeActive, flat, selectedQuestion, priorityFilter, practiceFilter, orbitLayer, effectiveRole, activeView, workbenchTab, workbenchTrail, onViewChange]);
   const loadedSlice = useMemo(
     () => sliceLoadedNexusRecords(workerRecords, { month: filterMonth, trade: filterTrade }),
     [workerRecords, filterMonth, filterTrade]
@@ -1203,6 +1208,7 @@ const SafetyNexus: React.FC<Props> = ({
   const handleSwitchAuthority = (nextRole: NexusWorkspaceAuthority) => {
     if (lockedRole) return;
     setWorkspaceRole(nextRole);
+    setWorkbenchTrail([]);
     if (nextRole === 'hq') {
       setActiveView('hq_command');
       setWorkbenchTab('equipment_photo');
@@ -1410,7 +1416,11 @@ const SafetyNexus: React.FC<Props> = ({
   }, [firstAlertCase, nodeUnitVecs, safeActive]);
 
   const openWorkbench = (tab: NexusWorkbenchTab) => {
-    setActiveView(nexusWorkbenchView(effectiveRole, tab));
+    const nextView = nexusWorkbenchView(effectiveRole, tab);
+    if (isNexusWorkbench(activeView) && (tab !== workbenchTab || nextView !== activeView)) {
+      setWorkbenchTrail(previous => [...previous.slice(-11), { view: activeView, tab: workbenchTab }]);
+    }
+    setActiveView(nextView);
     setWorkbenchTab(tab);
     setHandoff({ id: 'nexus-closed-loop-workbench' });
   };
@@ -1422,12 +1432,22 @@ const SafetyNexus: React.FC<Props> = ({
     if (destination.kind === 'workbench') openWorkbench(destination.tab);
     else {
       // A parent page change can unmount Nexus before the selection effect runs.
-      onViewChange?.({ month: filterMonth, trade: filterTrade, active: index, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer });
+      onViewChange?.({ month: filterMonth, trade: filterTrade, active: index, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail });
       (onNavigateFromSphere ?? onNavigateToPage)(destination.page, destination.entry);
     }
   };
 
+  const returnToPreviousWork = () => {
+    const previous = workbenchTrail[workbenchTrail.length - 1];
+    if (!previous || nexusWorkbenchView(effectiveRole, previous.tab) !== previous.view) return;
+    setWorkbenchTrail(trail => trail.slice(0, -1));
+    setActiveView(previous.view);
+    setWorkbenchTab(previous.tab);
+    setHandoff({ id: 'nexus-closed-loop-workbench' });
+  };
+
   const returnToSphere = () => {
+    setWorkbenchTrail([]);
     setActiveView(effectiveRole === 'hq' ? 'hq_command' : 'field_sphere');
     setHandoff({ id: 'nexus-sphere-view' });
   };
@@ -2939,7 +2959,10 @@ const SafetyNexus: React.FC<Props> = ({
     )}
     {(activeView === 'hq_ops' || activeView === 'field_ops' || activeView === 'field_inbox') && (
       <div id="nexus-closed-loop-workbench" tabIndex={-1}>
-        <button type="button" className="nexus-back-sphere" onClick={returnToSphere}>← 구체로 돌아가기</button>
+        <div className="flex flex-wrap gap-2">
+          {workbenchTrail.length > 0 && <button type="button" className="nexus-back-sphere" onClick={returnToPreviousWork}>← 이전 업무함으로 돌아가기</button>}
+          <button type="button" className="nexus-back-sphere" onClick={returnToSphere}>← 구체로 돌아가기</button>
+        </div>
         <NexusHqCommandWorkbench
           workspaceRole={effectiveRole}
           fieldSection={activeView === 'field_inbox' ? 'inbox' : 'execute'}

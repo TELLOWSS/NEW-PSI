@@ -76,6 +76,10 @@ import { useAssessmentCycle } from '../hooks/useAssessmentCycle';
 import { getCycleAwareRouteDescription, getCycleAwareRouteLabel } from '../utils/assessmentCycle';
 
 interface LayoutProps {
+    restoredScroll?: number;
+    restorationRevision?: number;
+    featureReturnLabel?: string;
+    onFeatureReturn?: () => void;
     children: React.ReactNode;
     currentPage: Page;
     setCurrentPage: (page: Page) => void;
@@ -114,6 +118,10 @@ const formatTodayLabel = (): string => {
 };
 
 export const Layout: React.FC<LayoutProps> = ({
+    restoredScroll,
+    restorationRevision,
+    featureReturnLabel,
+    onFeatureReturn,
     children,
     currentPage,
     setCurrentPage,
@@ -577,7 +585,7 @@ export const Layout: React.FC<LayoutProps> = ({
     useEffect(() => {
         const main = mainRef.current;
         if (!main) return;
-        const target = navigationScroll.current.get(currentPage) || 0;
+        const target = restoredScroll ?? navigationScroll.current.get(currentPage) ?? 0;
         restoringScroll.current = true;
         // Lazy page content may arrive after the shell. Retry on DOM arrival, never in a draw loop.
         let observer: MutationObserver | undefined;
@@ -598,7 +606,7 @@ export const Layout: React.FC<LayoutProps> = ({
         main.addEventListener('touchstart', cancel, { passive: true });
         main.addEventListener('keydown', cancel);
         return () => { finish(); main.removeEventListener('wheel', cancel); main.removeEventListener('touchstart', cancel); main.removeEventListener('keydown', cancel); };
-    }, [currentPage]);
+    }, [currentPage, restoredScroll, restorationRevision]);
 
     useEffect(() => {
         const closeOperatorMenu = (event: PointerEvent | KeyboardEvent) => {
@@ -672,6 +680,7 @@ export const Layout: React.FC<LayoutProps> = ({
                 ) : undefined
             }
             topBar={
+                <>
                 <TopBar
                     siteName={siteTitle}
                     currentPageTitle={currentPageTitle}
@@ -802,10 +811,20 @@ export const Layout: React.FC<LayoutProps> = ({
                         </div>
                     }
                 />
+                {featureReturnLabel && onFeatureReturn && (
+                    <div className="no-print flex shrink-0 items-center border-b border-slate-200/70 bg-white/90 px-3 dark:border-slate-700/70 dark:bg-slate-900 lg:px-5">
+                        <button type="button" onClick={onFeatureReturn}
+                            className="min-h-11 max-w-full truncate rounded-lg px-2 text-sm font-bold text-teal-800 hover:bg-teal-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-teal-200 dark:hover:bg-slate-800">
+                            {featureReturnLabel}
+                        </button>
+                    </div>
+                )}
+                </>
             }
             content={
                 <main
                     id="psi-main-content"
+                    data-psi-active-feature={currentPage}
                     ref={mainRef}
                     onClickCapture={() => {
                         if (currentPage === 'dashboard' || currentPage === 'safety-nexus') {

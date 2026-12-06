@@ -1,3 +1,4 @@
+import type { ReportWorkspacePosition } from '../../config/psiNavigationTrail';
 import type { FieldFlowNavigate } from '../../config/psiFieldFlow';
 import { nextNexusEntryView } from '../../utils/nexusEntryView';
 import { PSI_BRAND } from '../../lib/brand/ridgeline.mjs';
@@ -27,6 +28,9 @@ interface UnifiedHomeHubProps {
     onNavigateToPage: FieldFlowNavigate;
     onNavigateFromSphere?: FieldFlowNavigate;
     resumeSphere?: boolean;
+    restoreTab?: UnifiedHomeTab;
+    onPositionChange?: ReportWorkspacePosition<{ hub: 'home'; tab: UnifiedHomeTab }>;
+    onBoardPositionChange?: (trade: string, view: OperationsViewState) => void;
     onOpenRecord: (record: WorkerRecord, source?: 'ocr-analysis') => void;
 }
 
@@ -50,11 +54,14 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     onNavigateToPage,
     onNavigateFromSphere,
     resumeSphere,
+    restoreTab,
+    onPositionChange,
+    onBoardPositionChange,
     onOpenRecord,
 }) => {
     const [authority, setAuthority] = useState<'hq' | 'field'>(() => readAuthority());
     const [activeTab, setActiveTab] = useState<UnifiedHomeTab>(() =>
-        readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus',
+        restoreTab ?? (readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus'),
     );
 
     const authorityRef = useRef(authority);
@@ -64,7 +71,10 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     const operationsSelection = useRef<{ trade: string; view: OperationsViewState } | null>(null);
     const saveOperationsSelection = useCallback((trade: string, view: OperationsViewState) => {
         operationsSelection.current = { trade, view };
-    }, []);
+        onBoardPositionChange?.(trade, view);
+    }, [onBoardPositionChange]);
+
+    useEffect(() => { onPositionChange?.({ hub: 'home', tab: activeTab }); }, [activeTab, onPositionChange]);
 
     const switchTab = (next: UnifiedHomeTab) => {
         if (next === activeTab) return;

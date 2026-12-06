@@ -1,3 +1,5 @@
+import type { ReportWorkspacePosition, WorkspacePosition } from '../../config/psiNavigationTrail';
+import type { ExternalActionTarget } from '../../pages/SafetyInspector';
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type { Page, WorkerRecord } from '../../types';
 import {
@@ -21,6 +23,9 @@ interface UnifiedInspectionHubProps {
     onUnsavedChange?: (dirty: boolean) => void;
     onNavigateToPage: (page: Page) => void;
     initialTab?: UnifiedInspectionTab;
+    initialRegisterView?: UnifiedIssueSubView;
+    initialActionTarget?: ExternalActionTarget | null;
+    onPositionChange?: ReportWorkspacePosition<Extract<WorkspacePosition, { hub: 'inspection' }>>;
 }
 
 export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
@@ -28,14 +33,13 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
     onUnsavedChange,
     onNavigateToPage,
     initialTab = 'inspector',
+    initialRegisterView = 'site-ledger',
+    initialActionTarget = null,
+    onPositionChange,
 }) => {
     const [activeTab, setActiveTab] = useState<UnifiedInspectionTab>(initialTab);
-    const [issueRegisterView, setIssueRegisterView] = useState<UnifiedIssueSubView>('site-ledger');
-    const [resumeActionTarget, setResumeActionTarget] = useState<{
-        inspectionId: string;
-        actionId?: string;
-        token: number;
-    } | null>(null);
+    const [issueRegisterView, setIssueRegisterView] = useState<UnifiedIssueSubView>(initialRegisterView);
+    const [resumeActionTarget, setResumeActionTarget] = useState<ExternalActionTarget | null>(initialActionTarget);
     const [issueSummary, setIssueSummary] = useState(() =>
         summarizeUnifiedInspectionIssues(readUnifiedInspectionIssues().items),
     );
@@ -46,16 +50,29 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
         onUnsavedChange?.(dirty);
     }, [onUnsavedChange]);
 
+    useEffect(() => {
+        onPositionChange?.({ hub: 'inspection', tab: activeTab, register: issueRegisterView, target: resumeActionTarget });
+    }, [activeTab, issueRegisterView, resumeActionTarget, onPositionChange]);
+
+    const moveToInspection = (tab: UnifiedInspectionTab, register = issueRegisterView, target: ExternalActionTarget | null = null, sourceTarget = resumeActionTarget) => {
+        if (tab === activeTab && register === issueRegisterView && target === resumeActionTarget) return;
+        onPositionChange?.(
+            { hub: 'inspection', tab, register, target },
+            true,
+            { hub: 'inspection', tab: activeTab, register: issueRegisterView, target: sourceTarget },
+        );
+        setIssueRegisterView(register);
+        setResumeActionTarget(target);
+        setActiveTab(tab);
+    };
+
     const switchInspectionTab = (next: UnifiedInspectionTab) => {
         if (next === activeTab) return;
         if (activeTab === 'inspector' && inspectorDirty.current &&
             !window.confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 탭으로 이동할까요?')) return;
         reportInspectorDirty(false);
-        // An SLA target must not reopen after an intentional ordinary return to Photo.
-        setResumeActionTarget(null);
-        setActiveTab(next);
+        moveToInspection(next);
     };
-
 
     useEffect(() => {
         const refreshIssues = () => {
@@ -157,9 +174,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                             embeddedInHub={true}
                             externalActionTarget={resumeActionTarget}
                             onOpenHqRegister={() => {
-                                setIssueRegisterView('hq-sla');
-                                setResumeActionTarget(null);
-                                setActiveTab('issues');
+                                moveToInspection('issues', 'hq-sla');
                             }}
                             onUnsavedChange={reportInspectorDirty}
                             onPublishIssueToRegister={(draft) => {
@@ -171,9 +186,8 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                 setBridgeNotice(
                                     `사진점검 결과('${res.issue?.location}')를 통합 지적·개선관제 대장으로 발행했습니다.`,
                                 );
-                                setIssueRegisterView('site-ledger');
-                                setResumeActionTarget(null);
-                                setActiveTab('issues');
+                                moveToInspection('issues', 'site-ledger', null,
+                                    draft.inspectionId ? { inspectionId: draft.inspectionId, token: Date.now() } : null);
                             }}
                         />
                     )}
@@ -185,7 +199,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                         type="button"
                                         role="tab"
                                         aria-selected={issueRegisterView === 'site-ledger'}
-                                        onClick={() => setIssueRegisterView('site-ledger')}
+                                        onClick={() => moveToInspection('issues', 'site-ledger')}
                                         className={`psi-issues-subtab ${issueRegisterView === 'site-ledger' ? 'is-active' : ''}`}
                                     >
                                         <span>📋 현장 통합 지적 · 시정 대장</span>
@@ -195,7 +209,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                         type="button"
                                         role="tab"
                                         aria-selected={issueRegisterView === 'hq-sla'}
-                                        onClick={() => setIssueRegisterView('hq-sla')}
+                                        onClick={() => moveToInspection('issues', 'hq-sla')}
                                         className={`psi-issues-subtab ${issueRegisterView === 'hq-sla' ? 'is-active' : ''}`}
                                     >
                                         <span>🏢 본사 · 전현장 사진조치 SLA 관제</span>
@@ -218,8 +232,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                     workerRecords={workerRecords}
                                     onOpenInspector={() => switchInspectionTab('inspector')}
                                     onOpenLinkedInspection={inspectionId => {
-                                        setResumeActionTarget({ inspectionId, token: Date.now() });
-                                        setActiveTab('inspector');
+                                        moveToInspection('inspector', issueRegisterView, { inspectionId, token: Date.now() });
                                     }}
                                 />
                             ) : (
@@ -241,12 +254,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                         defaultOpen={true}
                                         blocked={false}
                                         onOpenAction={(inspectionId, actionId) => {
-                                            setResumeActionTarget({
-                                                inspectionId,
-                                                actionId,
-                                                token: Date.now(),
-                                            });
-                                            setActiveTab('inspector');
+                                            moveToInspection('inspector', issueRegisterView, { inspectionId, actionId, token: Date.now() });
                                         }}
                                     />
                                 </section>
@@ -257,8 +265,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                         <FieldSafetyComplianceHub
                             workerRecords={workerRecords}
                             onOpenUnifiedIssues={() => {
-                                setIssueRegisterView('site-ledger');
-                                setActiveTab('issues');
+                                moveToInspection('issues', 'site-ledger');
                             }}
                         />
                     )}
