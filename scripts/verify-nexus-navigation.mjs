@@ -74,10 +74,11 @@ try {
           el.scrollIntoView({ block: 'center', behavior: 'instant' });
           return Array.from(el.querySelectorAll('.nexus-node')).map(button => {
             const r = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
             return {
-              label: button.getAttribute('aria-label'),
-              reachable: r.width >= 43 && r.height >= 43 &&
-                button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)),
+              label: button.getAttribute('aria-label'), width: r.width, height: r.height,
+              top: r.top, hit: hit?.closest('button')?.className || hit?.tagName,
+              reachable: r.width >= 43 && r.height >= 43 && button.contains(hit),
             };
           });
         });

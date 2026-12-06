@@ -193,7 +193,7 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await root.getByRole('button', { name: /안전조치 현황 열기/ }).click();
+  await root.getByRole('button', { name: '안전조치 현황 열기 ↗', exact: true }).click();
   check('기존 업무 화면 이동', await page.locator('.safety-nexus').count() === 0, 'navigated Q4');
   check('런타임 스크립트 오류 없음', failures.length === 0, failures);
 

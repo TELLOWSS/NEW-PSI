@@ -11525,8 +11525,9 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
     min-height: 44px;
   }
   .safety-nexus[data-workspace-role="field"] #nexus-closed-loop-workbench,
-  .safety-nexus[data-workspace-role="field"] #nexus-sphere-view {
-    scroll-margin-block-end: 7rem;
+  .safety-nexus[data-workspace-role="field"] #nexus-sphere-view,
+  .safety-nexus[data-workspace-role="field"] .nexus-stage {
+    scroll-margin-block-end: 8rem;
   }
 }
 
@@ -11593,5 +11594,13 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   .safety-nexus .nexus-stage:not(.is-flat) .nexus-node b {
     margin: 0;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* On the smallest screens the two-row shortcut bar is taller than the space
+     under the globe. Keep it in the page while exploring, but sticky in the workbench. */
+  .safety-nexus:has(.nexus-stage) .nexus-mobile-thumb-dock {
+    position: static;
   }
 }
