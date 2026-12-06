@@ -106,9 +106,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                                 </svg>
                             </button>
                         )}
-                        <div className="min-w-0">
+                        <div className="min-w-0 sm:shrink-0 lg:max-w-none">
                             <p className="psi-meta-label hidden truncate dark:text-slate-300 sm:block">{siteName}</p>
-                            <h2 className="psi-card-title whitespace-normal break-keep text-[0.92rem] leading-tight sm:truncate sm:text-base sm:leading-[1.38]">
+                            <h2 className="psi-card-title whitespace-normal break-keep text-[0.92rem] leading-tight sm:whitespace-nowrap sm:text-base sm:leading-[1.38]">
                                 <span className="sm:hidden">{mobilePageTitle}</span>
                                 <span className="hidden sm:inline">{currentPageTitle}</span>
                             </h2>

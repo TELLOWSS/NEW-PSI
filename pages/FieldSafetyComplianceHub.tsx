@@ -454,8 +454,8 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
     ], [latestSession, sessions.length]);
 
     return (
-        <div className="space-y-5 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)] 2xl:grid-cols-[minmax(0,1.2fr)_420px] xl:gap-6 xl:items-start">
-            <div className="space-y-5">
+        <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)] 2xl:grid-cols-[minmax(0,1.3fr)_400px] xl:gap-5 xl:items-start">
+            <div className="space-y-4">
                 {/* 공종 선택 */}
                 <div className={`${PANEL_CLASS} p-4 sm:p-5`}>
                     <div className="mb-4 flex flex-col gap-1">
@@ -499,18 +499,13 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
                     </div>
                 </div>
 
-                <InterpretationCardGrid
-                    items={riskCheckInterpretationCards}
-                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
-                />
-
                 {/* 체크리스트 */}
                 {items.length > 0 && (
                     <div className={`${PANEL_CLASS} p-4 sm:p-5`}>
-                        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                             <div>
                                 <h3 className={SECTION_TITLE_CLASS}>⑵ 안전조치 이행 점검 ({selectedField})</h3>
-                                <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>항목별 상태를 같은 높이의 버튼으로 정리해 빠르게 체크할 수 있도록 조정했습니다.</p>
+                                <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>항목별 이행·부분·미이행 상태를 선택하고 미이행 시 사유를 남깁니다.</p>
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                                 {nonCompliantCount > 0 && <span className="text-[11px] font-bold bg-rose-100 text-rose-700 rounded-full px-2.5 py-1">미이행 {nonCompliantCount}</span>}
@@ -547,7 +542,7 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
                     <div className={`${PANEL_CLASS} p-4 sm:p-5 space-y-4`}>
                         <div>
                             <h3 className={SECTION_TITLE_CLASS}>⑶ 현장 사진 및 저장</h3>
-                            <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>증빙 사진과 저장 버튼을 같은 리듬으로 배치해 마감 동선을 단순화했습니다.</p>
+                            <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>필요 시 현장 사진을 첨부하고 점검 결과를 저장합니다.</p>
                         </div>
                         <div>
                             <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
@@ -572,36 +567,90 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
                     </div>
                 )}
 
+                <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        점검 판단 기준 펼치기 ({selectedField} 실시간 점검 안내)
+                    </summary>
+                    <div className="mt-3">
+                        <InterpretationCardGrid
+                            items={riskCheckInterpretationCards}
+                            cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
+                        />
+                    </div>
+                </details>
+
             </div>{/* ── end 좌: 폼 영역 ── */}
 
-            {/* ── 우: 이전기록 패널 ── */}
-            <div className="mt-4 xl:mt-0 xl:sticky xl:top-4">
-                {/* 이전 기록 */}
-                {sessions.length > 0 && (
-                    <div className={`${PANEL_CLASS} p-4 sm:p-5 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto`}>
-                        <div className="mb-4 flex items-end justify-between gap-2">
-                            <div>
-                                <h3 className={SECTION_TITLE_CLASS}>이행점검 기록 ({sessions.length}건)</h3>
-                                <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>최근 등록 내역을 우측에 고정해 현재 입력과 이력을 동시에 확인할 수 있습니다.</p>
-                            </div>
+            {/* ── 우: 실시간 점검 요약 & 최근 이력 패널 (0건일 때도 비지 않게 항상 렌더링) ── */}
+            <div className="mt-4 space-y-4 xl:mt-0 xl:sticky xl:top-4">
+                <div className={`${PANEL_CLASS} p-4 sm:p-5 space-y-3`}>
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 className={SECTION_TITLE_CLASS}>실시간 점검 요약</h3>
+                            <p className={`${SECTION_SUBTEXT_CLASS} mt-0.5`}>{selectedField} 공종 체크리스트 진행 현황</p>
                         </div>
-                        <InterpretationCardGrid
-                            items={riskHistoryInterpretationCards}
-                            className="grid grid-cols-1 gap-3"
-                            cardClassName="rounded-2xl border p-4"
-                        />
-                        <div className="space-y-3.5">
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
+                            총 {items.length}항목
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-2 py-2.5 dark:border-emerald-700/40 dark:bg-emerald-950/40">
+                            <div className="text-lg font-black text-emerald-700 dark:text-emerald-300">{Math.max(0, items.length - partialCount - nonCompliantCount)}</div>
+                            <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">이행</div>
+                        </div>
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-2 py-2.5 dark:border-amber-700/40 dark:bg-amber-950/40">
+                            <div className="text-lg font-black text-amber-700 dark:text-amber-300">{partialCount}</div>
+                            <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">부분</div>
+                        </div>
+                        <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-2 py-2.5 dark:border-rose-700/40 dark:bg-rose-950/40">
+                            <div className="text-lg font-black text-rose-700 dark:text-rose-300">{nonCompliantCount}</div>
+                            <div className="text-[11px] font-bold text-rose-700 dark:text-rose-300">미이행</div>
+                        </div>
+                    </div>
+                    {items.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleSave}
+                            className="w-full rounded-xl bg-indigo-600 px-3 py-2.5 text-sm font-bold text-white transition-all hover:bg-indigo-700 active:scale-95"
+                        >
+                            현재 점검 이력 즉시 저장
+                        </button>
+                    )}
+                </div>
+
+                {/* 이전 기록 */}
+                <div className={`${PANEL_CLASS} p-4 sm:p-5 xl:max-h-[calc(100vh-18rem)] xl:overflow-y-auto`}>
+                    <div className="mb-3 flex items-end justify-between gap-2">
+                        <div>
+                            <h3 className={SECTION_TITLE_CLASS}>이행점검 기록 ({sessions.length}건)</h3>
+                            <p className={`${SECTION_SUBTEXT_CLASS} mt-0.5`}>최근 등록된 이행점검 이력과 미이행 항목을 확인합니다.</p>
+                        </div>
+                    </div>
+                    <details className="mb-3 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                        <summary className="cursor-pointer text-[11px] font-black text-slate-600 dark:text-slate-300 select-none">
+                            이력 판독 기준 펼치기
+                        </summary>
+                        <div className="mt-2">
+                            <InterpretationCardGrid
+                                items={riskHistoryInterpretationCards}
+                                className="grid grid-cols-1 gap-2.5"
+                                cardClassName="rounded-2xl border p-3.5"
+                            />
+                        </div>
+                    </details>
+                    {sessions.length > 0 ? (
+                        <div className="space-y-3">
                             {sessions.slice(0, 10).map(s => {
                                 const nc = s.items.filter(it => it.status === 'non-compliant').length;
                                 const pt = s.items.filter(it => it.status === 'partial').length;
                                 const ok = s.items.filter(it => it.status === 'compliant').length;
                                 return (
-                                    <div key={s.id} className="rounded-2xl border border-slate-200 p-4">
+                                    <div key={s.id} className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
                                         <div className="flex items-start justify-between gap-2">
                                             <div>
                                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className="text-sm font-black text-slate-800">{s.jobField}</span>
-                                                    {s.teamLeader && <span className="text-xs text-slate-500">· {s.teamLeader}</span>}
+                                                    <span className="text-sm font-black text-slate-800 dark:text-slate-100">{s.jobField}</span>
+                                                    {s.teamLeader && <span className="text-xs text-slate-500 dark:text-slate-400">· {s.teamLeader}</span>}
                                                     <span className="text-xs text-slate-400">{s.date}</span>
                                                     {s.checkerName && <span className="text-xs text-slate-400">· {s.checkerName}</span>}
                                                 </div>
@@ -627,9 +676,16 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
                                 );
                             })}
                         </div>
-                    </div>
-                )}
-            </div>{/* ── end 우: 이전기록 패널 ── */}
+                    ) : (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/80 px-4 py-7 text-center dark:border-slate-700 dark:bg-slate-800/50">
+                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">아직 저장된 이행점검 기록이 없습니다.</p>
+                            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                좌측 체크리스트를 확인한 뒤 기록을 저장하면 최근 10건 이력이 이곳에 누적됩니다.
+                            </p>
+                        </div>
+                    )}
+                </div>
+            </div>{/* ── end 우: 실시간 요약 & 이전기록 패널 ── */}
         </div>
     );
 };
@@ -846,7 +902,7 @@ const BehaviorCoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOp
                     <div className="mb-4 flex flex-col gap-3">
                         <div>
                             <h3 className={SECTION_TITLE_CLASS}>관찰 대상 근로자</h3>
-                            <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>검색, 공종, 팀 기준을 한 줄 흐름으로 정리해 목록 가독성을 높였습니다.</p>
+                            <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>이름·공종·팀으로 대상을 좁혀 일괄 선택합니다.</p>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="이름·팀·공종 검색"
@@ -883,23 +939,28 @@ const BehaviorCoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOp
                     </div>
                 </div>
 
-                <div className="mt-5">
-                    <InterpretationCardGrid
-                        items={behaviorInterpretationCards}
-                        className="grid grid-cols-1 gap-3"
-                        cardClassName="rounded-2xl border p-4"
-                    />
-                </div>
+                <details className="mt-4 rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        관찰 판단 기준 펼치기 ({BEHAVIOR_PRESETS.length}개 항목)
+                    </summary>
+                    <div className="mt-3">
+                        <InterpretationCardGrid
+                            items={behaviorInterpretationCards}
+                            className="grid grid-cols-1 gap-3"
+                            cardClassName="rounded-2xl border p-4"
+                        />
+                    </div>
+                </details>
 
             </div>{/* ── end 좌: 근로자 선택 ── */}
 
             {/* ── 우: 관찰·코칭 폼 ── */}
-            <div className="space-y-5 mt-4 xl:mt-0">
+            <div className="space-y-4 mt-4 xl:mt-0">
                 {/* 불안전행동 유형 */}
                 <div className={`${PANEL_CLASS} p-4 sm:p-5`}>
-                    <div className="mb-4">
+                    <div className="mb-3">
                         <h3 className={SECTION_TITLE_CLASS}>불안전행동 유형</h3>
-                        <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>버튼 높이와 열 개수를 재정렬해 긴 항목도 안정적으로 보이도록 조정했습니다.</p>
+                        <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>관찰된 불안전행동 유형을 선택합니다.</p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2.5">
                         {BEHAVIOR_PRESETS.map(p => (
@@ -965,11 +1026,18 @@ const BehaviorCoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOp
                             {coaching ? 'ON' : 'OFF'}
                         </button>
                     </div>
-                    <InterpretationCardGrid
-                        items={coachingInterpretationCards}
-                        className="grid grid-cols-1 xl:grid-cols-3 gap-3"
-                        cardClassName="rounded-2xl border p-4"
-                    />
+                    <details className="rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                        <summary className="cursor-pointer text-[11px] font-black text-slate-600 dark:text-slate-300 select-none">
+                            코칭 입력 판단 기준 펼치기
+                        </summary>
+                        <div className="mt-2">
+                            <InterpretationCardGrid
+                                items={coachingInterpretationCards}
+                                className="grid grid-cols-1 xl:grid-cols-3 gap-3"
+                                cardClassName="rounded-2xl border p-3.5"
+                            />
+                        </div>
+                    </details>
                     {coaching && (
                         <>
                             <div>
@@ -1580,7 +1648,7 @@ const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; wo
             <div className={`${PANEL_CLASS} p-4 sm:p-5 xl:sticky xl:top-4`}>
                 <div className="mb-4">
                     <h3 className={SECTION_TITLE_CLASS}>이행 현황 요약</h3>
-                    <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>좌측 요약 카드의 크기와 글자 단계를 통일해 주요 지표를 한눈에 비교할 수 있게 했습니다.</p>
+                    <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>월별 이행점검 횟수, 이행률, 미결 지적 건수를 요약합니다.</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="rounded-2xl bg-indigo-50 border border-indigo-100 p-4 text-center">
@@ -1630,10 +1698,17 @@ const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[]; wo
                     </button>
                 </div>
 
-                <InterpretationCardGrid
-                    items={reviewInterpretationCards}
-                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
-                />
+                <details className="mb-4 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        판정 해석 기준 펼치기 (신호등 분류 안내)
+                    </summary>
+                    <div className="mt-2.5">
+                        <InterpretationCardGrid
+                            items={reviewInterpretationCards}
+                            cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
+                        />
+                    </div>
+                </details>
 
                 {isDevMode && (
                     <>

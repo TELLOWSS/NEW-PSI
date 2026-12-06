@@ -203,7 +203,13 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         const educationHubSrc = readSource('components/workspaces/UnifiedEducationHub.tsx');
         expect(sidebarSource).toContain('© 2026 PSI');
         expect(shouldShowPageHeader('settings')).toBe(false);
+        expect(shouldShowPageHeader('safety-behavior-management')).toBe(false);
         expect(educationHubSrc).toContain('embeddedInHub={true}');
         expect(inspectionHubSrc).toMatch(/<FieldSafetyComplianceHub[\s\S]*?embeddedInHub=\{true\}/);
+
+        const behaviorSrc = readSource('pages/SafetyBehaviorManagement.tsx');
+        expect(behaviorSrc).toContain('psi-glass-hub');
+        expect(behaviorSrc).toContain('xl:grid-cols-');
+        expect(behaviorSrc).not.toContain('Harness priority');
     });
 });

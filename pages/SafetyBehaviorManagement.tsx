@@ -457,63 +457,66 @@ const ObserveTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }>
         }
     };
 
+    const trades = useMemo(() => [...new Set(workers.map(w => w.trade).filter(Boolean))], [workers]);
+    const teams = useMemo(() => [...new Set(workers.map(w => w.team).filter(Boolean))], [workers]);
+
     return (
-        <div className="space-y-5">
-            <InterpretationCardGrid
-                items={observeInterpretationCards}
-                className="grid-cols-1 xl:grid-cols-3"
-                cardClassName="border-slate-200 bg-slate-50"
-                eyebrowClassName="text-slate-500"
-                titleClassName="text-slate-900"
-                descriptionClassName="text-slate-600"
-            />
-            {/* 근로자 선택 + 필터/검색 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-3">
-                    <div className="flex flex-col gap-1">
-                        <h3 className="font-bold text-slate-800 text-sm">근로자 선택</h3>
-                        <div className="flex gap-2 mt-1">
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                placeholder="이름, 팀, 공종, 관리 식별 검색"
-                                className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                                style={{ minWidth: 120 }}
-                            />
-                            <select
-                                value={filterTrade}
-                                onChange={e => setFilterTrade(e.target.value)}
-                                className="text-xs border border-slate-200 rounded-lg px-2 py-1"
-                            >
-                                <option value="전체">공종 전체</option>
-                                {[...new Set(workers.map(w => w.trade).filter(Boolean))].map(trade => (
-                                    <option key={trade} value={trade as string}>{trade}</option>
-                                ))}
-                            </select>
-                            <select
-                                value={filterTeam}
-                                onChange={e => setFilterTeam(e.target.value)}
-                                className="text-xs border border-slate-200 rounded-lg px-2 py-1"
-                            >
-                                <option value="전체">팀 전체</option>
-                                {[...new Set(workers.map(w => w.team).filter(Boolean))].map(team => (
-                                    <option key={team} value={team as string}>{team}</option>
-                                ))}
-                            </select>
-                        </div>
+        <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.15fr)] xl:gap-4 xl:items-start">
+            {/* 좌: 관찰 대상 근로자 (Sticky Workbench Column) */}
+            <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm backdrop-blur xl:sticky xl:top-4 dark:border-slate-700/80 dark:bg-slate-900/85">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">1. 관찰 대상 근로자</h3>
+                        <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            공종·팀으로 대상을 좁혀 일괄 선택합니다.
+                        </p>
                     </div>
-                    <button
-                        onClick={toggleAll}
-                        disabled={filteredWorkers.length === 0}
-                        className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold"
-                    >
-                        {allFilteredWorkersSelected ? '현재 결과 전체 해제' : '현재 결과 전체 선택'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200">
+                            선택 {selectedWorkers.size}명
+                        </span>
+                        <button
+                            type="button"
+                            onClick={toggleAll}
+                            disabled={filteredWorkers.length === 0}
+                            className="rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800 disabled:opacity-40 dark:text-indigo-300 dark:hover:bg-slate-800"
+                        >
+                            {allFilteredWorkersSelected ? '전체 해제' : '전체 선택'}
+                        </button>
+                    </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="mb-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                        type="text"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                        placeholder="이름, 팀, 공종, 식별 검색"
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                    <select
+                        value={filterTrade}
+                        onChange={e => setFilterTrade(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                        <option value="전체">공종 전체</option>
+                        {trades.map(trade => (
+                            <option key={trade} value={trade as string}>{trade}</option>
+                        ))}
+                    </select>
+                    <select
+                        value={filterTeam}
+                        onChange={e => setFilterTeam(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                        <option value="전체">팀 전체</option>
+                        {teams.map(team => (
+                            <option key={team} value={team as string}>{team}</option>
+                        ))}
+                    </select>
+                </div>
+                <div className="max-h-[460px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-2">
                     {filteredWorkers.length === 0 ? (
-                        <div className="col-span-2 sm:col-span-3 text-xs text-slate-400 py-4 text-center">
+                        <div className="col-span-full rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-6 text-center text-xs font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
                             {workers.length === 0
                                 ? '등록된 실제 근로자가 없습니다. 근로자 관리에서 대상을 먼저 등록해 주세요.'
                                 : '검색/필터 결과가 없습니다.'}
@@ -521,114 +524,131 @@ const ObserveTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }>
                     ) : filteredWorkers.map((w) => (
                         <label
                             key={w.id}
-                            className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-all select-none
+                            className={`flex items-center gap-2 rounded-xl border p-2.5 cursor-pointer transition-all select-none
                                 ${selectedWorkers.has(w.id)
-                                    ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
-                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300'
+                                    ? 'border-indigo-400 bg-indigo-50/90 text-indigo-900 shadow-sm dark:border-indigo-500 dark:bg-indigo-950/60 dark:text-indigo-100'
+                                    : 'border-slate-200 bg-slate-50/80 text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200'
                                 }`}
                         >
                             <input
                                 type="checkbox"
-                                className="w-4 h-4 accent-indigo-600"
+                                className="h-4 w-4 accent-indigo-600"
                                 checked={selectedWorkers.has(w.id)}
                                 onChange={() => toggleWorker(w.id)}
                             />
-                            <span className="text-xs font-semibold">{w.label}</span>
+                            <span className="text-xs font-semibold leading-snug">{w.label}</span>
                         </label>
                     ))}
                 </div>
             </div>
 
-            {/* 불안전행동 유형 선택 (프리셋) */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <h3 className="font-bold text-slate-800 text-sm mb-3">불안전행동 유형</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {UNSAFE_BEHAVIOR_PRESETS.map((preset) => (
+            {/* 우: 불안전행동·심각도·코칭 통합 입력 패널 */}
+            <div className="space-y-4">
+                <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm backdrop-blur dark:border-slate-700/80 dark:bg-slate-900/85">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">2. 불안전행동 유형 및 심각도</h3>
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="심각도 선택">
+                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">심각도</span>
+                            {SEVERITY_PRESETS.map((s) => (
+                                <button
+                                    key={s.value}
+                                    type="button"
+                                    onClick={() => setSeverity(s.value)}
+                                    className={`text-[11px] font-bold py-1 px-2.5 rounded-full border transition-all
+                                        ${severity === s.value
+                                            ? s.color + ' ring-2 ring-offset-1 ring-current'
+                                            : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                                        }`}
+                                >
+                                    {s.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                        {UNSAFE_BEHAVIOR_PRESETS.map((preset) => (
+                            <button
+                                key={preset}
+                                type="button"
+                                onClick={() => setBehaviorPreset(preset === behaviorPreset ? null : preset)}
+                                className={`min-h-[42px] text-xs font-semibold py-2 px-3 rounded-xl border transition-all text-left
+                                    ${behaviorPreset === preset
+                                        ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                        : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-rose-300 hover:bg-rose-50 dark:bg-slate-800/70 dark:text-slate-200 dark:border-slate-700'
+                                    }`}
+                            >
+                                {preset}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm backdrop-blur space-y-3.5 dark:border-slate-700/80 dark:bg-slate-900/85">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">3. 관찰자 · 증빙 메모 & 코칭 동시 등록</h3>
                         <button
-                            key={preset}
-                            onClick={() => setBehaviorPreset(preset === behaviorPreset ? null : preset)}
-                            className={`text-xs font-semibold py-2 px-3 rounded-lg border transition-all text-left
-                                ${behaviorPreset === preset
-                                    ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                                    : 'bg-white text-slate-600 border-slate-200 hover:border-rose-300 hover:bg-rose-50'
-                                }`}
+                            type="button"
+                            onClick={() => setIncludeCoaching((prev) => !prev)}
+                            className={`px-3 py-1 rounded-full text-xs font-bold border transition-all ${includeCoaching ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-700' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'}`}
                         >
-                            {preset}
+                            코칭 동시 등록 {includeCoaching ? 'ON' : 'OFF'}
                         </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* 심각도 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-                <h3 className="font-bold text-slate-800 text-sm mb-3">심각도</h3>
-                <div className="flex flex-wrap gap-2">
-                    {SEVERITY_PRESETS.map((s) => (
-                        <button
-                            key={s.value}
-                            onClick={() => setSeverity(s.value)}
-                            className={`text-xs font-bold py-1.5 px-3 rounded-full border transition-all
-                                ${severity === s.value
-                                    ? s.color + ' ring-2 ring-offset-1 ring-current'
-                                    : 'bg-slate-50 text-slate-500 border-slate-200'
-                                }`}
-                        >
-                            {s.label}
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* 부가 정보 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">관찰자 이름</label>
-                    <input
-                        type="text"
-                        value={observerName}
-                        onChange={(e) => setObserverName(e.target.value)}
-                        placeholder="관리감독자 이름 (선택)"
-                        className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                    />
-                </div>
-                <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">증빙 메모</label>
-                    <textarea
-                        value={evidenceNote}
-                        onChange={(e) => setEvidenceNote(e.target.value)}
-                        placeholder="현장 상황 간략 기록 (선택)"
-                        rows={2}
-                        className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"
-                    />
-                </div>
-            </div>
-
-            {/* 코칭 동시 등록 */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
-                <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-slate-800 text-sm">코칭 조치 동시 등록</h3>
-                    <button
-                        type="button"
-                        onClick={() => setIncludeCoaching((prev) => !prev)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${includeCoaching ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}
-                    >
-                        {includeCoaching ? 'ON' : 'OFF'}
-                    </button>
-                </div>
-
-                {includeCoaching && (
-                    <>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <h4 className="font-bold text-slate-700 text-xs mb-2">조치 유형</h4>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">관찰자 이름</label>
+                            <input
+                                type="text"
+                                value={observerName}
+                                onChange={(e) => setObserverName(e.target.value)}
+                                placeholder="관리감독자 이름 (선택)"
+                                className="w-full text-sm border border-slate-200 bg-white rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">증빙 메모</label>
+                            <input
+                                type="text"
+                                value={evidenceNote}
+                                onChange={(e) => setEvidenceNote(e.target.value)}
+                                placeholder="현장 상황 간략 기록 (선택)"
+                                className="w-full text-sm border border-slate-200 bg-white rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                        </div>
+                    </div>
+
+                    {includeCoaching && (
+                        <div className="space-y-3 border-t border-slate-200/80 pt-3 dark:border-slate-700/80">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="font-bold text-slate-700 dark:text-slate-200 text-xs">조치 유형 선택</h4>
+                                <div className="flex items-center gap-1.5" role="group" aria-label="사후조치 결과 선택">
+                                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">사후조치</span>
+                                    {FOLLOWUP_PRESETS.map((f) => (
+                                        <button
+                                            key={f.value}
+                                            type="button"
+                                            onClick={() => setFollowupResult(f.value)}
+                                            className={`text-[11px] font-bold py-1 px-2.5 rounded-lg border transition-all
+                                                ${followupResult === f.value
+                                                    ? f.color + ' ring-2 ring-offset-1 ring-current'
+                                                    : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                                                }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                                 {COACHING_ACTION_PRESETS.map((a) => (
                                     <button
                                         key={a.value}
+                                        type="button"
                                         onClick={() => setActionType(a.value === actionType ? null : a.value)}
-                                        className={`flex items-center gap-2 text-xs font-semibold py-2 px-3 rounded-lg border transition-all
+                                        className={`flex items-center gap-2 text-xs font-semibold py-2 px-3 rounded-xl border transition-all
                                             ${actionType === a.value
                                                 ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50'
+                                                : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 dark:bg-slate-800/70 dark:text-slate-200 dark:border-slate-700'
                                             }`}
                                     >
                                         <span>{a.icon}</span>
@@ -636,70 +656,66 @@ const ObserveTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }>
                                     </button>
                                 ))}
                             </div>
-                        </div>
-
-                        <div>
-                            <h4 className="font-bold text-slate-700 text-xs mb-2">사후조치 결과</h4>
-                            <div className="flex gap-2">
-                                {FOLLOWUP_PRESETS.map((f) => (
-                                    <button
-                                        key={f.value}
-                                        onClick={() => setFollowupResult(f.value)}
-                                        className={`flex-1 text-xs font-bold py-2 px-2 rounded-lg border transition-all
-                                            ${followupResult === f.value
-                                                ? f.color + ' ring-2 ring-offset-1 ring-current'
-                                                : 'bg-slate-50 text-slate-500 border-slate-200'
-                                            }`}
-                                    >
-                                        {f.label}
-                                    </button>
-                                ))}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">코치 이름</label>
+                                    <input
+                                        type="text"
+                                        value={coachName}
+                                        onChange={(e) => setCoachName(e.target.value)}
+                                        placeholder="담당 관리감독자 (선택)"
+                                        className="w-full text-sm border border-slate-200 bg-white rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">조치 내용 메모</label>
+                                    <input
+                                        type="text"
+                                        value={actionDetail}
+                                        onChange={(e) => setActionDetail(e.target.value)}
+                                        placeholder="코칭 내용 간략 기록 (선택)"
+                                        className="w-full text-sm border border-slate-200 bg-white rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                    />
+                                </div>
                             </div>
                         </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-600 mb-1">코치 이름</label>
-                                <input
-                                    type="text"
-                                    value={coachName}
-                                    onChange={(e) => setCoachName(e.target.value)}
-                                    placeholder="담당 관리감독자 (선택)"
-                                    className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-slate-600 mb-1">조치 내용 메모</label>
-                                <input
-                                    type="text"
-                                    value={actionDetail}
-                                    onChange={(e) => setActionDetail(e.target.value)}
-                                    placeholder="코칭 내용 간략 기록 (선택)"
-                                    className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                />
-                            </div>
-                        </div>
-                    </>
-                )}
-            </div>
-
-            {/* 제출 버튼 */}
-            <button
-                onClick={handleSubmit}
-                disabled={submitting || workers.length === 0 || selectedWorkers.size === 0 || !behaviorPreset || (includeCoaching && !actionType)}
-                className="w-full py-3 rounded-xl font-bold text-sm transition-all
-                    bg-rose-600 text-white hover:bg-rose-700 active:scale-95
-                    disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
-            >
-                {submitting ? '통합 등록 중...' : `점검+코칭 통합 등록 (${selectedWorkers.size}명 / 1회 호출)`}
-            </button>
-
-            {result && (
-                <div className={`rounded-xl p-3 text-sm font-semibold text-center
-                    ${result.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                    {result.ok ? '✅ ' : '❌ '}{result.message}
+                    )}
                 </div>
-            )}
+
+                <button
+                    type="button"
+                    onClick={handleSubmit}
+                    disabled={submitting || workers.length === 0 || selectedWorkers.size === 0 || !behaviorPreset || (includeCoaching && !actionType)}
+                    className="w-full py-3.5 rounded-2xl font-bold text-sm transition-all
+                        bg-rose-600 text-white hover:bg-rose-700 active:scale-95 shadow-sm
+                        disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                >
+                    {submitting ? '통합 등록 중...' : `점검+코칭 통합 등록 (${selectedWorkers.size}명 / 1회 호출)`}
+                </button>
+
+                {result && (
+                    <div className={`rounded-2xl p-3 text-sm font-semibold text-center border
+                        ${result.ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+                        {result.ok ? '✅ ' : '❌ '}{result.message}
+                    </div>
+                )}
+
+                <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        입력 기준 · 관찰 판단 안내 펼치기
+                    </summary>
+                    <div className="mt-3">
+                        <InterpretationCardGrid
+                            items={observeInterpretationCards}
+                            className="grid-cols-1 xl:grid-cols-3"
+                            cardClassName="border-slate-200 bg-slate-50"
+                            eyebrowClassName="text-slate-500"
+                            titleClassName="text-slate-900"
+                            descriptionClassName="text-slate-600"
+                        />
+                    </div>
+                </details>
+            </div>
         </div>
     );
 };
@@ -996,134 +1012,145 @@ const ReviewTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }> 
     }, [assessmentMonth, reviews.length, summary.green, summary.red, summary.yellow]);
 
     return (
-        <div className="space-y-5">
-            <InterpretationCardGrid
-                items={reviewInterpretationCards}
-                className="grid-cols-1 xl:grid-cols-3"
-                cardClassName="border-slate-200 bg-slate-50"
-                eyebrowClassName="text-slate-500"
-                titleClassName="text-slate-900"
-                descriptionClassName="text-slate-600"
-            />
-            {/* 실행 버튼 */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h3 className="font-bold text-slate-800 text-sm">
-                        {assessmentMonth} 무결성 자동 판정
-                    </h3>
-                    {lastEvaluated && (
-                        <p className="text-xs text-slate-400 mt-0.5">최종 실행: {lastEvaluated}</p>
-                    )}
+        <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[340px_minmax(0,1fr)] xl:gap-4 xl:items-start">
+            {/* 좌: 판정 실행 및 신호등 요약 */}
+            <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm backdrop-blur xl:sticky xl:top-4 dark:border-slate-700/80 dark:bg-slate-900/85">
+                <div className="flex items-start justify-between gap-2">
+                    <div>
+                        <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                            {assessmentMonth} 무결성 자동 판정
+                        </h3>
+                        <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            {lastEvaluated ? `최종 실행: ${lastEvaluated}` : '관찰·코칭·사후조치 폐루프를 집계합니다.'}
+                        </p>
+                    </div>
                 </div>
+
                 <button
+                    type="button"
                     onClick={runEvaluation}
                     disabled={loading || workers.length === 0}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 active:scale-95 disabled:opacity-50 transition-all"
+                    className="w-full px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 active:scale-95 disabled:opacity-50 transition-all"
                 >
                     {loading ? '판정 중...' : '자동 판정 실행'}
                 </button>
-            </div>
 
-            {error && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 font-semibold">
-                    ❌ {error}
-                </div>
-            )}
-
-            {/* 요약 트래픽라이트 카드 */}
-            {reviews.length > 0 && (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2">
                     {[
-                        { key: 'green', label: TRAFFIC_LIGHT_BRAND_LABELS.green, icon: '🟢', count: summary.green, bg: 'bg-emerald-50 border-emerald-200', text: 'text-emerald-700' },
-                        { key: 'yellow', label: TRAFFIC_LIGHT_BRAND_LABELS.yellow, icon: '🟡', count: summary.yellow, bg: 'bg-amber-50 border-amber-200', text: 'text-amber-700' },
-                        { key: 'red', label: TRAFFIC_LIGHT_BRAND_LABELS.red, icon: '🔴', count: summary.red, bg: 'bg-red-50 border-red-200', text: 'text-red-700' },
+                        { key: 'green', label: TRAFFIC_LIGHT_BRAND_LABELS.green, icon: '🟢', count: summary.green, bg: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-700/50', text: 'text-emerald-700 dark:text-emerald-300' },
+                        { key: 'yellow', label: TRAFFIC_LIGHT_BRAND_LABELS.yellow, icon: '🟡', count: summary.yellow, bg: 'bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-700/50', text: 'text-amber-700 dark:text-amber-300' },
+                        { key: 'red', label: TRAFFIC_LIGHT_BRAND_LABELS.red, icon: '🔴', count: summary.red, bg: 'bg-red-50 border-red-200 dark:bg-red-950/40 dark:border-red-700/50', text: 'text-red-700 dark:text-red-300' },
                     ].map((s) => (
-                        <div key={s.key} className={`${s.bg} border rounded-xl p-3 text-center`}>
-                            <div className="text-2xl mb-1">{s.icon}</div>
-                            <div className={`text-2xl font-black ${s.text}`}>{s.count}</div>
-                            <div className={`text-xs font-bold ${s.text}`}>{s.label}</div>
+                        <div key={s.key} className={`${s.bg} border rounded-xl p-2.5 text-center`}>
+                            <div className="text-lg">{s.icon}</div>
+                            <div className={`text-xl font-black ${s.text}`}>{s.count}</div>
+                            <div className={`text-[11px] font-bold ${s.text}`}>{s.label}</div>
                         </div>
                     ))}
                 </div>
-            )}
 
-            {/* 근로자별 결과 테이블 */}
-            {reviews.length > 0 ? (
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <table className="w-full text-sm">
-                        <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                                <th className="text-left text-xs font-bold text-slate-500 py-2 px-3">근로자</th>
-                                <th className="text-center text-xs font-bold text-slate-500 py-2 px-2">점수</th>
-                                <th className="text-center text-xs font-bold text-slate-500 py-2 px-2">상태</th>
-                                <th className="text-left text-xs font-bold text-slate-500 py-2 px-3">사유</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {reviews.map((row, idx) => {
-                                const cfg = trafficLightConfig(row.traffic_light);
-                                return (
-                                    <tr
-                                        key={row.worker_id}
-                                        className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}
-                                    >
-                                        <td className="py-2.5 px-3 font-semibold text-slate-800">
-                                            {row.worker_name}
-                                        </td>
-                                        <td className="py-2.5 px-2 text-center">
-                                            <span className={`text-xs font-black ${
-                                                row.computed_score >= 80 ? 'text-emerald-600' :
-                                                row.computed_score >= 60 ? 'text-amber-600' : 'text-red-600'
-                                            }`}>
-                                                {row.computed_score}
-                                            </span>
-                                        </td>
-                                        <td className="py-2.5 px-2 text-center">
-                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-                                                <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                                                {row.integrity_status}
-                                            </span>
-                                        </td>
-                                        <td className="py-2.5 px-3">
-                                            {row.integrity_reason_codes.length > 0 ? (
-                                                <div className="flex flex-wrap gap-1">
-                                                    {row.integrity_reason_codes.map((code) => (
-                                                        <span
-                                                            key={code}
-                                                            className="text-[10px] bg-slate-100 text-slate-500 rounded px-1.5 py-0.5 font-medium"
-                                                        >
-                                                            {reasonCodeToKo(code)}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <span className="text-[10px] text-emerald-500 font-semibold">이상없음</span>
-                                            )}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
-            ) : workers.length === 0 ? (
-                <div className="bg-slate-50 rounded-xl border border-dashed border-slate-300 p-8 text-center">
-                    <p className="text-sm text-slate-400 font-medium">
-                        등록된 실제 근로자가 없습니다. 근로자 관리에서 대상을 등록한 뒤 자동 판정을 실행해 주세요.
-                    </p>
-                </div>
-            ) : !loading ? (
-                <div className="bg-slate-50 rounded-xl border border-dashed border-slate-300 p-8 text-center">
-                    <p className="text-sm text-slate-400 font-medium">
-                        「자동 판정 실행」 버튼을 눌러 근로자별 무결성을 평가하세요.
-                    </p>
-                </div>
-            ) : (
-                <div className="bg-slate-50 rounded-xl p-8 text-center">
-                    <div className="animate-spin w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full mx-auto mb-3" />
-                    <p className="text-sm text-slate-400 font-medium">판정 결과를 가져오는 중...</p>
-                </div>
-            )}
+                <details className="rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                    <summary className="cursor-pointer text-[11px] font-black text-slate-600 dark:text-slate-300 select-none">
+                        판정 해석 기준 펼치기
+                    </summary>
+                    <div className="mt-2">
+                        <InterpretationCardGrid
+                            items={reviewInterpretationCards}
+                            className="grid-cols-1 gap-2.5"
+                            cardClassName="border-slate-200 bg-slate-50"
+                            eyebrowClassName="text-slate-500"
+                            titleClassName="text-slate-900"
+                            descriptionClassName="text-slate-600"
+                        />
+                    </div>
+                </details>
+            </div>
+
+            {/* 우: 근로자별 무결성 결과 테이블 */}
+            <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white/90 p-4 shadow-sm backdrop-blur dark:border-slate-700/80 dark:bg-slate-900/85">
+                {error && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 font-semibold dark:bg-red-950/50 dark:border-red-800 dark:text-red-200">
+                        ❌ {error}
+                    </div>
+                )}
+
+                {reviews.length > 0 ? (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                        <table className="w-full text-sm">
+                            <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-800 dark:border-slate-700">
+                                <tr>
+                                    <th className="text-left text-xs font-bold text-slate-500 dark:text-slate-300 py-2.5 px-3">근로자</th>
+                                    <th className="text-center text-xs font-bold text-slate-500 dark:text-slate-300 py-2.5 px-2">점수</th>
+                                    <th className="text-center text-xs font-bold text-slate-500 dark:text-slate-300 py-2.5 px-2">상태</th>
+                                    <th className="text-left text-xs font-bold text-slate-500 dark:text-slate-300 py-2.5 px-3">사유</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {reviews.map((row, idx) => {
+                                    const cfg = trafficLightConfig(row.traffic_light);
+                                    return (
+                                        <tr
+                                            key={row.worker_id}
+                                            className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-800/40'}
+                                        >
+                                            <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-100">
+                                                {row.worker_name}
+                                            </td>
+                                            <td className="py-2.5 px-2 text-center">
+                                                <span className={`text-xs font-black ${
+                                                    row.computed_score >= 80 ? 'text-emerald-600' :
+                                                    row.computed_score >= 60 ? 'text-amber-600' : 'text-red-600'
+                                                }`}>
+                                                    {row.computed_score}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 px-2 text-center">
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+                                                    {row.integrity_status}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 px-3">
+                                                {row.integrity_reason_codes.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {row.integrity_reason_codes.map((code) => (
+                                                            <span
+                                                                key={code}
+                                                                className="text-[10px] bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 rounded px-1.5 py-0.5 font-medium"
+                                                            >
+                                                                {reasonCodeToKo(code)}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-[10px] text-emerald-500 font-semibold">이상없음</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : workers.length === 0 ? (
+                    <div className="bg-slate-50 rounded-xl border border-dashed border-slate-300 p-10 text-center dark:bg-slate-800/50 dark:border-slate-700">
+                        <p className="text-sm text-slate-500 dark:text-slate-300 font-semibold">
+                            등록된 실제 근로자가 없습니다. 근로자 관리에서 대상을 등록한 뒤 자동 판정을 실행해 주세요.
+                        </p>
+                    </div>
+                ) : !loading ? (
+                    <div className="bg-slate-50 rounded-xl border border-dashed border-slate-300 p-10 text-center dark:bg-slate-800/50 dark:border-slate-700">
+                        <p className="text-sm text-slate-500 dark:text-slate-300 font-semibold">
+                            「자동 판정 실행」 버튼을 눌러 근로자별 무결성을 평가하세요.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="bg-slate-50 rounded-xl p-10 text-center dark:bg-slate-800/50">
+                        <div className="animate-spin w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full mx-auto mb-3" />
+                        <p className="text-sm text-slate-400 font-medium">판정 결과를 가져오는 중...</p>
+                    </div>
+                )}
+            </div>
         </div>
     );
 };
@@ -1217,12 +1244,12 @@ const SafetyBehaviorManagement: React.FC<SafetyBehaviorManagementProps> = ({ wor
     const mobilePriorityTab: Tab = harnessSummary.immediateAttention > 0 ? 'review' : 'observe';
 
     return (
-        <div className="p-4 sm:p-6 max-w-4xl mx-auto">
-            <div className="sm:hidden mb-4 rounded-2xl border border-slate-800 bg-slate-950 px-4 py-4 text-white">
+        <div className="psi-glass-hub mx-auto max-w-[1600px] space-y-4 p-4 sm:p-6">
+            <div className="sm:hidden rounded-2xl border border-slate-800 bg-slate-950 px-4 py-4 text-white">
                 <div className="flex items-center justify-between gap-3">
                     <div>
-                        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-300">6) 행동 패턴 분석</p>
-                        <h2 className="mt-1 text-lg font-black">불안전행동 관리</h2>
+                        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-indigo-300">안전조치 · 행동관찰</p>
+                        <h2 className="mt-1 text-lg font-black">안전조치 및 개선관리</h2>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-[10px] font-black ${mobileStatusBadge.tone}`}>
                         {mobileStatusBadge.label}
@@ -1239,7 +1266,7 @@ const SafetyBehaviorManagement: React.FC<SafetyBehaviorManagementProps> = ({ wor
                         <p className="text-sm font-black text-rose-300">{harnessSummary.immediateAttention}</p>
                     </div>
                     <div className="rounded-lg bg-slate-900 px-2 py-2">
-                        <p className="text-[10px] text-slate-400">관리자 검토 대기</p>
+                        <p className="text-[10px] text-slate-400">검토 대기</p>
                         <p className="text-sm font-black text-amber-300">{harnessSummary.approvalBacklog}</p>
                     </div>
                     <div className="rounded-lg bg-slate-900 px-2 py-2">
@@ -1266,89 +1293,113 @@ const SafetyBehaviorManagement: React.FC<SafetyBehaviorManagementProps> = ({ wor
                 </div>
             </div>
 
-            {/* 헤더 */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-                <div>
-                    <h1 className="text-xl font-black text-slate-900">현장 불안전행동 관리</h1>
-                    <p className="text-xs text-slate-400 mt-0.5 font-medium">
-                        점검+코칭 통합 등록(1회 호출) → 무결성 자동 판정 (폐루프 검증)
-                    </p>
+            {/* 통합 Glassmorphism 상단 바 + 탭 + 평가 월 */}
+            <header className="psi-glass-hub-bar no-print">
+                <div className="psi-glass-hub-title">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="psi-glass-hub-kicker">현장 안전조치 · 불안전행동 폐루프 관제</span>
+                        <span className="psi-storage-scope-pill">관찰 · 코칭 통합 · 무결성 판정</span>
+                    </div>
+                    <div>
+                        <h1 className="psi-glass-hub-heading">안전조치 및 개선관리</h1>
+                        <p className="psi-glass-hub-desc">
+                            불안전행동 관찰·코칭 통합 등록과 월별 무결성 자동 판정을 한 화면에서 처리합니다.
+                        </p>
+                    </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-slate-500">평가 월</span>
-                    <input
-                        type="month"
-                        value={assessmentMonth}
-                        onChange={(e) => setAssessmentMonth(e.target.value)}
-                        className="text-sm border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                    />
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="psi-glass-tabs" role="tablist" aria-label="안전조치 및 개선관리 영역">
+                        {tabs.map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === tab.id}
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`psi-glass-tab ${activeTab === tab.id ? 'is-active' : ''}`}
+                            >
+                                {tab.icon} {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                    <label className="flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+                        <span>평가 월</span>
+                        <input
+                            type="month"
+                            value={assessmentMonth}
+                            onChange={(e) => setAssessmentMonth(e.target.value)}
+                            className="bg-transparent text-xs font-extrabold focus:outline-none"
+                        />
+                    </label>
+                </div>
+            </header>
+
+            {/* 슬림 1행 4-KPI 스트립 */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2.5 flex items-center justify-between dark:border-slate-700 dark:bg-slate-900/75">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">관찰 대상</span>
+                    <strong className="text-lg font-black text-slate-900 dark:text-white">{workerOptions.length}명</strong>
+                </div>
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2.5 flex items-center justify-between dark:border-emerald-700/50 dark:bg-emerald-950/35">
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">저장 연결</span>
+                    <strong className="text-lg font-black text-emerald-800 dark:text-emerald-200">{harnessSummary.connected}명</strong>
+                </div>
+                <div className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between ${harnessSummary.approvalBacklog > 0 ? 'border-amber-200 bg-amber-50/80 dark:border-amber-700/50 dark:bg-amber-950/35' : 'border-slate-200/80 bg-white/85 dark:border-slate-700 dark:bg-slate-900/75'}`}>
+                    <span className={`text-xs font-bold ${harnessSummary.approvalBacklog > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-300'}`}>검토 대기</span>
+                    <strong className={`text-lg font-black ${harnessSummary.approvalBacklog > 0 ? 'text-amber-800 dark:text-amber-200' : 'text-slate-900 dark:text-white'}`}>{harnessSummary.approvalBacklog}명</strong>
+                </div>
+                <div className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between ${harnessSummary.immediateAttention > 0 ? 'border-rose-200 bg-rose-50/80 dark:border-rose-700/50 dark:bg-rose-950/35' : 'border-indigo-200/80 bg-indigo-50/70 dark:border-indigo-700/50 dark:bg-indigo-950/35'}`}>
+                    <span className={`text-xs font-bold ${harnessSummary.immediateAttention > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-indigo-700 dark:text-indigo-300'}`}>즉시 보호</span>
+                    <strong className={`text-lg font-black ${harnessSummary.immediateAttention > 0 ? 'text-rose-800 dark:text-rose-200' : 'text-indigo-800 dark:text-indigo-200'}`}>{harnessSummary.immediateAttention}명</strong>
                 </div>
             </div>
-
-            <InterpretationCardGrid
-                items={pageInterpretationCards}
-                className="mb-5 grid-cols-1 xl:grid-cols-3"
-                cardClassName="border-slate-200 bg-slate-50"
-                eyebrowClassName="text-slate-500"
-                titleClassName="text-slate-900"
-                descriptionClassName="text-slate-600"
-            />
-
-            <SummaryMetricGrid
-                items={harnessSummaryMetrics}
-                className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-                cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
-            />
 
             {workerOptions.length === 0 && (
-                <NoticeCallout
-                    variant="indigo"
-                    eyebrow="운영 대상 없음"
-                    title="등록된 실제 근로자가 없어 관찰·코칭·자동 판정을 실행할 수 없습니다."
-                    description="데모 대상은 운영/API 요청에 사용하지 않습니다. 근로자 관리에서 실제 근로자를 등록하면 이 화면의 대상 목록이 자동으로 활성화됩니다."
-                    className="mb-5 rounded-2xl border px-4 py-3 shadow-sm"
-                    bodyClassName="block"
-                    titleClassName="text-sm font-black"
-                    descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
-                />
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/80 px-4 py-2.5 text-xs font-semibold text-indigo-900 dark:border-indigo-700/60 dark:bg-indigo-950/45 dark:text-indigo-100">
+                    <span className="font-extrabold">등록된 실제 근로자가 없어 관찰·코칭·자동 판정을 실행할 수 없습니다.</span>
+                    <span className="text-indigo-700 dark:text-indigo-300">근로자 명부에서 대상을 등록하면 자동 활성화됩니다.</span>
+                </div>
             )}
 
-            {(harnessSummary.immediateAttention > 0 || harnessSummary.approvalBacklog > 0 || harnessSummary.fallback > 0) && (
-                <NoticeCallout
-                    variant={harnessSummary.immediateAttention > 0 ? 'rose' : harnessSummary.fallback > 0 ? 'amber' : 'indigo'}
-                    eyebrow="Harness priority"
-                    title={harnessSummary.immediateAttention > 0
-                        ? `불안전행동 관리 범위에서 즉시 관찰 보호 대상 ${harnessSummary.immediateAttention}명이 먼저 조치 완료되어야 합니다.`
-                        : harnessSummary.fallback > 0
-                            ? `로컬 보관 ${harnessSummary.fallback}명이 있어 관찰 기록과 저장 연동 점검을 함께 진행해야 합니다.`
-                            : `검토 대기 항목이 ${harnessSummary.approvalBacklog}명이 남아 있어 코칭 이후 결재 검토 순서를 먼저 정리해야 합니다.`}
-                    description={activeTab === 'observe'
-                    ? '관찰·코칭 입력이 많아도 안전 이행 승인 및 저장 흐름이 끊기면 보호 조치가 닫히지 않습니다. 입력 전에 현재 검토 대기 항목을 함께 확인해야 합니다.'
-                        : '무결성 판정 결과는 단독 점수로 끝나지 않고 이행 조치 승인 및 보완 흐름과 함께 닫혀야 실제 보호 루프가 완성됩니다.'}
-                    className="mb-5 rounded-2xl border px-4 py-3 shadow-sm"
-                    bodyClassName="block"
-                    titleClassName="text-sm font-black"
-                    descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
-                />
-            )}
-
-            {/* 탭 네비게이션 */}
-            <div className="flex gap-1 bg-slate-100 rounded-xl p-1 mb-5">
-                {tabs.map((tab) => (
-                    <button
-                        key={tab.id}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all
-                            ${activeTab === tab.id
-                                ? 'bg-white text-indigo-700 shadow-sm'
-                                : 'text-slate-500 hover:text-slate-700'
-                            }`}
-                    >
-                        <span>{tab.icon}</span>
-                        <span className="hidden sm:inline">{tab.label}</span>
-                    </button>
-                ))}
-            </div>
+            <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
+                <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                    운영 기준 · 폐루프 판단 안내 펼치기 ({pageInterpretationCards.length}개 기준)
+                </summary>
+                <div className="mt-3 space-y-3">
+                    <InterpretationCardGrid
+                        items={pageInterpretationCards}
+                        className="grid-cols-1 xl:grid-cols-3"
+                        cardClassName="border-slate-200 bg-slate-50"
+                        eyebrowClassName="text-slate-500"
+                        titleClassName="text-slate-900"
+                        descriptionClassName="text-slate-600"
+                    />
+                    <SummaryMetricGrid
+                        items={harnessSummaryMetrics}
+                        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                        cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
+                    />
+                    {(harnessSummary.immediateAttention > 0 || harnessSummary.approvalBacklog > 0 || harnessSummary.fallback > 0) && (
+                        <NoticeCallout
+                            variant={harnessSummary.immediateAttention > 0 ? 'rose' : harnessSummary.fallback > 0 ? 'amber' : 'indigo'}
+                            eyebrow="우선 보호 안내"
+                            title={harnessSummary.immediateAttention > 0
+                                ? `불안전행동 관리 범위에서 즉시 관찰 보호 대상 ${harnessSummary.immediateAttention}명이 먼저 조치 완료되어야 합니다.`
+                                : harnessSummary.fallback > 0
+                                    ? `로컬 보관 ${harnessSummary.fallback}명이 있어 관찰 기록과 저장 연동 점검을 함께 진행해야 합니다.`
+                                    : `검토 대기 항목이 ${harnessSummary.approvalBacklog}명이 남아 있어 코칭 이후 결재 검토 순서를 먼저 정리해야 합니다.`}
+                            description={activeTab === 'observe'
+                                ? '관찰·코칭 입력이 많아도 안전 이행 승인 및 저장 흐름이 끊기면 보호 조치가 닫히지 않습니다. 입력 전에 현재 검토 대기 항목을 함께 확인해야 합니다.'
+                                : '무결성 판정 결과는 단독 점수로 끝나지 않고 이행 조치 승인 및 보완 흐름과 함께 닫혀야 실제 보호 루프가 완성됩니다.'}
+                            className="rounded-2xl border px-4 py-3 shadow-sm"
+                            bodyClassName="block"
+                            titleClassName="text-sm font-black"
+                            descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
+                        />
+                    )}
+                </div>
+            </details>
 
             {/* 탭 콘텐츠 */}
             <div>
