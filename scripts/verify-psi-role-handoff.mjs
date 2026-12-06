@@ -120,6 +120,26 @@ try{
  await panel(field).getByLabel('우선도').selectOption('high');
  await panel(field).getByLabel('조치 기한').fill('2026-12-25');
  await note(field,'합성 최초 위험 근거');
+ const attachmentInput=panel(field).getByLabel(/사진·파일 원본/);
+ const attachmentPreview=panel(field).getByRole('region',{name:'선택한 첨부 확인',exact:true});
+ await attachmentInput.setInputFiles({name:'synthetic-preview.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaEgAAAFkAOGJwRomAAAAAElFTkSuQmCC','base64')});
+ const imagePreview=attachmentPreview.getByRole('img',{name:'제출 전 사진 미리보기',exact:true});
+ await imagePreview.waitFor();
+ await field.waitForFunction(()=>{const img=document.querySelector('img[alt="제출 전 사진 미리보기"]');return img?.naturalWidth>0&&img.src.startsWith('blob:');});
+ assert.equal(await attachmentPreview.getByText('synthetic-preview.png',{exact:true}).count(),1);
+ assert.equal(await getCase(),undefined,'preview makes no submission');
+ await attachmentPreview.getByRole('button',{name:'첨부 제거',exact:true}).click();
+ assert.equal(await attachmentPreview.count(),0);
+ assert.equal(await attachmentInput.inputValue(),'');
+ assert.equal(await panel(field).getByLabel('내용 또는 확인 근거').inputValue(),'합성 최초 위험 근거');
+ await attachmentInput.setInputFiles({name:'synthetic-preview.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test')});
+ await attachmentPreview.getByText('synthetic-preview.pdf',{exact:true}).waitFor();
+ assert.equal(await attachmentPreview.getByRole('img').count(),0,'PDF is never rendered inline');
+ await attachmentPreview.getByRole('button',{name:'첨부 제거',exact:true}).click();
+ await attachmentInput.setInputFiles({name:'synthetic-empty.png',mimeType:'image/png',buffer:Buffer.alloc(0)});
+ await panel(field).getByRole('alert').getByText(/비어 있는 파일/).waitFor();
+ assert.equal(await attachmentInput.inputValue(),'');
+
  field.once('dialog',d=>d.dismiss());
  await back(field).click();
  assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),title);
