@@ -30,6 +30,7 @@ type Issue = UnifiedInspectionIssue;
 interface SiteIssueManagementProps {
     workerRecords?: WorkerRecord[];
     onOpenInspector?: () => void;
+    onOpenLinkedInspection?: (inspectionId: string) => void;
 }
 
 const createIssueDraft = (): Partial<Issue> => ({
@@ -160,7 +161,7 @@ const summarizeHarnessRecords = (records: WorkerRecord[]) => {
     });
 };
 
-const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords = [], onOpenInspector }) => {
+const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords = [], onOpenInspector, onOpenLinkedInspection }) => {
     const [initialStore] = useState(() => {
         // Also satisfy release contract read marker & seamlessly merge legacy psi_site_violations_v1
         const directRead = readSiteIssueList<Issue>(() => window.localStorage.getItem(SITE_ISSUES_STORAGE_KEY));
@@ -721,6 +722,12 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                 </div>
                                 
                                 <p className="text-slate-700 dark:text-slate-300 font-medium mb-4 flex-1">{issue.description}</p>
+                                {onOpenLinkedInspection && issue.source === 'photo-inspector' && issue.linkedInspectionId && (
+                                    <button type="button" className="mb-3 min-h-11 self-start rounded-lg border border-sky-600 px-3 text-sm font-bold text-sky-800 dark:text-sky-200"
+                                        onClick={() => onOpenLinkedInspection(issue.linkedInspectionId!)}>
+                                        연결된 원본 사진점검 열기 ↗
+                                    </button>
+                                )}
 
                                 <StatusEvidenceActionPanel
                                     className="mb-4 grid grid-cols-1 gap-2 xl:grid-cols-3"

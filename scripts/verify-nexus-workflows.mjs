@@ -12,4 +12,5 @@ try {
   await run('scripts/verify-nexus-priority-browser.mjs');
   await run('scripts/verify-dashboard-nexus-entry.mjs');
   await run('scripts/verify-nexus-flags-browser.mjs');
+  await run('scripts/verify-nexus-navigation.mjs');
 } finally { await server.close(); }

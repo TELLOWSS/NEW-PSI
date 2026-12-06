@@ -11493,3 +11493,131 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
     white-space: normal;
   }
 }
+
+/* Globe handoff: only the visible control is interactive; dragging the globe is still supported. */
+.safety-nexus .nexus-core-entry {
+  pointer-events: auto;
+  cursor: pointer;
+  min-height: 48px;
+  padding: 7px 10px;
+  z-index: 3;
+  border: 1px solid #e9bf7bba;
+  border-radius: 14px;
+  background: #142130f2;
+}
+
+.safety-nexus .nexus-core-entry small {
+  color: #ffe5b0;
+  opacity: 1;
+  font-size: 10px;
+  letter-spacing: .03em;
+  text-indent: 0;
+}
+
+.safety-nexus .nexus-core-entry:focus-visible,
+.safety-nexus .nexus-node:focus-visible,
+.safety-nexus .nexus-back-sphere:focus-visible {
+  outline: 2px solid #58dcfa;
+  outline-offset: 3px;
+}
+
+#nexus-closed-loop-workbench,
+#nexus-sphere-view {
+  scroll-margin-block-start: 12px;
+}
+
+.safety-nexus .nexus-back-sphere {
+  min-height: 44px;
+  padding: 0 14px;
+  margin: 0 0 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+}
+
+.safety-nexus .nexus-sphere-help {
+  margin: 0;
+  padding: 9px 12px;
+  color: var(--nexus-text, inherit);
+  font-size: .8rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 700px) {
+  .safety-nexus .nexus-stage .nexus-node:not(:hover):not(:focus-visible) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .safety-nexus[data-workspace-role="field"] #nexus-closed-loop-workbench,
+  .safety-nexus[data-workspace-role="field"] #nexus-sphere-view {
+    scroll-margin-block-end: 7rem;
+  }
+}
+
+/* The compact 2D view is an actionable list for every layer, not five hard-coded orbit positions. */
+.safety-nexus .nexus-stage.is-flat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-content: start;
+  gap: 8px;
+  height: auto;
+  min-height: 0;
+  padding: 12px;
+  touch-action: auto;
+}
+
+.safety-nexus .nexus-stage.is-flat::before,
+.safety-nexus .nexus-stage.is-flat::after,
+.safety-nexus .nexus-stage.is-flat .nexus-crosshair {
+  display: none;
+}
+
+.safety-nexus .nexus-stage.is-flat .nexus-node {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  min-height: 44px;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transform: none;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.safety-nexus .nexus-stage.is-flat .nexus-node .nexus-node-label-wrap,
+.safety-nexus .nexus-stage.is-flat .nexus-node .nexus-node-glyph {
+  display: inline-flex;
+}
+
+/* On a narrow orb the full selected pill can cover an adjacent point.
+   Keep every 3D beacon's footprint stable; the title is in its dock and detail panel. */
+@media (max-width: 700px) {
+  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node,
+  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node.selected {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 44px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node .nexus-node-glyph,
+  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node .nexus-node-label-wrap {
+    display: none;
+  }
+
+  .safety-nexus .nexus-stage:not(.is-flat) .nexus-node b {
+    margin: 0;
+    font-size: 11px;
+  }
+}

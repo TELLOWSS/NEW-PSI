@@ -647,3 +647,50 @@ export const projectConstellationToStage = (
     edges,
   };
 };
+
+/** Separate touch targets that project to the same part of a small globe.
+ * Only the labeled endpoints move; their leaders still indicate the original 3D anchors.
+ */
+export function spaceMobileNexusNodes(
+  nodes: readonly NexusProjectedNode[],
+  width: number,
+  height: number,
+  activeIndex: number,
+): NexusProjectedNode[] {
+  if (width < 220 || height < 240) return [...nodes];
+  const spacing = 50; // 44px physical hit target, with a gap.
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const used: Array<{ x: number; y: number }> = [];
+  const out = [...nodes];
+  const order = nodes.map((_, i) => i).sort((a, b) =>
+    Number(b === activeIndex) - Number(a === activeIndex) || nodes[b].depthZ - nodes[a].depthZ,
+  );
+  for (const index of order) {
+    const node = nodes[index];
+    const x0 = width * node.leftPct / 100;
+    const y0 = height * node.topPct / 100;
+    let best: { x: number; y: number; delta: number } | undefined;
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const x = Math.max(27, Math.min(width - 27, x0 + dx * spacing));
+        const y = Math.max(40, Math.min(height - 35, y0 + dy * spacing));
+        const delta = (x - x0) ** 2 + (y - y0) ** 2;
+        if (best && delta >= best.delta) continue;
+        if (Math.abs(x - centerX) < 85 && Math.abs(y - centerY) < 51) continue;
+        if (used.some(point => Math.abs(point.x - x) < spacing && Math.abs(point.y - y) < spacing)) continue;
+        best = { x, y, delta };
+      }
+    }
+    if (!best) continue;
+    used.push(best);
+    out[index] = {
+      ...node,
+      leftPct: best.x / width * 100,
+      topPct: best.y / height * 100,
+      svgX: Math.round(best.x / width * 1000),
+      svgY: Math.round(best.y / height * 700),
+    };
+  }
+  return out;
+}

@@ -21,7 +21,7 @@ export interface PhotoIssuePublishDraft {
 
 export interface ExternalActionTarget {
     inspectionId: string;
-    actionId: string;
+    actionId?: string;
     token: number;
 }
 

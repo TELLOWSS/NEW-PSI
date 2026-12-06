@@ -238,17 +238,17 @@ try {
 
   await root.getByRole('button', { name: /보기 03/ }).click();
   recordCheck('ORBIT 03 10 structural/substructure RC nodes', (await root.locator('.nexus-node').count()) === 10);
-  await root.locator('.nexus-node.node-4').click();
+  await root.locator('.nexus-dock-chip').nth(4).click();
   await root.getByRole('combobox', { name: '3축 구간 분류' }).selectOption('substructure_rc');
   recordCheck(
     '3-axis filter auto-locks sphere onto Node 01 (Substructure RC)',
-    (await root.locator('.nexus-node.node-0').getAttribute('aria-pressed')) === 'true',
+    (await root.locator('.nexus-node.node-0').getAttribute('aria-current')) === 'true',
   );
   await root.getByRole('button', { name: '3축 필터 초기화' }).click();
   await root.locator('.nexus-elevation-buttons button', { hasText: '지하 RC 외벽 · 합벽' }).click();
   recordCheck(
     'G2 Elevation Minimap floor click locks 3D sphere onto Node 01',
-    (await root.locator('.nexus-node.node-0').getAttribute('aria-pressed')) === 'true',
+    (await root.locator('.nexus-node.node-0').getAttribute('aria-current')) === 'true',
   );
   await root.locator('.nexus-header').scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);

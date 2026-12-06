@@ -33,7 +33,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
     const [issueRegisterView, setIssueRegisterView] = useState<UnifiedIssueSubView>('site-ledger');
     const [resumeActionTarget, setResumeActionTarget] = useState<{
         inspectionId: string;
-        actionId: string;
+        actionId?: string;
         token: number;
     } | null>(null);
     const [issueSummary, setIssueSummary] = useState(() =>
@@ -217,6 +217,10 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                 <SiteIssueManagement
                                     workerRecords={workerRecords}
                                     onOpenInspector={() => switchInspectionTab('inspector')}
+                                    onOpenLinkedInspection={inspectionId => {
+                                        setResumeActionTarget({ inspectionId, token: Date.now() });
+                                        setActiveTab('inspector');
+                                    }}
                                 />
                             ) : (
                                 <section className="psi-glass-hq-register-shell" aria-label="본사 · 전현장 사진조치 SLA 관제">
