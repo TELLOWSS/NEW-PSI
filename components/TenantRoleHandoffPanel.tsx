@@ -147,6 +147,11 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const [query,setQuery]=useState('');
  const [unavailable,setUnavailable]=useState(false);
  const [sitesFailed,setSitesFailed]=useState(false);
+ const [siteReadFailure,setSiteReadFailure]=useState<{site:Site;afterSave:boolean}|null>(null);
+ const [siteReadPending,setSiteReadPending]=useState(false);
+ const siteRetryButton=useRef<HTMLButtonElement>(null);
+ const focusRecoveredList=useRef(false);
+
  const [assignmentsRead,setAssignmentsRead]=useState(false);
  const canSeeSetup=companyRole==='owner'||companyRole==='admin';
  const [retry,setRetry]=useState(0);
@@ -190,16 +195,20 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
+     if(e.status===401||e.status===403||['HANDOFF_NOT_READY','TENANT_FORBIDDEN','HANDOFF_FORBIDDEN'].includes(e.code)){
+       setSiteReadFailure(null);focusRecoveredList.current=false;
+     }
+
      if(e.code==='HANDOFF_NOT_READY'){closeOverview();preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
      if(e.status===401||e.code==='TENANT_FORBIDDEN'){closeOverview();accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){closeOverview();preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
+     if(e.code==='HANDOFF_FORBIDDEN'||e.status===403){closeOverview();preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
  useEffect(()=>{
    alive.current=true;
    const c=new AbortController();
-   closeOverview();
+   closeOverview();setSiteReadFailure(null);setSiteReadPending(false);focusRecoveredList.current=false;
    setBusy(true);setUnavailable(false);setSitesFailed(false);setAssignmentsRead(false);setSites([]);setError('');
    void call(undefined,undefined,c.signal).then(data=>{
        if(c.signal.aborted)return;
@@ -232,8 +241,15 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const rememberList=(key:string)=>{listOrigin.current={key,y:window.scrollY};};
  const returnToList=()=>{if(!busy&&allowLeave()){needsRestore.current=true;resetForm();setError('');}};
  useLayoutEffect(()=>{
+   if(!busy&&siteReadFailure){
+     siteRetryButton.current?.focus();
+   }
+   else if(!busy&&focusRecoveredList.current){
+     focusRecoveredList.current=false;
+     if(!needsReceiptFocus.current)listHeading.current?.focus();
+   }
    if((detail||fresh)&&!busy&&focusDetail.current){focusDetail.current=false;viewHeading.current?.focus();}
-   else if(!detail&&!fresh&&!busy&&needsReceiptFocus.current){
+   else if(!detail&&!fresh&&!busy&&!siteReadFailure&&needsReceiptFocus.current){
      needsReceiptFocus.current=false;
      needsRestore.current=false;
      listOrigin.current=null;
@@ -249,13 +265,35 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      else listHeading.current?.scrollIntoView({block:'nearest'});
      listOrigin.current=null;
    }
- },[detail?.id,fresh,busy,receipt]);
+ },[detail?.id,fresh,busy,receipt,siteReadFailure]);
  useEffect(()=>{if(action&&!fresh)formHeading.current?.focus();},[action,fresh]);
  const load=async(s:Site)=>{
    const d=await call({site:s.id});
    if(!alive.current)return;
    if(d.role!==s.role) {throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');}
-   setEntries(d.cases||[]);setReports(d.reports||[]);setSite(s);
+   if(!Array.isArray(s.role==='executive'?d.reports:d.cases))throw new Error('현장 목록 응답을 확인하지 못했습니다.');
+   setEntries(s.role==='executive'?[]:d.cases);setReports(s.role==='executive'?d.reports:[]);setSite(s);
+ };
+ const siteListError=(cause:unknown,s:Site,afterSave=false)=>{
+   if(!alive.current)return;
+   if(cause instanceof TenantWorkspaceRequestError&&
+     ([401,403].includes(cause.status)||['HANDOFF_NOT_READY','HANDOFF_FORBIDDEN','TENANT_FORBIDDEN'].includes(cause.code))){
+     reportError(cause);return;
+   }
+   setSiteReadFailure({site:s,afterSave});
+ };
+ const readSiteList=async(s:Site,afterSave=false)=>{
+   setBusy(true);setSiteReadPending(true);setSiteReadFailure(null);setError('');
+   try{await load(s);}catch(e){siteListError(e,s,afterSave);}
+   finally{if(alive.current){setSiteReadPending(false);setBusy(false);}}
+ };
+ const retrySiteList=()=>{
+   if(!siteReadFailure||busy||offline||reportsOffline()||!assignmentsRead)return;
+   const {site:failed,afterSave}=siteReadFailure;
+   if(!sites.some(assigned=>assigned.id===failed.id&&assigned.role===failed.role))return;
+   focusRecoveredList.current=true;
+   void readSiteList(failed,afterSave);
+
  };
  const openSite=async(s:Site,jump?:Filter)=>{
    if(busy||offline||reportsOffline()||!allowLeave())return;
@@ -270,8 +308,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      setReceipt(null);setFilter(saved?.filter||'all');setQuery(saved?.query||'');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);
    }
    if(jump){setFilter(jump);setQuery('');}
-   resetForm();setMessage('');setError('');setBusy(true);
-   try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
+   resetForm();setMessage('');focusRecoveredList.current=false;
+   await readSiteList(s);
  };
  const openEntry=async(entry:Entry,originKey=entry.id)=>{
    if(!site||busy||offline||reportsOffline()||!allowLeave())return;
@@ -346,12 +384,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      setReceipt({siteId:site.id,role:site.role,action,entry});
      needsReceiptFocus.current=true;
      resetForm();
-     try{await load(site);}catch(cause){
-       if(!alive.current)return;
-       reportError(cause);
-       if(!(cause instanceof TenantWorkspaceRequestError&&([401,403].includes(cause.status)||cause.code==='HANDOFF_NOT_READY')))
-         setError('저장은 완료됐지만 목록을 새로고침하지 못했습니다. 목록을 다시 불러와 주세요.');
-     }
+     try{await load(site);}catch(cause){siteListError(cause,site,true);}
    }catch(cause){
      if(!alive.current)return;
      const typed=cause instanceof TenantWorkspaceRequestError?cause:null;
@@ -395,7 +428,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const returnToOverview=()=>{
    if(!overviewOrigin||busy||!assignmentsRead||detail||fresh||!allowLeave())return;
    overviewReturnFocus.current=overviewOrigin;
-   setOverviewMode(overviewOrigin.mode);setOverviewOrigin(null);setError('');setMessage('');
+   setOverviewMode(overviewOrigin.mode);setOverviewOrigin(null);focusRecoveredList.current=false;setError('');setMessage('');
  };
  const hqSites=sites.filter(s=>s.role==='hq');
  const executiveSites=sites.filter(s=>s.role==='executive');
@@ -606,7 +639,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      <p>운영 관리자에게 이 계정의 현장과 역할 배정을 요청하세요.</p>
      <button type="button" className={secondary} disabled={offline} onClick={()=>setRetry(n=>n+1)}>배정 다시 확인</button>
    </div>}
-   {sites.length>0&&!overviewOpen&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
+   {sites.length>0&&!overviewOpen&&!site&&!siteReadFailure&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
    {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
      {sitesFailed&&!site&&<button type="button" disabled={busy} className={secondary} onClick={()=>setRetry(n=>n+1)}>현장 다시 불러오기</button>}</div>}
    {message&&<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-bold text-teal-950">{message}</p>}
@@ -647,7 +680,16 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    </section>}
    {overviewOrigin&&assignmentsRead&&!overviewOpen&&!editing&&<button type="button" className={secondary}
      disabled={busy} onClick={returnToOverview}>← 이전 현장별 요약으로</button>}
-   {site&&!overviewOpen&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
+   {siteReadFailure&&!overviewOpen&&<section aria-label="현장 업무 목록 조회 실패" className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+     <p role="alert" className="text-sm text-amber-950">
+       <strong>{siteReadFailure.site.name} · </strong>
+       {siteReadFailure.afterSave?'저장은 완료됐지만 업무 목록을 새로 불러오지 못했습니다.':'현장 업무 목록을 불러오지 못했습니다.'}
+     </p>
+     <p className="text-sm text-amber-950">다시 불러오면 같은 현장과 목록 조건을 유지합니다.</p>
+     <button type="button" ref={siteRetryButton} className={secondary} disabled={busy||offline}
+       onClick={retrySiteList}>같은 목록 다시 불러오기</button>
+   </section>}
+   {site&&!overviewOpen&&!siteReadFailure&&!siteReadPending&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
      {editing&&<button type="button" className={secondary} disabled={busy} onClick={returnToList}>← 업무 목록으로</button>}
      <div>
        <h3 tabIndex={-1} ref={listHeading} className="break-words text-sm font-bold text-teal-900">{site.name} · {roles[site.role]}</h3>

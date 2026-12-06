@@ -93,6 +93,12 @@ async function signIn(user,mobile){
  return page;
 }
 const panel=page=>page.getByRole('region',{name:'현장별 증빙',exact:true});
+const siteListFailure=page=>panel(page).getByRole('region',{name:'현장 업무 목록 조회 실패',exact:true});
+const retrySite=page=>siteListFailure(page).getByRole('button',{name:'같은 목록 다시 불러오기',exact:true});
+const primaryListRead=url=>url.pathname==='/api/saas/access'&&url.searchParams.get('resource')==='role-handoff'&&
+  url.searchParams.get('site')===siteId&&!url.searchParams.get('id');
+const failPrimaryList=route=>route.fulfill({status:503,json:{ok:false,code:'HANDOFF_UNAVAILABLE',message:'Synthetic primary list outage'}});
+
 const receiptRegion=page=>panel(page).getByRole('region',{name:'최근 증빙 저장 확인',exact:true});
 const historyRegion=page=>panel(page).getByRole('region',{name:'처리 이력',exact:true});
 const nextRegion=page=>panel(page).getByRole('region',{name:'처리 현황과 다음 담당',exact:true});
@@ -334,7 +340,23 @@ try{
  assert.equal(await panel(ceo).getByRole('region',{name:'재점검 보완 내용 비교'}).count(),0);
 
  await panel(hq).getByRole('button',{name:'재점검 확인',exact:true}).click();
- await note(hq,'합성 재점검 확인');await submit(hq,'재점검 확인');
+ await note(hq,'합성 재점검 확인');
+ await hq.route(primaryListRead,route=>route.request().method()==='GET'?failPrimaryList(route):route.fallback());
+ const writesBeforeRefreshFailure=capturedWrites;
+ await panel(hq).getByRole('button',{name:'재점검 확인 저장',exact:true}).click();
+ await siteListFailure(hq).getByText(/저장은 완료됐지만 업무 목록을 새로 불러오지 못했습니다/).waitFor();
+ assert.equal(capturedWrites,writesBeforeRefreshFailure+1);
+ const confirmedWithoutList=await getCase();
+ assert.equal(confirmedWithoutList.state,'rechecked');
+ const retriesBefore=capturedWrites;
+ await retrySite(hq).click();
+ await siteListFailure(hq).getByText(/저장은 완료됐지만/).waitFor();
+ assert.equal(capturedWrites,retriesBefore,'retry refresh does not POST again');
+ await hq.unroute(primaryListRead);
+ await retrySite(hq).click();
+ await receiptRegion(hq).getByText(/저장 확인 시점: 재점검 확인/).waitFor();
+ assert.deepEqual(await getCase(),confirmedWithoutList);
+
  await refresh(ceo,personas[2]);
  await panel(ceo).getByRole('button',{name:/고위험 미확인.*1건/}).waitFor();
  await select(hq);
@@ -462,7 +484,13 @@ try{
  assert.equal(await hqOverview.getByText('합성 보완 안내',{exact:true}).count(),0);
  const overdueSummaryButton=siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true});
  const hqStamp=await hqOverview.getByText(/^조회 완료/).innerText();
+ await hq.route(primaryListRead,failPrimaryList);
  await overdueSummaryButton.click();
+ await siteListFailure(hq).getByText(/현장 업무 목록을 불러오지 못했습니다/).waitFor();
+ assert.equal(await panel(hq).getByRole('region',{name:'현장 업무',exact:true}).count(),0);
+ assert.equal(await retrySite(hq).evaluate(n=>n===document.activeElement),true);
+ await hq.unroute(primaryListRead);
+ await retrySite(hq).click();
  await panel(hq).getByRole('button',{name:/합성 오늘 기한.*기한 지남/}).waitFor();
  assert.equal(await workSearch.inputValue(),'');
  assert.equal(await panel(hq).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/기한 지남.*2건/}).getAttribute('aria-pressed'),'true');
@@ -605,6 +633,7 @@ try{
  await initialSummary.click();
  await panel(hq).getByRole('alert').getByText('Synthetic assignment removed',{exact:true}).waitFor();
  assert.equal(await returnHqOverview.count(),0,'a revoked assignment cannot restore the cached summary');
+ assert.equal(await retrySite(hq).count(),0,'authorization loss does not offer a generic retry');
  assert.equal(await hqOverview.count(),0);
 
  assert.deepEqual(errors,[]);
