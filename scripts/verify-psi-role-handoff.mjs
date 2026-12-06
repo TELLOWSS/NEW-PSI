@@ -165,6 +165,7 @@ try{
  await historyRegion(field).getByText('합성 보완 이후 보고 메모',{exact:true}).waitFor();
  await nextRegion(field).getByText('다음 처리 · 현장 관리자',{exact:true}).waitFor();
  await nextRegion(field).getByText('내 역할에서 처리',{exact:true}).waitFor();
+ assert.equal(await field.evaluate(()=>document.activeElement?.textContent),title);
  await historyRegion(field).getByRole('button',{name:/보완 이력.*1건/}).click();
  await historyRegion(field).getByText('합성 보완 안내',{exact:true}).waitFor();
  assert.equal(await historyRegion(field).getByText('합성 보완 이후 보고 메모',{exact:true}).count(),0);
@@ -172,7 +173,6 @@ try{
  await historyRegion(field).getByRole('button',{name:'원본 1 내려받기',exact:true}).waitFor();
  assert.equal(await historyRegion(field).getByText('합성 보완 안내',{exact:true}).count(),0);
  assert.equal(await search.count(),0,'detail replaces list instead of rendering below it');
- assert.equal(await field.evaluate(()=>document.activeElement?.textContent),title);
  await back(field).click();
  assert.equal(await search.inputValue(),'철근단부');
  assert.equal(await fieldFilter.getAttribute('aria-pressed'),'true');
