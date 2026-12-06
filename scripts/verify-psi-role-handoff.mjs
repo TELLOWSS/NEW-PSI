@@ -123,6 +123,10 @@ try{
  await db.query("insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,'hq')",[tenant,secondSite,hqId]);
  const field=await signIn(personas[0],true),hq=await signIn(personas[1],false),ceo=await signIn(personas[2],false);
  const reportStatus=panel(hq).getByRole('region',{name:'최근 경영진 보고',exact:true});
+ const hqFilters=panel(hq).getByRole('group',{name:'업무 목록 필터'});
+ const initialReview=hqFilters.getByRole('button',{name:/^최초 증빙 검토/});
+ const recheckReview=hqFilters.getByRole('button',{name:/^재점검 확인 대기/});
+
 
  assert.equal(await panel(field).getByRole('searchbox',{name:'현장 찾기'}).count(),0);
  assert.equal(await panel(ceo).getByRole('button',{name:/합성 북부현장/}).count(),0);
@@ -201,7 +205,12 @@ try{
  assert.equal(await reopened.evaluate(n=>n===document.activeElement),true);
  assert.equal(await panel(field).getByRole('button',{name:/현장 처리 대기.*0건/}).getAttribute('aria-pressed'),'true');
  assert.equal((await db.query('select count(*)::int as n from public.psi_role_handoff_cases')).rows[0].n,1);
- await refresh(hq,personas[1]);await select(hq);
+ await refresh(hq,personas[1]);
+ await initialReview.getByText('1건',{exact:true}).waitFor();
+ await recheckReview.getByText('0건',{exact:true}).waitFor();
+ await recheckReview.click();
+ assert.equal(await row(hq).count(),0);
+ await initialReview.click();await select(hq);
  await historyRegion(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await nextRegion(hq).getByText('다음 처리 · 본사 관리자',{exact:true}).waitFor();
  await nextRegion(hq).getByText('내 역할에서 처리',{exact:true}).waitFor();
@@ -287,7 +296,19 @@ try{
  await refresh(field,personas[0]);await select(field);
  await panel(field).getByRole('button',{name:'재점검 증빙 제출',exact:true}).click();
  await note(field,'합성 재점검 사진');await file(field);await submit(field,'재점검 증빙 제출');
- await refresh(hq,personas[1]);await select(hq);
+ await refresh(hq,personas[1]);
+ await panel(hq).getByRole('button',{name:'본사 현장별 요약 보기',exact:true}).click();
+ const currentStages=panel(hq).getByRole('region',{name:'합성 현장 업무 요약',exact:true});
+ await currentStages.getByRole('button',{name:'본사 검토 대기 1건',exact:true}).waitFor();
+ await currentStages.getByRole('button',{name:'최초 증빙 검토 0건',exact:true}).waitFor();
+ await currentStages.getByRole('button',{name:'재점검 확인 대기 1건',exact:true}).click();
+ assert.equal(await recheckReview.getAttribute('aria-pressed'),'true');
+ await initialReview.click();assert.equal(await row(hq).count(),0);
+ await recheckReview.click();await select(hq);await back(hq).click();
+ assert.equal(await recheckReview.getAttribute('aria-pressed'),'true');
+ assert.equal(await row(hq).evaluate(n=>n===document.activeElement),true);
+ await hqFilters.getByRole('button',{name:/^전체/}).click();
+ await select(hq);
  await nextRegion(hq).getByRole('heading',{name:'재점검 증빙 검토'}).waitFor();
  assert.equal(await correctionCompare.count(),0,'first recheck is not a correction');
  await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
@@ -428,6 +449,13 @@ try{
  await hqOverviewButton.click();
  assert.equal(await hqOverview.getByRole('heading',{name:'본사 현장별 업무 요약',exact:true}).evaluate(n=>n===document.activeElement),true);
  await siteOneSummary.getByRole('button',{name:'본사 검토 대기 4건',exact:true}).waitFor();
+ await siteOneSummary.getByRole('button',{name:'최초 증빙 검토 4건',exact:true}).waitFor();
+ await siteOneSummary.getByRole('button',{name:'재점검 확인 대기 0건',exact:true}).waitFor();
+ for(const person of [field,ceo]){
+   const other=panel(person).getByRole('group',{name:'업무 목록 필터'});
+   assert.equal(await other.getByRole('button',{name:/최초 증빙 검토|재점검 확인 대기/}).count(),0);
+ }
+
  await siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true}).waitFor();
  await siteTwoSummary.getByRole('button',{name:'본사 검토 대기 0건',exact:true}).waitFor();
  assert.equal(await hqOverview.getByText('합성 기한 초과',{exact:true}).count(),0);
