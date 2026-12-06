@@ -122,6 +122,8 @@ try{
  await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,secondSite,hqId]);
  await db.query("insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,'hq')",[tenant,secondSite,hqId]);
  const field=await signIn(personas[0],true),hq=await signIn(personas[1],false),ceo=await signIn(personas[2],false);
+ const reportStatus=panel(hq).getByRole('region',{name:'최근 경영진 보고',exact:true});
+
  assert.equal(await panel(field).getByRole('searchbox',{name:'현장 찾기'}).count(),0);
  assert.equal(await panel(ceo).getByRole('button',{name:/합성 북부현장/}).count(),0);
  await panel(ceo).getByText('보고에 반영된 결과가 없습니다.').waitFor();
@@ -203,6 +205,7 @@ try{
  await historyRegion(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await nextRegion(hq).getByText('다음 처리 · 본사 관리자',{exact:true}).waitFor();
  await nextRegion(hq).getByText('내 역할에서 처리',{exact:true}).waitFor();
+ await reportStatus.getByText('아직 보고에 반영되지 않았습니다',{exact:true}).waitFor();
  const recentOriginal=panel(hq).getByRole('region',{name:'본사 검토용 최근 원본'});
  const download= hq.waitForEvent('download');
  await recentOriginal.getByRole('button',{name:'최근 첨부 원본 내려받기'}).click();
@@ -294,6 +297,7 @@ try{
 
  await refresh(field,personas[0]);await select(field);
  await fixRegion(field).getByText('합성 재점검 보완 요청',{exact:true}).waitFor();
+ assert.equal(await panel(field).getByRole('region',{name:'최근 경영진 보고',exact:true}).count(),0);
  await fixRegion(field).getByText('보완본을 올리면 본사 재점검 확인 단계로 돌아갑니다.',{exact:true}).waitFor();
  await fixRegion(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
  await note(field,'합성 재점검 보완본');await file(field);await submit(field,'보완본 제출');
@@ -312,7 +316,16 @@ try{
  await note(hq,'합성 재점검 확인');await submit(hq,'재점검 확인');
  await refresh(ceo,personas[2]);
  await panel(ceo).getByRole('button',{name:/고위험 미확인.*1건/}).waitFor();
- await select(hq);await panel(hq).getByRole('button',{name:'경영진 결과에 반영',exact:true}).click();
+ await select(hq);
+ await reportStatus.getByText('현재 상태가 마지막 보고와 다릅니다',{exact:true}).waitFor();
+ await reportStatus.getByText('재점검 확인',{exact:true}).waitFor();
+ await reportStatus.getByText('보완 요청',{exact:true}).waitFor();
+ assert.equal(await panel(field).getByRole('region',{name:'최근 경영진 보고',exact:true}).count(),0);
+ assert.equal(await panel(ceo).getByRole('region',{name:'최근 경영진 보고',exact:true}).count(),0);
+ const reportOpenPrevious=await getCase();
+ await reportStatus.getByRole('button',{name:'경영진 결과에 반영',exact:true}).click();
+ assert.deepEqual(await getCase(),reportOpenPrevious,'opening a prior-report comparison never publishes');
+
  await nextRegion(hq).getByRole('heading',{name:'재점검 확인 기록됨'}).waitFor();
  await note(hq,'보고 반영용 합성 확인');
  const previewRegion=panel(hq).getByRole('region',{name:'경영진 공개 미리보기',exact:true});
@@ -333,7 +346,7 @@ try{
  await publish.click();
  await panel(hq).getByText('서버 저장을 확인했습니다.').waitFor();
  await select(hq);
- await panel(hq).getByText(/최근 경영진 보고/).waitFor();
+ await reportStatus.getByText('현재 상태와 일치',{exact:true}).waitFor();
  await panel(hq).getByRole('button',{name:'경영진 결과에 반영',exact:true}).click();
  await previewRegion.getByText(/이전 보고와 상태가 같습니다/).waitFor();
  assert.equal(await disclosure.isChecked(),false);
@@ -518,6 +531,25 @@ try{
  await panel(hq).getByRole('button',{name:'배정 다시 확인',exact:true}).click();
  await panel(hq).getByText('2개 현장 조회됨',{exact:true}).waitFor();
  await panel(hq).getByRole('button',{name:'합성 현장 · 본사 관리자',exact:true}).waitFor();
+ // An older report beyond the 100-event read window must not appear as never published.
+ const longCase=id(81);
+ await db.query(`insert into public.psi_role_handoff_cases
+   (tenant_id,site_id,id,category,priority,title,due_on,created_by,state,revision)
+   values($1,$2,$3,'risk','normal','합성 장기 이력','2026-12-28',$4,'submitted',102)`,[tenant,siteId,longCase,fieldId]);
+ await db.query(`insert into public.psi_role_handoff_events (tenant_id,site_id,case_id,revision,action,state,actor,note)
+   select $1,$2,$3,n,case when n=1 then 'submit' when n=2 then 'report' when mod(n,2)=1 then 'return' else 'resubmit' end,
+     case when n>2 and mod(n,2)=1 then 'returned' else 'submitted' end,
+     case when n=1 or (n>2 and mod(n,2)=0) then $4::uuid else $5::uuid end,'합성 장기 이력 시험'
+   from generate_series(1,102) n`,[tenant,siteId,longCase,fieldId,hqId]);
+ await db.query(`insert into public.psi_role_handoff_reports
+   (tenant_id,site_id,case_id,revision,category,priority,state,due_on)
+   values($1,$2,$3,2,'risk','normal','submitted','2026-12-28')`,[tenant,siteId,longCase]);
+ await refresh(hq,personas[1]);
+ await panel(hq).getByRole('button',{name:/합성 장기 이력/}).click();
+ await reportStatus.getByText('최근 이력만으로 마지막 보고를 확인할 수 없습니다',{exact:true}).waitFor();
+ await hq.setViewportSize({width:320,height:800});
+ assert.equal(await reportStatus.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+ assert.equal(await reportStatus.getByText('보고 없음',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
 }finally{
