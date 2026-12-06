@@ -31,11 +31,11 @@ describe('NEW-PSI R70–R73 Field Canvas platform design contract',()=>{
   expect(canvas).not.toMatch(/@import\s|https?:\/\//);
  });
  it('preserves original source, real photo inspection and education destinations',()=>{
-  for(const target of ["page:'ocr-analysis'","page:'safety-inspector'","page:'education-return'"])
+  for(const target of ["page:'ocr-analysis'","page:'safety-compliance-hub'","page:'education-return'","entry:'inspection-ledger'","entry:'education-feedback'","purpose:'recheck'"])
    expect(board).toContain(target);
   expect(board).toContain('aria-labelledby="psi-field-route-title"');
   expect(board).toContain('aria-label={`${action.label} 화면으로 이동`}');
-  expect(board).toContain('setCurrentPage(action.page)');
+  expect(board).toContain('setCurrentPage(action.page, action.entry)');
   expect(board).toContain('현장 위험 해소나 작업 재개를 자동 승인하지 않습니다');
  });
  it('retains essential review/period and six-stage safety follow-through',()=>{

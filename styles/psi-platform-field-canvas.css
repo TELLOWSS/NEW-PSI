@@ -599,3 +599,42 @@ html.dark .psi-app-shell.psi-platform-field-canvas {
  .psi-platform-field-canvas .psi-ops-dashboard .psi-ops-intro{padding:18px 15px}
  .psi-platform-field-canvas .psi-ops-dashboard .psi-ops-intro .psi-ops-title{font-size:26px}
 }
+
+.psi-platform-field-canvas .psi-ridge-flow-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+.psi-platform-field-canvas .psi-ridge-flow-symbol {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+.psi-platform-field-canvas .psi-ops-field-route-heading p.psi-ridge-flow-tagline {
+  font-weight: 760;
+  color: var(--psi-brand);
+  margin-block: .45rem .18rem;
+}
+.psi-platform-field-canvas .psi-ops-field-route-heading p.psi-ridge-flow-kicker {
+  color: var(--psi-brand);
+}
+html.dark .psi-platform-field-canvas .psi-ridge-flow-symbol { filter: brightness(2.5) saturate(.7); }
+.psi-platform-field-canvas .si-publish-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem .65rem;
+  flex: 1 0 100%;
+  padding: .65rem;
+  border: 1px solid var(--psi-border);
+  border-radius: .8rem;
+}
+.psi-platform-field-canvas .si-publish-control small { flex-basis: 100%; }
+.psi-platform-field-canvas .si-publish-control select {
+  min-height: 44px;
+  border: 1px solid var(--psi-border);
+  border-radius: .55rem;
+  background: var(--psi-surface);
+  color: var(--psi-text);
+  padding: 0 .5rem;
+}

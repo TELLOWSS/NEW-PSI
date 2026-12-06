@@ -98,6 +98,9 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
     const [connection,setConnection]=useState({provider:'',model:''}),[editInput,setEditInput]=useState(false),[resultKey,setResultKey]=useState(0);
     const [analysisFailure,setAnalysisFailure]=useState<AnalysisFailure>({});
     const [analyzedResult,setAnalyzedResult]=useState(false),[analysisFailed,setAnalysisFailed]=useState(false);
+    const [issueRisk,setIssueRisk]=useState<'High'|'Medium'|'Low'|''>('');
+    useEffect(()=>setIssueRisk(''),[resultKey,selectedFinding,review.decision]);
+
     const [analyzePhoto]=useState(()=>createInspectorAnalysisClient());
     const [report,setReport]=useState<InspectionReport|null>(null),[printPhotoStatus,setPrintPhotoStatus]=useState<ReportPhotoLoadState>('loading'),[copied,setCopied]=useState(false);
     const focusConsentPending=useRef(false),focusOnePhotoPending=useRef(false),onePhotoNoteRef=useRef<HTMLTextAreaElement>(null);
@@ -712,7 +715,33 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
             {analysis&&resultNote===note&&<InspectorExpertReview key={resultKey} value={review} editRequest={reviewEditRequest} busy={busy} saved={reviewSaved} notice={reviewNotice} onSave={saveReviewOnly} onChange={value=>{if(value.decision!==review.decision)setSelectedFinding(0);setReviewNotice('');setReview(value);setReport(null);setCopied(false);setActionCopied(false);}}/>}
             {journey&&!analysisFailed&&<InspectorResultJourney journey={journey} busy={busy||storageBusy||storageLocked} onAction={handleJourney}/>}
             {photo&&!journey&&<div className="si-photo-action-entry"><button type="button" className="si-btn si-primary" disabled={busy||resultNote!==note||!!item?.document.analyses[photo.id]&&!analyzedResult} onClick={()=>draftPhotoAction(!!analysis?.risk_findings?.length)}>{analysis?'검토 저장 · 이 사진 조치 작성':'이 사진으로 조치 작성'}</button><span>조치 내용·담당자·기한은 이어지는 화면에서 확인 후 저장하세요.</span></div>}
-            <div className="si-action-copy"><button className="si-btn" disabled={busy} onClick={()=>void navigator.clipboard.writeText(buildActionRequest(resultNote,analysis,{...review,note:review.note||DEFAULT_REVIEW_NOTE},true)).then(()=>setActionCopied(true)).catch(()=>setError('조치요청문을 복사하지 못했습니다.'))}>{actionCopied?'조치요청문 복사 완료':'조치요청문 복사'}</button>{onPublishIssueToRegister&&<button type="button" className="si-btn si-primary" disabled={busy||resultNote!==note} onClick={async()=>{const finding=analysis?.risk_findings?.[selectedFinding]||analysis?.risk_findings?.[0];const blob=local?.file||storedPhoto;let imageBase64:string|undefined;if(blob){try{imageBase64=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||'').split(',')[1]||'');r.onerror=()=>reject(new Error('이미지 변환 실패'));r.readAsDataURL(blob);});}catch{imageBase64=undefined;}}onPublishIssueToRegister({location:[siteName,location].filter(Boolean).join(' · ')||item?.document.title||'사진점검 현장 구간',type:finding?.problem||workType||'사진점검 시정요청',description:resultNote||finding?.risk||finding?.problem||brief().slice(0,200),actionRequired:finding?.action||review.note||'현장 시정조치 및 완료 확인 필요',riskLevel:'High',imageBase64,inspectionId:item?.id});}}>📋 통합 지적·개선 대장으로 발행 →</button>}<InspectorShareButton title="현장 사진점검 결과 · 검토용" text={brief()} disabled={busy||resultNote!==note} prepareFiles={local?.file||storedPhoto?async()=>[sharePhotoFile(local?.file||storedPhoto!,item&&photo?item.document.photoIds.indexOf(photo.id)+1:1)]:undefined}/><span>사진·분석·관련 기준을 확인하고 전달</span></div>
+            <div className="si-action-copy"><button className="si-btn" disabled={busy} onClick={()=>void navigator.clipboard.writeText(buildActionRequest(resultNote,analysis,{...review,note:review.note||DEFAULT_REVIEW_NOTE},true)).then(()=>setActionCopied(true)).catch(()=>setError('조치요청문을 복사하지 못했습니다.'))}>{actionCopied?'조치요청문 복사 완료':'조치요청문 복사'}</button>{onPublishIssueToRegister&&item&&photo&&<div className="si-publish-control">
+                <label htmlFor="si-issue-risk">관리자가 확인한 위험등급</label>
+                <select id="si-issue-risk" value={issueRisk} disabled={busy||storageBusy||storageLocked} onChange={event=>{
+                    const next=event.target.value;
+                    setIssueRisk(next==='High'||next==='Medium'||next==='Low'?next:'');
+                }}>
+                    <option value="">등급 선택</option><option value="High">상</option><option value="Medium">중</option><option value="Low">하</option>
+                </select>
+                <button type="button" className="si-btn si-primary" disabled={busy||storageBusy||storageLocked||unsavedPhoto||actionDraftDirty||resultNote!==note||review.decision==='rejected'||!resultNote.trim()||!issueRisk}
+                    onClick={()=>void run(async()=>{
+                        if (!issueRisk || !resultNote.trim()) return;
+                        const finding=analysis?.risk_findings?.[selectedFinding]||analysis?.risk_findings?.[0];
+                        const blob=local?.file||storedPhoto;
+                        const imageBase64=blob ? await new Promise<string>((resolve,reject)=>{
+                            const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||'').split(',')[1]||'');
+                            reader.onerror=()=>reject(new Error('대장용 사진을 읽지 못했습니다.'));reader.readAsDataURL(blob);
+                        }) : undefined;
+                        onPublishIssueToRegister({
+                            location:[siteName,location].filter(Boolean).join(' · ')||item.document.title||'사진점검 현장 구간',
+                            type:finding?.problem||workType||'사진점검 시정요청',
+                            description:resultNote.trim(),
+                            actionRequired:finding?.action||review.note||'현장 시정조치 및 완료 확인 필요',
+                            riskLevel:issueRisk,imageBase64,inspectionId:item.id,
+                        });
+                    })}>통합 지적·개선 대장으로 발행</button>
+                <small>설명과 사진을 먼저 저장하세요. 발행은 이 기기의 대장에 남기며 조치 완료를 뜻하지 않습니다.</small>
+            </div>}<InspectorShareButton title="현장 사진점검 결과 · 검토용" text={brief()} disabled={busy||resultNote!==note} prepareFiles={local?.file||storedPhoto?async()=>[sharePhotoFile(local?.file||storedPhoto!,item&&photo?item.document.photoIds.indexOf(photo.id)+1:1)]:undefined}/><span>사진·분석·관련 기준을 확인하고 전달</span></div>
 
         </section>}
         {fieldCard&&createPortal(<Suspense fallback={<div role="status">전달 카드 편집기 준비 중…</div>}><InspectorFieldCardDialog {...fieldCard} onClose={()=>setFieldCard(null)}/></Suspense>,document.body)}

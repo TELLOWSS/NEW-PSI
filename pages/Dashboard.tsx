@@ -1,3 +1,4 @@
+import type { FieldFlowNavigate, FieldFlowPurpose } from '../config/psiFieldFlow';
 import { escapeSpreadsheetCsvCell } from '../utils/spreadsheetCsv';
 
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -62,9 +63,9 @@ const MonthlyTrendChart = lazy(() => import('../components/charts/MonthlyTrendCh
 interface DashboardProps {
     workerRecords: WorkerRecord[];
     safetyCheckRecords: SafetyCheckRecord[];
-    setCurrentPage: (page: Page) => void;
+    setCurrentPage: FieldFlowNavigate;
     onOpenRecord?: (record: WorkerRecord) => void;
-    onOpenNexus?: (trade: string, view: OperationsViewState) => void;
+    onOpenNexus?: (trade: string, view: OperationsViewState, purpose?: FieldFlowPurpose) => void;
     onOperationsViewChange?: (trade: string, view: OperationsViewState) => void;
     initialTrade?: string;
     initialView?: OperationsViewState | null;

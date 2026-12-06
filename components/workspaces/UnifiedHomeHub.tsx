@@ -1,6 +1,8 @@
+import type { FieldFlowNavigate } from '../../config/psiFieldFlow';
+import { nextNexusEntryView } from '../../utils/nexusEntryView';
 import { PSI_BRAND } from '../../lib/brand/ridgeline.mjs';
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Page, SafetyCheckRecord, WorkerRecord } from '../../types';
+import type { SafetyCheckRecord, WorkerRecord } from '../../types';
 import type { NexusViewState } from '../../pages/SafetyNexus';
 import type { OperationsViewState } from '../dashboard/PrecisionOperationsBoard';
 import { Spinner } from '../Spinner';
@@ -22,7 +24,7 @@ interface UnifiedHomeHubProps {
     onSetDashboardView: (view: OperationsViewState | null) => void;
     onSetDashboardReturnTrade: (trade: string) => void;
     onSetNexusInitialTrade: (trade: string) => void;
-    onNavigateToPage: (page: Page) => void;
+    onNavigateToPage: FieldFlowNavigate;
     onOpenRecord: (record: WorkerRecord, source?: 'ocr-analysis') => void;
 }
 
@@ -48,7 +50,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
 }) => {
     const [authority, setAuthority] = useState<'hq' | 'field'>(() => readAuthority());
     const [activeTab, setActiveTab] = useState<UnifiedHomeTab>(() =>
-        readAuthority() === 'field' ? 'ops' : 'nexus',
+        readAuthority() === 'field' && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus',
     );
 
     const authorityRef = useRef(authority);
@@ -189,10 +191,10 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             initialView={operationsSelection.current?.view ?? dashboardView}
                             onOperationsViewChange={saveOperationsSelection}
                             onOpenRecord={(record) => onOpenRecord(record, 'ocr-analysis')}
-                            onOpenNexus={(trade, view) => {
+                            onOpenNexus={(trade, view, purpose) => {
                                 onSetDashboardView(view);
                                 onSetNexusInitialTrade(trade);
-                                onViewChange(initialView?.trade === trade ? initialView : null);
+                                onViewChange(nextNexusEntryView(initialView, trade, purpose));
                                 switchTab('nexus');
                             }}
                         />

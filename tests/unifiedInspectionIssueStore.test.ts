@@ -116,6 +116,10 @@ describe('Unified Inspection Issue Register & Photo Bridge', () => {
         expect(storage.getItem(LEGACY_SITE_VIOLATIONS_KEY)).toBeNull();
     });
 
+    it('refuses a photo handoff without a manager grade, without creating a local entry', () => {
+        expect(publishPhotoInspectionToUnifiedIssues({description:'합성 현장 확인'}).ok).toBe(false);
+        expect(readUnifiedInspectionIssues().items).toHaveLength(0);
+    });
     it('publishes photo inspection findings directly to unified register and summarizes by source/risk', () => {
         const res = publishPhotoInspectionToUnifiedIssues({
             location: '지하 2층 합벽 구간',

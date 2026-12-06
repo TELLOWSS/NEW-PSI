@@ -1,3 +1,5 @@
+import { resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
+import { nextNexusEntryView } from './utils/nexusEntryView';
 import React, { useState, useEffect, useRef, useCallback, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
 import { preserveEvidenceText } from './utils/evidenceText';
 import type { NexusViewState } from './pages/SafetyNexus';
@@ -751,6 +753,7 @@ const App: React.FC = () => {
     const uiAudienceMode = useUiAudienceMode();
     const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
+    const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
     const [reportReturnPage, setReportReturnPage] = useState<Page>('ocr-analysis');
     // Contextual education handoff may open an admin-only tool even when its sidebar entry is hidden.
     const [safetyTrainingHandoffOpen, setSafetyTrainingHandoffOpen] = useState(false);
@@ -878,7 +881,7 @@ const App: React.FC = () => {
         }
     }, [currentPage, operationalMode, uiAudienceMode, isWorkerKioskMode, safetyTrainingHandoffOpen]);
 
-    const navigateToPage = useCallback((page: Page) => {
+    const navigateToPage = useCallback((page: Page, entry?: FieldFlowEntry) => {
         if ((currentPage === 'safety-inspector' || currentPage === 'safety-compliance-hub') && page !== currentPage && inspectorDirtyRef.current) {
             if (!confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 화면으로 이동할까요?')) {
                 return;
@@ -914,6 +917,7 @@ const App: React.FC = () => {
             setCurrentPage(defaultOperationsPage);
             return;
         }
+        setFieldFlowEntry(resolveFieldFlowEntry(resolvedPage, entry));
         setCurrentPage(resolvedPage);
     }, [currentPage, operationalMode, uiAudienceMode]);
 
@@ -939,6 +943,7 @@ const App: React.FC = () => {
         await logoutAdmin();
         setNexusView(null);
         setDashboardView(null);
+        setFieldFlowEntry(undefined);
         setIsAdminUnlocked(false);
         setCurrentPage(defaultOperationsPage);
     }, []);
@@ -1473,7 +1478,7 @@ const App: React.FC = () => {
                     onOpenWorkerRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                 >
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
-                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} setCurrentPage={(page) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>previous?.trade===trade?previous:null); }} />}
+                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>nextNexusEntryView(previous, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
                                 workerRecords={workerRecords}
@@ -1487,7 +1492,7 @@ const App: React.FC = () => {
                                 onSetDashboardView={setDashboardView}
                                 onSetDashboardReturnTrade={setDashboardReturnTrade}
                                 onSetNexusInitialTrade={setNexusInitialTrade}
-                                onNavigateToPage={(page) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page)}
+                                onNavigateToPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)}
                                 onOpenRecord={(record, source) => setModalState({ type: 'recordDetail', record, source })}
                             />
                         )}
@@ -1495,6 +1500,7 @@ const App: React.FC = () => {
                         {currentPage === 'education-return' && (
                             <UnifiedEducationHub
                                 workerRecords={workerRecords}
+                                initialTab={fieldFlowEntry === 'education-feedback' ? 'return' : 'a4'}
                                 onNavigateToPage={(page) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page)}
                             />
                         )}
@@ -1570,6 +1576,7 @@ const App: React.FC = () => {
                         {currentPage === 'safety-compliance-hub' && (
                             <UnifiedInspectionHub
                                 workerRecords={workerRecords}
+                                initialTab={fieldFlowEntry === 'inspection-ledger' ? 'issues' : 'inspector'}
                                 onUnsavedChange={(dirty) => { inspectorDirtyRef.current = dirty; }}
                                 onNavigateToPage={navigateToPage}
                             />
