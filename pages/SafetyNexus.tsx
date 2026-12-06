@@ -20,7 +20,7 @@ import {
   projectConstellationToStage,
   projectNodeToStage,
   shortestAngleStep,
-  spaceMobileNexusNodes,
+  spaceNexusLabels,
   type NexusOrbitLayer,
 } from '../utils/nexusSphereProjection';
 import { getNodeConstellation } from '../utils/nexusConstellations';
@@ -619,7 +619,7 @@ const SafetyNexus: React.FC<Props> = ({
   const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (flat || !event.isPrimary || event.button !== 0) return;
     const targetEl = event.target as HTMLElement | null;
-    if (targetEl?.closest('button:not(.nexus-core-entry)')) return;
+    if (targetEl?.closest('button')) return;
     if (inertiaRafRef.current) cancelAnimationFrame(inertiaRafRef.current);
     dragStateRef.current = {
       active: true,
@@ -729,7 +729,7 @@ const SafetyNexus: React.FC<Props> = ({
   const [stageSize, setStageSize] = useState({ width: 320, height: 350 });
   useLayoutEffect(() => {
     const stage = stageRef.current;
-    if (!stage || !isMobileViewport || flat) return;
+    if (!stage || flat) return;
     const updateSize = () => {
       const width = stage.clientWidth;
       const height = stage.clientHeight;
@@ -739,7 +739,7 @@ const SafetyNexus: React.FC<Props> = ({
     const observer = new ResizeObserver(updateSize);
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [activeView, isMobileViewport, flat, loadState, immersive]);
+  }, [activeView, flat, loadState, immersive]);
   useLayoutEffect(() => {
     if (!handoff) return;
     const destination = document.getElementById(handoff.id);
@@ -943,7 +943,7 @@ const SafetyNexus: React.FC<Props> = ({
         totalNodes: layerNodes.length,
       }),
     );
-    return isMobileViewport && !flat ? spaceMobileNexusNodes(nodes, stageSize.width, stageSize.height, safeActive) : nodes;
+    return !flat ? spaceNexusLabels(nodes, stageSize.width, stageSize.height, safeActive) : nodes;
   }, [layerNodes, sphereAngles.yaw, sphereAngles.pitch, isMobileViewport, flat, stageSize, safeActive]);
   const activeConstellation = useMemo(
     () => getNodeConstellation(orbitLayer, selected.index),
@@ -2447,25 +2447,12 @@ const SafetyNexus: React.FC<Props> = ({
               </>
             )}
           </svg>}
-          {!flat && <div className="nexus-scene-caption" aria-live="off">
-            <span>입체 안전 관제 · {currentLayerMeta.code}</span>
-            <small className="nexus-caption-sub">그래픽 시연 / 실시간 위험 경보 아님</small>
-          </div>}
           {voiceOrbState !== 'idle' && (
             <div className={`nexus-stage-voice-pill is-${voiceOrbState}`} role="status" aria-live="polite">
               <span className="voice-pill-dot" aria-hidden="true" />
               <span>{voiceOrbState === 'listening' ? '🎙️ 구체 음성 지휘 대기 중' : '🔊 안전 브리핑 안내 중'}</span>
             </div>
           )}
-          {!flat && <button type="button" className="nexus-core-label nexus-core-entry"
-            aria-label={`선택한 업무 열기: ${selectedDestination.label}`}
-            onClick={event => {
-              if (event.detail !== 0 && dragStateRef.current.moved) return;
-              openSphereNode(safeActive);
-            }}>
-            <strong>PSI</strong>
-            <small>선택 업무 열기 ↗</small>
-          </button>}
           {layerNodes.map((topic, i) => {
             const proj = projectedNodes[i];
             const nodeSig = layerLiveSignals[i];
@@ -2480,7 +2467,7 @@ const SafetyNexus: React.FC<Props> = ({
             const style: React.CSSProperties | undefined = flat ? undefined : {
               left: `${proj.leftPct}%`,
               top: `${proj.topPct}%`,
-              opacity: safeActive === i ? 1 : dimmedByAxis ? Math.min(proj.opacity, 0.32) : proj.opacity,
+              opacity: safeActive === i ? 1 : dimmedByAxis ? .74 : proj.isFront ? 1 : .9,
               zIndex: safeActive === i ? 6 : proj.isFront ? 4 : 2,
             };
             return (
@@ -2503,21 +2490,20 @@ const SafetyNexus: React.FC<Props> = ({
                 onBlur={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
                 onClick={() => openSphereNode(i)}
               >
-                <span className="nexus-node-glyph" aria-hidden="true">{renderNexusNodeGlyph(orbitLayer, topic.index)}</span>
-                <b>{topic.index}</b>
-                <span className="nexus-node-label-wrap">
-                  <span className="nexus-node-label">{topic.title}</span>
-                  {safeActive === i && <small className="nexus-node-sub">{topic.categoryBadge}</small>}
-                </span>
+                {flat ? <>
+                  <span className="nexus-node-glyph" aria-hidden="true">{renderNexusNodeGlyph(orbitLayer, topic.index)}</span>
+                  <b aria-hidden="true">{topic.index}</b>
+                  <span className="nexus-node-label-wrap"><span className="nexus-node-label">{topic.title}</span></span>
+                </> : <span className="nexus-orbit-name">{topic.orbitLabel ?? topic.title}</span>}
                 {liveCount > 0 && <em className="nexus-node-signal" aria-hidden="true">{liveCount}</em>}
               </button>
             );
           })}
-          <div className="nexus-crosshair" aria-hidden="true">
-            {currentLayerMeta.label} · {formatSphericalCoord(selected.latDeg, selected.lonDeg)} · 드래그로 회전 · 점을 눌러 업무 열기
-          </div>
         </div>
-        <p className="nexus-sphere-help">{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '구체의 점을 누르면 해당 업무가 바로 열립니다. 아래 목록에서는 항목을 미리 볼 수 있습니다.'}</p>
+        <div className="nexus-sphere-help">
+          <span>{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</span>
+          {!flat && <small>그래픽 시연 / 실시간 위험 경보 아님</small>}
+        </div>
         <div className="nexus-feature-dock" data-orbit-layer={orbitLayer} role="group" aria-label="현재 보기 기능 빠른 전환">
           {layerNodes.map((topic, i) => {
             const nodeSig = layerLiveSignals[i];
