@@ -45,6 +45,8 @@ const nextStep:Record<string,{role:'field'|'hq'|null;label:string;description:st
 const historyMatches=(event:Event,mode:HistoryFilter)=>mode==='all'||(mode==='files'&&Boolean(event.media))||
  (mode==='corrections'&&['return','resubmit'].includes(event.action));
 type OverviewMode='hq'|'executive';
+type OverviewOrigin={mode:OverviewMode;key:string;y:number};
+const overviewMetricKey=(siteId:string,filter:Filter)=>siteId+':'+filter;
 type SummaryMetric={filter:Filter;label:string;count:number};
 type SiteQueue={site:Site;metrics:SummaryMetric[]|null;sort:[number,number];truncated:boolean;lastReported?:string};
 const SITE_OVERVIEW_LIMIT=20;
@@ -116,13 +118,25 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const [overviewLoading,setOverviewLoading]=useState(false);
  const [overviewRows,setOverviewRows]=useState<SiteQueue[]>([]);
  const [overviewStamp,setOverviewStamp]=useState('');
+ const [overviewOrigin,setOverviewOrigin]=useState<OverviewOrigin|null>(null);
+ const overviewReturnFocus=useRef<OverviewOrigin|null>(null);
+ const overviewButtons=useRef(new Map<string,HTMLButtonElement>());
+
  const overviewController=useRef<AbortController|null>(null);
  const overviewHeading=useRef<HTMLHeadingElement>(null);
  const hqOverviewTrigger=useRef<HTMLButtonElement>(null);
  const executiveOverviewTrigger=useRef<HTMLButtonElement>(null);
  const restoreOverviewFocus=useRef<OverviewMode|null>(null);
  useLayoutEffect(()=>{
-   if(overviewMode)overviewHeading.current?.focus();
+   if(overviewMode){
+     const origin=overviewReturnFocus.current;
+     overviewReturnFocus.current=null;
+     const target=origin&&overviewButtons.current.get(origin.key);
+     if(target?.isConnected&&!target.disabled){
+       target.focus({preventScroll:true});
+       window.scrollTo({top:origin.y,behavior:'instant'});
+     }else overviewHeading.current?.focus();
+   }
    else if(restoreOverviewFocus.current){
      const previous=restoreOverviewFocus.current;
      restoreOverviewFocus.current=null;
@@ -170,6 +184,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    (await requestRef.current({resource:'role-handoff',query,body,method:body?'POST':'GET',signal})).result;
  const closeOverview=()=>{
    overviewController.current?.abort();overviewController.current=null;
+   setOverviewOrigin(null);overviewReturnFocus.current=null;
    setOverviewMode(null);setOverviewLoading(false);setOverviewRows([]);setOverviewStamp('');
  };
  const reportError=(e:unknown)=>{
@@ -184,6 +199,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  useEffect(()=>{
    alive.current=true;
    const c=new AbortController();
+   closeOverview();
    setBusy(true);setUnavailable(false);setSitesFailed(false);setAssignmentsRead(false);setSites([]);setError('');
    void call(undefined,undefined,c.signal).then(data=>{
        if(c.signal.aborted)return;
@@ -243,7 +259,10 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  };
  const openSite=async(s:Site,jump?:Filter)=>{
    if(busy||offline||reportsOffline()||!allowLeave())return;
-   closeOverview();
+   if(overviewMode&&jump&&overviewStamp&&s.role===overviewMode){
+     setOverviewOrigin({mode:overviewMode,key:overviewMetricKey(s.id,jump),y:window.scrollY});
+     setOverviewMode(null); // Keep just this same-company summary in memory for the return path.
+   }else closeOverview();
    if(s.id!==site?.id||s.role!==site?.role){
      if(site)preferencesBySite.current.set(site.id,{role:site.role,filter,query});
      const previous=preferencesBySite.current.get(s.id);
@@ -373,6 +392,11 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  };
 
 
+ const returnToOverview=()=>{
+   if(!overviewOrigin||busy||!assignmentsRead||detail||fresh||!allowLeave())return;
+   overviewReturnFocus.current=overviewOrigin;
+   setOverviewMode(overviewOrigin.mode);setOverviewOrigin(null);setError('');setMessage('');
+ };
  const hqSites=sites.filter(s=>s.role==='hq');
  const executiveSites=sites.filter(s=>s.role==='executive');
  const overviewSites=overviewMode==='hq'?hqSites:executiveSites;
@@ -381,6 +405,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    if(busy||offline||reportsOffline()||overviewController.current||!assignmentsRead||assigned.length<2)return;
    const controller=new AbortController();
    overviewController.current=controller;
+   setOverviewOrigin(null);overviewReturnFocus.current=null;
    setError('');setMessage('');setOverviewMode(mode);setOverviewLoading(true);setOverviewRows([]);setOverviewStamp('');
    const candidates=assigned.slice(0,SITE_OVERVIEW_LIMIT);
    const day=seoulDay();
@@ -607,7 +632,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
                {overviewMode==='executive'&&<p className="w-full text-sm text-slate-700">
                  {row.lastReported?'최근 보고 반영 '+seoulTime(row.lastReported):'반영된 보고 없음'}
                </p>}
-               {row.metrics.map(({filter,label,count})=><button key={filter} type="button" className={secondary} disabled={offline} onClick={()=>void openSite(row.site,filter)}>{label} {count}건</button>)}
+               {row.metrics.map(({filter,label,count})=>{
+                 const key=overviewMetricKey(row.site.id,filter);
+                 return <button key={filter} type="button" className={secondary} disabled={offline}
+                   ref={node=>{if(node)overviewButtons.current.set(key,node);else overviewButtons.current.delete(key);}}
+                   onClick={()=>void openSite(row.site,filter)}>{label} {count}건</button>;
+               })}
                {row.truncated&&<p className="w-full text-xs text-slate-700">이 현장은 최근 100건만 집계했습니다.</p>}
              </div>:<p className="text-sm font-semibold text-amber-950">조회 실패 · 건수를 확인하지 못했습니다.</p>}
            </section>
@@ -615,6 +645,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
        </ul>
      </>}
    </section>}
+   {overviewOrigin&&assignmentsRead&&!overviewOpen&&!editing&&<button type="button" className={secondary}
+     disabled={busy} onClick={returnToOverview}>← 이전 현장별 요약으로</button>}
    {site&&!overviewOpen&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
      {editing&&<button type="button" className={secondary} disabled={busy} onClick={returnToList}>← 업무 목록으로</button>}
      <div>
