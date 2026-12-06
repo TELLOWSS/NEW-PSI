@@ -72,6 +72,7 @@ function getBase64(file:File):Promise<string> {
 }
 
 const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,request,onAccessLost}) => {
+ const reviewContextHeadingId=useId();
  const [sites,setSites]=useState<Site[]>([]);
  const [site,setSite]=useState<Site|null>(null);
  const [entries,setEntries]=useState<Entry[]>([]);
@@ -435,6 +436,14 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const requestedFix=role==='field'&&detail?.state==='returned'?history.find(event=>event.action==='return'):undefined;
  const previousStep=requestedFix?history.find(event=>event.revision<requestedFix.revision&&event.action!=='report'):undefined;
  const newestEvidence=role==='hq'&&detail?history.find(event=>event.media&&allowed.includes(event.media)):undefined;
+ // Match the current resubmission to its own return, not a report or a prior correction cycle.
+ const recheckResubmission=role==='hq'&&detail?.state==='recheck_pending'&&newestEvidence?.action==='resubmit'?
+   newestEvidence:undefined;
+ const recheckReturn=recheckResubmission?
+   history.find(event=>event.revision<recheckResubmission.revision&&event.action!=='report'):undefined;
+ const recheckCorrection=recheckReturn?.action==='return'&&
+   history.find(event=>event.revision<recheckReturn.revision&&event.action!=='report')?.state==='recheck_pending'?
+   recheckReturn:undefined;
  const handoffNext=detail?nextStep[detail.state]:undefined;
  const visibleHistory=history.filter(event=>historyMatches(event,historyFilter));
  const latestPublished=role==='hq'&&detail?history.find(event=>event.action==='report'):undefined;
@@ -657,6 +666,16 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
            className={button+' w-full sm:w-auto'} onClick={()=>selectAction('resubmit')}>보완본 제출</button>
          <p id={returnReasonId} className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{requestedFix.note}</p>
          {previousStep?.state==='recheck_pending'&&<p className="text-sm">보완본을 올리면 본사 재점검 확인 단계로 돌아갑니다.</p>}
+       </section>}
+       {recheckCorrection&&recheckResubmission&&<section aria-labelledby={reviewContextHeadingId} className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:p-4">
+         <h5 id={reviewContextHeadingId} className="text-sm font-bold text-amber-950">재점검 보완 내용 비교</h5>
+         <dl className="grid gap-2 sm:grid-cols-2">
+           {([{label:'본사가 요청한 내용',event:recheckCorrection},{label:'현장이 제출한 답변',event:recheckResubmission}]).map(({label,event})=>
+             <div key={label} className="min-w-0 rounded-lg border border-amber-100 bg-white p-3">
+               <dt className="text-xs font-bold text-slate-700">{label} · {seoulTime(event.recorded_at)}</dt>
+               <dd className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-900 [overflow-wrap:anywhere]">{event.note}</dd>
+             </div>)}
+         </dl>
        </section>}
        {newestEvidence&&<section aria-label="본사 검토용 최근 원본" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
          <div className="min-w-0"><h5 className="font-bold">가장 최근에 제출된 원본</h5>

@@ -34,6 +34,7 @@ async function transport(user,method,path,body,scope=tenant) {
  serial=run.catch(()=>{});
  return run;
 }
+const runAction=(person,caseId,revision,action,extra={})=>transport(person,'POST',new URL(origin),{site:siteId,id:caseId,revision,action,note:'합성 기한 점검용 기록',...extra});
 const errors=[];
 let capturedWrites=0;
 let loseFreshAck=true;
@@ -274,6 +275,9 @@ try{
  await back(field).click();
  await refresh(hq,personas[1]);await select(hq);
  await recentOriginal.getByText(/보완본 제출/).waitFor();
+ const correctionCompare=panel(hq).getByRole('region',{name:'재점검 보완 내용 비교',exact:true});
+ assert.equal(await correctionCompare.count(),0,'initial evidence correction is not a recheck correction');
+
  await historyRegion(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await panel(hq).getByRole('button',{name:'증빙 확인',exact:true}).click();
  await note(hq,'합성 검토 확인 근거');await submit(hq,'증빙 확인');
@@ -282,8 +286,12 @@ try{
  await note(field,'합성 재점검 사진');await file(field);await submit(field,'재점검 증빙 제출');
  await refresh(hq,personas[1]);await select(hq);
  await nextRegion(hq).getByRole('heading',{name:'재점검 증빙 검토'}).waitFor();
+ assert.equal(await correctionCompare.count(),0,'first recheck is not a correction');
  await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
  await note(hq,'합성 재점검 보완 요청');await submit(hq,'보완 요청');
+ const returnedRecheck=await getCase();
+ await runAction(personas[1],returnedRecheck.id,returnedRecheck.revision,'report',{note:'합성 내부 보고 메모'});
+
  await refresh(field,personas[0]);await select(field);
  await fixRegion(field).getByText('합성 재점검 보완 요청',{exact:true}).waitFor();
  await fixRegion(field).getByText('보완본을 올리면 본사 재점검 확인 단계로 돌아갑니다.',{exact:true}).waitFor();
@@ -294,6 +302,12 @@ try{
  await nextRegion(hq).getByRole('heading',{name:'재점검 증빙 검토'}).waitFor();
  assert.equal(await panel(hq).getByRole('button',{name:'증빙 확인',exact:true}).count(),0);
  await historyRegion(hq).getByText('합성 재점검 사진',{exact:true}).waitFor();
+ await correctionCompare.getByText('합성 재점검 보완 요청',{exact:true}).waitFor();
+ await correctionCompare.getByText('합성 재점검 보완본',{exact:true}).waitFor();
+ assert.equal(await correctionCompare.getByText('합성 보완 안내',{exact:true}).count(),0);
+ assert.equal(await correctionCompare.getByText('합성 내부 보고 메모',{exact:true}).count(),0);
+ assert.equal(await panel(ceo).getByRole('region',{name:'재점검 보완 내용 비교'}).count(),0);
+
  await panel(hq).getByRole('button',{name:'재점검 확인',exact:true}).click();
  await note(hq,'합성 재점검 확인');await submit(hq,'재점검 확인');
  await refresh(ceo,personas[2]);
@@ -346,7 +360,6 @@ try{
   [33,'합성 7일 경계','2026-12-12'],[34,'합성 8일 경계','2026-12-13'],
   [35,'합성 이미 재점검','2026-12-01'],
  ];
- const runAction=(person,caseId,revision,action,extra={})=>transport(person,'POST',new URL(origin),{site:siteId,id:caseId,revision,action,note:'합성 기한 점검용 기록',...extra});
  const attachment={media:inputFile.mimeType,base64:inputFile.buffer.toString('base64')};
  for(const [n,title,dueOn] of expiryFixtures)await runAction(personas[0],id(n),0,'submit',{title,dueOn,category:'action',priority:'normal',...attachment});
  await runAction(personas[1],id(35),1,'confirm');
