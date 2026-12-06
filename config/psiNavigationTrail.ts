@@ -2,6 +2,8 @@ import type { HarnessDrilldown } from './psiFieldFlow';
 import type { Page } from '../types';
 import type { ExternalActionTarget } from '../pages/SafetyInspector';
 
+export type DashboardPosition = { layout: 'basic' | 'advanced'; drilldown: HarnessDrilldown | null };
+
 export type WorkerListPosition = {
   hub: 'workers';
   unassigned: boolean;

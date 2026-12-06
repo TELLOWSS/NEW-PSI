@@ -152,6 +152,7 @@ try {
         await back(/이전 탭으로 돌아가기/);
         assert.equal(await ops.getAttribute('aria-selected'), 'true');
         if (!mobile) {
+            await button('상세 분석 대시보드').click();
             // A stale legacy URL filter must not stack with an explicit contextual handoff.
             await page.evaluate(() => history.replaceState(history.state, '', '?harnessFilter=approval-backlog&harnessTrade=synthetic#journey'));
             await button(/식별 보완 필요 데이터/).click();
@@ -176,6 +177,8 @@ try {
             assert.equal(await search.inputValue(), '');
             assert.equal(await page.getByText(/식별 보완 필요 데이터 필터링 중/).count(), 0);
             await back(/돌아가기 · 위험관리 홈/);
+            await button(/식별 보완 필요 데이터/).waitFor();
+            await button(/기본 보드로 돌아가기|통합 보드로 돌아가기|기본 운영 보드/).click();
         }
 
         await button('위험성평가 원문 확인 화면으로 이동').click();

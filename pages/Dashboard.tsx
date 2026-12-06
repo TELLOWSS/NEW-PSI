@@ -1,3 +1,4 @@
+import type { DashboardPosition } from '../config/psiNavigationTrail';
 import type { FieldFlowNavigate, FieldFlowPurpose } from '../config/psiFieldFlow';
 import { escapeSpreadsheetCsvCell } from '../utils/spreadsheetCsv';
 
@@ -69,6 +70,8 @@ interface DashboardProps {
     onOperationsViewChange?: (trade: string, view: OperationsViewState) => void;
     initialTrade?: string;
     initialView?: OperationsViewState | null;
+    initialDashboardPosition?: DashboardPosition;
+    onDashboardPositionChange?: (position: DashboardPosition) => void;
 }
 
 type DashboardTeamOption = {
@@ -370,7 +373,7 @@ const DeferredSection: React.FC<{ children: React.ReactNode; fallback?: React.Re
     return <div ref={containerRef}>{isVisible ? children : fallback}</div>;
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords, setCurrentPage, onOpenRecord, onOpenNexus, onOperationsViewChange, initialTrade, initialView }) => {
+const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords, setCurrentPage, onOpenRecord, onOpenNexus, onOperationsViewChange, initialTrade, initialView, initialDashboardPosition, onDashboardPositionChange }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const isImmediateOperationalMode = operationalMode === 'immediate';
@@ -449,7 +452,7 @@ const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords
 
     const [selectedTarget, setSelectedTarget] = useState<SelectedTarget | null>(null);
     const [selectedTradeForComparison, setSelectedTradeForComparison] = useState<string | null>(null);
-    const [activeHarnessDrilldown, setActiveHarnessDrilldown] = useState<{ type: HarnessDashboardDrilldownType; trade?: string } | null>(null);
+    const [activeHarnessDrilldown, setActiveHarnessDrilldown] = useState<DashboardPosition['drilldown']>(initialDashboardPosition?.drilldown ?? null);
     const [mobileInsightTab, setMobileInsightTab] = useState<DashboardInsightTab>('chart');
     const [isRiskMapFocusActive, setIsRiskMapFocusActive] = useState<boolean>(false);
     const [teamComparisonSort, setTeamComparisonSort] = useState<'score-asc' | 'score-desc' | 'risk-desc' | 'workers-desc'>('score-asc');
@@ -489,10 +492,11 @@ const Dashboard: React.FC<DashboardProps> = ({ workerRecords, safetyCheckRecords
         return getDefaultDashboardViewMode(typeof window !== 'undefined' ? window.innerWidth : 1440);
     });
 
-    // 기본/고급 모드 토글 (첫 로딩 및 리셋 시에는 항상 'basic' 통합 보드 노출)
-    const [dashboardUIMode, setDashboardUIMode] = useState<'basic' | 'advanced'>(() => {
-        return 'basic';
-    });
+    // New visits start at the simple board; a return can resume the detailed analysis.
+    const [dashboardUIMode, setDashboardUIMode] = useState<DashboardPosition['layout']>(initialDashboardPosition?.layout ?? 'basic');
+    useEffect(() => {
+        onDashboardPositionChange?.({ layout: dashboardUIMode, drilldown: activeHarnessDrilldown });
+    }, [dashboardUIMode, activeHarnessDrilldown, onDashboardPositionChange]);
     const [isDashboardUIModeLocked, setIsDashboardUIModeLocked] = useState<boolean>(() => {
         try {
             const saved = window.localStorage.getItem(DASHBOARD_UI_MODE_LOCK_KEY);

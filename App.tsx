@@ -26,7 +26,7 @@ import { getSafetyLevelThresholds } from './utils/safetyLevelUtils';
 import { useOperationalMode } from './contexts/OperationalModeContext';
 import { isPageVisibleByOperationalMode } from './utils/operationalModeUtils';
 import { getRouteLabel, isRouteAccessibleInMode } from './config/routeMeta';
-import { findTrailBack, positionBelongsToPage, pushTrail, type WorkspacePosition } from './config/psiNavigationTrail';
+import { findTrailBack, positionBelongsToPage, pushTrail, type DashboardPosition, type WorkspacePosition } from './config/psiNavigationTrail';
 import { nexusFeatureFlags } from './config/nexusFeatureFlags';
 import { useUiAudienceMode } from './hooks/useUiAudienceMode';
 import { requestServerOcrAnalysis } from './services/ocrGatewayService';
@@ -758,6 +758,7 @@ type FeatureFrame = {
     report?: { id: string; from: Page; qr: boolean };
     nexusView?: NexusViewState | null;
     nexusTrade: string;
+    dashboardPosition?: DashboardPosition;
     board?: { trade: string; view: OperationsViewState | null };
 };
 
@@ -771,6 +772,7 @@ const App: React.FC = () => {
     const [returnedFrame, setReturnedFrame] = useState<{ frame: FeatureFrame; revision: number } | null>(null);
     const [navigationNotice, setNavigationNotice] = useState('');
     const workspacePositionRef = useRef<WorkspacePosition>();
+    const dashboardPositionRef = useRef<DashboardPosition>();
     const boardPositionRef = useRef<{ trade: string; view: OperationsViewState }>();
     const returnRevision = useRef(0);
     const [reportReturnPage, setReportReturnPage] = useState<Page>('ocr-analysis');
@@ -915,6 +917,7 @@ const App: React.FC = () => {
             ? { id: recordForReport.id, from: reportReturnPage, qr: isQrScanMode } : undefined,
         nexusView: currentPage === 'safety-nexus' ? nexusViewRef.current : undefined,
         nexusTrade: nexusInitialTrade,
+        dashboardPosition: currentPage === 'dashboard' || currentPage === 'safety-nexus' ? dashboardPositionRef.current : undefined,
         board: currentPage === 'dashboard' || currentPage === 'safety-nexus'
             ? boardPositionRef.current ?? { trade: dashboardReturnTrade, view: dashboardView } : undefined,
     });
@@ -930,6 +933,10 @@ const App: React.FC = () => {
 
     const reportBoardPosition = useCallback((trade: string, view: OperationsViewState) => {
         boardPositionRef.current = { trade, view };
+    }, []);
+
+    const reportDashboardPosition = useCallback((position: DashboardPosition) => {
+        dashboardPositionRef.current = position;
     }, []);
 
     const canLeaveFeature = () => {
@@ -966,6 +973,7 @@ const App: React.FC = () => {
         setFeatureTrail(previous => pushTrail(previous, frame));
         workspacePositionRef.current = undefined;
         boardPositionRef.current = undefined;
+        dashboardPositionRef.current = undefined;
         setNavigationNotice('');
         setReturnedFrame(null);
         clearLegacyWorkerFilter();
@@ -988,6 +996,7 @@ const App: React.FC = () => {
         setFeatureTrail(remaining);
         workspacePositionRef.current = target.position;
         boardPositionRef.current = undefined;
+        dashboardPositionRef.current = target.dashboardPosition;
         setReturnedFrame({ frame: target, revision: ++returnRevision.current });
         setFieldFlowEntry(target.entry);
         setSafetyTrainingHandoffOpen(target.allowedTraining);
@@ -1032,6 +1041,7 @@ const App: React.FC = () => {
         setNavigationNotice('');
         workspacePositionRef.current = undefined;
         boardPositionRef.current = undefined;
+        dashboardPositionRef.current = undefined;
         setRecordForReport(null);
         setIsAdminUnlocked(false);
         setCurrentPage(defaultOperationsPage);
@@ -1549,6 +1559,7 @@ const App: React.FC = () => {
 
     const previousFeature = getPreviousFeature().target;
     const restored = returnedFrame?.frame.page === currentPage ? returnedFrame.frame.position : undefined;
+    const restoredDashboard = returnedFrame?.frame.page === currentPage ? returnedFrame.frame.dashboardPosition : undefined;
     const remountKey = returnedFrame?.revision ?? 0;
     const returnLabel = previousFeature?.page === 'safety-nexus' && previousFeature.position?.hub === 'home' && previousFeature.position.tab === 'nexus' &&
         (!previousFeature.nexusView?.workspaceView || ['hq_command', 'field_sphere'].includes(previousFeature.nexusView.workspaceView))
@@ -1581,7 +1592,7 @@ const App: React.FC = () => {
                 >
                     {navigationNotice && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{navigationNotice}</p>}
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
-                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { if (!navigateToPage('safety-nexus')) return; setDashboardView(view); setNexusInitialTrade(trade); reportNexusView(nextNexusEntryView(nexusViewRef.current, trade, purpose)); }} />}
+                        {currentPage === 'dashboard' && <Dashboard key={remountKey} initialDashboardPosition={restoredDashboard} onDashboardPositionChange={reportDashboardPosition} workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { if (!navigateToPage('safety-nexus')) return; setDashboardView(view); setNexusInitialTrade(trade); reportNexusView(nextNexusEntryView(nexusViewRef.current, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
                                 workerRecords={workerRecords}
@@ -1593,6 +1604,8 @@ const App: React.FC = () => {
                                 restoreTab={restored?.hub === 'home' ? restored.tab : undefined}
                                 onPositionChange={reportWorkspacePosition}
                                 onBoardPositionChange={reportBoardPosition}
+                                initialDashboardPosition={restoredDashboard}
+                                onDashboardPositionChange={reportDashboardPosition}
                                 onViewChange={reportNexusView}
                                 dashboardReturnTrade={dashboardReturnTrade}
                                 dashboardView={dashboardView}
