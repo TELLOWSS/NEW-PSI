@@ -1,3 +1,5 @@
+import type { HarnessDrilldown, WorkerListEntry } from '../config/psiFieldFlow';
+import type { ReportWorkspacePosition, WorkerListPosition } from '../config/psiNavigationTrail';
 import { escapeSpreadsheetCsvCell } from '../utils/spreadsheetCsv';
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -813,6 +815,9 @@ const sampleWorker: WorkerRecord = {
 };
 
 interface WorkerManagementProps {
+    initialEntry?: WorkerListEntry;
+    initialPosition?: WorkerListPosition;
+    onPositionChange?: ReportWorkspacePosition<WorkerListPosition>;
     workerRecords: WorkerRecord[];
     onViewDetails: (worker: WorkerRecord) => void;
     onOpenPhotoRegistration?: (worker: WorkerRecord, queueRecordIds: string[]) => void;
@@ -830,9 +835,7 @@ const isUnassignedFilterFromUrl = (): boolean => {
     return new URLSearchParams(window.location.search).get('filter') === 'unassigned';
 };
 
-type HarnessDashboardDrilldownFilter = 'approval-backlog' | 'immediate-attention' | 'fallback-pending' | 'trade-hotspot';
-
-const getHarnessDashboardDrilldownFilterFromUrl = (): { type: HarnessDashboardDrilldownFilter; trade?: string } | null => {
+const getHarnessDashboardDrilldownFilterFromUrl = (): HarnessDrilldown | null => {
     const params = new URLSearchParams(window.location.search);
     const type = params.get('harnessFilter');
     if (
@@ -1020,32 +1023,18 @@ type RetryQueueFilter = 'all' | 'actionable' | 'blocked';
 const MESSAGE_HISTORY_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_REPORT_MESSAGE_IMAGE_BYTES = 190 * 1024;
 
-const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onViewDetails, onOpenPhotoRegistration, onUpdateRecord }) => {
+const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onViewDetails, onOpenPhotoRegistration, onUpdateRecord, initialEntry, initialPosition, onPositionChange }) => {
     // --- Main View States ---
-    const [searchTerm, setSearchTerm] = useState('');
-    const [selectedJobField, setSelectedJobField] = useState('전체');
-    const [selectedCrew, setSelectedCrew] = useState('전체');
-    const [filterLevel, setFilterLevel] = useState('전체');
-    const [reliabilityFilter, setReliabilityFilter] = useState<'all' | 'trusted' | 'needs-review'>('all');
-    const [photoFilter, setPhotoFilter] = useState<'all' | 'with-photo' | 'missing-photo'>('all');
-    const [isUnassignedFilterActive, setIsUnassignedFilterActive] = useState(() => isUnassignedFilterFromUrl());
-    const [activeHarnessDashboardFilter, setActiveHarnessDashboardFilter] = useState<{ type: HarnessDashboardDrilldownFilter; trade?: string } | null>(() => getHarnessDashboardDrilldownFilterFromUrl());
-    const [showUnassignedSubData, setShowUnassignedSubData] = useState(false);
-    const [showHarnessDrilldownSubData, setShowHarnessDrilldownSubData] = useState(false);
-
-    useEffect(() => {
-        const syncFiltersFromUrl = () => {
-            setIsUnassignedFilterActive(isUnassignedFilterFromUrl());
-            setActiveHarnessDashboardFilter(getHarnessDashboardDrilldownFilterFromUrl());
-        };
-
-        syncFiltersFromUrl();
-        window.addEventListener('popstate', syncFiltersFromUrl);
-
-        return () => {
-            window.removeEventListener('popstate', syncFiltersFromUrl);
-        };
-    }, []);
+    const [searchTerm, setSearchTerm] = useState(initialPosition?.search ?? '');
+    const [selectedJobField, setSelectedJobField] = useState(initialPosition?.trade ?? '전체');
+    const [selectedCrew, setSelectedCrew] = useState(initialPosition?.crew ?? '전체');
+    const [filterLevel, setFilterLevel] = useState(initialPosition?.level ?? '전체');
+    const [reliabilityFilter, setReliabilityFilter] = useState<WorkerListPosition['reliability']>(initialPosition?.reliability ?? 'all');
+    const [photoFilter, setPhotoFilter] = useState<WorkerListPosition['photo']>(initialPosition?.photo ?? 'all');
+    const [isUnassignedFilterActive, setIsUnassignedFilterActive] = useState(() => initialPosition?.unassigned ?? (initialEntry ? initialEntry.drilldown === 'unassigned' : isUnassignedFilterFromUrl()));
+    const [activeHarnessDashboardFilter, setActiveHarnessDashboardFilter] = useState<HarnessDrilldown | null>(() => initialPosition ? initialPosition.harness : initialEntry ? (typeof initialEntry.drilldown === 'object' ? initialEntry.drilldown : null) : isUnassignedFilterFromUrl() ? null : getHarnessDashboardDrilldownFilterFromUrl());
+    const [showUnassignedSubData, setShowUnassignedSubData] = useState(initialPosition?.unassignedExpanded ?? false);
+    const [showHarnessDrilldownSubData, setShowHarnessDrilldownSubData] = useState(initialPosition?.harnessExpanded ?? false);
 
     // --- Print Modal States ---
     const [isPrintMode, setIsPrintMode] = useState(false);
@@ -1066,6 +1055,17 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
     // View Mode Toggle (Grid vs Flip)
     const [viewType, setViewType] = useState<'grid' | 'flip'>('grid');
     const [currentFlipIndex, setCurrentFlipIndex] = useState(0);
+
+    // A snapshot is passed to the app's in-memory trail, never to the URL or storage.
+    useEffect(() => {
+        onPositionChange?.({
+            hub: 'workers', unassigned: isUnassignedFilterActive, harness: activeHarnessDashboardFilter,
+            search: searchTerm, trade: selectedJobField, crew: selectedCrew, level: filterLevel,
+            reliability: reliabilityFilter, photo: photoFilter,
+            unassignedExpanded: showUnassignedSubData, harnessExpanded: showHarnessDrilldownSubData,
+        });
+    }, [onPositionChange, isUnassignedFilterActive, activeHarnessDashboardFilter, searchTerm, selectedJobField,
+        selectedCrew, filterLevel, reliabilityFilter, photoFilter, showUnassignedSubData, showHarnessDrilldownSubData]);
 
     // [NEW] Sample Modal State
     const [showSampleModal, setShowSampleModal] = useState(false);
@@ -2982,8 +2982,8 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         if (params.get('filter') === 'unassigned') {
             params.delete('filter');
             const query = params.toString();
-            const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
-            window.history.replaceState({}, '', nextUrl);
+            const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+            window.history.replaceState(window.history.state, '', nextUrl);
         }
     };
 
@@ -2993,8 +2993,8 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         params.delete('harnessFilter');
         params.delete('harnessTrade');
         const query = params.toString();
-        const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}`;
-        window.history.replaceState({}, '', nextUrl);
+        const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
     };
 
     const activeHarnessDashboardFilterMeta = useMemo(() => {

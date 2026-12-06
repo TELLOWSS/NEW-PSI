@@ -1,3 +1,4 @@
+import type { OcrPosition, ReportWorkspacePosition } from '../config/psiNavigationTrail';
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
@@ -1596,6 +1597,8 @@ const getLeaderIcon = (record: WorkerRecord) => {
 };
 
 interface OcrAnalysisProps {
+    initialPosition?: OcrPosition;
+    onPositionChange?: ReportWorkspacePosition<OcrPosition>;
     onAnalysisComplete: (records: WorkerRecord[]) => void | Promise<void>;
     existingRecords: WorkerRecord[];
     onDeleteAll: () => void;
@@ -1641,6 +1644,8 @@ const formatPaidOcrUsd = (value: number): string => (
 );
 
 const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
+    initialPosition,
+    onPositionChange,
     onAnalysisComplete,
     existingRecords,
     onDeleteAll,
@@ -1722,18 +1727,24 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [showMobileUtilityPanel, setShowMobileUtilityPanel] = useState(false);
     const [showPostAnalysisCta, setShowPostAnalysisCta] = useState(false);
     const [showAllWorkerAccumulations, setShowAllWorkerAccumulations] = useState(false);
-    const [showRecordControlPanel, setShowRecordControlPanel] = useState(false);
+    const [showRecordControlPanel, setShowRecordControlPanel] = useState(initialPosition?.controlsExpanded ?? false);
     const [showWorkflowTools, setShowWorkflowTools] = useState(false);
     const [workflowIntent, setWorkflowIntent] = useState<'new' | 'backup' | 'records' | 'review' | null>(null);
-    const [showLegacyWorkspaces, setShowLegacyWorkspaces] = useState(false);
+    const [showLegacyWorkspaces, setShowLegacyWorkspaces] = useState(initialPosition?.drawerExpanded ?? false);
     const [reviewQueueLimit, setReviewQueueLimit] = useState(12);
     const [showWorkerTrackingPanel, setShowWorkerTrackingPanel] = useState(false);
-    const [showRecordListPanel, setShowRecordListPanel] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true));
-    const [focusedWorkerGroupKey, setFocusedWorkerGroupKey] = useState<string | null>(null);
+    const [showRecordListPanel, setShowRecordListPanel] = useState(() => initialPosition?.recordsExpanded ?? (typeof window !== 'undefined' ? window.innerWidth >= 640 : true));
+    const [focusedWorkerGroupKey, setFocusedWorkerGroupKey] = useState<string | null>(initialPosition?.workerGroup ?? null);
     const [mobileMode, setMobileMode] = useState<'quick' | 'detailed'>('quick');
     const [recordScopeFilter, setRecordScopeFilter] = useState<OcrRecordScopeFilter>(() => storedViewState.recordScopeFilter || 'ocr-only');
     const [recordMonthFilter, setRecordMonthFilter] = useState<string>(() => storedViewState.recordMonthFilter || 'all');
-    const [recordRenderLimit, setRecordRenderLimit] = useState(INITIAL_RECORD_RENDER_LIMIT);
+    const [recordRenderLimit, setRecordRenderLimit] = useState(initialPosition?.renderLimit ?? INITIAL_RECORD_RENDER_LIMIT);
+    useEffect(() => {
+        onPositionChange?.({
+            hub: 'ocr', recordsExpanded: showRecordListPanel, drawerExpanded: showLegacyWorkspaces, controlsExpanded: showRecordControlPanel,
+            workerGroup: focusedWorkerGroupKey, renderLimit: recordRenderLimit,
+        });
+    }, [onPositionChange, showRecordListPanel, showLegacyWorkspaces, showRecordControlPanel, focusedWorkerGroupKey, recordRenderLimit]);
     const [viewportWidth, setViewportWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
     const [isPaidApiMode, setIsPaidApiMode] = useState<boolean>(() => getIsPaidApiMode());
     const [exportFeedback, setExportFeedback] = useState<ExportFeedback>(null);
@@ -2575,24 +2586,17 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
         return focusedWorkerGroup ? focusedWorkerGroup.records : filteredRecords;
     }, [focusedWorkerGroup, filteredRecords]);
 
-    useEffect(() => {
-        setRecordRenderLimit(INITIAL_RECORD_RENDER_LIMIT);
-    }, [
-        recordScopeFilter,
-        recordMonthFilter,
-        searchTerm,
-        filterLevel,
-        filterField,
-        filterLeader,
-        filterTrust,
-        filterReason,
-        filterStatus,
-        secondPassStatusFilter,
-        secondPassExcludedOnly,
-        secondPassReasonFilter,
-        recordSortMode,
-        focusedWorkerGroupKey,
+    const recordFilterSignature = JSON.stringify([
+        recordScopeFilter, recordMonthFilter, searchTerm, filterLevel, filterField, filterLeader,
+        filterTrust, filterReason, filterStatus, secondPassStatusFilter, secondPassExcludedOnly,
+        secondPassReasonFilter, recordSortMode, focusedWorkerGroupKey,
     ]);
+    const previousRecordFilterSignature = useRef(recordFilterSignature);
+    useEffect(() => {
+        if (previousRecordFilterSignature.current === recordFilterSignature) return;
+        previousRecordFilterSignature.current = recordFilterSignature;
+        setRecordRenderLimit(INITIAL_RECORD_RENDER_LIMIT);
+    }, [recordFilterSignature]);
 
     const visibleRecordListRecords = useMemo(() => {
         return recordListRecords.slice(0, recordRenderLimit);

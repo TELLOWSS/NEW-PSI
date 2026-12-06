@@ -1,4 +1,4 @@
-import type { ReportWorkspacePosition } from '../../config/psiNavigationTrail';
+import type { DashboardPosition, ReportWorkspacePosition } from '../../config/psiNavigationTrail';
 import type { FieldFlowNavigate } from '../../config/psiFieldFlow';
 import { nextNexusEntryView } from '../../utils/nexusEntryView';
 import { PSI_BRAND } from '../../lib/brand/ridgeline.mjs';
@@ -29,6 +29,8 @@ interface UnifiedHomeHubProps {
     onNavigateFromSphere?: FieldFlowNavigate;
     resumeSphere?: boolean;
     restoreTab?: UnifiedHomeTab;
+    initialDashboardPosition?: DashboardPosition;
+    onDashboardPositionChange?: (position: DashboardPosition) => void;
     onPositionChange?: ReportWorkspacePosition<{ hub: 'home'; tab: UnifiedHomeTab }>;
     onBoardPositionChange?: (trade: string, view: OperationsViewState) => void;
     onOpenRecord: (record: WorkerRecord, source?: 'ocr-analysis') => void;
@@ -55,6 +57,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     onNavigateFromSphere,
     resumeSphere,
     restoreTab,
+    initialDashboardPosition,
+    onDashboardPositionChange,
     onPositionChange,
     onBoardPositionChange,
     onOpenRecord,
@@ -69,6 +73,11 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     const scrollByTab = useRef<Partial<Record<UnifiedHomeTab, number>>>({});
     const restoreInternalTab = useRef(false);
     const operationsSelection = useRef<{ trade: string; view: OperationsViewState } | null>(null);
+    const dashboardPosition = useRef(initialDashboardPosition);
+    const saveDashboardPosition = useCallback((position: DashboardPosition) => {
+        dashboardPosition.current = position;
+        onDashboardPositionChange?.(position);
+    }, [onDashboardPositionChange]);
     const saveOperationsSelection = useCallback((trade: string, view: OperationsViewState) => {
         operationsSelection.current = { trade, view };
         onBoardPositionChange?.(trade, view);
@@ -78,6 +87,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
 
     const switchTab = (next: UnifiedHomeTab) => {
         if (next === activeTab) return;
+        onPositionChange?.({ hub: 'home', tab: next }, true, { hub: 'home', tab: activeTab });
         const scroll = bodyRef.current?.closest<HTMLElement>('#psi-main-content');
         if (scroll) scrollByTab.current[activeTab] = scroll.scrollTop;
         restoreInternalTab.current = true;
@@ -128,6 +138,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
             authorityRef.current = next;
             scrollByTab.current = {};
             operationsSelection.current = null;
+            dashboardPosition.current = undefined;
             setAuthority(next);
             setActiveTab(next === 'field' ? 'ops' : 'nexus');
         };
@@ -212,12 +223,14 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             initialTrade={operationsSelection.current?.trade ?? dashboardReturnTrade}
                             initialView={operationsSelection.current?.view ?? dashboardView}
                             onOperationsViewChange={saveOperationsSelection}
+                            initialDashboardPosition={dashboardPosition.current}
+                            onDashboardPositionChange={saveDashboardPosition}
                             onOpenRecord={(record) => onOpenRecord(record, 'ocr-analysis')}
                             onOpenNexus={(trade, view, purpose) => {
                                 onSetDashboardView(view);
                                 onSetNexusInitialTrade(trade);
-                                onViewChange(nextNexusEntryView(initialView, trade, purpose));
                                 switchTab('nexus');
+                                onViewChange(nextNexusEntryView(initialView, trade, purpose));
                             }}
                         />
                     )}
