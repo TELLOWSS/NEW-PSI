@@ -1,4 +1,7 @@
-import type { OcrPosition, ReportWorkspacePosition } from '../config/psiNavigationTrail';
+import { getSafetyLevelThresholds } from '../utils/safetyLevelUtils';
+import type { OperationsReviewScope } from '../config/psiFieldFlow';
+import { listOperationsReviewRecords } from '../utils/operationsBoard';
+import type { OcrPosition, OcrWorkflowIntent, ReportWorkspacePosition } from '../config/psiNavigationTrail';
 
 import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredValue } from 'react';
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
@@ -1598,6 +1601,9 @@ const getLeaderIcon = (record: WorkerRecord) => {
 
 interface OcrAnalysisProps {
     initialPosition?: OcrPosition;
+    initialCapture?: boolean;
+    reviewScope?: OperationsReviewScope;
+    onWorkChange?: (running: boolean, fileCount: number) => void;
     onPositionChange?: ReportWorkspacePosition<OcrPosition>;
     onAnalysisComplete: (records: WorkerRecord[]) => void | Promise<void>;
     existingRecords: WorkerRecord[];
@@ -1645,6 +1651,9 @@ const formatPaidOcrUsd = (value: number): string => (
 
 const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     initialPosition,
+    initialCapture,
+    reviewScope,
+    onWorkChange,
     onPositionChange,
     onAnalysisComplete,
     existingRecords,
@@ -1720,7 +1729,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [showQuickUtilityActions, setShowQuickUtilityActions] = useState(false);
     const [showExtendedOverviewMetrics, setShowExtendedOverviewMetrics] = useState(false);
     const [showDashboardIntroDetail, setShowDashboardIntroDetail] = useState(false);
-    const [isNewOcrSectionCollapsed, setIsNewOcrSectionCollapsed] = useState(false);
+    const [isNewOcrSectionCollapsed, setIsNewOcrSectionCollapsed] = useState(initialPosition?.captureCollapsed ?? false);
     const [showWorkerSignalDetails, setShowWorkerSignalDetails] = useState(false);
     const [showWorkerExtraActions, setShowWorkerExtraActions] = useState(false);
     const [showAllFailureCodeCards, setShowAllFailureCodeCards] = useState(false);
@@ -1729,9 +1738,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [showAllWorkerAccumulations, setShowAllWorkerAccumulations] = useState(false);
     const [showRecordControlPanel, setShowRecordControlPanel] = useState(initialPosition?.controlsExpanded ?? false);
     const [showWorkflowTools, setShowWorkflowTools] = useState(false);
-    const [workflowIntent, setWorkflowIntent] = useState<'new' | 'backup' | 'records' | 'review' | null>(null);
+    const [workflowIntent, setWorkflowIntent] = useState<OcrWorkflowIntent>(() => initialPosition ? initialPosition.intent : reviewScope ? 'board-review' : initialCapture ? 'new' : null);
     const [showLegacyWorkspaces, setShowLegacyWorkspaces] = useState(initialPosition?.drawerExpanded ?? false);
-    const [reviewQueueLimit, setReviewQueueLimit] = useState(12);
+    const [reviewQueueLimit, setReviewQueueLimit] = useState(initialPosition?.reviewLimit ?? 12);
     const [showWorkerTrackingPanel, setShowWorkerTrackingPanel] = useState(false);
     const [showRecordListPanel, setShowRecordListPanel] = useState(() => initialPosition?.recordsExpanded ?? (typeof window !== 'undefined' ? window.innerWidth >= 640 : true));
     const [focusedWorkerGroupKey, setFocusedWorkerGroupKey] = useState<string | null>(initialPosition?.workerGroup ?? null);
@@ -1741,10 +1750,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [recordRenderLimit, setRecordRenderLimit] = useState(initialPosition?.renderLimit ?? INITIAL_RECORD_RENDER_LIMIT);
     useEffect(() => {
         onPositionChange?.({
-            hub: 'ocr', recordsExpanded: showRecordListPanel, drawerExpanded: showLegacyWorkspaces, controlsExpanded: showRecordControlPanel,
+            hub: 'ocr', intent: workflowIntent, reviewLimit: reviewQueueLimit, captureCollapsed: isNewOcrSectionCollapsed, recordsExpanded: showRecordListPanel, drawerExpanded: showLegacyWorkspaces, controlsExpanded: showRecordControlPanel,
             workerGroup: focusedWorkerGroupKey, renderLimit: recordRenderLimit,
         });
-    }, [onPositionChange, showRecordListPanel, showLegacyWorkspaces, showRecordControlPanel, focusedWorkerGroupKey, recordRenderLimit]);
+    }, [onPositionChange, workflowIntent, reviewQueueLimit, isNewOcrSectionCollapsed, showRecordListPanel, showLegacyWorkspaces, showRecordControlPanel, focusedWorkerGroupKey, recordRenderLimit]);
     const [viewportWidth, setViewportWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
     const [isPaidApiMode, setIsPaidApiMode] = useState<boolean>(() => getIsPaidApiMode());
     const [exportFeedback, setExportFeedback] = useState<ExportFeedback>(null);
@@ -2205,6 +2214,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const newOcrCaptureSectionRef = useRef<HTMLDivElement>(null);
     const evidenceReadinessSectionRef = useRef<HTMLDivElement>(null);
     const workerTrackingSectionRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => { onWorkChange?.(isAnalyzing, files.length); }, [isAnalyzing, files.length, onWorkChange]);
+    useEffect(() => () => onWorkChange?.(false, 0), [onWorkChange]);
 
     const { guideMessage: mobileBackGuideMessage } = useMobileBackGuard({
         hasActiveWork: isAnalyzing || files.length > 0,
@@ -6720,6 +6732,22 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
         const reason = workerVoiceQueueReason(record, getReviewTrustState(record) === 'FINALIZED', isFailedRecord(record));
         return reason ? [{ record, reason }] : [];
     }), [existingRecords, getReviewTrustState]);
+    const reviewThreshold = getSafetyLevelThresholds().intermediateMin;
+    const boardReviewRecords = useMemo(
+        () => reviewScope ? listOperationsReviewRecords(existingRecords, reviewScope, reviewThreshold) : [],
+        [existingRecords, reviewScope, reviewThreshold],
+    );
+    useEffect(() => {
+        if (initialPosition || (!initialCapture && !reviewScope)) return;
+        const targetId = reviewScope ? 'ocr-board-review' : 'new-ocr-capture-section';
+        const timer = window.setTimeout(() => {
+            const target = document.getElementById(targetId);
+            target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+            target?.focus({ preventScroll: true });
+        }, 100);
+        return () => window.clearTimeout(timer);
+    }, [initialCapture, initialPosition, reviewScope]);
+
     const returnToWorkflowStart = () => {
         setWorkflowIntent(null);
         const target = document.getElementById('ocr-start-guide');
@@ -6792,6 +6820,30 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </button>
                 </div>
             </section>
+            {workflowIntent === 'board-review' && reviewScope && (
+                <section id="ocr-board-review" tabIndex={-1} aria-labelledby="ocr-board-review-title" className="scroll-mt-24 rounded-2xl border border-teal-200 bg-white p-4 dark:border-teal-800 dark:bg-slate-900">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <p className="text-xs font-bold text-teal-700 dark:text-teal-300">현황판에서 선택한 범위 · {reviewScope.periodLabel} · {reviewScope.trade === 'all' ? '전체 공종' : reviewScope.trade}</p>
+                            <h3 id="ocr-board-review-title" className="mt-1 text-lg font-black">관리자 검토 대기 {boardReviewRecords.length}건</h3>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">기록을 열어 원문과 판독 내용을 대조하세요. 화면을 열어도 승인이나 조치는 실행되지 않습니다.</p>
+                        </div>
+                        <button type="button" onClick={() => openWorkflowDestination('records')} className="min-h-11 rounded-lg border border-slate-300 px-3 text-sm font-bold">전체 기록 찾기</button>
+                    </div>
+                    {!boardReviewRecords.length && <p className="py-4 text-sm">선택한 기간·공종에 검토 대기 기록이 없습니다.</p>}
+                    <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-700">
+                        {boardReviewRecords.slice(0, reviewQueueLimit).map(record => (
+                            <li key={record.id}>
+                                <button type="button" onClick={() => onViewDetails(record)} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 rounded-lg px-1 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+                                    <span><strong className="block">{record.jobField || '공종 미분류'} · {record.name || '이름 미확인'}</strong><span className="block text-xs text-slate-600 dark:text-slate-300">{record.date || '날짜 미확인'}</span></span>
+                                    <span className="text-sm font-bold text-teal-800 dark:text-teal-200">기록 확인 →</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    {boardReviewRecords.length > reviewQueueLimit && <button type="button" onClick={() => setReviewQueueLimit(limit => limit + 12)} className="min-h-11 px-3 text-sm underline">다음 기록 더 보기</button>}
+                </section>
+            )}
             {workflowIntent === 'review' && (
                 <section id="ocr-voice-review-queue" tabIndex={-1} aria-labelledby="ocr-voice-review-title" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-4 dark:bg-slate-900">
                     <div className="flex flex-wrap items-center justify-between gap-2">

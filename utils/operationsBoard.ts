@@ -1,5 +1,6 @@
 import type { Page, WorkerRecord } from '../types';
-import {hasValidSafetyScore} from './coreMetrics';
+import { hasValidSafetyScore, isOperationalWorkerRecord } from './coreMetrics';
+import type { OperationsReviewScope } from '../config/psiFieldFlow';
 
 export type OperationsQueueTone = 'critical' | 'warning' | 'progress' | 'normal';
 
@@ -46,6 +47,27 @@ export const isOperationsRecordCompleted = (record: Partial<WorkerRecord>): bool
     || record.secondPassStatus === 'DONE'
     || record.workflowState === 'completed'
 );
+
+export function classifyOperationsRecord(record: Partial<WorkerRecord>, threshold: number) {
+    if (isProtectionPriorityRecord(record, threshold)) return 'immediate';
+    if (isPendingOperationsReviewRecord(record)) return 'pending';
+    if (isOperationsRecordInProgress(record)) return 'progress';
+    if (isOperationsRecordCompleted(record)) return 'completed';
+    return 'pending';
+}
+
+export function isInOperationsScope(record: Pick<WorkerRecord, 'jobField' | 'date'>, scope: OperationsReviewScope) {
+    if (scope.trade !== 'all' && record.jobField !== scope.trade) return false;
+    if (scope.from === undefined && scope.through === undefined) return true;
+    const stamp = new Date(record.date).getTime();
+    return Number.isFinite(stamp) && stamp >= (scope.from ?? -Infinity) && stamp <= (scope.through ?? Infinity);
+}
+
+export function listOperationsReviewRecords(records: readonly WorkerRecord[], scope: OperationsReviewScope, threshold: number) {
+    return records.filter(record => isOperationalWorkerRecord(record) &&
+        isInOperationsScope(record, scope) && classifyOperationsRecord(record, threshold) === 'pending')
+        .sort((a,b) => getRecordTime(b) - getRecordTime(a));
+}
 
 export const hasOperationsRiskSignal = (
     record: Partial<WorkerRecord>,
