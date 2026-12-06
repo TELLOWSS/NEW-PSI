@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 
 type Site={id:string;name:string;role:'field'|'hq'|'executive'};
@@ -11,7 +11,16 @@ const states:Record<string,string>={submitted:'본사 확인 대기',returned:'�
 const categories:Record<string,string>={risk:'위험성평가',action:'개선 조치',education:'교육',periodic:'정기 점검'};
 const actions:Record<string,string>={submit:'본사에 제출',return:'보완 요청',resubmit:'보완본 제출',confirm:'증빙 확인',submit_recheck:'재점검 증빙 제출',confirm_recheck:'재점검 확인',report:'경영진 결과에 반영'};
 const control='block w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2';
-const button='min-h-11 rounded-xl bg-teal-800 px-3 py-2 font-bold text-white disabled:opacity-50';
+const button='min-h-11 rounded-xl bg-teal-800 px-3 py-2 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
+const secondary='min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
+const themes:Record<string,string>={returned:'bg-amber-100 text-amber-950',rechecked:'bg-emerald-100 text-emerald-950',submitted:'bg-sky-100 text-sky-950',recheck_pending:'bg-sky-100 text-sky-950',confirmed:'bg-teal-100 text-teal-950'};
+const lead={field:'보완 요청과 재점검을 먼저 확인하세요.',hq:'제출된 증빙과 재점검 결과를 검토하세요.',executive:'본사에서 보고한 결과와 남은 고위험을 확인하세요.'};
+const statusLabel=(state:string)=>states[state]||'상태 확인 필요';
+const categoryLabel=(category:string)=>categories[category]||'기타';
+const seoulTime=(date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+const seoulDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+type Filter='all'|'todo'|'high'|'done';
+const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) : ['submitted','recheck_pending'].includes(state);
 const allowed=['image/jpeg','image/png','application/pdf'];
 const extensions: Record<string,string> = {'image/jpeg':'.jpg','image/png':'.png','application/pdf':'.pdf'};
 const followups=(role:Site['role'],state:string)=>role==='field' ? (
@@ -45,6 +54,19 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [message,setMessage]=useState('');
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
+ const [filter,setFilter]=useState<Filter>('all');
+ const [query,setQuery]=useState('');
+ const [unavailable,setUnavailable]=useState(false);
+ const [sitesFailed,setSitesFailed]=useState(false);
+ const [retry,setRetry]=useState(0);
+ const focusDetail=useRef(false);
+ const viewHeading=useRef<HTMLHeadingElement>(null);
+ const formHeading=useRef<HTMLLegendElement>(null);
+ const listHeading=useRef<HTMLHeadingElement>(null);
+ const listOrigin=useRef<{key:string;y:number}|null>(null);
+ const listButtons=useRef(new Map<string,HTMLButtonElement>());
+ const trackButton=(key:string)=>(button:HTMLButtonElement|null)=>{if(button)listButtons.current.set(key,button);else listButtons.current.delete(key);};
+ const needsRestore=useRef(false);
  const nonce=useRef('');
  const requestRef=useRef(request);requestRef.current=request;
  const accessRef=useRef(onAccessLost);accessRef.current=onAccessLost;
@@ -54,21 +76,38 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
+     if(e.code==='HANDOFF_NOT_READY'){setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
      if(e.status===401||e.code==='TENANT_FORBIDDEN'){accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);setFile(null);setNote('');}
+     if(e.code==='HANDOFF_FORBIDDEN'){setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
  useEffect(()=>{
    alive.current=true;
    const c=new AbortController();
-   setBusy(true);
+   setBusy(true);setUnavailable(false);setSitesFailed(false);setError('');
    void call(undefined,undefined,c.signal).then(data=>{if(!c.signal.aborted)setSites(data.sites||[]);})
-     .catch(e=>{if(!c.signal.aborted)reportError(e);}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
+     .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
    return ()=>{alive.current=false;c.abort();};
- },[]);
+ },[retry]);
  const resetForm=()=>{setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
- const allowLeave=()=>!(note.trim()||file||title.trim())||window.confirm('아직 제출하지 않은 입력이 있습니다. 이 화면을 나갈까요?');
+ const allowLeave=()=>!(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')))||window.confirm('아직 제출하지 않은 입력이 있습니다. 이 화면을 나갈까요?');
+ const rememberList=(key:string)=>{listOrigin.current={key,y:window.scrollY};};
+ const returnToList=()=>{if(!busy&&allowLeave()){needsRestore.current=true;resetForm();setError('');}};
+ useLayoutEffect(()=>{
+   if((detail||fresh)&&!busy&&focusDetail.current){focusDetail.current=false;viewHeading.current?.focus();}
+   else if(!detail&&!fresh&&!busy&&needsRestore.current){
+     needsRestore.current=false;
+     const origin=listOrigin.current;
+     const target=origin&&listButtons.current.get(origin.key);
+     if(target?.isConnected&&!target.disabled)target.focus({preventScroll:true});
+     else listHeading.current?.focus({preventScroll:true});
+     if(origin&&target)window.scrollTo({top:origin.y,behavior:'instant'});
+     else listHeading.current?.scrollIntoView({block:'nearest'});
+     listOrigin.current=null;
+   }
+ },[detail?.id,fresh,busy]);
+ useEffect(()=>{if(action&&!fresh)formHeading.current?.focus();},[action,fresh]);
  const load=async(s:Site)=>{
    const d=await call({site:s.id});
    if(!alive.current)return;
@@ -77,15 +116,22 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  };
  const openSite=async(s:Site)=>{
    if(busy||!allowLeave())return;
-   resetForm();setMessage('');setError('');setSite(null);setEntries([]);setReports([]);setBusy(true);
+   if(s.id!==site?.id){setFilter('all');setQuery('');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);}
+   resetForm();setMessage('');setError('');setBusy(true);
    try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
  const openEntry=async(entry:Entry)=>{
    if(!site||busy||!allowLeave())return;
-   resetForm();setMessage('');setError('');setBusy(true);
+   rememberList(entry.id);resetForm();setMessage('');setError('');setBusy(true);
    try{
      const data=await call({site:site.id,id:entry.id});
-     if(alive.current){setDetail(entry);setHistory(data.history||[]);}
+     if(!alive.current)return;
+     if(data.role!==site.role)throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');
+     const events:Event[]=data.history||[];
+     if(!events.length)throw new Error('기록을 찾을 수 없습니다. 목록을 새로고침해 주세요.');
+     const latest=events[0];
+     focusDetail.current=true;
+     setDetail({...entry,state:latest.state,revision:latest.revision});setHistory(events);
    }catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
  const save=async(e:React.FormEvent)=>{
@@ -101,9 +147,10 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      if(!alive.current)return;
      await call(undefined,body);
      if(!alive.current)return;
+     needsRestore.current=true;
      resetForm();
      setMessage('서버 저장을 확인했습니다.');
-     await load(site);
+     try{await load(site);}catch(e){reportError(e);if(alive.current&&!(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)))setError('저장은 완료됐지만 목록을 새로고침하지 못했습니다. 목록을 다시 불러와 주세요.');}
    }catch(cause){reportError(cause);}finally{if(alive.current)setBusy(false);}
  };
  const download=async(revision:number)=>{
@@ -111,7 +158,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    setBusy(true);setError('');
    try{
      const d=await call({site:site.id,id:detail.id,revision:String(revision)});
-     if(!alive.current||!allowed.includes(d.media)||typeof d.base64!=='string')return;
+     if(!alive.current)return;
+     if(d.role!==site.role)throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');
+     if(!allowed.includes(d.media)||typeof d.base64!=='string')throw new Error('첨부 원본을 찾을 수 없습니다.');
      const bytes=Uint8Array.from(atob(d.base64),x=>x.charCodeAt(0));
      const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
      const a=document.createElement('a');a.href=url;a.download='PSI-원본-'+revision+(extensions[d.media]||'');a.click();
@@ -119,43 +168,134 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    }catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
 
- return <section className="mt-6 space-y-4 rounded-2xl border border-teal-200 bg-white p-4" aria-label="역할별 증빙 업무함">
-   <div><p className="text-xs font-black tracking-wider text-teal-800">PSI 능선 · 기업 계정 · 역할별 기록</p><h2 className="text-xl font-bold">역할별 증빙 업무함</h2><p className="mt-1 text-sm">현장 제출부터 본사 확인과 경영진 결과까지 같은 기록으로 이어집니다.</p></div>
-   <fieldset disabled={busy} className="flex flex-wrap gap-2"><legend className="mb-1 text-sm font-bold">배정된 현장</legend>{sites.map(s=><button key={s.id} type="button" className="min-h-11 rounded-xl border px-3" aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}</fieldset>
-   {busy&&<p role="status">서버 확인 중…</p>}{!sites.length&&!error&&!busy&&<p>배정된 현장과 역할이 없습니다. 운영 관리자에게 현장과 역할 배정을 요청하세요.</p>}
-   {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-rose-800">{error}</p>}{message&&<p role="status" className="text-teal-800">{message}</p>}
-   {site&&<h3 className="font-bold">{site.name} · {roles[site.role]}</h3>}
-   {site?.role==='executive'&&<div><p className="text-sm">본사가 반영한 항목의 최근 결과만 표시합니다. 현장 전체 이행률이 아닙니다.</p>
-     {reports.length>0&&<div className="mt-2 flex flex-wrap gap-2 text-sm">
-       <span className="rounded-lg bg-slate-100 px-3 py-2">반영 항목 {Math.min(100,reports.length)}건</span>
-       <span className="rounded-lg bg-amber-50 px-3 py-2">고위험 미확인 {reports.slice(0,100).filter(r=>r.priority==='high'&&r.state!=='rechecked').length}건</span>
-       <span className="rounded-lg bg-emerald-50 px-3 py-2">재점검 확인 {reports.slice(0,100).filter(r=>r.state==='rechecked').length}건</span>
+
+ const role=site?.role;
+ const editing=Boolean(detail||fresh);
+ const visibleEntries=entries.slice(0,100);
+ const visibleReports=reports.slice(0,100);
+ const buckets=role==='executive'?visibleReports:visibleEntries;
+ const isMatch=(row:{priority:string;state:string},mode:Filter)=>mode==='all'||
+   (mode==='high'&&row.priority==='high'&&row.state!=='rechecked')||
+   (mode==='done'&&row.state==='rechecked')||
+   (mode==='todo'&&Boolean(role&&role!=='executive'&&needsAttention(role,row.state)));
+ const filters:{id:Filter;label:string}[]=role==='executive'?
+   [{id:'all',label:'보고된 결과'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}]:
+   [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
+ const plain=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+ const matches=visibleEntries.filter(row=>isMatch(row,filter)&&plain(row.title+' '+categoryLabel(row.category)).includes(plain(query)));
+ const rank=(row:Entry)=>Number(Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))*4+
+   Number(row.state!=='rechecked')*2+Number(row.priority==='high');
+ const ranked=matches.slice().sort((a,b)=>rank(b)-rank(a)||a.due_on.localeCompare(b.due_on));
+ const filteredReports=visibleReports.filter(row=>isMatch(row,filter));
+ const today=seoulDay();
+ const chips=(row:{priority:string;state:string;due_on:string})=><span className="flex flex-wrap gap-1.5 text-xs font-bold">
+   <span className={'rounded-lg px-2.5 py-1.5 '+(themes[row.state]||'bg-slate-100 text-slate-800')}>{statusLabel(row.state)}</span>
+   {row.priority==='high'&&<span className="rounded-lg bg-rose-100 px-2.5 py-1.5 text-rose-950">고위험</span>}
+   {role!=='executive'&&row.state!=='rechecked'&&row.due_on<today&&<span className="rounded-lg bg-amber-100 px-2.5 py-1.5 text-amber-950">기한 지남</span>}
+ </span>;
+ const startFresh=()=>{
+   if(!busy&&allowLeave()){rememberList('fresh');resetForm();setError('');setMessage('');focusDetail.current=true;setFresh(true);setAction('submit');}
+ };
+ const showFilters=<div role="group" aria-label="업무 목록 필터" className={'grid grid-cols-2 gap-2 '+(role==='executive'?'sm:grid-cols-3':'sm:grid-cols-4')}>
+   {filters.map(({id,label})=><button key={id} type="button" aria-pressed={filter===id} disabled={busy} onClick={()=>setFilter(id)}
+     className={secondary+' text-left '+(filter===id?'border-teal-700 bg-teal-50 text-teal-950 ring-1 ring-inset ring-teal-700':'')}>
+     <span className="block break-keep">{label}</span>{' '}<strong className="block text-lg tabular-nums">{buckets.filter(row=>isMatch(row,id)).length}건</strong>
+   </button>)}
+ </div>;
+
+ return <section className="mt-6 min-w-0 overflow-hidden rounded-3xl border border-teal-200 bg-slate-50 text-slate-900" aria-label="현장별 증빙" aria-busy={busy}>
+   <div className="bg-gradient-to-br from-slate-950 via-teal-950 to-teal-900 px-4 py-5 text-white sm:px-6">
+     <p className="text-xs font-bold tracking-widest text-amber-200">PSI 능선 · 기업 계정</p>
+     <h2 className="mt-1 text-2xl font-bold">역할별 증빙 업무함</h2>
+     <p className="mt-2 text-sm leading-relaxed text-teal-100">현장 제출부터 본사 확인과 경영진 결과까지, 하나의 기록으로 이어집니다.</p>
+   </div>
+   <div className="min-w-0 space-y-4 p-3 sm:p-5">
+   {unavailable?<div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+     <h3 className="font-bold text-amber-950">운영 업무함 준비 중</h3>
+     <p className="text-sm text-amber-950">현재 운영판에서는 역할별 증빙을 조회하거나 제출할 수 없습니다. 운영 관리자에게 활성화 여부를 확인해 주세요.</p>
+     <button type="button" className={secondary} disabled={busy} onClick={()=>setRetry(n=>n+1)}>다시 확인</button>
+   </div>:<>
+   {!editing&&sites.length>0&&<fieldset disabled={busy} className="flex min-w-0 flex-wrap gap-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
+     {sites.map(s=><button key={s.id} type="button" className={secondary+' max-w-full break-words '+(site?.id===s.id?'border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
+       aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}
+   </fieldset>}
+   {busy&&<p role="status" className="text-sm text-slate-700">서버 확인 중…</p>}
+   {!sites.length&&!error&&!busy&&!sitesFailed&&<p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">배정된 현장과 역할이 없습니다. 운영 관리자에게 현장과 역할 배정을 요청하세요.</p>}
+   {sites.length>0&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
+   {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
+     {sitesFailed&&!site&&<button type="button" disabled={busy} className={secondary} onClick={()=>setRetry(n=>n+1)}>현장 다시 불러오기</button>}</div>}
+   {message&&<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-bold text-teal-950">{message}</p>}
+   {site&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
+     {editing&&<button type="button" className={secondary} disabled={busy} onClick={returnToList}>← 업무 목록으로</button>}
+     <div>
+       <h3 tabIndex={-1} ref={listHeading} className="break-words text-sm font-bold text-teal-900">{site.name} · {roles[site.role]}</h3>
+       {!editing&&<p className="mt-1 text-sm text-slate-700">{lead[site.role]}</p>}
+     </div>
+     {!editing&&<div className="space-y-3">
+       <div className="flex flex-wrap gap-2">
+         {role==='field'&&<button type="button" disabled={busy} className={button+' flex-1 sm:flex-none'} ref={trackButton('fresh')} onClick={startFresh}>새 증빙 제출</button>}
+         <button type="button" disabled={busy} onClick={()=>void openSite(site)} className={secondary}>목록 새로고침</button>
+       </div>
+       {role==='executive'&&<p className="text-sm text-slate-700">본사가 보고에 반영한 항목만 집계합니다. 현장 전체 이행률이 아닙니다.</p>}
+       {(reports.length>100||entries.length>100)&&<p className="text-sm text-slate-700">최근 100건 기준으로 검색하고 집계합니다.</p>}
+       {showFilters}
+       {role==='executive'?(!visibleReports.length?<p className="rounded-xl bg-white p-4 text-sm">보고에 반영된 결과가 없습니다.</p>:
+         !filteredReports.length?<p className="rounded-xl bg-white p-4 text-sm">선택한 조건에 맞는 보고가 없습니다.</p>:
+         <ul className="grid gap-2 sm:grid-cols-2">{filteredReports.map((r,index)=><li key={r.reported_at+index} className="min-w-0 space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+           <p className="font-bold">{categoryLabel(r.category)}</p>{chips(r)}
+           <p className="text-slate-700">기한 {r.due_on} · 반영 {seoulTime(r.reported_at)}</p>
+         </li>)}</ul>):<>
+         {visibleEntries.length>0&&<label className="block text-sm font-semibold">업무 찾기
+           <input className={control+' mt-1 font-normal'} type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="제목 또는 업무 종류" />
+         </label>}
+         {!visibleEntries.length?<p className="rounded-xl bg-white p-4 text-sm">아직 접수된 증빙이 없습니다.</p>:ranked.length===0?
+           <p className="rounded-xl bg-white p-4 text-sm">조건에 맞는 업무가 없습니다. 검색어나 필터를 바꿔 보세요.</p>:
+           <ul className="grid gap-2 sm:grid-cols-2" aria-label="증빙 업무 목록">{ranked.map(item=><li key={item.id} className="min-w-0">
+             <button type="button" disabled={busy} ref={trackButton(item.id)} onClick={()=>void openEntry(item)} className="flex h-full min-h-12 w-full items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-60 sm:p-4">
+               <span className="min-w-0 space-y-2"><span className="block break-words font-bold [overflow-wrap:anywhere]">{item.title}</span>
+               {chips(item)}<span className="block text-sm text-slate-700">{categoryLabel(item.category)} · 기한 {item.due_on}</span></span>
+               <span aria-hidden="true" className="text-lg font-bold text-teal-800">›</span>
+             </button>
+           </li>)}</ul>}
+       </>}
      </div>}
-     {!reports.length?<p className="mt-2">보고에 반영된 결과가 없습니다.</p>:<ul className="mt-2 divide-y">{reports.slice(0,100).map((r,index)=><li key={r.reported_at+index} className="py-3 text-sm"><b>{categories[r.category]} · {states[r.state]}</b><p>{r.priority==='high'?'고위험 · ':''}기한 {r.due_on} · 반영 {new Date(r.reported_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</p></li>)}</ul>}
-     {reports.length>100&&<p>최근 100건만 표시합니다.</p>}</div>}
-   {site&&site.role!=='executive'&&<>
-    <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={()=>void openSite(site)} className="min-h-11 rounded-xl border px-3">목록 새로 읽기</button>
-      {site.role==='field'&&<button type="button" disabled={busy} className={button} onClick={()=>{if(allowLeave()){resetForm();setFresh(true);setAction('submit');}}}>새 증빙 제출</button>}</div>
-    {!entries.length&&<p>아직 접수된 증빙이 없습니다.</p>}
-    <ul className="divide-y">{entries.slice(0,100).map(item=><li key={item.id}><button type="button" disabled={busy} onClick={()=>void openEntry(item)} className="min-h-12 w-full py-3 text-left"><b>{item.title}</b><span className="block text-sm">{categories[item.category]} · {states[item.state]} · 기한 {item.due_on}</span></button></li>)}</ul>
-    {entries.length>100&&<p>최근 100건만 표시합니다.</p>}
-    {detail&&<div className="space-y-2 rounded-xl border p-3"><h4 className="font-bold">{detail.title} · {states[detail.state]}</h4>
-     <ol className="divide-y">{history.map(item=><li key={item.revision} className="break-words py-2 text-sm"><p><b>{actions[item.action]}</b> · {new Date(item.recorded_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</p><p className="whitespace-pre-wrap">{item.note}</p>{item.media&&<button type="button" disabled={busy} className="min-h-11 text-teal-800 underline" onClick={()=>void download(item.revision)}>원본 {item.revision} 내려받기</button>}</li>)}</ol>
-     <div className="flex flex-wrap gap-2">{followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy} aria-pressed={action===a} className="min-h-11 rounded-xl border px-3" onClick={()=>{if(action!==a&&allowLeave()){setAction(a);setNote('');setFile(null);}}}>{actions[a]}</button>)}</div></div>}
-    {action&&(fresh||detail)&&<form onSubmit={save} className="space-y-3 rounded-xl border border-teal-300 p-3">
+     {editing&&<h4 tabIndex={-1} ref={viewHeading} className="break-words text-xl font-bold [overflow-wrap:anywhere]">{fresh?'새 증빙 제출':detail?.title}</h4>}
+     {detail&&<div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+       {chips(detail)}
+       <p className="text-sm text-slate-700">{categoryLabel(detail.category)} · 조치 기한 {detail.due_on}</p>
+       {followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" aria-label="이 기록에서 할 수 있는 일">
+         {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy} aria-pressed={action===a}
+           className={secondary+(action===a?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
+           onClick={()=>{if(action!==a&&allowLeave()){setAction(a);setNote('');setFile(null);setError('');}}}>{actions[a]}</button>)}
+       </div>:<p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>}
+     </div>}
+    {action&&(fresh||detail)&&<form onSubmit={save} className="space-y-3 rounded-2xl border border-teal-300 bg-teal-50/50 p-3 sm:p-4">
       <fieldset disabled={busy} className="space-y-3">
-      <legend className="font-bold">{actions[action]}</legend>
+      <legend tabIndex={-1} ref={formHeading} className="font-bold">{actions[action]}</legend>
       {fresh&&<><label className="block">업무 제목<input required minLength={2} maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} className={control}/></label>
       <label className="block">업무 종류<select value={category} onChange={e=>setCategory(e.target.value)} className={control}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block">우선도<select value={priority} onChange={e=>setPriority(e.target.value)} className={control}><option value="normal">일반</option><option value="high">고위험</option></select></label>
       <label className="block">조치 기한<input type="date" required min="2000-01-01" max="2100-12-31" value={dueOn} onChange={e=>setDueOn(e.target.value)} className={control}/></label></>}
       <label className="block">내용 또는 확인 근거<textarea required minLength={2} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} className={control}/></label>
-      {['submit','resubmit','submit_recheck'].includes(action)&&<label className="block">사진·파일 원본 (JPG·PNG·PDF, 2MB 이하)<input type="file" required accept={allowed.join(',')} onChange={e=>setFile(e.target.files?.[0]||null)} className={control}/></label>}
-      <button className={button} disabled={busy}>{actions[action]} 저장</button>
+      {['submit','resubmit','submit_recheck'].includes(action)&&<label className="block">사진·파일 원본 (JPG·PNG·PDF, 2MB 이하)<input key={action} type="file" required accept={allowed.join(',')} onChange={e=>{const f=e.target.files?.[0];setError('');if(f&&(f.size>2097152||!allowed.includes(f.type))){e.target.value='';setFile(null);setError('JPG·PNG·PDF 파일 한 개를 2MB 이하로 선택하세요.');return;}setFile(f||null);}} className={control}/></label>}
+      {file&&<p className="break-all text-sm text-slate-700">선택한 파일: {file.name}</p>}
+      {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
+      <button className={button+' w-full sm:w-auto'} disabled={busy}>{busy?'처리 중…':actions[action]+' 저장'}</button>
       </fieldset>
     </form>}
+
+     {detail&&<section aria-label="처리 이력" className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
+       <h5 className="font-bold">처리 이력 <span className="text-sm font-normal text-slate-600">최근 순</span></h5>
+       <ol className="mt-2 divide-y">{history.map(item=><li key={item.revision} className="break-words py-3 text-sm">
+         <p><b>{actions[item.action]}</b> · {seoulTime(item.recorded_at)}</p>
+         <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.note}</p>
+         {item.media&&<button type="button" disabled={busy} className="min-h-11 font-semibold text-teal-900 underline" onClick={()=>void download(item.revision)}>원본 {item.revision} 내려받기</button>}
+       </li>)}</ol>
+     </section>}
+   </section>}
    </>}
-   <p className="text-xs text-slate-600">첨부나 본사 확인만으로 법정 의무·현장 안전 여부를 확정하지 않습니다. 원본을 내려받을 땐 회사 보안 절차를 따라 주세요.</p>
+   <p className="text-xs leading-relaxed text-slate-600">증빙 첨부나 본사 확인만으로 법정 의무 이행 또는 현장 안전 여부를 확정하지 않습니다. 원본은 회사 보안 절차에 따라 내려받아 주세요.</p>
+   </div>
  </section>;
 };
 
