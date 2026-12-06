@@ -183,7 +183,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
  const plain=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
  const matches=visibleEntries.filter(row=>isMatch(row,filter)&&plain(row.title+' '+categoryLabel(row.category)).includes(plain(query)));
- const ranked=matches.slice().sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high')||a.due_on.localeCompare(b.due_on));
+ const rank=(row:Entry)=>Number(Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))*4+
+   Number(row.state!=='rechecked')*2+Number(row.priority==='high');
+ const ranked=matches.slice().sort((a,b)=>rank(b)-rank(a)||a.due_on.localeCompare(b.due_on));
  const filteredReports=visibleReports.filter(row=>isMatch(row,filter));
  const today=seoulDay();
  const chips=(row:{priority:string;state:string;due_on:string})=><span className="flex flex-wrap gap-1.5 text-xs font-bold">
@@ -201,7 +203,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    </button>)}
  </div>;
 
- return <section className="mt-6 min-w-0 overflow-hidden rounded-3xl border border-teal-200 bg-slate-50 text-slate-900" aria-label="역할별 증빙 업무함" aria-busy={busy}>
+ return <section className="mt-6 min-w-0 overflow-hidden rounded-3xl border border-teal-200 bg-slate-50 text-slate-900" aria-label="현장별 증빙" aria-busy={busy}>
    <div className="bg-gradient-to-br from-slate-950 via-teal-950 to-teal-900 px-4 py-5 text-white sm:px-6">
      <p className="text-xs font-bold tracking-widest text-amber-200">PSI 능선 · 기업 계정</p>
      <h2 className="mt-1 text-2xl font-bold">역할별 증빙 업무함</h2>

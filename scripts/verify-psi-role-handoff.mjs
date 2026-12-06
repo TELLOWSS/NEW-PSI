@@ -66,7 +66,7 @@ async function signIn(user,mobile){
  await page.getByRole('button',{name:new RegExp('합성 현장 · '+user.label)}).click();
  return page;
 }
-const panel=page=>page.getByRole('region',{name:'역할별 증빙 업무함'});
+const panel=page=>page.getByRole('region',{name:'현장별 증빙',exact:true});
 const note=async(page,value)=>panel(page).getByLabel('내용 또는 확인 근거').fill(value);
 const file=async page=>panel(page).getByLabel(/사진·파일 원본/).setInputFiles(inputFile);
 const row=page=>panel(page).getByRole('button',{name:new RegExp(title)});
