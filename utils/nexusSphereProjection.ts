@@ -674,7 +674,7 @@ export function spaceNexusLabels(
   const gapX = 88; // 82px label target + 6px spacing.
   const gapY = 49; // 44px label target + 5px spacing.
   const minX = 43, maxX = width - 43;
-  const minY = 29, maxY = height - 30;
+  const minY = 43, maxY = height - 30;
   const centerX = width / 2, centerY = height / 2;
   const reserveX = width < 280 ? 51 : 77;
   const reserveY = 48;

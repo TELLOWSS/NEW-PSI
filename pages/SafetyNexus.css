@@ -11469,6 +11469,11 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 }
 
 .safety-nexus .nexus-sphere-help {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 14px;
+  row-gap: 3px;
   margin: 0;
   padding: 9px 12px;
   color: var(--nexus-text, inherit);

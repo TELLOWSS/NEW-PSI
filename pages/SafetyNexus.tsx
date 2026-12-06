@@ -2447,10 +2447,6 @@ const SafetyNexus: React.FC<Props> = ({
               </>
             )}
           </svg>}
-          {!flat && <div className="nexus-scene-caption" aria-live="off">
-            <span>입체 안전 관제 · {currentLayerMeta.code}</span>
-            <small className="nexus-caption-sub">그래픽 시연 / 실시간 위험 경보 아님</small>
-          </div>}
           {voiceOrbState !== 'idle' && (
             <div className={`nexus-stage-voice-pill is-${voiceOrbState}`} role="status" aria-live="polite">
               <span className="voice-pill-dot" aria-hidden="true" />
@@ -2504,7 +2500,10 @@ const SafetyNexus: React.FC<Props> = ({
             );
           })}
         </div>
-        <p className="nexus-sphere-help">{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</p>
+        <div className="nexus-sphere-help">
+          <span>{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</span>
+          {!flat && <small>그래픽 시연 / 실시간 위험 경보 아님</small>}
+        </div>
         <div className="nexus-feature-dock" data-orbit-layer={orbitLayer} role="group" aria-label="현재 보기 기능 빠른 전환">
           {layerNodes.map((topic, i) => {
             const nodeSig = layerLiveSignals[i];
