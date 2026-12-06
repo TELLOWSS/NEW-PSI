@@ -356,6 +356,37 @@ try{
  await hqOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
  assert.equal(await hqOverviewButton.evaluate(n=>n===document.activeElement),true);
  await hq.unroute(failSiteRead,failSite);
+ // Add a second executive assignment for this synthetic run only. That site has an unreported record.
+ for(const [person,role] of [[personas[0],'field'],[personas[2],'executive']]){
+  await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,secondSite,person.id]);
+  await db.query('insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,$4)',[tenant,secondSite,person.id,role]);
+ }
+ const privateTitle='합성 미반영 북부 증빙';
+ await runAction(personas[0],id(36),0,'submit',{site:secondSite,title:privateTitle,dueOn:'2026-12-12',category:'action',priority:'high',...attachment});
+ const ceoAcross=await signIn(personas[2],true);
+ const executiveButton=panel(ceoAcross).getByRole('button',{name:'경영진 현장별 요약 보기',exact:true});
+ assert.equal(await panel(ceoAcross).getByRole('button',{name:'본사 현장별 요약 보기',exact:true}).count(),0);
+ assert.equal(await panel(hq).getByRole('button',{name:'경영진 현장별 요약 보기',exact:true}).count(),0);
+ await executiveButton.click();
+ const executiveOverview=panel(ceoAcross).getByRole('region',{name:'경영진 현장별 보고 요약',exact:true});
+ const publishedSummary=executiveOverview.getByRole('region',{name:'합성 현장 보고 요약',exact:true});
+ const unpublishedSummary=executiveOverview.getByRole('region',{name:'합성 북부현장 보고 요약',exact:true});
+ await publishedSummary.getByRole('button',{name:'보고된 결과 1건',exact:true}).waitFor();
+ await publishedSummary.getByText(/최근 보고 반영/).waitFor();
+ await unpublishedSummary.getByText('반영된 보고 없음',{exact:true}).waitFor();
+ await unpublishedSummary.getByRole('button',{name:'보고된 결과 0건',exact:true}).waitFor();
+ assert.equal(await executiveOverview.getByText(privateTitle,{exact:true}).count(),0);
+ assert.equal(await executiveOverview.getByText(title,{exact:true}).count(),0);
+ assert.equal(await executiveOverview.getByRole('button',{name:/검토 대기|기한 지남|원본/}).count(),0);
+ await publishedSummary.getByRole('button',{name:'재점검 확인 1건',exact:true}).click();
+ await panel(ceoAcross).getByText('위험성평가',{exact:true}).waitFor();
+ assert.equal(await panel(ceoAcross).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/재점검 확인.*1건/}).getAttribute('aria-pressed'),'true');
+ await ceoAcross.route(failSiteRead,failSite);
+ await executiveButton.click();
+ await unpublishedSummary.getByText('조회 실패 · 건수를 확인하지 못했습니다.',{exact:true}).waitFor();
+ assert.equal(await unpublishedSummary.getByText('반영된 보고 없음',{exact:true}).count(),0);
+ await executiveOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
+ assert.equal(await executiveButton.evaluate(n=>n===document.activeElement),true);
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
