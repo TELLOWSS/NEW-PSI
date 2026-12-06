@@ -28,6 +28,19 @@ const statusLabel=(state:string)=>states[state]||'상태 확인 필요';
 const categoryLabel=(category:string)=>categories[category]||'기타';
 const seoulTime=(date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 const seoulDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+type HistoryFilter='all'|'files'|'corrections';
+const historyFilters:{id:HistoryFilter;label:string}[]=[
+ {id:'all',label:'전체 이력'},{id:'files',label:'첨부 이력'},{id:'corrections',label:'보완 이력'},
+];
+const nextStep:Record<string,{role:'field'|'hq'|null;label:string;description:string}>={
+ submitted:{role:'hq',label:'제출된 증빙 검토',description:'최근 첨부를 검토하고 증빙을 확인하거나 보완을 요청합니다.'},
+ returned:{role:'field',label:'보완본 제출',description:'본사 요청을 확인하고 같은 기록에 보완 설명과 새 원본을 제출합니다.'},
+ confirmed:{role:'field',label:'재점검 증빙 제출',description:'조치 후 다시 확인한 결과를 같은 기록에 첨부합니다.'},
+ recheck_pending:{role:'hq',label:'재점검 증빙 검토',description:'재점검 원본을 확인하고, 필요하면 다시 보완을 요청합니다.'},
+ rechecked:{role:null,label:'재점검 확인 기록됨',description:'현재 이 기록은 추가 증빙을 받는 단계가 아닙니다. 경영진 보고 반영은 별도로 관리됩니다.'},
+};
+const historyMatches=(event:Event,mode:HistoryFilter)=>mode==='all'||(mode==='files'&&Boolean(event.media))||
+ (mode==='corrections'&&['return','resubmit'].includes(event.action));
 type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
 type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon';
@@ -54,6 +67,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const [reports,setReports]=useState<Report[]>([]);
  const [detail,setDetail]=useState<Entry|null>(null);
  const [history,setHistory]=useState<Event[]>([]);
+ const [historyFilter,setHistoryFilter]=useState<HistoryFilter>('all');
  const [fresh,setFresh]=useState(false);
  const [note,setNote]=useState('');
  const [title,setTitle]=useState('');
@@ -128,7 +142,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
    return ()=>{alive.current=false;c.abort();writeController.current?.abort();};
  },[retry]);
- const resetForm=()=>{setReportReview(null);setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
+ const resetForm=()=>{setHistoryFilter('all');setReportReview(null);setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
  const dirty=Boolean(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')));
  useEffect(()=>{
    if(!dirty)return;
@@ -191,7 +205,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      const events:Event[]=data.history||[];
      if(!events.length)throw new Error('최신 이력을 읽지 못했습니다. 잠시 뒤 다시 확인해 주세요.');
      const latest=events[0];
-     setHistory(events);
+     setHistory(events);setHistoryFilter('all');
      setDetail({...detail,state:latest.state,revision:latest.revision});
      setRecovery({...recovery,latest:latest.revision});
    }catch(e){if(alive.current)reportError(e);}finally{if(alive.current)setBusy(false);}
@@ -279,6 +293,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
  const requestedFix=role==='field'&&detail?.state==='returned'?history.find(event=>event.action==='return'):undefined;
  const newestEvidence=role==='hq'&&detail?history.find(event=>event.media&&allowed.includes(event.media)):undefined;
+ const handoffNext=detail?nextStep[detail.state]:undefined;
+ const visibleHistory=history.filter(event=>historyMatches(event,historyFilter));
  const latestPublished=role==='hq'&&detail?history.find(event=>event.action==='report'):undefined;
  const selectAction=(next:string)=>{
    if(next===action){formHeading.current?.focus();return;}
@@ -414,6 +430,14 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      {detail&&<div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
        {chips(detail)}
        <p className="text-sm text-slate-700">{categoryLabel(detail.category)} · 조치 기한 {detail.due_on}</p>
+       {handoffNext&&<section aria-label="처리 현황과 다음 담당" className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+         <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
+           <span>{handoffNext.role?'다음 처리 · '+roles[handoffNext.role]:'재점검 결과'}</span>
+           {handoffNext.role===role&&<span className="rounded-md bg-teal-100 px-2 py-1 text-teal-950">내 역할에서 처리</span>}
+         </p>
+         <h5 className="font-bold text-slate-900">{handoffNext.label}</h5>
+         <p className="leading-relaxed text-slate-700">{handoffNext.description}</p>
+       </section>}
        {requestedFix&&<section aria-label="본사 보완 요청" className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-950 sm:p-4">
          <h5 className="font-bold">본사가 요청한 보완사항</h5>
          <p className="text-xs">요청 {seoulTime(requestedFix.recorded_at)}</p>
@@ -484,11 +508,17 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
 
      {detail&&<section aria-label="처리 이력" className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
        <h5 className="font-bold">처리 이력 <span className="text-sm font-normal text-slate-600">최근 순</span></h5>
-       <ol className="mt-2 divide-y">{history.map(item=><li key={item.revision} className="break-words py-3 text-sm">
+       {detail.revision>history.length&&<p className="mt-1 text-xs text-slate-700">이 화면에 불러온 최근 이력 {history.length}건에서 찾습니다.</p>}
+       <div role="group" aria-label="이력 유형 선택" className="mt-2 flex flex-wrap gap-2">
+         {historyFilters.map(({id,label})=><button key={id} type="button" disabled={busy} aria-pressed={historyFilter===id}
+           className={secondary+(historyFilter===id?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
+           onClick={()=>setHistoryFilter(id)}>{label} {history.filter(item=>historyMatches(item,id)).length}건</button>)}
+       </div>
+       {visibleHistory.length===0?<p className="mt-3 text-sm text-slate-700">이 유형의 이력이 아직 없습니다.</p>:<ol className="mt-2 divide-y">{visibleHistory.map(item=><li key={item.revision} className="break-words py-3 text-sm">
          <p><b>{actions[item.action]}</b> · {seoulTime(item.recorded_at)}</p>
          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.note}</p>
          {item.media&&<button type="button" disabled={busy} className="min-h-11 font-semibold text-teal-900 underline" onClick={()=>void download(item.revision)}>원본 {item.revision} 내려받기</button>}
-       </li>)}</ol>
+       </li>)}</ol>}
      </section>}
    </section>}
    </>}
