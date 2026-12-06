@@ -75,8 +75,7 @@ const refresh=async(page,user)=>{await panel(page).getByRole('button',{name:new 
 try{
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;");
  await db.exec(await readFile('supabase/migrations/20260929000000_tenant_identity_foundation.sql','utf8'));
- await db.exec('create table public.psi_tenant_workers(tenant_id uuid not null references public.psi_tenants(id),id uuid not null,primary key(tenant_id,id));');
- for(const name of ['psi_tenant_site_memberships_staging.sql','psi_role_handoff_staging.sql'])await db.exec(await readFile('supabase/proposals/'+name,'utf8'));
+ for(const name of ['role_handoff_site_identity.sql','role_handoff.sql'])await db.exec(await readFile('supabase/releases/'+name,'utf8'));
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic Co')",[tenant]);
  await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'합성 현장')",[tenant,siteId]);
  for(const u of personas){

@@ -17,7 +17,7 @@ const text = (value:unknown,max:number):string => typeof value==='string'&&value
 const rev = (value:unknown): number => typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<2147483647 ? value : invalid();
 
 export default async function tenantRoleHandoff(req:any,res:any) {
-    if (process.env.PSI_ROLE_HANDOFF_ENABLED !== 'true') return res.status(503).json({ok:false,code:'HANDOFF_NOT_READY',message:'역할별 업무함은 승인된 시범 환경에서만 사용할 수 있습니다.'});
+    if (process.env.PSI_ROLE_HANDOFF_ENABLED !== 'true') return res.status(503).json({ok:false,code:'HANDOFF_NOT_READY',message:'역할별 업무함이 아직 열리지 않았습니다. 운영 관리자에게 문의해 주세요.'});
     if (req.method!=='GET'&&req.method!=='POST') {
         res.setHeader('Allow','GET, POST');
         return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});
@@ -48,7 +48,7 @@ export default async function tenantRoleHandoff(req:any,res:any) {
             if(status==='42501')throw new TenantAccessError(403,'HANDOFF_FORBIDDEN','이 현장 또는 업무에 접근할 수 없습니다.');
             if(['23505','23514','40001'].includes(status))throw new TenantAccessError(409,'HANDOFF_CONFLICT','기록 상태가 바뀌었거나 처리 조건이 맞지 않습니다. 새로고침하고 다시 확인하세요.');
             if(['22023','22007','22008','23502'].includes(status))return invalid();
-            throw new TenantAccessError(503,'HANDOFF_UNAVAILABLE','시범 증빙 저장소를 확인할 수 없습니다.');
+            throw new TenantAccessError(503,'HANDOFF_UNAVAILABLE','증빙 저장소를 확인할 수 없습니다.');
         }
         if(!rpc.data||typeof rpc.data!=='object')throw new TenantAccessError(404,'HANDOFF_NOT_FOUND','해당 자료를 찾을 수 없습니다.');
         return res.status(200).json({ok:true,result:rpc.data});

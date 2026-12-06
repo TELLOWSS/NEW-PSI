@@ -9,11 +9,16 @@
 
 최초 제출·보완 제출·재점검에 첨부한 원본은 다른 버전으로 남고, 본사 확인은 원본을 바꾸지 않습니다. 파일 1건당 JPG·PNG·PDF 2MiB 이하입니다. 업로드와 법정 이행 입증은 별개입니다. 경영진 보고에 반영하는 것은 외부 발송이 아닙니다.
 
-## 시범 적용 체크리스트
+## 시범 및 승인된 운영 적용 체크리스트
 1. 실제 자료와 분리한 전용 프로젝트와 시범 회사·현장 두 곳을 확정합니다. 원본 보존과 회사 의무 항목 매핑을 책임자가 검토합니다.
-2. 전용 프로젝트에 개인 계정과 승인된 기업·현장 소속을 구성합니다. 20260929000000_tenant_identity_foundation.sql 및 psi_tenant_site_memberships_staging.sql의 선행 스키마를 확인하고 검토받은 psi_role_handoff_staging.sql을 전용 DB에서 검증합니다.
+2. 전용 프로젝트에 개인 계정과 승인된 기업·현장 소속을 구성합니다. 20260929000000_tenant_identity_foundation.sql 및 supabase/releases/role_handoff_site_identity.sql을 먼저 검증하고 supabase/releases/role_handoff.sql을 이어서 확인합니다.
 3. 역할은 기존 owner/admin/reviewer/viewer에 자동 매핑되지 않습니다. 승인된 사람과 현장 역할을 별도의 할당표에 등록합니다. 발급과 권한 부여는 책임자 승인 후에만 합니다.
-4. 시범 배포에만 PSI_ROLE_HANDOFF_ENABLED=true를 설정합니다. 다른 기업 기능은 기본값에서 기존처럼 동작합니다. 진입: /saas/access?workspace=handoff. 교차 현장 비노출, 탈퇴·권한 취소, HQ만 보고, 경영진 원본 비노출, 실패한 첨부의 미접수, 중복 요청 방지, 이력 보존을 합성 자료로 검증합니다.
+4. 형상 검증과 DB 준비성을 확인한 승인 환경에서만 PSI_ROLE_HANDOFF_ENABLED=true를 설정합니다. 다른 기업 기능은 기본값에서 기존처럼 동작합니다. 진입: /saas/access?workspace=handoff. 교차 현장 비노출, 탈퇴·권한 취소, HQ만 보고, 경영진 원본 비노출, 실패한 첨부의 미접수, 중복 요청 방지, 이력 보존을 합성 자료로 검증합니다.
 5. 일괄 보고, 2MiB 초과 파일, 월간·반기 법정 일정, 기존 기록 이관 및 외부 전달은 별도 범위입니다.
 
 소스 구현 검증: 역할별 브라우저 시나리오는 scripts/verify-psi-role-handoff.mjs, 격리 SQL과 HTTP 경계는 tests/psiRoleHandoffSql.test.ts 및 tests/psiRoleHandoffApi.test.ts에 있습니다. 브라우저 테스트의 로그인은 가짜 공급자이며, 증빙과 권한 판단은 동일한 격리 PostgreSQL을 공유합니다. 실제 계정과 운영 배포는 이 시험의 범위가 아닙니다.
+
+## 운영판 신설 범위
+안전보건 이행체계의 역할별 증빙 업무함에서 개인 기업 계정으로만 들어갑니다. 운영판 반영은 기존 기록 자동 이관·계정 발급·권한 부여·외부 발송을 의미하지 않습니다. 현장 소속과 이 업무함 역할은 각각 명시적으로 배정해야 합니다. 운영에서 새 역할을 배정하기 전까지 업무함은 빈 목록을 표시합니다.
+
+운영 SQL은 검증한 두 파일만 해당 프로젝트에 순서대로 적용합니다. 이 작업에서 자동 마이그레이션이나 보류된 다른 제품의 SQL은 실행하지 않습니다.

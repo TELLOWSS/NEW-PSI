@@ -1,4 +1,4 @@
--- Isolated pilot only. Prerequisites: tenant identity and site memberships.
+-- Additive release. Requires tenant identity and role-handoff site identity.
 -- No existing role is implicitly granted access. No legacy originals are migrated.
 begin;
 create table public.psi_role_handoff_assignments (

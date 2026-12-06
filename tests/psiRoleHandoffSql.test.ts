@@ -25,8 +25,7 @@ beforeAll(async()=>{
  db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  await db.exec(await readFile('supabase/migrations/20260929000000_tenant_identity_foundation.sql','utf-8'));
- await db.exec('create table public.psi_tenant_workers(tenant_id uuid not null references public.psi_tenants(id),id uuid not null,primary key(tenant_id,id));');
- for(const f of ['psi_tenant_site_memberships_staging.sql','psi_role_handoff_staging.sql'])await db.exec(await readFile('supabase/proposals/'+f,'utf-8'));
+ for(const f of ['role_handoff_site_identity.sql','role_handoff.sql'])await db.exec(await readFile('supabase/releases/'+f,'utf-8'));
  await db.query('insert into auth.users values($1),($2),($3),($4),($5)',[field,hq,executive,fieldB,noAssignment]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
  await db.query("insert into public.psi_tenant_memberships(tenant_id,user_id,role) values($1,$3,'reviewer'),($1,$4,'admin'),($1,$5,'viewer'),($1,$6,'reviewer'),($1,$7,'owner'),($2,$6,'reviewer')",[tenant,other,field,hq,executive,fieldB,noAssignment]);

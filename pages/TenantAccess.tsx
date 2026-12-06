@@ -97,8 +97,8 @@ export default function TenantAccess() {
     return <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-900">
         <section className={`mx-auto ${selected ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
-            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">기업 계정 확인</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.</p>
+            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">이메일
                     <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} className="mt-2 block w-full rounded-lg border border-slate-300 p-3" />

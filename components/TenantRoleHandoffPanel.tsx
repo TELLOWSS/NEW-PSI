@@ -120,9 +120,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  };
 
  return <section className="mt-6 space-y-4 rounded-2xl border border-teal-200 bg-white p-4" aria-label="역할별 증빙 업무함">
-   <div><p className="text-xs font-black tracking-wider text-teal-800">PSI 능선 · 승인된 시범 환경</p><h2 className="text-xl font-bold">역할별 증빙 업무함</h2><p className="mt-1 text-sm">현장 제출부터 본사 확인과 경영진 결과까지 같은 기록으로 이어집니다.</p></div>
+   <div><p className="text-xs font-black tracking-wider text-teal-800">PSI 능선 · 기업 계정 · 역할별 기록</p><h2 className="text-xl font-bold">역할별 증빙 업무함</h2><p className="mt-1 text-sm">현장 제출부터 본사 확인과 경영진 결과까지 같은 기록으로 이어집니다.</p></div>
    <fieldset disabled={busy} className="flex flex-wrap gap-2"><legend className="mb-1 text-sm font-bold">배정된 현장</legend>{sites.map(s=><button key={s.id} type="button" className="min-h-11 rounded-xl border px-3" aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}</fieldset>
-   {busy&&<p role="status">서버 확인 중…</p>}{!sites.length&&!error&&!busy&&<p>이 업무함에 배정된 현장이 없습니다.</p>}
+   {busy&&<p role="status">서버 확인 중…</p>}{!sites.length&&!error&&!busy&&<p>배정된 현장과 역할이 없습니다. 운영 관리자에게 현장과 역할 배정을 요청하세요.</p>}
    {error&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-rose-800">{error}</p>}{message&&<p role="status" className="text-teal-800">{message}</p>}
    {site&&<h3 className="font-bold">{site.name} · {roles[site.role]}</h3>}
    {site?.role==='executive'&&<div><p className="text-sm">본사가 반영한 항목의 최근 결과만 표시합니다. 현장 전체 이행률이 아닙니다.</p>
