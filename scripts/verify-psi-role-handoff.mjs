@@ -229,6 +229,8 @@ try{
  await runAction(personas[0],id(35),2,'submit_recheck',attachment);
  await runAction(personas[1],id(35),3,'confirm_recheck');
  await refresh(field,personas[0]);
+ // The previous case search is intentionally sticky. Reset it before testing the entire site list.
+ await panel(field).getByRole('button',{name:'검색·필터 초기화',exact:true}).click();
  await panel(field).getByRole('button',{name:/기한 지남.*1건/}).click();
  await panel(field).getByRole('button',{name:/합성 기한 초과/}).waitFor();
  assert.equal(await panel(field).getByRole('button',{name:/합성 이미 재점검/}).count(),0);
@@ -243,6 +245,10 @@ try{
  await refresh(hq,personas[1]);
  await panel(hq).getByRole('button',{name:/기한 지남.*1건/}).click();
  await panel(hq).getByRole('button',{name:/합성 기한 초과/}).waitFor();
+ await hq.clock.setFixedTime(new Date('2026-12-06T15:00:00Z'));
+ await hq.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await panel(hq).getByRole('button',{name:/기한 지남.*2건/}).waitFor();
+ await panel(hq).getByRole('button',{name:/합성 오늘 기한.*기한 지남/}).waitFor();
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
