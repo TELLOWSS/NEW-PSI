@@ -78,6 +78,9 @@ jobs:
         run: node scripts/verify-psi-flow-handoffs.mjs
       - name: Verify contextual feature return across PSI workspaces
         run: node scripts/verify-psi-journey-back.mjs
+      - name: Verify task-first mobile finder and contextual tab hops
+        run: node scripts/verify-psi-quick-find.mjs
+
       - name: Verify actual Living UI page animations and reduced-motion CSS in Chromium
         run: node scripts/verify-psi-living-motion-browser.mjs
       - name: Verify Nexus evidence, navigation restoration and presentation rollback

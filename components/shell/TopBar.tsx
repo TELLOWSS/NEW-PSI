@@ -133,7 +133,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                             aria-label="빠른 찾기 열기"
                             title="화면·점검 기능 빠른 찾기 (Ctrl+K)"
                         >
-                            <span aria-hidden="true">⌕</span>
+                            <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 4.5 4.5" strokeLinecap="round" /></svg>
                             <span className="hidden sm:inline">빠른 찾기</span>
                             <kbd className="hidden rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 xl:inline">Ctrl K</kbd>
                         </button>

@@ -1,3 +1,5 @@
+import type { FieldFlowEntry } from '../config/psiFieldFlow';
+import { isRouteAccessibleInMode } from '../config/routeMeta';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Sidebar } from './Sidebar';
 import { Footer } from './Footer';
@@ -82,7 +84,7 @@ interface LayoutProps {
     onFeatureReturn?: () => void;
     children: React.ReactNode;
     currentPage: Page;
-    setCurrentPage: (page: Page) => void;
+    setCurrentPage: (page: Page, entry?: FieldFlowEntry) => boolean | void;
     onAdminLogout: () => void | Promise<void>;
     workerRecords?: readonly WorkerRecord[];
     safetyCheckRecords?: readonly SafetyCheckRecord[];
@@ -289,12 +291,13 @@ export const Layout: React.FC<LayoutProps> = ({
         ];
     const activeMobileTab = (Object.entries(filteredMobilePageGroups).find(([, pages]) => pages.includes(currentPage))?.[0] as MobileTabId | undefined) ?? 'home';
 
-    const handlePageChange = (page: Page) => {
+    const handlePageChange = (page: Page, entry?: FieldFlowEntry) => {
         if (currentPage === 'dashboard' || currentPage === 'safety-nexus') {
             navigationScroll.current.set(currentPage, mainRef.current?.scrollTop || 0);
         }
-        setCurrentPage(page);
-        setIsMobileMenuOpen(false); // Close mobile menu on navigation
+        const moved = setCurrentPage(page, entry);
+        if (moved !== false) setIsMobileMenuOpen(false);
+        return moved;
     };
 
     const handleOpenMobileMenu = useCallback(() => {
@@ -403,14 +406,14 @@ export const Layout: React.FC<LayoutProps> = ({
     useEffect(() => {
         const handleGlobalQuickJumpShortcut = (event: KeyboardEvent) => {
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-                if (currentPage === 'safety-nexus') return;
+                if (isMobileMenuOpen || isInspectorDrawerOpen || event.defaultPrevented || event.isComposing) return;
                 event.preventDefault();
                 setIsQuickJumpOpen(prev => !prev);
             }
         };
         window.addEventListener('keydown', handleGlobalQuickJumpShortcut);
         return () => window.removeEventListener('keydown', handleGlobalQuickJumpShortcut);
-    }, [currentPage]);
+    }, [isMobileMenuOpen, isInspectorDrawerOpen]);
 
     // Keep keyboard focus inside the modal navigation and restore it when closed.
     useEffect(() => {
@@ -696,7 +699,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     onToggleSunlightMode={handleToggleSunlightMode}
                     motionPaused={motionPaused}
                     onToggleMotionPaused={handleToggleMotionPaused}
-                    onOpenQuickJump={currentPage !== 'safety-nexus' ? () => setIsQuickJumpOpen(true) : undefined}
+                    onOpenQuickJump={() => setIsQuickJumpOpen(true)}
                     onGoToDashboard={currentPage !== 'safety-nexus' && currentPage !== 'dashboard' ? handleGoToDashboard : undefined}
                     skinSwitcher={
                         <BackdropSkinPopover
@@ -989,6 +992,7 @@ export const Layout: React.FC<LayoutProps> = ({
                         onClose={() => setIsQuickJumpOpen(false)}
                         currentPage={currentPage}
                         workerRecords={workerRecords}
+                        canOpenPage={page => isPageVisibleByOperationalMode(page, operationalMode) && isRouteAccessibleInMode(page, uiAudienceMode)}
                         onNavigateToPage={handlePageChange}
                         onOpenWorkerRecord={onOpenWorkerRecord}
                         onOpenInspector={() => setIsInspectorDrawerOpen(true)}

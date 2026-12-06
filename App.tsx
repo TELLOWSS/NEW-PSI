@@ -768,6 +768,7 @@ const App: React.FC = () => {
     const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
     const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
+    const [freshEntryRevision, setFreshEntryRevision] = useState(0);
     const [featureTrail, setFeatureTrail] = useState<FeatureFrame[]>([]);
     const [returnedFrame, setReturnedFrame] = useState<{ frame: FeatureFrame; revision: number } | null>(null);
     const [navigationNotice, setNavigationNotice] = useState('');
@@ -967,7 +968,12 @@ const App: React.FC = () => {
             setNavigationNotice('현재 보기에서는 이 화면을 열 수 없어요. 보던 화면은 그대로 두었습니다.');
             return false;
         }
-        if (resolvedPage === currentPage) return true;
+        const targetEntry = resolveFieldFlowEntry(resolvedPage, entry);
+        const position = workspacePositionRef.current;
+        const targetTab = targetEntry === 'inspection-ledger' ? 'issues' : targetEntry === 'inspection-photo' ? 'inspector'
+            : targetEntry === 'education-feedback' ? 'return' : targetEntry === 'education-qr' ? 'qr' : undefined;
+        const samePage = resolvedPage === currentPage;
+        if (samePage && (!targetTab || (position && 'tab' in position && position.tab === targetTab))) return true;
         if (!canLeaveFeature()) return false;
         const frame = captureFeatureFrame();
         setFeatureTrail(previous => pushTrail(previous, frame));
@@ -980,7 +986,8 @@ const App: React.FC = () => {
         setNexusInitialTrade('');
         setDashboardReturnTrade('');
         setSafetyTrainingHandoffOpen(trainingHandoff);
-        setFieldFlowEntry(resolveFieldFlowEntry(resolvedPage, entry));
+        setFieldFlowEntry(targetEntry);
+        if (samePage) setFreshEntryRevision(++returnRevision.current);
         setCurrentPage(resolvedPage);
         return true;
     };
@@ -1560,7 +1567,7 @@ const App: React.FC = () => {
     const previousFeature = getPreviousFeature().target;
     const restored = returnedFrame?.frame.page === currentPage ? returnedFrame.frame.position : undefined;
     const restoredDashboard = returnedFrame?.frame.page === currentPage ? returnedFrame.frame.dashboardPosition : undefined;
-    const remountKey = returnedFrame?.revision ?? 0;
+    const remountKey = returnedFrame?.revision ?? freshEntryRevision;
     const returnLabel = previousFeature?.page === 'safety-nexus' && previousFeature.position?.hub === 'home' && previousFeature.position.tab === 'nexus' &&
         (!previousFeature.nexusView?.workspaceView || ['hq_command', 'field_sphere'].includes(previousFeature.nexusView.workspaceView))
         ? '← 구체로 돌아가기'
@@ -1622,7 +1629,7 @@ const App: React.FC = () => {
                                 key={remountKey}
                                 onPositionChange={reportWorkspacePosition}
                                 workerRecords={workerRecords}
-                                initialTab={restored?.hub === 'education' ? restored.tab : fieldFlowEntry === 'education-feedback' ? 'return' : 'a4'}
+                                initialTab={restored?.hub === 'education' ? restored.tab : fieldFlowEntry === 'education-feedback' ? 'return' : fieldFlowEntry === 'education-qr' ? 'qr' : 'a4'}
                                 onNavigateToPage={(page) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page)}
                             />
                         )}
