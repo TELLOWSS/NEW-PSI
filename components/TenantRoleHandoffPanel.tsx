@@ -1,4 +1,4 @@
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 
 type Site={id:string;name:string;role:'field'|'hq'|'executive'};
@@ -10,6 +10,15 @@ const roles={field:'현장 관리자',hq:'본사 관리자',executive:'경영진
 const states:Record<string,string>={submitted:'본사 확인 대기',returned:'보완 요청',confirmed:'본사 확인 · 재점검 대기',recheck_pending:'재점검 확인 대기',rechecked:'재점검 확인'};
 const categories:Record<string,string>={risk:'위험성평가',action:'개선 조치',education:'교육',periodic:'정기 점검'};
 const actions:Record<string,string>={submit:'본사에 제출',return:'보완 요청',resubmit:'보완본 제출',confirm:'증빙 확인',submit_recheck:'재점검 증빙 제출',confirm_recheck:'재점검 확인',report:'경영진 결과에 반영'};
+const noteGuides:Record<string,string>={
+ submit:'어떤 위험이나 조치를 확인했는지, 위치와 함께 적어 주세요.',
+ return:'현장에서 다시 확인할 위치와 필요한 조치·사진을 구체적으로 적어 주세요.',
+ resubmit:'보완 요청에 따라 무엇을 확인하거나 바꿨는지 적어 주세요.',
+ confirm:'어떤 원본을 보고 무엇을 확인했는지 적어 주세요.',
+ submit_recheck:'재점검에서 확인한 내용과 남은 위험이 있다면 함께 적어 주세요.',
+ confirm_recheck:'재점검 원본에서 확인한 내용과 아직 남은 조치를 적어 주세요.',
+ report:'이번 보고에 반영하는 상태의 확인 근거를 적어 주세요. 이 메모는 경영진 화면에 표시되지 않습니다.',
+};
 const control='block w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2';
 const button='min-h-11 rounded-xl bg-teal-800 px-3 py-2 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
 const secondary='min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
@@ -61,6 +70,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [sitesFailed,setSitesFailed]=useState(false);
  const [retry,setRetry]=useState(0);
  const [recovery,setRecovery]=useState<Recovery|null>(null);
+ const noteGuideId=useId();
+ const returnReasonId=useId();
  const [retryNew,setRetryNew]=useState(false);
  const [saving,setSaving]=useState(false);
  const confirming=useRef(false);
@@ -168,6 +179,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    e.preventDefault();
    if(!site||busy||confirming.current||recovery||!action||(!fresh&&!detail))return;
    if(detail&&!followups(site.role,detail.state).includes(action))return;
+   if(note.trim().length<2||(fresh&&title.trim().length<2)){
+     setError('제목과 내용은 공백을 제외하고 두 글자 이상 입력해 주세요.');return;
+   }
    const withFile=['submit','resubmit','submit_recheck'].includes(action);
    if(withFile&&(!file||file.size>2097152||!allowed.includes(file.type))){setError('JPG·PNG·PDF 원본 1개(2MB 이하)를 선택하세요.');return;}
    if(action==='report'&&!window.confirm('이 시점의 상태를 경영진 결과표에 반영할까요? 이메일은 전송하지 않습니다.'))return;
@@ -231,6 +245,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
      const a=document.createElement('a');a.href=url;a.download='PSI-원본-'+revision+(extensions[d.media]||'');a.click();
      window.setTimeout(()=>URL.revokeObjectURL(url),2000);
+     setMessage('원본 다운로드를 요청했습니다.');
    }catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
 
@@ -240,6 +255,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const canResume=Boolean(recovery?.latest!==undefined&&detail&&site&&followups(site.role,detail.state).includes(action)&&
    (recovery.kind==='conflict'?recovery.latest>recovery.previous:recovery.latest===recovery.previous));
  const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
+ const requestedFix=role==='field'&&detail?.state==='returned'?history.find(event=>event.action==='return'):undefined;
+ const newestEvidence=role==='hq'&&detail?history.find(event=>event.media&&allowed.includes(event.media)):undefined;
+ const selectAction=(next:string)=>{
+   if(next===action){formHeading.current?.focus();return;}
+   if(allowLeave()){setRecovery(null);setAction(next);setNote('');setFile(null);setError('');}
+ };
  const visibleEntries=entries.slice(0,100);
  const visibleReports=reports.slice(0,100);
  const buckets=role==='executive'?visibleReports:visibleEntries;
@@ -332,11 +353,23 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      {detail&&<div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
        {chips(detail)}
        <p className="text-sm text-slate-700">{categoryLabel(detail.category)} · 조치 기한 {detail.due_on}</p>
-       {followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" aria-label="이 기록에서 할 수 있는 일">
+       {requestedFix&&<section aria-label="본사 보완 요청" className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-950 sm:p-4">
+         <h5 className="font-bold">본사가 요청한 보완사항</h5>
+         <p className="text-xs">요청 {seoulTime(requestedFix.recorded_at)}</p>
+         <button type="button" disabled={busy||!canChangeAction} aria-pressed={action==='resubmit'} aria-describedby={returnReasonId}
+           className={button+' w-full sm:w-auto'} onClick={()=>selectAction('resubmit')}>보완본 제출</button>
+         <p id={returnReasonId} className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{requestedFix.note}</p>
+       </section>}
+       {newestEvidence&&<section aria-label="본사 검토용 최근 원본" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
+         <div className="min-w-0"><h5 className="font-bold">가장 최근에 제출된 원본</h5>
+           <p>{actions[newestEvidence.action]} · {seoulTime(newestEvidence.recorded_at)}</p></div>
+         <button type="button" disabled={busy} className={secondary} onClick={()=>void download(newestEvidence.revision)}>최근 첨부 원본 내려받기</button>
+       </section>}
+       {!requestedFix&&(followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" role="group" aria-label="이 기록에서 할 수 있는 일">
          {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy||!canChangeAction} aria-pressed={action===a}
            className={secondary+(action===a?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
-           onClick={()=>{if(action!==a&&allowLeave()){setRecovery(null);setAction(a);setNote('');setFile(null);setError('');}}}>{actions[a]}</button>)}
-       </div>:<p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>}
+           onClick={()=>selectAction(a)}>{actions[a]}</button>)}
+       </div>:<p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>)}
      </div>}
     {recovery&&<div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
       <div role="status">
@@ -359,7 +392,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
       <label className="block">업무 종류<select value={category} onChange={e=>setCategory(e.target.value)} className={control}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block">우선도<select value={priority} onChange={e=>setPriority(e.target.value)} className={control}><option value="normal">일반</option><option value="high">고위험</option></select></label>
       <label className="block">조치 기한<input type="date" required min="2000-01-01" max="2100-12-31" value={dueOn} onChange={e=>setDueOn(e.target.value)} className={control}/></label></>}
-      <label className="block">내용 또는 확인 근거<textarea required minLength={2} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} className={control}/></label>
+      {action==='resubmit'&&requestedFix&&<p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">보완본과 새 설명을 추가합니다. 최초 제출 원본은 이력에 보존됩니다.</p>}
+      <label className="block">내용 또는 확인 근거<textarea aria-describedby={noteGuideId} required minLength={2} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} className={control}/></label>
+      <p id={noteGuideId} className="text-sm text-slate-700">{noteGuides[action]}</p>
       {['submit','resubmit','submit_recheck'].includes(action)&&<label className="block">사진·파일 원본 (JPG·PNG·PDF, 2MB 이하)<input key={action} type="file" required accept={allowed.join(',')} onChange={e=>{const f=e.target.files?.[0];setError('');if(f&&(f.size>2097152||!allowed.includes(f.type))){e.target.value='';setFile(null);setError('JPG·PNG·PDF 파일 한 개를 2MB 이하로 선택하세요.');return;}setFile(f||null);}} className={control}/></label>}
       {file&&<p className="break-all text-sm text-slate-700">선택한 파일: {file.name}</p>}
       </fieldset>
