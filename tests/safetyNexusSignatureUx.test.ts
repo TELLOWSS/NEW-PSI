@@ -50,9 +50,14 @@ describe('SafetyNexus Option A Signature UX & Non-Redundant Terminology', () => 
     expect(tsx).toContain('data-active-tone={selected.tone}');
   });
 
-  it('styles back-hemisphere star beacons, light-mode observatory bezel, dock chips, and paused motion in CSS', () => {
+  it('keeps named star beacons on both hemispheres, with the observatory bezel, dock and paused motion', () => {
     const css = readText('pages/SafetyNexus.css');
-    expect(css).toContain('[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible)');
+    const tsx = readText('pages/SafetyNexus.tsx');
+    expect(tsx).toContain('className="nexus-orbit-name">{topic.orbitLabel ?? topic.title}');
+    expect(tsx).not.toContain('nexus-core-entry');
+    expect(css).toMatch(/\.nexus-stage:not\(\.is-flat\) \.nexus-node\s*\{[^}]*min-width: 82px;[^}]*min-height: 44px;/);
+    expect(css).toMatch(/\.nexus-stage:not\(\.is-flat\) \.nexus-orbit-name\s*\{[^}]*text-shadow:/);
+    expect(css).not.toMatch(/\[data-front="false"\][^{]*\.nexus-orbit-name\s*\{[^}]*display:\s*none/);
     expect(css).toContain('.nexus-feature-dock');
     expect(css).toContain('.nexus-dock-chip.is-selected');
     expect(css).toContain('.nexus-detail[data-active-tone]::before');
