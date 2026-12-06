@@ -96,6 +96,14 @@ jobs:
         run: node scripts/verify-psi-platform-field-canvas.mjs
       - name: Validate education, OCR, monthly guidance, A4 studio and reporting layout
         run: node scripts/verify-psi-platform-workspaces.mjs
+      - name: Check separate field, headquarters, and executive sessions on a disposable SQL database
+        env:
+          VITE_SUPABASE_URL: https://handoff-identity.example.invalid
+          VITE_SUPABASE_ANON_KEY: synthetic-not-a-real-key
+        run: |
+          export PSI_HANDOFF_DIST="$RUNNER_TEMP/psi-role-handoff-dist"
+          npm run build -- --outDir "$PSI_HANDOFF_DIST"
+          node scripts/verify-psi-role-handoff.mjs
       - name: Upload synthetic-only cross-department evidence
         if: always()
         uses: actions/upload-artifact@v4

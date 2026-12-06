@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import TenantWorkersPanel from '../components/TenantWorkersPanel';
 import TenantTrainingDraftsPanel from '../components/TenantTrainingDraftsPanel';
+import TenantRoleHandoffPanel from '../components/TenantRoleHandoffPanel';
 import TenantSafetyActionsPanel from '../components/TenantSafetyActionsPanel';
 import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/tenantWorkspaceRequest';
 
@@ -10,6 +11,7 @@ type Membership = { tenant_id: string; role: string; psi_tenants: { name: string
 const roleNames: Record<string, string> = { owner: '기업 책임자', admin: '관리자', reviewer: '검토자', viewer: '조회자' };
 
 export default function TenantAccess() {
+    const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
     const clientRef = useRef<SupabaseClient | null>(null);
     const generation = useRef(0);
     const [email, setEmail] = useState('');
@@ -117,13 +119,15 @@ export default function TenantAccess() {
             </div>}
             {selected && <div role="status" className="mt-6 rounded-lg bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
                 <p className="font-bold">{selected.name} · {roleNames[selected.role]}</p>
-                <p>현재 선택한 기업의 권한으로 조치 기록·근로자 명단·교육 초안을 확인합니다. 기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.</p>
+                <p>{handoffOnly ? '업무함은 기업 계정에 실제로 배정된 역할과 현장만 표시합니다.' : '현재 기업의 조치 기록·근로자 명단·교육 초안을 확인합니다.'} 기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.</p>
             </div>}
-            {selected && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && handoffOnly && <TenantRoleHandoffPanel key={`${selected.userId}:${selected.tenantId}`}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+                request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
+            {selected && !handoffOnly && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {error && <p role="alert" className="mt-4 text-sm leading-6 text-red-700">{error}</p>}
         </section>
