@@ -4,6 +4,7 @@ import tenantWorkers from '../../lib/server/tenantWorkers.js';
 import tenantTrainingDrafts from '../../lib/server/tenantTrainingDrafts.js';
 import tenantSafetyActions from '../../lib/server/tenantSafetyActions.js';
 import tenantEvidenceReceipts from '../../lib/server/tenantEvidenceReceipts.js';
+import tenantRoleHandoff from '../../lib/server/tenantRoleHandoff.js';
 import tenantNexusSiteRead from '../../lib/server/tenantNexusSiteRead.js';
 
 export default async function handler(req: any, res: any) {
@@ -14,6 +15,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'education-releases') return tenantEducationReleases(req, res);
     if (req.query?.resource === 'workers') return tenantWorkers(req, res);
     if (req.query?.resource === 'training-drafts') return tenantTrainingDrafts(req, res);
+    if (req.query?.resource === 'role-handoff') return tenantRoleHandoff(req, res);
     if (req.query?.resource === 'actions') return tenantSafetyActions(req, res);
     if (req.query?.resource === 'evidence-receipts') return tenantEvidenceReceipts(req, res);
     if (req.query?.resource === 'nexus-site-aggregates') return tenantNexusSiteRead(req, res);

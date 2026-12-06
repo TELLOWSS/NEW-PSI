@@ -381,6 +381,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
           ? '실제 등록 현장이 없습니다. 현장 관리에서 새 현장을 등록하면 증빙을 집계합니다. 예시 현장은 포함하지 않습니다.'
           : '등록 현장만 집계합니다. 현장 미지정 기록은 현장별 집계·ZIP에서 제외됩니다. 공식 결재 원본은 ERP에 보관하세요.'}</p>
         <div className="sapa-primary-btns">
+            <a className="sapa-btn-secondary" href="/saas/access?workspace=handoff">역할별 증빙 업무함 · 기업 계정</a>
             <button type="button" className="sapa-btn-secondary" disabled={filteredCards.length === 0} onClick={handlePrintDefensePdf}>
               🖨️ 법정 이행 요약서 (PDF)
             </button>

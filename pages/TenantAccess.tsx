@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import TenantWorkersPanel from '../components/TenantWorkersPanel';
 import TenantTrainingDraftsPanel from '../components/TenantTrainingDraftsPanel';
+import TenantRoleHandoffPanel from '../components/TenantRoleHandoffPanel';
 import TenantSafetyActionsPanel from '../components/TenantSafetyActionsPanel';
 import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/tenantWorkspaceRequest';
 
@@ -10,6 +11,7 @@ type Membership = { tenant_id: string; role: string; psi_tenants: { name: string
 const roleNames: Record<string, string> = { owner: '기업 책임자', admin: '관리자', reviewer: '검토자', viewer: '조회자' };
 
 export default function TenantAccess() {
+    const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
     const clientRef = useRef<SupabaseClient | null>(null);
     const generation = useRef(0);
     const [email, setEmail] = useState('');
@@ -95,8 +97,8 @@ export default function TenantAccess() {
     return <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-900">
         <section className={`mx-auto ${selected ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
-            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">기업 계정 확인</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.</p>
+            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">이메일
                     <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} className="mt-2 block w-full rounded-lg border border-slate-300 p-3" />
@@ -117,13 +119,15 @@ export default function TenantAccess() {
             </div>}
             {selected && <div role="status" className="mt-6 rounded-lg bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
                 <p className="font-bold">{selected.name} · {roleNames[selected.role]}</p>
-                <p>현재 선택한 기업의 권한으로 조치 기록·근로자 명단·교육 초안을 확인합니다. 기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.</p>
+                <p>{handoffOnly ? '업무함은 기업 계정에 실제로 배정된 역할과 현장만 표시합니다.' : '현재 기업의 조치 기록·근로자 명단·교육 초안을 확인합니다.'} 기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.</p>
             </div>}
-            {selected && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && handoffOnly && <TenantRoleHandoffPanel key={`${selected.userId}:${selected.tenantId}`}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+                request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
+            {selected && !handoffOnly && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {error && <p role="alert" className="mt-4 text-sm leading-6 text-red-700">{error}</p>}
         </section>
