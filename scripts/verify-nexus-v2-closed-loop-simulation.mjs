@@ -828,13 +828,13 @@ try {
   const quickJump = page.locator('.psi-quickjump-dialog');
   await quickJump.waitFor({ state: 'visible', timeout: 5000 });
   await quickJump.getByRole('searchbox', { name: '빠른 찾기 검색어 입력' }).fill('사진점검');
-  await quickJump.getByRole('option', { name: /사진점검 · 개선관리/ }).first().click();
-  await page.locator('.psi-connected-decision-shell[data-page="safety-inspector"]').waitFor({
+  await quickJump.getByRole('option', { name: /현장 사진점검/ }).first().click();
+  await page.locator('.psi-connected-decision-shell[data-page="safety-compliance-hub"]').waitFor({
     state: 'visible',
     timeout: 10000,
   });
   recordCheck(
-    'PART E: Global Quick Jump searches practitioner pages & navigates cleanly to [safety-inspector]',
+    'PART E: Global Quick Jump searches practitioner pages & navigates cleanly to [safety-compliance-hub]',
     true,
   );
 
