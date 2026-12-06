@@ -19,6 +19,7 @@ const statusLabel=(state:string)=>states[state]||'상태 확인 필요';
 const categoryLabel=(category:string)=>categories[category]||'기타';
 const seoulTime=(date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 const seoulDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 type Filter='all'|'todo'|'high'|'done';
 const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) : ['submitted','recheck_pending'].includes(state);
 const allowed=['image/jpeg','image/png','application/pdf'];
@@ -59,6 +60,11 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [unavailable,setUnavailable]=useState(false);
  const [sitesFailed,setSitesFailed]=useState(false);
  const [retry,setRetry]=useState(0);
+ const [recovery,setRecovery]=useState<Recovery|null>(null);
+ const [retryNew,setRetryNew]=useState(false);
+ const [saving,setSaving]=useState(false);
+ const confirming=useRef(false);
+ const writeController=useRef<AbortController|null>(null);
  const focusDetail=useRef(false);
  const viewHeading=useRef<HTMLHeadingElement>(null);
  const formHeading=useRef<HTMLLegendElement>(null);
@@ -88,10 +94,19 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    setBusy(true);setUnavailable(false);setSitesFailed(false);setError('');
    void call(undefined,undefined,c.signal).then(data=>{if(!c.signal.aborted)setSites(data.sites||[]);})
      .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
-   return ()=>{alive.current=false;c.abort();};
+   return ()=>{alive.current=false;c.abort();writeController.current?.abort();};
  },[retry]);
- const resetForm=()=>{setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
- const allowLeave=()=>!(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')))||window.confirm('아직 제출하지 않은 입력이 있습니다. 이 화면을 나갈까요?');
+ const resetForm=()=>{setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
+ const dirty=Boolean(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')));
+ useEffect(()=>{
+   if(!dirty)return;
+   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+   window.addEventListener('beforeunload',warn);
+   return ()=>window.removeEventListener('beforeunload',warn);
+ },[dirty]);
+ const allowLeave=()=>!dirty||window.confirm(retryNew||recovery?.kind==='uncertain'
+   ?'저장 결과가 확인되지 않았습니다. 나가면 화면에 남은 입력이 지워집니다. 나갈까요?'
+   :'아직 제출하지 않은 입력이 있습니다. 이 화면을 나갈까요?');
  const rememberList=(key:string)=>{listOrigin.current={key,y:window.scrollY};};
  const returnToList=()=>{if(!busy&&allowLeave()){needsRestore.current=true;resetForm();setError('');}};
  useLayoutEffect(()=>{
@@ -134,24 +149,75 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      setDetail({...entry,state:latest.state,revision:latest.revision});setHistory(events);
    }catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
+ const refreshDetail=async()=>{
+   if(!site||!detail||!recovery||busy)return;
+   setBusy(true);setError('');
+   try{
+     const data=await call({site:site.id,id:detail.id});
+     if(!alive.current)return;
+     if(data.role!==site.role)throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');
+     const events:Event[]=data.history||[];
+     if(!events.length)throw new Error('최신 이력을 읽지 못했습니다. 잠시 뒤 다시 확인해 주세요.');
+     const latest=events[0];
+     setHistory(events);
+     setDetail({...detail,state:latest.state,revision:latest.revision});
+     setRecovery({...recovery,latest:latest.revision});
+   }catch(e){if(alive.current)reportError(e);}finally{if(alive.current)setBusy(false);}
+ };
  const save=async(e:React.FormEvent)=>{
-   e.preventDefault();if(!site||busy||!action||(!fresh&&!detail))return;
+   e.preventDefault();
+   if(!site||busy||confirming.current||recovery||!action||(!fresh&&!detail))return;
+   if(detail&&!followups(site.role,detail.state).includes(action))return;
    const withFile=['submit','resubmit','submit_recheck'].includes(action);
    if(withFile&&(!file||file.size>2097152||!allowed.includes(file.type))){setError('JPG·PNG·PDF 원본 1개(2MB 이하)를 선택하세요.');return;}
    if(action==='report'&&!window.confirm('이 시점의 상태를 경영진 결과표에 반영할까요? 이메일은 전송하지 않습니다.'))return;
-   setBusy(true);setError('');setMessage('');
+   confirming.current=true;
+   setBusy(true);setSaving(true);setError('');setMessage('');
+   let sent=false;
+   let timer:number|undefined;
    try{
      if(fresh&&!nonce.current)nonce.current=crypto.randomUUID();
      const body={site:site.id,id:detail?.id||nonce.current,revision:detail?.revision||0,action,note,
        ...(fresh?{title,category,priority,dueOn}:{}),...(withFile&&file?{media:file.type,base64:await getBase64(file)}:{})};
      if(!alive.current)return;
-     await call(undefined,body);
+     const controller=new AbortController();
+     writeController.current=controller;
+     timer=window.setTimeout(()=>controller.abort(),25000);
+     sent=true;
+     await call(undefined,body,controller.signal);
+     window.clearTimeout(timer);
      if(!alive.current)return;
      needsRestore.current=true;
      resetForm();
      setMessage('서버 저장을 확인했습니다.');
-     try{await load(site);}catch(e){reportError(e);if(alive.current&&!(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)))setError('저장은 완료됐지만 목록을 새로고침하지 못했습니다. 목록을 다시 불러와 주세요.');}
-   }catch(cause){reportError(cause);}finally{if(alive.current)setBusy(false);}
+     try{await load(site);}catch(cause){
+       if(!alive.current)return;
+       reportError(cause);
+       if(!(cause instanceof TenantWorkspaceRequestError&&([401,403].includes(cause.status)||cause.code==='HANDOFF_NOT_READY')))
+         setError('저장은 완료됐지만 목록을 새로고침하지 못했습니다. 목록을 다시 불러와 주세요.');
+     }
+   }catch(cause){
+     if(!alive.current)return;
+     const typed=cause instanceof TenantWorkspaceRequestError?cause:null;
+     if(typed&&(typed.code==='TENANT_FORBIDDEN'||typed.code==='HANDOFF_FORBIDDEN'||typed.code==='HANDOFF_NOT_READY'||typed.status===401)){
+       reportError(typed);
+     }else if(sent&&detail&&typed?.code==='HANDOFF_CONFLICT'){
+       setRecovery({kind:'conflict',previous:detail.revision});
+     }else if(sent&&(!typed||typed.status===0||typed.status>=500||typed.status===408)){
+       if(fresh)setRetryNew(true);
+       else if(detail)setRecovery({kind:'uncertain',previous:detail.revision});
+     }else if(fresh&&typed?.code==='HANDOFF_CONFLICT'){
+       if(!retryNew)nonce.current='';
+       setError(retryNew?'같은 요청을 확인할 수 없습니다. 새로 제출하기 전에 업무 목록에서 접수 여부를 확인해 주세요.':typed.message);
+     }else{
+       reportError(cause);
+     }
+   }finally{
+     if(timer!==undefined)window.clearTimeout(timer);
+     writeController.current=null;
+     confirming.current=false;
+     if(alive.current){setSaving(false);setBusy(false);}
+   }
  };
  const download=async(revision:number)=>{
    if(!site||!detail||busy)return;
@@ -171,6 +237,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
 
  const role=site?.role;
  const editing=Boolean(detail||fresh);
+ const canResume=Boolean(recovery?.latest!==undefined&&detail&&site&&followups(site.role,detail.state).includes(action)&&
+   (recovery.kind==='conflict'?recovery.latest>recovery.previous:recovery.latest===recovery.previous));
+ const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
  const visibleEntries=entries.slice(0,100);
  const visibleReports=reports.slice(0,100);
  const buckets=role==='executive'?visibleReports:visibleEntries;
@@ -219,7 +288,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      {sites.map(s=><button key={s.id} type="button" className={secondary+' max-w-full break-words '+(site?.id===s.id?'border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
        aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}
    </fieldset>}
-   {busy&&<p role="status" className="text-sm text-slate-700">서버 확인 중…</p>}
+   {busy&&<p role="status" className="text-sm text-slate-700">{saving?'서버에 저장하는 중…':'서버 확인 중…'}</p>}
    {!sites.length&&!error&&!busy&&!sitesFailed&&<p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">배정된 현장과 역할이 없습니다. 운영 관리자에게 현장과 역할 배정을 요청하세요.</p>}
    {sites.length>0&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
    {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
@@ -264,13 +333,27 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
        {chips(detail)}
        <p className="text-sm text-slate-700">{categoryLabel(detail.category)} · 조치 기한 {detail.due_on}</p>
        {followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" aria-label="이 기록에서 할 수 있는 일">
-         {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy} aria-pressed={action===a}
+         {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy||!canChangeAction} aria-pressed={action===a}
            className={secondary+(action===a?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
-           onClick={()=>{if(action!==a&&allowLeave()){setAction(a);setNote('');setFile(null);setError('');}}}>{actions[a]}</button>)}
+           onClick={()=>{if(action!==a&&allowLeave()){setRecovery(null);setAction(a);setNote('');setFile(null);setError('');}}}>{actions[a]}</button>)}
        </div>:<p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>}
      </div>}
+    {recovery&&<div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <div role="status">
+        <p className="font-bold">{recovery.kind==='conflict'?'기록이 변경됐습니다':'저장 결과를 확인하지 못했습니다'}</p>
+        <p className="mt-1">작성한 내용과 첨부는 이 화면에 남아 있습니다. {recovery.latest===undefined?'다시 저장하기 전에 최신 이력을 확인하세요.':'아래 처리 이력에서 최신 기록을 확인하세요.'}</p>
+        {recovery.latest!==undefined&&!canResume&&<p className="mt-1 font-semibold">
+          {recovery.kind==='uncertain'?'다른 변경이 있어 같은 요청을 다시 보내지 않습니다. 최신 이력에서 반영 여부를 확인하세요.':'기존 작업을 그대로 저장할 수 없습니다. 현재 상태에서 가능한 작업을 선택하세요.'}
+        </p>}
+      </div>
+      <button type="button" disabled={busy} className={secondary} onClick={()=>void refreshDetail()}>최신 이력 확인</button>
+      {canResume&&<button type="button" disabled={busy} className={secondary+' ml-2'} onClick={()=>{setRecovery(null);setError('');}}>확인했고 작성 이어가기</button>}
+    </div>}
+    {retryNew&&<p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      새 증빙의 저장 응답을 받지 못했습니다. 같은 내용으로 다시 확인하면 이미 접수된 건은 중복 등록하지 않습니다.
+    </p>}
     {action&&(fresh||detail)&&<form onSubmit={save} className="space-y-3 rounded-2xl border border-teal-300 bg-teal-50/50 p-3 sm:p-4">
-      <fieldset disabled={busy} className="space-y-3">
+      <fieldset disabled={busy||retryNew||Boolean(recovery)} className="space-y-3">
       <legend tabIndex={-1} ref={formHeading} className="font-bold">{actions[action]}</legend>
       {fresh&&<><label className="block">업무 제목<input required minLength={2} maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} className={control}/></label>
       <label className="block">업무 종류<select value={category} onChange={e=>setCategory(e.target.value)} className={control}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
@@ -279,9 +362,10 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
       <label className="block">내용 또는 확인 근거<textarea required minLength={2} maxLength={1500} value={note} onChange={e=>setNote(e.target.value)} className={control}/></label>
       {['submit','resubmit','submit_recheck'].includes(action)&&<label className="block">사진·파일 원본 (JPG·PNG·PDF, 2MB 이하)<input key={action} type="file" required accept={allowed.join(',')} onChange={e=>{const f=e.target.files?.[0];setError('');if(f&&(f.size>2097152||!allowed.includes(f.type))){e.target.value='';setFile(null);setError('JPG·PNG·PDF 파일 한 개를 2MB 이하로 선택하세요.');return;}setFile(f||null);}} className={control}/></label>}
       {file&&<p className="break-all text-sm text-slate-700">선택한 파일: {file.name}</p>}
-      {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
-      <button className={button+' w-full sm:w-auto'} disabled={busy}>{busy?'처리 중…':actions[action]+' 저장'}</button>
       </fieldset>
+      {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
+      <button className={button+' w-full sm:w-auto'} disabled={busy||Boolean(recovery)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':actions[action]+' 저장'}</button>
+      {dirty&&<p className="text-xs text-slate-600">저장 전 입력은 이 화면에만 남습니다. 새로고침이나 로그아웃 후에는 복원되지 않습니다.</p>}
     </form>}
 
      {detail&&<section aria-label="처리 이력" className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">

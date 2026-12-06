@@ -35,6 +35,11 @@ async function transport(user,method,path,body) {
  return run;
 }
 const errors=[];
+let loseFreshAck=true;
+let addConcurrentReport=true;
+let loseResubmitAck=true;
+const getCase=async()=>(
+ await db.query('select id,revision,state from public.psi_role_handoff_cases')).rows[0];
 async function signIn(user,mobile){
  const page=await browser.newPage({viewport:{width:mobile?320:1440,height:800},isMobile:mobile,hasTouch:mobile});
  page.on('pageerror',e=>errors.push(e.message));
@@ -51,8 +56,20 @@ async function signIn(user,mobile){
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(path.searchParams.get('resource')==='role-handoff'){
     assert.equal(req.headers()['x-psi-tenant-id'],tenant);
-    try{return await route.fulfill({json:await transport(user,req.method(),path,req.method()==='POST'?req.postDataJSON():null)});}
-    catch(e){errors.push(e.message);return route.fulfill({status:403,json:{ok:false,message:'Denied in synthetic SQL'}});}
+    const body=req.method()==='POST'?req.postDataJSON():null;
+    try{
+     if(user.assignment==='hq'&&body?.action==='return'&&addConcurrentReport){
+      addConcurrentReport=false;
+      await transport(user,'POST',path,{...body,action:'report',note:'합성 동시 보고'});
+     }
+     const result=await transport(user,req.method(),path,body);
+     if(body?.action==='submit'&&loseFreshAck){loseFreshAck=false;return route.abort('connectionreset');}
+     if(body?.action==='resubmit'&&loseResubmitAck){loseResubmitAck=false;return route.abort('connectionreset');}
+     return await route.fulfill({json:result});
+    }catch(e){
+     if(e.code==='40001')return route.fulfill({status:409,json:{ok:false,code:'HANDOFF_CONFLICT',message:'Stale revision'}});
+     errors.push(e.message);return route.fulfill({status:403,json:{ok:false,message:'Denied in synthetic SQL'}});
+    }
    }
    return route.fulfill({json:req.headers()['x-psi-tenant-id']?{ok:true,userId:user.id,tenantId:tenant,role:user.role}:{ok:true,userId:user.id,memberships:[{tenant_id:tenant,role:user.role,psi_tenants:{name:'Synthetic Co'}}]}});
   }
@@ -96,11 +113,31 @@ try{
  field.once('dialog',d=>d.dismiss());
  await back(field).click();
  assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),title);
- await file(field);await submit(field,'본사에 제출');
+ await file(field);
+ await panel(field).getByRole('button',{name:'본사에 제출 저장',exact:true}).click();
+ const safeRetry=panel(field).getByRole('button',{name:'같은 증빙으로 다시 확인'});
+ await safeRetry.waitFor();
+ const first=await getCase();assert.equal(first.revision,1);
+ assert.equal(await panel(field).getByLabel('업무 제목').isDisabled(),true,'unconfirmed submission keeps exact payload');
+ assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),title);
+ await safeRetry.click();
+ await panel(field).getByText('서버 저장을 확인했습니다.').waitFor();
+ assert.deepEqual(await getCase(),first);
+ assert.equal((await db.query('select count(*)::int as n from public.psi_role_handoff_cases')).rows[0].n,1);
  await refresh(hq,personas[1]);await select(hq);
  await panel(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
- await note(hq,'합성 보완 안내');await submit(hq,'보완 요청');
+ await note(hq,'합성 보완 안내');
+ const returnButton=panel(hq).getByRole('button',{name:'보완 요청 저장',exact:true});
+ await returnButton.click();
+ await panel(hq).getByText('기록이 변경됐습니다',{exact:true}).waitFor();
+ assert.equal(await returnButton.isDisabled(),true);
+ assert.equal(await panel(hq).getByLabel('내용 또는 확인 근거').inputValue(),'합성 보완 안내');
+ await panel(hq).getByRole('button',{name:'최신 이력 확인',exact:true}).click();
+ await panel(hq).getByText('합성 동시 보고',{exact:true}).waitFor();
+ assert.equal(await returnButton.isDisabled(),true);
+ await panel(hq).getByRole('button',{name:'확인했고 작성 이어가기',exact:true}).click();
+ await submit(hq,'보완 요청');
  await refresh(field,personas[0]);
  const fieldFilter=panel(field).getByRole('button',{name:/현장 처리 대기.*1건/});
  await fieldFilter.click();
@@ -117,7 +154,18 @@ try{
  assert.equal(await panel(field).evaluate(n=>n.scrollWidth<=n.clientWidth),true,'320px panel does not overflow');
  await select(field);
  await panel(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
- await note(field,'합성 보완본 근거');await file(field);await submit(field,'보완본 제출');
+ await note(field,'합성 보완본 근거');await file(field);
+ const resubmitButton=panel(field).getByRole('button',{name:'보완본 제출 저장',exact:true});
+ await resubmitButton.click();
+ await panel(field).getByText('저장 결과를 확인하지 못했습니다',{exact:true}).waitFor();
+ await panel(field).getByRole('button',{name:'최신 이력 확인',exact:true}).click();
+ await panel(field).getByText(/다른 변경이 있어 같은 요청을 다시 보내지 않습니다/).waitFor();
+ assert.equal(await resubmitButton.isDisabled(),true);
+ assert.equal(await panel(field).getByRole('button',{name:'확인했고 작성 이어가기',exact:true}).count(),0);
+ assert.equal(await panel(field).getByLabel('내용 또는 확인 근거').inputValue(),'합성 보완본 근거');
+ assert.equal(await panel(field).getByLabel(/사진·파일 원본/).evaluate(n=>n.files[0]?.name),'synthetic.jpg');
+ field.once('dialog',d=>d.accept());
+ await back(field).click();
  await refresh(hq,personas[1]);await select(hq);
  await panel(hq).getByRole('button',{name:'증빙 확인',exact:true}).click();
  await note(hq,'합성 검토 확인 근거');await submit(hq,'증빙 확인');
@@ -128,7 +176,7 @@ try{
  await panel(hq).getByRole('button',{name:'재점검 확인',exact:true}).click();
  await note(hq,'합성 재점검 확인');await submit(hq,'재점검 확인');
  await refresh(ceo,personas[2]);
- await panel(ceo).getByText('보고에 반영된 결과가 없습니다.').waitFor();
+ await panel(ceo).getByRole('button',{name:/고위험 미확인.*1건/}).waitFor();
  await select(hq);await panel(hq).getByRole('button',{name:'경영진 결과에 반영',exact:true}).click();
  await note(hq,'보고 반영용 합성 확인');
  hq.once('dialog',d=>d.accept());
@@ -152,7 +200,7 @@ try{
    await field.getByRole('button',{name:/Synthetic Co/}).click();
  await panel(field).getByRole('heading',{name:'운영 업무함 준비 중'}).waitFor();
  assert.equal(await panel(field).getByRole('button',{name:'새 증빙 제출'}).count(),0);
- console.log('PASS: three separate browser accounts use a shared disposable SQL database; executive receives only published results.');
+ console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
 }finally{
  await browser.close();await db.close();await new Promise(resolve=>server.httpServer.close(resolve));
 }
