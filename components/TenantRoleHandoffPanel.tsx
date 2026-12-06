@@ -432,7 +432,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
        <p className="text-sm text-slate-700">{categoryLabel(detail.category)} · 조치 기한 {detail.due_on}</p>
        {handoffNext&&<section aria-label="처리 현황과 다음 담당" className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
          <p className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
-           {handoffNext.role?'다음 처리 · '+roles[handoffNext.role]:'재점검 결과'}
+           <span>{handoffNext.role?'다음 처리 · '+roles[handoffNext.role]:'재점검 결과'}</span>
            {handoffNext.role===role&&<span className="rounded-md bg-teal-100 px-2 py-1 text-teal-950">내 역할에서 처리</span>}
          </p>
          <h5 className="font-bold text-slate-900">{handoffNext.label}</h5>
