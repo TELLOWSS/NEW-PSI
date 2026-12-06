@@ -41,6 +41,7 @@ const nextStep:Record<string,{role:'field'|'hq'|null;label:string;description:st
 };
 const historyMatches=(event:Event,mode:HistoryFilter)=>mode==='all'||(mode==='files'&&Boolean(event.media))||
  (mode==='corrections'&&['return','resubmit'].includes(event.action));
+type SaveReceipt={siteId:string;role:Site['role'];action:string;entry:Entry};
 type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
 type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon';
@@ -77,6 +78,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const [file,setFile]=useState<File|null>(null);
  const [action,setAction]=useState('');
  const [message,setMessage]=useState('');
+ const [receipt,setReceipt]=useState<SaveReceipt|null>(null);
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const [filter,setFilter]=useState<Filter>('all');
@@ -111,6 +113,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const listButtons=useRef(new Map<string,HTMLButtonElement>());
  const trackButton=(key:string)=>(button:HTMLButtonElement|null)=>{if(button)listButtons.current.set(key,button);else listButtons.current.delete(key);};
  const needsRestore=useRef(false);
+ const needsReceiptFocus=useRef(false);
  const nonce=useRef('');
  const requestRef=useRef(request);requestRef.current=request;
  const accessRef=useRef(onAccessLost);accessRef.current=onAccessLost;
@@ -120,9 +123,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
-     if(e.code==='HANDOFF_NOT_READY'){setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
+     if(e.code==='HANDOFF_NOT_READY'){setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
      if(e.status===401||e.code==='TENANT_FORBIDDEN'){accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
+     if(e.code==='HANDOFF_FORBIDDEN'){setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
@@ -157,6 +160,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const returnToList=()=>{if(!busy&&allowLeave()){needsRestore.current=true;resetForm();setError('');}};
  useLayoutEffect(()=>{
    if((detail||fresh)&&!busy&&focusDetail.current){focusDetail.current=false;viewHeading.current?.focus();}
+   else if(!detail&&!fresh&&!busy&&needsReceiptFocus.current){
+     needsReceiptFocus.current=false;
+     needsRestore.current=false;
+     listOrigin.current=null;
+     if(receipt)listButtons.current.get('receipt:'+receipt.entry.id)?.focus();
+   }
    else if(!detail&&!fresh&&!busy&&needsRestore.current){
      needsRestore.current=false;
      const origin=listOrigin.current;
@@ -167,7 +176,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      else listHeading.current?.scrollIntoView({block:'nearest'});
      listOrigin.current=null;
    }
- },[detail?.id,fresh,busy]);
+ },[detail?.id,fresh,busy,receipt]);
  useEffect(()=>{if(action&&!fresh)formHeading.current?.focus();},[action,fresh]);
  const load=async(s:Site)=>{
    const d=await call({site:s.id});
@@ -177,13 +186,13 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  };
  const openSite=async(s:Site)=>{
    if(busy||!allowLeave())return;
-   if(s.id!==site?.id){setFilter('all');setQuery('');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);}
+   if(s.id!==site?.id){setReceipt(null);setFilter('all');setQuery('');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);}
    resetForm();setMessage('');setError('');setBusy(true);
    try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
- const openEntry=async(entry:Entry)=>{
+ const openEntry=async(entry:Entry,originKey=entry.id)=>{
    if(!site||busy||!allowLeave())return;
-   rememberList(entry.id);resetForm();setMessage('');setError('');setBusy(true);
+   rememberList(originKey);resetForm();setMessage('');setError('');setBusy(true);
    try{
      const data=await call({site:site.id,id:entry.id});
      if(!alive.current)return;
@@ -222,7 +231,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
    if(action==='report'&&!reportReviewed){setError('경영진 공개 범위를 먼저 확인해 주세요.');return;}
    if(action==='report')setReportReview(null);
    confirming.current=true;
-   setBusy(true);setSaving(true);setError('');setMessage('');
+   setBusy(true);setSaving(true);setError('');setMessage('');setReceipt(null);
    let sent=false;
    let timer:number|undefined;
    try{
@@ -234,12 +243,21 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      writeController.current=controller;
      timer=window.setTimeout(()=>controller.abort(),25000);
      sent=true;
-     await call(undefined,body,controller.signal);
+     const saved=await call(undefined,body,controller.signal);
      window.clearTimeout(timer);
      if(!alive.current)return;
-     needsRestore.current=true;
+     if(saved?.id!==body.id||!Number.isInteger(saved.revision)||saved.revision<=body.revision||
+       typeof saved.state!=='string'||!Object.prototype.hasOwnProperty.call(states,saved.state)){
+       throw new Error('저장 응답을 확인할 수 없습니다.');
+     }
+     const entry:Entry={
+       id:saved.id,revision:saved.revision,state:saved.state,
+       title:detail?.title||title.trim(),category:detail?.category||category,
+       priority:detail?.priority||priority,due_on:detail?.due_on||dueOn,
+     };
+     setReceipt({siteId:site.id,role:site.role,action,entry});
+     needsReceiptFocus.current=true;
      resetForm();
-     setMessage('서버 저장을 확인했습니다.');
      try{await load(site);}catch(cause){
        if(!alive.current)return;
        reportError(cause);
@@ -288,6 +306,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
 
  const role=site?.role;
  const editing=Boolean(detail||fresh);
+ const listReceipt=!editing&&receipt&&site?.id===receipt.siteId&&site.role===receipt.role?receipt:null;
+ const receiptNext=listReceipt?nextStep[listReceipt.entry.state]:undefined;
  const canResume=Boolean(recovery?.latest!==undefined&&detail&&site&&followups(site.role,detail.state).includes(action)&&
    (recovery.kind==='conflict'?recovery.latest>recovery.previous:recovery.latest===recovery.previous));
  const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
@@ -392,6 +412,17 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
        {!editing&&<p className="mt-1 text-sm text-slate-700">{lead[site.role]}</p>}
      </div>
      {!editing&&<div className="space-y-3">
+       {listReceipt&&<section aria-label="최근 증빙 저장 확인" className="space-y-2 rounded-2xl border border-teal-300 bg-teal-50 p-3 text-sm text-teal-950 sm:p-4">
+         <div role="status">
+           <p className="font-bold">서버 저장을 확인했습니다.</p>
+           <p className="mt-1 break-words [overflow-wrap:anywhere]">{actions[listReceipt.action]} · {listReceipt.entry.title}</p>
+           <p className="mt-1">저장 확인 시점: {statusLabel(listReceipt.entry.state)}
+             {receiptNext?.role&&<> · 다음 담당 {roles[receiptNext.role]}</>}
+           </p>
+         </div>
+         <button type="button" className={secondary} disabled={busy} ref={trackButton('receipt:'+listReceipt.entry.id)}
+           onClick={()=>void openEntry(listReceipt.entry,'receipt:'+listReceipt.entry.id)}>방금 저장한 기록 다시 열기</button>
+       </section>}
        <div className="flex flex-wrap gap-2">
          {role==='field'&&<button type="button" disabled={busy} className={button+' flex-1 sm:flex-none'} ref={trackButton('fresh')} onClick={startFresh}>새 증빙 제출</button>}
          <button type="button" disabled={busy} onClick={()=>void openSite(site)} className={secondary}>목록 새로고침</button>
