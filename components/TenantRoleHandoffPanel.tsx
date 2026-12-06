@@ -73,6 +73,7 @@ function getBase64(file:File):Promise<string> {
 
 const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,request,onAccessLost}) => {
  const reviewContextHeadingId=useId();
+ const reportStatusHeadingId=useId();
  const [sites,setSites]=useState<Site[]>([]);
  const [site,setSite]=useState<Site|null>(null);
  const [entries,setEntries]=useState<Entry[]>([]);
@@ -447,6 +448,17 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const handoffNext=detail?nextStep[detail.state]:undefined;
  const visibleHistory=history.filter(event=>historyMatches(event,historyFilter));
  const latestPublished=role==='hq'&&detail?history.find(event=>event.action==='report'):undefined;
+ const completeReportHistory=Boolean(detail&&history.length===detail.revision&&history.at(-1)?.revision===1);
+ const reportResult=latestPublished?(latestPublished.state===detail?.state?'same':'changed'):
+   completeReportHistory?'unpublished':'unknown';
+ const reportStatus={
+   same:'현재 상태와 일치',
+   changed:'현재 상태가 마지막 보고와 다릅니다',
+   unpublished:'아직 보고에 반영되지 않았습니다',
+   unknown:'최근 이력만으로 마지막 보고를 확인할 수 없습니다',
+ }[reportResult];
+ const reviewActions=role&&detail?followups(role,detail.state).filter(a=>a!=='report'):[];
+
  const selectAction=(next:string)=>{
    if(next===action){formHeading.current?.focus();return;}
    if(allowLeave()){setReportReview(null);setRecovery(null);setAction(next);setNote('');setFile(null);setError('');}
@@ -682,14 +694,30 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
            <p>{actions[newestEvidence.action]} · {seoulTime(newestEvidence.recorded_at)}</p></div>
          <button type="button" disabled={busy||offline} className={secondary} onClick={()=>void download(newestEvidence.revision)}>최근 첨부 원본 내려받기</button>
        </section>}
-       {latestPublished&&<p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800">
-         <b>최근 경영진 보고:</b> {statusLabel(latestPublished.state)} · {seoulTime(latestPublished.recorded_at)}
-       </p>}
-       {!requestedFix&&(followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" role="group" aria-label="이 기록에서 할 수 있는 일">
-         {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy||!canChangeAction} aria-pressed={action===a}
+       {reviewActions.length>0&&!requestedFix&&<div className="flex flex-wrap gap-2" role="group" aria-label="이 기록에서 할 수 있는 일">
+         {reviewActions.map(a=><button key={a} type="button" disabled={busy||!canChangeAction} aria-pressed={action===a}
            className={secondary+(action===a?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
            onClick={()=>selectAction(a)}>{actions[a]}</button>)}
-       </div>:<p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>)}
+       </div>}
+       {role==='field'&&!requestedFix&&reviewActions.length===0&&
+         <p className="text-sm text-slate-700">현재 현장 관리자가 추가로 제출할 항목은 없습니다.</p>}
+       {role==='hq'&&<section aria-labelledby={reportStatusHeadingId} className={'space-y-3 rounded-xl border p-3 sm:p-4 '+(reportResult==='changed'?'border-amber-300 bg-amber-50':'border-slate-200 bg-slate-50')}>
+         <div className="flex flex-wrap items-center justify-between gap-2">
+           <h5 id={reportStatusHeadingId} className="font-bold text-slate-900">최근 경영진 보고</h5>
+           <span className={'rounded-md px-2 py-1 text-xs font-semibold '+(reportResult==='changed'?'bg-amber-200 text-amber-950':'bg-white text-slate-800')}>{reportStatus}</span>
+         </div>
+         <dl className="grid gap-2 text-sm sm:grid-cols-2">
+           <div className="rounded-lg bg-white p-3"><dt className="text-slate-700">현재 업무 상태</dt>
+             <dd className="mt-1 font-semibold text-slate-900">{statusLabel(detail.state)}</dd></div>
+           <div className="rounded-lg bg-white p-3"><dt className="text-slate-700">마지막 보고 상태</dt>
+             <dd className="mt-1 font-semibold text-slate-900">{latestPublished?statusLabel(latestPublished.state):reportResult==='unpublished'?'보고 없음':'확인 불가'}</dd>
+             {latestPublished&&<dd className="mt-1 text-xs text-slate-600">{seoulTime(latestPublished.recorded_at)}</dd>}</div>
+         </dl>
+         {reportResult==='changed'&&<p className="text-sm text-amber-950">현재 상태를 반영하기 전까지 경영진 결과에는 마지막 보고 상태가 표시됩니다.</p>}
+         <button type="button" disabled={busy||!canChangeAction} aria-pressed={action==='report'}
+           className={secondary+(action==='report'?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
+           onClick={()=>selectAction('report')}>{actions.report}</button>
+       </section>}
      </div>}
     {recovery&&<div className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
       <div role="status">
