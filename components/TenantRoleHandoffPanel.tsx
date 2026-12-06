@@ -54,8 +54,13 @@ const flatSearch=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/
 type SaveReceipt={siteId:string;role:Site['role'];action:string;entry:Entry};
 type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
-type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon';
-const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) : ['submitted','recheck_pending'].includes(state);
+const hqReviewStages=[
+ {id:'initialReview',label:'최초 증빙 검토',state:'submitted'},
+ {id:'recheckReview',label:'재점검 확인 대기',state:'recheck_pending'},
+] as const;
+type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon'|typeof hqReviewStages[number]['id'];
+const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) :
+ role==='hq'&&hqReviewStages.some(stage=>stage.state===state);
 const allowed=evidenceMedia;
 const extensions: Record<string,string> = {'image/jpeg':'.jpg','image/png':'.png','application/pdf':'.pdf'};
 const followups=(role:Site['role'],state:string)=>role==='field' ? (
@@ -407,10 +412,11 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
              return {site:s,truncated:source.length>100,sort:[high,recent.length],lastReported,
                metrics:[metric('all','보고된 결과',recent.length),metric('high','고위험 미확인',high),metric('done','재점검 확인',done)]};
            }
-           const todo=recent.filter(row=>needsAttention('hq',row.state)).length;
+           const stages=hqReviewStages.map(({id,label,state})=>metric(id,label,recent.filter(row=>row.state===state).length));
+           const todo=stages.reduce((total,stage)=>total+stage.count,0);
            const overdue=recent.filter(row=>row.state!=='rechecked'&&row.due_on<day).length;
            return {site:s,truncated:source.length>100,sort:[overdue,todo],
-             metrics:[metric('todo','본사 검토 대기',todo),metric('overdue','기한 지남',overdue),metric('high','고위험 미확인',high)]};
+             metrics:[metric('todo','본사 검토 대기',todo),...stages,metric('overdue','기한 지남',overdue),metric('high','고위험 미확인',high)]};
          }catch(e){
            if(!controller.signal.aborted&&alive.current&&e instanceof TenantWorkspaceRequestError&&
              (e.status===401||['TENANT_FORBIDDEN','HANDOFF_FORBIDDEN','HANDOFF_NOT_READY'].includes(e.code)))reportError(e);
@@ -474,10 +480,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    (mode==='high'&&row.priority==='high'&&row.state!=='rechecked')||
    (mode==='done'&&row.state==='rechecked')||
    (mode==='todo'&&Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))||
+   (role==='hq'&&hqReviewStages.some(stage=>stage.id===mode&&stage.state===row.state))||
    (role!=='executive'&&(mode==='overdue'||mode==='dueSoon')&&deadline(row)===mode);
  const filters:{id:Filter;label:string}[]=role==='executive'?
    [{id:'all',label:'보고된 결과'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}]:
    [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},
+    ...(role==='hq'?hqReviewStages.map(({id,label})=>({id,label})):[]),
     {id:'overdue',label:'기한 지남'},{id:'dueSoon',label:'7일 내 기한'},
     {id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
  const matchingSites=sites.filter(s=>flatSearch(s.name).includes(flatSearch(siteQuery)));
@@ -495,7 +503,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const startFresh=()=>{
    if(!busy&&allowLeave()){rememberList('fresh');resetForm();setError('');setMessage('');focusDetail.current=true;setFresh(true);setAction('submit');}
  };
- const showFilters=<div role="group" aria-label="업무 목록 필터" className={'grid grid-cols-2 gap-2 '+(role==='executive'?'sm:grid-cols-3':'sm:grid-cols-3 lg:grid-cols-6')}>
+ const showFilters=<div role="group" aria-label="업무 목록 필터" className={'grid grid-cols-2 gap-2 '+(role==='executive'?'sm:grid-cols-3':role==='hq'?'sm:grid-cols-4':'sm:grid-cols-3 lg:grid-cols-6')}>
    {filters.map(({id,label})=><button key={id} type="button" aria-pressed={filter===id} disabled={busy} onClick={()=>setFilter(id)}
      className={secondary+' text-left '+(filter===id?'border-teal-700 bg-teal-50 text-teal-950 ring-1 ring-inset ring-teal-700':'')}>
      <span className="block break-keep">{label}</span>{' '}<strong className="block text-lg tabular-nums">{buckets.filter(row=>isMatch(row,id)).length}건</strong>
