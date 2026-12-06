@@ -1860,24 +1860,26 @@
   filter: saturate(.72)
 }
 
-/* Back-hemisphere star beacon morphing in dense structural/modules views to keep golden sphere luminous and uncluttered */
-.nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible),
-.nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) {
-  padding: 2px 5px;
-  gap: 0;
-  min-width: 24px;
-  min-height: 22px;
-  justify-content: center;
-  border-bottom-color: rgba(245, 193, 120, 0.34);
-  background: rgba(8, 18, 29, 0.22);
-  box-shadow: none
-}
+/* Keep distant labels as small markers only where desktop pointers are precise. */
+@media (min-width: 701px) {
+  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible),
+  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) {
+    padding: 2px 5px;
+    gap: 0;
+    min-width: 24px;
+    min-height: 22px;
+    justify-content: center;
+    border-bottom-color: rgba(245, 193, 120, 0.34);
+    background: rgba(8, 18, 29, 0.22);
+    box-shadow: none
+  }
 
-.nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
-.nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap,
-.nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
-.nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap {
-  display: none
+  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
+  .nexus-stage:not(.is-flat)[data-orbit-layer="structural"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap,
+  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-glyph,
+  .nexus-stage:not(.is-flat)[data-orbit-layer="modules"] .nexus-node[data-front="false"]:not(.selected):not(:hover):not([data-hovered="true"]):not(:focus-visible) .nexus-node-label-wrap {
+    display: none
+  }
 }
 
 .nexus-node[data-tone="cyan"] {
@@ -10984,34 +10986,6 @@
     letter-spacing: .28em;
     text-indent: .28em;
     margin-top: 3px
-  }
-
-  /* Non-selected sphere nodes collapse into ultra-clean 24px circular star beacons on phones */
-  .safety-nexus .nexus-node:not(.selected):not(:hover):not(:focus-visible) {
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 0;
-    border-radius: 999px;
-    justify-content: center;
-    gap: 0
-  }
-
-  .safety-nexus .nexus-node:not(.selected):not(:hover):not(:focus-visible) .nexus-node-glyph,
-  .safety-nexus .nexus-node:not(.selected):not(:hover):not(:focus-visible) .nexus-node-label-wrap {
-    display: none
-  }
-
-  .safety-nexus .nexus-node:not(.selected):not(:hover):not(:focus-visible) b {
-    margin: 0;
-    font-size: 10.5px;
-    line-height: 1
-  }
-
-  .safety-nexus .nexus-node.selected {
-    max-width: 168px;
-    padding: 5px 9px
   }
 
   /* Horizontal snap-scroll thumb dock */

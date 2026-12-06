@@ -66,6 +66,26 @@ try {
     console.log('Globe ready: ' + role);
     assert.equal(await root.getAttribute('data-workspace-role'), role, 'workspace role is preserved on entry');
     if (isMobile) await stage.locator('canvas.nexus-core-canvas:not([data-renderer])').waitFor();
+    if (isMobile) {
+      await page.setViewportSize({ width: 320, height: 740 });
+      for (const layer of ['01', '02', '03']) {
+        await selectLayer(layer);
+        const points = await stage.evaluate(el => {
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          return Array.from(el.querySelectorAll('.nexus-node')).map(button => {
+            const r = button.getBoundingClientRect();
+            return {
+              label: button.getAttribute('aria-label'),
+              reachable: r.width >= 43 && r.height >= 43 &&
+                button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)),
+            };
+          });
+        });
+        assert.ok(points.every(p => p.reachable), 'Touch targets obstructed at 320px: ' + JSON.stringify(points.filter(p => !p.reachable)));
+      }
+      await page.setViewportSize({ width, height: 844 });
+      await selectLayer('01');
+    }
     if (!isMobile) {
       await core.scrollIntoViewIfNeeded();
       const box = await core.boundingBox();
