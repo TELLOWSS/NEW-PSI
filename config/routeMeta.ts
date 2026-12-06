@@ -492,6 +492,7 @@ const PAGE_HEADER_HIDDEN_MAP: Partial<Record<Page, boolean>> = {
     'education-return': true,
     'safety-compliance-hub': true,
     'reports': true,
+    'settings': true,
 };
 
 export const getProductGroupLabel = (group: ProductGroup): string =>

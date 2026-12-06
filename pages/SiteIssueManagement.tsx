@@ -488,58 +488,29 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                 </div>
             )}
 
-            {/* 모바일/PC 경보 진행도 카드 */}
-            <div className="rounded-2xl border border-orange-200 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 dark:border-orange-900/35 p-5 shadow-md sm:p-6">
-                <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
-                    {/* 원형 진행도 */}
-                    <div className="flex-shrink-0 flex items-center justify-center">
-                        <div className="relative w-32 h-32 sm:w-40 sm:h-40">
-                            <svg className="absolute inset-0 transform -rotate-90 w-full h-full" viewBox="0 0 140 140" aria-hidden="true">
-                                <circle cx="70" cy="70" r="60" fill="none" className="stroke-orange-200 dark:stroke-orange-950" strokeWidth="12" />
-                                <circle
-                                    cx="70"
-                                    cy="70"
-                                    r="60"
-                                    fill="none"
-                                    className="stroke-orange-600 dark:stroke-orange-500"
-                                    strokeWidth="12"
-                                    strokeDasharray={`${Math.round(((issueSummary.completedCount) / (issues.length || 1)) * 376)} 376`}
-                                    strokeLinecap="round"
-                                />
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                <p className="text-3xl sm:text-4xl font-black text-orange-700 dark:text-orange-300">{issues.length > 0 ? Math.round((issueSummary.completedCount / issues.length) * 100) : 0}%</p>
-                                <p className="text-[10px] sm:text-[11px] font-bold text-orange-600 dark:text-orange-400 mt-0.5">진행도</p>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    {/* 상태 정보 */}
-                    <div className="flex-1 w-full">
-                        <h3 className="text-base sm:text-lg font-black text-amber-900 dark:text-amber-100">2. 경보 알림 진행 현황</h3>
-                        <p className="mt-1 text-[10px] sm:text-[11px] font-semibold text-amber-700 dark:text-amber-300">이 브라우저에 저장된 지적사항만 표시합니다 · 인스펙터 서버 조치와 별도</p>
-                        <div className="mt-3 sm:mt-4 grid grid-cols-3 gap-2 sm:gap-3">
-                            <div className="rounded-xl bg-white/70 dark:bg-slate-900/60 px-3 py-2.5 sm:py-3 text-center border border-orange-100 dark:border-orange-900/30 shadow-sm">
-                                <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.1em] text-orange-700 dark:text-orange-400">미검토</p>
-                                <p className="mt-1.5 text-lg sm:text-2xl font-black text-orange-800 dark:text-orange-300">{issueSummary.pendingCount}</p>
-                                <p className="text-[8px] sm:text-[9px] text-orange-600 dark:text-orange-400 font-semibold">검토 필요</p>
-                            </div>
-                            <div className="rounded-xl bg-white/70 dark:bg-slate-900/60 px-3 py-2.5 sm:py-3 text-center border border-amber-100 dark:border-amber-900/30 shadow-sm">
-                                <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-400">처리중</p>
-                                <p className="mt-1.5 text-lg sm:text-2xl font-black text-amber-800 dark:text-amber-300">{issueSummary.inProgressCount}</p>
-                                <p className="text-[8px] sm:text-[9px] text-amber-600 dark:text-amber-400 font-semibold">조치 진행</p>
-                            </div>
-                            <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 px-3 py-2.5 sm:py-3 text-center border border-emerald-100 dark:border-emerald-900/30 shadow-sm">
-                                <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">완료</p>
-                                <p className="mt-1.5 text-lg sm:text-2xl font-black text-emerald-700 dark:text-emerald-300">{issueSummary.completedCount}</p>
-                                <p className="text-[8px] sm:text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold">처리 완료</p>
-                            </div>
-                        </div>
-                    </div>
+            {/* 컴팩트 경보 현황 스트립 */}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
+                    <p className="text-[11px] font-black text-slate-500 dark:text-slate-400">로컬 지적 처리율</p>
+                    <p className="mt-0.5 text-2xl font-black text-slate-900 dark:text-white">
+                        {issues.length > 0 ? Math.round((issueSummary.completedCount / issues.length) * 100) : 0}%
+                    </p>
+                </div>
+                <div className="rounded-2xl border border-orange-200/80 bg-orange-50/75 px-4 py-3 shadow-sm dark:border-orange-900/40 dark:bg-orange-950/30">
+                    <p className="text-[11px] font-black text-orange-700 dark:text-orange-300">미검토 (검토 필요)</p>
+                    <p className="mt-0.5 text-2xl font-black text-orange-800 dark:text-orange-200">{issueSummary.pendingCount}건</p>
+                </div>
+                <div className="rounded-2xl border border-amber-200/80 bg-amber-50/75 px-4 py-3 shadow-sm dark:border-amber-900/40 dark:bg-amber-950/30">
+                    <p className="text-[11px] font-black text-amber-700 dark:text-amber-300">처리중 (조치 진행)</p>
+                    <p className="mt-0.5 text-2xl font-black text-amber-800 dark:text-amber-200">{issueSummary.inProgressCount}건</p>
+                </div>
+                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 shadow-sm dark:border-emerald-900/40 dark:bg-emerald-950/30">
+                    <p className="text-[11px] font-black text-emerald-700 dark:text-emerald-300">완료 (처리 완료)</p>
+                    <p className="mt-0.5 text-2xl font-black text-emerald-800 dark:text-emerald-200">{issueSummary.completedCount}건</p>
                 </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl shadow-lg border border-slate-100 dark:border-slate-800">
+            <div className="bg-white/95 dark:bg-slate-900/90 p-5 sm:p-6 rounded-2xl shadow-lg border border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-3">
                         <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg">
@@ -566,32 +537,18 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         </button>
                     </div>
                 </div>
-                <p className="text-slate-500 dark:text-slate-400">자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.</p>
-                <section aria-label="지적사항과 인스펙터 보관 범위" className="mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
-                  <p>사진점검(1탭) 결과에서 <b>‘통합 지적·개선 대장으로 발행’</b>을 누르면 사진·위치·위험내용이 이 대장으로 즉시 연계됩니다. 기존 자체 지적·원청·외부 점검 기록도 이곳에 단일 통합되어 이행 종합판정에 자동 합산됩니다.</p>
-                  {onOpenInspector&&<button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">📷 사진점검 · AI 분석으로 이동</button>}
-                </section>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.</p>
                 {storageWarning&&<p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800 dark:bg-red-950 dark:text-red-100">{storageWarning} 저장 확인 전에는 현재 화면을 닫지 말고 관리자에게 문의하세요.</p>}
 
-                <div className="mt-4 md:hidden sticky top-2 z-20 rounded-2xl border border-amber-200 dark:border-amber-900/30 bg-amber-50/95 dark:bg-amber-950/90 backdrop-blur p-4 shadow-sm">
-                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700 dark:text-amber-400">모바일 핵심 경보</p>
-                    {priorityIssue ? (
-                        <>
-                            <p className="mt-1 text-sm font-black text-slate-900 dark:text-white">{priorityIssue.location} · {priorityIssue.type}</p>
-                            <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-300">위험도 {priorityIssue.riskLevel || 'Medium'} · 상태 {getStatusLabel(priorityIssue.status)}</p>
-                            <p className="mt-2 line-clamp-2 text-xs font-medium text-slate-600 dark:text-slate-400">{priorityIssue.description}</p>
-                            <button
-                                type="button"
-                                onClick={() => updateStatus(priorityIssue.id, priorityIssue.status === '조치 중' ? '조치 완료' : '조치 중')}
-                                className="mt-3 w-full rounded-xl bg-amber-500 px-3 py-2 text-sm font-black text-white transition duration-200 hover:bg-amber-400"
-                            >
-                                {priorityIssue.status === '조치 중' ? '완료 처리' : '즉시 조치 시작'}
-                            </button>
-                        </>
-                    ) : (
-                        <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-400">현재 즉시 처리할 경보가 없습니다.</p>
-                    )}
-                </div>
+                <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 dark:border-slate-700 dark:bg-slate-800/60">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        운영 기준 · 사진점검 연계 및 저장 범위 안내 펼치기
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                        <section aria-label="지적사항과 인스펙터 보관 범위" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
+                          <p>사진점검(1탭) 결과에서 <b>‘통합 지적·개선 대장으로 발행’</b>을 누르면 사진·위치·위험내용이 이 대장으로 즉시 연계됩니다. 기존 자체 지적·원청·외부 점검 기록도 이곳에 단일 통합되어 이행 종합판정에 자동 합산됩니다.</p>
+                          {onOpenInspector&&<button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">📷 사진점검 · AI 분석으로 이동</button>}
+                        </section>
 
                 <InterpretationCardGrid
                     items={managementInterpretationCards}
@@ -652,6 +609,8 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         />
                     )}
                 </div>
+                    </div>
+                </details>
             </div>
 
             <div ref={issueListSectionRef} className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800">

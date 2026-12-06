@@ -3938,49 +3938,47 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
     }
 
     return (
-        <div className="space-y-10 animate-fade-in-up">
-            {/* Header Section */}
-            <div className="bg-slate-900 p-6 sm:p-8 lg:p-12 rounded-[28px] sm:rounded-[40px] shadow-2xl text-white relative overflow-hidden group">
-                <div data-mobile-overflow-allow="true" className="absolute top-0 right-0 w-[500px] h-[500px] bg-indigo-600/20 rounded-full blur-[100px] -mr-32 -mt-32 pointer-events-none"></div>
-                <div className="relative z-10 flex flex-col lg:flex-row justify-between items-center gap-8 lg:gap-12">
-                    <div className="flex-1 text-center lg:text-left">
-                        <div className="flex items-center justify-center lg:justify-start gap-3 mb-4">
-                            <span className="bg-indigo-500 text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest shadow-lg shadow-indigo-900/50">PSI Issuance System</span>
-                        </div>
-                        <h3 className="text-3xl sm:text-4xl lg:text-5xl font-black mb-4 tracking-tight leading-tight">근로자 보안 패스<br/>통합 발급 센터</h3>
-                        <p className="text-slate-400 font-medium text-base sm:text-lg leading-relaxed max-w-xl">
-                            현장의 안전 수준과 본인 확인 신뢰를 함께 보여주는 <span className="text-indigo-300 font-bold">사진형 스마트 스티커</span>와 <span className="text-indigo-300 font-bold">사진형 ID 카드</span>를 발급합니다.<br/>
-                            <span className="text-indigo-400 font-bold text-sm bg-indigo-900/50 px-2 py-1 rounded">* 대량 출력 시 자동 분할 렌더링이 적용됩니다.</span>
+        <div className="space-y-5 animate-fade-in-up">
+            {/* Header Issuance Toolbar (Compact 1-Row Bar so Worker Search & Roster start in 1st fold) */}
+            <div className={`rounded-2xl border px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 ${BRAND_TONE.slateSoft90}`}>
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                        PSI Pass
+                    </span>
+                    <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-black text-slate-900">
+                            근로자 보안 패스 발급 센터 · 스마트 스티커 / 사원증
+                        </h3>
+                        <p className="text-[11px] font-semibold text-slate-600">
+                            사진형 안전모 스티커(A4 라벨) 및 스마트 사원증을 선택·대량 분할 출력합니다.
                         </p>
-                        
-                        {/* Sample Preview Button */}
-                        <div className="flex justify-center lg:justify-start mt-6">
-                            <button onClick={() => setShowSampleModal(true)} className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-indigo-100 rounded-full text-xs font-bold transition-all border border-white/10 flex items-center gap-2 backdrop-blur-md">
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                디자인 샘플 미리보기
-                            </button>
-                        </div>
                     </div>
-                    <div className="grid w-full grid-cols-2 gap-2 sm:gap-4 lg:flex lg:w-auto lg:shrink-0 lg:gap-5">
-                        <button onClick={() => startProcessing('sticker', filteredRecords)} className="group relative h-40 w-full bg-white/5 border border-white/10 rounded-[24px] sm:h-44 lg:h-48 lg:w-40 lg:rounded-[30px] hover:bg-white/10 transition-all flex flex-col items-center justify-center gap-3 sm:gap-4 hover:-translate-y-2 duration-300">
-                            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                                <span className="text-2xl sm:text-3xl">⛑</span>
-                            </div>
-                            <div className="text-center">
-                                <span className="block text-base sm:text-lg font-black">안전모<br/>스티커</span>
-                                <span className="text-[10px] text-slate-400 mt-1 block font-bold group-hover:text-white transition-colors">A4 라벨지 최적화</span>
-                            </div>
-                        </button>
-                        <button onClick={() => startProcessing('idcard', filteredRecords)} className={`group relative h-40 w-full rounded-[24px] sm:h-44 lg:h-48 lg:w-40 lg:rounded-[30px] shadow-2xl shadow-indigo-900/50 hover:bg-indigo-500 transition-all flex flex-col items-center justify-center gap-3 sm:gap-4 hover:-translate-y-2 duration-300 border ${BRAND_TONE.indigoCta}`}>
-                            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-white text-indigo-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                                <span className="text-2xl sm:text-3xl">💳</span>
-                            </div>
-                             <div className="text-center">
-                                <span className="block text-base sm:text-lg font-black">스마트<br/>사원증</span>
-                                <span className="text-[10px] text-indigo-200 mt-1 block font-bold group-hover:text-white transition-colors">NFC 스타일 디자인</span>
-                            </div>
-                        </button>
-                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => startProcessing('sticker', filteredRecords)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-orange-600"
+                    >
+                        <span aria-hidden="true">⛑</span>
+                        <span>안전모 스티커 발급</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => startProcessing('idcard', filteredRecords)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-indigo-700"
+                    >
+                        <span aria-hidden="true">💳</span>
+                        <span>스마트 사원증 발급</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowSampleModal(true)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white ${BRAND_TONE.slate}`}
+                    >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                        <span>디자인 샘플 미리보기</span>
+                    </button>
                 </div>
             </div>
 

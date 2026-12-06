@@ -553,7 +553,6 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             }
         } else {
             setJobFieldInput(settings.jobFields.join(', '));
-            setShowGuide(true);
         }
     }, []);
 
@@ -1659,7 +1658,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         : SETTINGS_SECTION_LINKS.filter((item) => item.id !== 'settings-operations');
 
     return (
-        <div className={`${styles.page} space-y-6 animate-fade-in-up pb-10 sm:space-y-8 sm:pb-12`}>
+        <div className={`${styles.page} space-y-3 animate-fade-in-up pb-10 sm:space-y-4 sm:pb-12`}>
             <header className={styles.hero} aria-labelledby="settings-page-title">
                 <div className={styles.heroMain}>
                     <div className={styles.heroHeading}>

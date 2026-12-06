@@ -72,20 +72,25 @@ export default function InspectorGlobalActionRegister({onOpenAction,blocked=fals
  return <details className="si-global-register" data-global-register="loaded-pages-only" open={open} onToggle={e=>{const isOpen=e.currentTarget.open;setOpen(isOpen);if(isOpen&&!loaded&&!inflight.current)void fetchPage(null,true);}}>
   <summary>전체 점검 통합 조치대장 <span>정기·컨설팅 점검의 약정기한 모아보기</span></summary>
   <div className="si-global-register-body">
-   <p className="si-caption">정기·컨설팅점검은 합의된 개선기한을 추적하고 현장 재점검으로 완료를 확인합니다. 급박한 위험의 접근통제·작업중지 필요성은 기한과 별개로 판단합니다.</p>
-   <p className="si-caption">관리자가 직접 열었을 때만 서버의 최근 점검을 20건씩 조회합니다. 사진 파일은 내려받지 않습니다. 검색과 현장·담당·기한 필터는 <strong>이미 불러온 점검기록만</strong> 대상으로 하며, 다른 현장 전체의 미결·무위험을 확정하지 않습니다.</p>
    <div className="si-global-register-toolbar">
     <button type="button" className="si-btn" disabled={loading} onClick={()=>void fetchPage(null,true)}>{loading?'조회 중…':loaded?'최신 저장 조치 새로고침':'조치대장 불러오기'}</button>
     {loaded&&more&&cursor&&<button type="button" className="si-btn" disabled={loading} onClick={()=>void fetchBatchPages(5)}>연속 5페이지 더 불러오기 (최대 100건 점검)</button>}
     <button type="button" className="si-btn" disabled={!filtered.length||loading||!!criteriaError} onClick={exportLoaded}>현재 필터 결과 CSV · {filtered.length}건</button>
    </div>
+   <details className="rounded-xl border border-slate-200/80 bg-slate-50/75 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+    <summary className="cursor-pointer font-extrabold select-none">조회 범위 · 서버 보관 기준 안내 펼치기</summary>
+    <div className="mt-2 space-y-2">
+     <p className="si-caption">정기·컨설팅점검은 합의된 개선기한을 추적하고 현장 재점검으로 완료를 확인합니다. 급박한 위험의 접근통제·작업중지 필요성은 기한과 별개로 판단합니다.</p>
+     <p className="si-caption">관리자가 직접 열었을 때만 서버의 최근 점검을 20건씩 조회합니다. 사진 파일은 내려받지 않습니다. 검색과 현장·담당·기한 필터는 <strong>이미 불러온 점검기록만</strong> 대상으로 하며, 다른 현장 전체의 미결·무위험을 확정하지 않습니다.</p>
+     <EvidenceScopePanel source="서버에 저장된 Inspector 조치 이력" scope="관리자 조회로 불러온 점검 페이지 · 검색·현장·담당·기한 필터는 불러온 자료에만 적용"
+      asOf={fetchedAt ? fetchedAt+' (한국시간) · 마지막 조회 성공' : '조회 성공 이력 없음'}
+      state={error ? (loaded ? 'stale' : 'error') : loading ? 'loading' : loaded ? (rows.length ? 'loaded' : 'empty') : 'not-requested'}
+      population={loaded ? `점검 ${inspections}건의 저장 조치 ${rows.length}건 · 검색·선택 범위 ${scoped.length}건` : undefined}
+      review="조치 상태 기록 · 현장 이행·작업재개 승인과 별개"
+      nextAction={error ? '새로고침으로 최신 자료를 확인하세요. 아래 기존 값은 이번 조회 성공을 뜻하지 않습니다.' : '원점검 조치를 열어 담당·기한·재점검 증빙을 대조하세요.'}/>
+    </div>
+   </details>
    {error&&<p role="alert" className="si-notice si-error">{error} · 다시 조회해 주세요. 저장한 조치 기록은 변경하지 않았습니다.</p>}
-   <EvidenceScopePanel source="서버에 저장된 Inspector 조치 이력" scope="관리자 조회로 불러온 점검 페이지 · 검색·현장·담당·기한 필터는 불러온 자료에만 적용"
-    asOf={fetchedAt ? fetchedAt+' (한국시간) · 마지막 조회 성공' : '조회 성공 이력 없음'}
-    state={error ? (loaded ? 'stale' : 'error') : loading ? 'loading' : loaded ? (rows.length ? 'loaded' : 'empty') : 'not-requested'}
-    population={loaded ? `점검 ${inspections}건의 저장 조치 ${rows.length}건 · 검색·선택 범위 ${scoped.length}건` : undefined}
-    review="조치 상태 기록 · 현장 이행·작업재개 승인과 별개"
-    nextAction={error ? '새로고침으로 최신 자료를 확인하세요. 아래 기존 값은 이번 조회 성공을 뜻하지 않습니다.' : '원점검 조치를 열어 담당·기한·재점검 증빙을 대조하세요.'}/>
    {loaded&&<><p className="si-caption" role="status">불러온 점검 {inspections}건 · 저장 조치 {rows.length}건{more?' · 이전 점검 더 있음':''}. 검색·선택 범위 {scoped.length}건 · 조회 기준 {today} (한국시간)</p>
     <div className="si-global-register-stats" aria-label="불러온 점검의 조치현황">
      {([['unresolved',counts.unresolved],['scheduled',counts.scheduled],['today',counts.today],['overdue',counts.overdue],['check',checks.due],['assignment',counts.assignment],['reinspection',counts.reinspection],['verified',counts.verified]] as const).map(([kind,n])=><button type="button" key={kind} aria-pressed={filter===kind} className={filter===kind?'is-active':''} onClick={()=>setFilter(kind)}><b>{n}</b><span>{registerFilterLabel[kind]}</span></button>)}

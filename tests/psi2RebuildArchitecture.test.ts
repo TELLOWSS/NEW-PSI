@@ -196,5 +196,14 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(nexusVoiceSource).toContain('NexusVoiceOrbConsole');
         expect(nexusVoiceSource).toContain('handleExecuteVoiceIntent');
         expect(vercelSource).toContain('microphone=(self)');
+
+        // Phase 1+2 UX improvements & Footer Option A
+        const sidebarSource = readSource('components/Sidebar.tsx');
+        const inspectionHubSrc = readSource('components/workspaces/UnifiedInspectionHub.tsx');
+        const educationHubSrc = readSource('components/workspaces/UnifiedEducationHub.tsx');
+        expect(sidebarSource).toContain('© 2026 PSI');
+        expect(shouldShowPageHeader('settings')).toBe(false);
+        expect(educationHubSrc).toContain('embeddedInHub={true}');
+        expect(inspectionHubSrc).toMatch(/<FieldSafetyComplianceHub[\s\S]*?embeddedInHub=\{true\}/);
     });
 });

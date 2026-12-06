@@ -103,6 +103,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'a4' && (
                         <A4EducationMaterial
+                            embeddedInHub={true}
                             workerRecords={workerRecords}
                             onOpenTraining={() => selectTab('qr')}
                         />

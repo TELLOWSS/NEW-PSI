@@ -365,6 +365,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         </p>
                     </div>
                 </div>
+                <p className="mt-2.5 text-center text-[10px] font-semibold leading-4 text-slate-400 dark:text-slate-500">
+                    © 2026 PSI (Proactive Safety Intelligence)<br />특허 출원 절차 진행 중
+                </p>
             </div>
         </div>
     );

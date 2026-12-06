@@ -22,6 +22,7 @@ interface TopBarProps {
     controls?: React.ReactNode;
     statusLabel?: string;
     onGoToDashboard?: () => void;
+    returnAction?: React.ReactNode;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -44,6 +45,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     controls,
     statusLabel = '관리자 확인 기준',
     onGoToDashboard,
+    returnAction,
 }) => {
     const themeLabel =
         themeMode === 'system'
@@ -111,6 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                                 <span className="hidden sm:inline">{currentPageTitle}</span>
                             </h2>
                         </div>
+                        {returnAction && <div className="hidden min-w-0 lg:flex lg:items-center">{returnAction}</div>}
                     </div>
 
                     <div className="hidden items-center gap-2 xl:flex">

@@ -701,6 +701,16 @@ export const Layout: React.FC<LayoutProps> = ({
                     onToggleMotionPaused={handleToggleMotionPaused}
                     onOpenQuickJump={() => setIsQuickJumpOpen(true)}
                     onGoToDashboard={currentPage !== 'safety-nexus' && currentPage !== 'dashboard' ? handleGoToDashboard : undefined}
+                    returnAction={featureReturnLabel && onFeatureReturn ? (
+                        <button
+                            type="button"
+                            onClick={onFeatureReturn}
+                            className="inline-flex min-h-9 max-w-[260px] items-center truncate rounded-full border border-teal-200 bg-teal-50/90 px-3 text-xs font-extrabold text-teal-800 transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-teal-500/35 dark:bg-teal-950/60 dark:text-teal-200 dark:hover:bg-teal-900/70"
+                            title={featureReturnLabel}
+                        >
+                            {featureReturnLabel}
+                        </button>
+                    ) : undefined}
                     skinSwitcher={
                         <BackdropSkinPopover
                             isDark={isDark}
@@ -815,7 +825,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     }
                 />
                 {featureReturnLabel && onFeatureReturn && (
-                    <div className="no-print flex shrink-0 items-center border-b border-slate-200/70 bg-white/90 px-3 dark:border-slate-700/70 dark:bg-slate-900 lg:px-5">
+                    <div className="no-print flex shrink-0 items-center border-b border-slate-200/70 bg-white/90 px-3 dark:border-slate-700/70 dark:bg-slate-900 lg:hidden">
                         <button type="button" onClick={onFeatureReturn}
                             className="min-h-11 max-w-full truncate rounded-lg px-2 text-sm font-bold text-teal-800 hover:bg-teal-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-teal-200 dark:hover:bg-slate-800">
                             {featureReturnLabel}
@@ -1002,7 +1012,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     />
                 </>
             }
-            footer={<Footer />}
+            footer={<div className="lg:hidden"><Footer /></div>}
         />
     );
 };

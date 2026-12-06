@@ -237,17 +237,14 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                 />
                             ) : (
                                 <section className="psi-glass-hq-register-shell" aria-label="본사 · 전현장 사진조치 SLA 관제">
-                                    <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                                        <div>
-                                            <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300 uppercase">
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="rounded-full bg-teal-600/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-teal-800 dark:bg-teal-500/20 dark:text-teal-200">
                                                 HQ · Multi-Site Photo Action SLA
-                                            </p>
-                                            <h2 className="mt-0.5 text-lg font-black text-slate-900 dark:text-slate-100">
-                                                여러 현장의 사진점검 미결 조치·기한 초과·재점검 대기를 통합 관제합니다
+                                            </span>
+                                            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+                                                전현장 사진점검 미결 조치 · 기한 초과 · 재점검 대기 통합 관제
                                             </h2>
-                                            <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                                기존 사진점검 내부에 중첩되어 있던 본사 관제 기능을 통합 지적·개선관제 탭으로 일원화했습니다. 각 조치 카드를 누르면 해당 원점검 재점검 화면으로 즉시 이동합니다.
-                                            </p>
                                         </div>
                                     </div>
                                     <InspectorGlobalActionRegister
@@ -263,6 +260,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                     )}
                     {activeTab === 'compliance' && (
                         <FieldSafetyComplianceHub
+                            embeddedInHub={true}
                             workerRecords={workerRecords}
                             onOpenUnifiedIssues={() => {
                                 moveToInspection('issues', 'site-ledger');
