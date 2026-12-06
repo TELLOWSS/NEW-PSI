@@ -284,6 +284,38 @@ try{
    await field.getByRole('button',{name:/Synthetic Co/}).click();
  await panel(field).getByRole('heading',{name:'운영 업무함 준비 중'}).waitFor();
  assert.equal(await panel(field).getByRole('button',{name:'새 증빙 제출'}).count(),0);
+ assert.equal(await panel(field).getByText('운영 시작 전 확인',{exact:true}).count(),0);
+ let readiness='disabled';
+ await hq.route('**/api/saas/access?resource=role-handoff',route=>{
+   if(readiness==='assigned')return route.fallback();
+   if(readiness==='empty')return route.fulfill({json:{ok:true,result:{sites:[]}}});
+   const disabled=readiness==='disabled';
+   return route.fulfill({status:503,json:{ok:false,code:disabled?'HANDOFF_NOT_READY':'HANDOFF_UNAVAILABLE',message:disabled?'꺼짐':'증빙 저장소를 확인할 수 없습니다.'}});
+ });
+ await hq.reload();
+ await hq.getByLabel('이메일').fill('hq@example.invalid');
+ await hq.getByLabel('비밀번호').fill('synthetic-test-password');
+ await hq.getByRole('button',{name:'로그인',exact:true}).click();
+ await hq.getByRole('button',{name:/Synthetic Co/}).click();
+ await panel(hq).getByRole('heading',{name:'운영 업무함 준비 중'}).waitFor();
+ await panel(hq).getByText('운영 시작 전 확인',{exact:true}).click();
+ await panel(hq).getByText('활성화 전',{exact:true}).waitFor();
+ await panel(hq).getByText('확인되지 않음',{exact:true}).waitFor();
+ await panel(hq).getByText('PSI_ROLE_HANDOFF_ENABLED=true',{exact:true}).waitFor();
+ readiness='error';
+ await panel(hq).getByRole('button',{name:'다시 확인',exact:true}).click();
+ await panel(hq).getByText('확인 실패',{exact:true}).waitFor();
+ assert.equal(await panel(hq).getByRole('heading',{name:/운영 업무함은 열렸지만/}).count(),0);
+ readiness='empty';
+ await panel(hq).getByRole('button',{name:'현장 다시 불러오기',exact:true}).click();
+ await panel(hq).getByRole('heading',{name:'운영 업무함은 열렸지만 내 배정이 없습니다'}).waitFor();
+ await panel(hq).getByText('활성화 확인',{exact:true}).waitFor();
+ await panel(hq).getByText('배정된 현장 없음',{exact:true}).waitFor();
+ readiness='assigned';
+ await panel(hq).getByRole('button',{name:'배정 다시 확인',exact:true}).click();
+ await panel(hq).getByText('1개 현장 조회됨',{exact:true}).waitFor();
+ await panel(hq).getByRole('button',{name:'합성 현장 · 본사 관리자',exact:true}).waitFor();
+ assert.deepEqual(errors,[]);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
 }finally{
  await browser.close();await db.close();await new Promise(resolve=>server.httpServer.close(resolve));
