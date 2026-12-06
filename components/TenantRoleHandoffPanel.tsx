@@ -5,7 +5,7 @@ type Site={id:string;name:string;role:'field'|'hq'|'executive'};
 type Entry={id:string;title:string;category:string;priority:string;state:string;due_on:string;revision:number};
 type Event={revision:number;action:string;state:string;note:string;recorded_at:string;media:string|null};
 type Report=Omit<Entry,'id'|'title'|'revision'>&{reported_at:string};
-type Props={request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(cause:TenantWorkspaceRequestError)=>void};
+type Props={companyRole:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(cause:TenantWorkspaceRequestError)=>void};
 const roles={field:'현장 관리자',hq:'본사 관리자',executive:'경영진'};
 const states:Record<string,string>={submitted:'본사 확인 대기',returned:'보완 요청',confirmed:'본사 확인 · 재점검 대기',recheck_pending:'재점검 확인 대기',rechecked:'재점검 확인'};
 const categories:Record<string,string>={risk:'위험성평가',action:'개선 조치',education:'교육',periodic:'정기 점검'};
@@ -47,7 +47,7 @@ function getBase64(file:File):Promise<string> {
  });
 }
 
-const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
+const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLost}) => {
  const [sites,setSites]=useState<Site[]>([]);
  const [site,setSite]=useState<Site|null>(null);
  const [entries,setEntries]=useState<Entry[]>([]);
@@ -69,6 +69,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [query,setQuery]=useState('');
  const [unavailable,setUnavailable]=useState(false);
  const [sitesFailed,setSitesFailed]=useState(false);
+ const [assignmentsRead,setAssignmentsRead]=useState(false);
+ const canSeeSetup=companyRole==='owner'||companyRole==='admin';
  const [retry,setRetry]=useState(0);
  const [today,setToday]=useState(seoulDay);
  useEffect(()=>{
@@ -104,17 +106,25 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
-     if(e.code==='HANDOFF_NOT_READY'){setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
+     if(e.code==='HANDOFF_NOT_READY'){setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
      if(e.status===401||e.code==='TENANT_FORBIDDEN'){accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
+     if(e.code==='HANDOFF_FORBIDDEN'){setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
  useEffect(()=>{
    alive.current=true;
    const c=new AbortController();
-   setBusy(true);setUnavailable(false);setSitesFailed(false);setError('');
-   void call(undefined,undefined,c.signal).then(data=>{if(!c.signal.aborted)setSites(data.sites||[]);})
+   setBusy(true);setUnavailable(false);setSitesFailed(false);setAssignmentsRead(false);setSites([]);setError('');
+   void call(undefined,undefined,c.signal).then(data=>{
+       if(c.signal.aborted)return;
+       if(!Array.isArray(data?.sites)||data.sites.some((item:unknown)=>{
+         if(!item||typeof item!=='object')return true;
+         const value=item as Partial<Site>;
+         return typeof value.id!=='string'||typeof value.name!=='string'||!value.role||!Object.prototype.hasOwnProperty.call(roles,value.role);
+       }))throw new Error('현장 배정 응답을 확인하지 못했습니다. 다시 확인해 주세요.');
+       setSites(data.sites);setAssignmentsRead(true);
+     })
      .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
    return ()=>{alive.current=false;c.abort();writeController.current?.abort();};
  },[retry]);
@@ -148,7 +158,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const load=async(s:Site)=>{
    const d=await call({site:s.id});
    if(!alive.current)return;
-   if(d.role!==s.role) {setSites((await call()).sites||[]);throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');}
+   if(d.role!==s.role) {throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');}
    setEntries(d.cases||[]);setReports(d.reports||[]);setSite(s);
  };
  const openSite=async(s:Site)=>{
@@ -274,6 +284,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    if(next===action){formHeading.current?.focus();return;}
    if(allowLeave()){setReportReview(null);setRecovery(null);setAction(next);setNote('');setFile(null);setError('');}
  };
+ const readiness=assignmentsRead?'활성화 확인':unavailable?'활성화 전':sitesFailed?'확인 실패':'확인 중';
  const visibleEntries=entries.slice(0,100);
  const visibleReports=reports.slice(0,100);
  const buckets=role==='executive'?visibleReports:visibleEntries;
@@ -319,6 +330,26 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      <p className="mt-2 text-sm leading-relaxed text-teal-100">현장 제출부터 본사 확인과 경영진 결과까지, 하나의 기록으로 이어집니다.</p>
    </div>
    <div className="min-w-0 space-y-4 p-3 sm:p-5">
+   {canSeeSetup&&!editing&&<details className="rounded-2xl border border-teal-200 bg-white px-4 py-2">
+     <summary className="cursor-pointer py-2 text-sm font-bold text-teal-950">운영 시작 전 확인</summary>
+     <div className="space-y-3 pb-2 text-sm">
+       <dl aria-label="내 계정으로 확인된 운영 상태" className="grid gap-2 sm:grid-cols-2">
+         <div className="rounded-xl bg-slate-100 p-3">
+           <dt className="font-semibold">업무함 활성화</dt><dd>{readiness}</dd>
+         </div>
+         <div className="rounded-xl bg-slate-100 p-3">
+           <dt className="font-semibold">내 계정 현장 배정</dt><dd>{assignmentsRead?(sites.length?`${sites.length}개 현장 조회됨`:'배정된 현장 없음'):'확인되지 않음'}</dd>
+         </div>
+       </dl>
+       <p className="text-slate-700">위 결과는 로그인한 내 계정으로 확인한 상태입니다. 다른 계정의 배정이나 현장 전체 준비가 끝났다는 뜻은 아닙니다.</p>
+       <ol className="list-decimal space-y-2 pl-5">
+         <li>Vercel 프로젝트 관리자가 운영 환경에 <code className="break-all">PSI_ROLE_HANDOFF_ENABLED=true</code>를 설정하고 재배포합니다.</li>
+         <li>첫 적용 현장을 정하고, 승인된 개인 계정에 현장·본사·경영진 역할을 각각 배정합니다. 기업 관리자 권한만으로 역할이 자동 배정되지는 않습니다.</li>
+         <li>세 계정에서 본인에게 배정된 현장만 보이는지, 시험용 증빙으로 제출·보완·재점검·보고가 이어지는지 확인한 뒤 실제 기록을 받습니다.</li>
+       </ol>
+       <p className="text-xs text-slate-700">이 화면에서 운영 설정이나 계정 권한을 변경하지 않습니다.</p>
+     </div>
+   </details>}
    {unavailable?<div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
      <h3 className="font-bold text-amber-950">운영 업무함 준비 중</h3>
      <p className="text-sm text-amber-950">현재 운영판에서는 역할별 증빙을 조회하거나 제출할 수 없습니다. 운영 관리자에게 활성화 여부를 확인해 주세요.</p>
@@ -329,7 +360,11 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
        aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}
    </fieldset>}
    {busy&&<p role="status" className="text-sm text-slate-700">{saving?'서버에 저장하는 중…':'서버 확인 중…'}</p>}
-   {!sites.length&&!error&&!busy&&!sitesFailed&&<p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">배정된 현장과 역할이 없습니다. 운영 관리자에게 현장과 역할 배정을 요청하세요.</p>}
+   {assignmentsRead&&!sites.length&&!error&&!busy&&<div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+     <h3 className="font-bold">운영 업무함은 열렸지만 내 배정이 없습니다</h3>
+     <p>운영 관리자에게 이 계정의 현장과 역할 배정을 요청하세요.</p>
+     <button type="button" className={secondary} onClick={()=>setRetry(n=>n+1)}>배정 다시 확인</button>
+   </div>}
    {sites.length>0&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
    {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
      {sitesFailed&&!site&&<button type="button" disabled={busy} className={secondary} onClick={()=>setRetry(n=>n+1)}>현장 다시 불러오기</button>}</div>}
