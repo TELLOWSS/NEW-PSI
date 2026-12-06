@@ -80,6 +80,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [recovery,setRecovery]=useState<Recovery|null>(null);
  const noteGuideId=useId();
  const returnReasonId=useId();
+ const [reportReview,setReportReview]=useState<string|null>(null);
+ const reportVersion=site?.role==='hq'&&detail?`${site.id}:${detail.id}:${detail.revision}`:null;
+ const reportReviewed=Boolean(reportVersion&&reportVersion===reportReview);
  const [retryNew,setRetryNew]=useState(false);
  const [saving,setSaving]=useState(false);
  const confirming=useRef(false);
@@ -115,7 +118,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
      .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
    return ()=>{alive.current=false;c.abort();writeController.current?.abort();};
  },[retry]);
- const resetForm=()=>{setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
+ const resetForm=()=>{setReportReview(null);setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
  const dirty=Boolean(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')));
  useEffect(()=>{
    if(!dirty)return;
@@ -192,7 +195,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
    }
    const withFile=['submit','resubmit','submit_recheck'].includes(action);
    if(withFile&&(!file||file.size>2097152||!allowed.includes(file.type))){setError('JPG·PNG·PDF 원본 1개(2MB 이하)를 선택하세요.');return;}
-   if(action==='report'&&!window.confirm('이 시점의 상태를 경영진 결과표에 반영할까요? 이메일은 전송하지 않습니다.'))return;
+   if(action==='report'&&!reportReviewed){setError('경영진 공개 범위를 먼저 확인해 주세요.');return;}
+   if(action==='report')setReportReview(null);
    confirming.current=true;
    setBusy(true);setSaving(true);setError('');setMessage('');
    let sent=false;
@@ -265,9 +269,10 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
  const requestedFix=role==='field'&&detail?.state==='returned'?history.find(event=>event.action==='return'):undefined;
  const newestEvidence=role==='hq'&&detail?history.find(event=>event.media&&allowed.includes(event.media)):undefined;
+ const latestPublished=role==='hq'&&detail?history.find(event=>event.action==='report'):undefined;
  const selectAction=(next:string)=>{
    if(next===action){formHeading.current?.focus();return;}
-   if(allowLeave()){setRecovery(null);setAction(next);setNote('');setFile(null);setError('');}
+   if(allowLeave()){setReportReview(null);setRecovery(null);setAction(next);setNote('');setFile(null);setError('');}
  };
  const visibleEntries=entries.slice(0,100);
  const visibleReports=reports.slice(0,100);
@@ -386,6 +391,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
            <p>{actions[newestEvidence.action]} · {seoulTime(newestEvidence.recorded_at)}</p></div>
          <button type="button" disabled={busy} className={secondary} onClick={()=>void download(newestEvidence.revision)}>최근 첨부 원본 내려받기</button>
        </section>}
+       {latestPublished&&<p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800">
+         <b>최근 경영진 보고:</b> {statusLabel(latestPublished.state)} · {seoulTime(latestPublished.recorded_at)}
+       </p>}
        {!requestedFix&&(followups(site.role,detail.state).length>0?<div className="flex flex-wrap gap-2" role="group" aria-label="이 기록에서 할 수 있는 일">
          {followups(site.role,detail.state).map(a=><button key={a} type="button" disabled={busy||!canChangeAction} aria-pressed={action===a}
            className={secondary+(action===a?' border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
@@ -409,6 +417,21 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
     {action&&(fresh||detail)&&<form onSubmit={save} className="space-y-3 rounded-2xl border border-teal-300 bg-teal-50/50 p-3 sm:p-4">
       <fieldset disabled={busy||retryNew||Boolean(recovery)} className="space-y-3">
       <legend tabIndex={-1} ref={formHeading} className="font-bold">{actions[action]}</legend>
+      {action==='report'&&detail&&site.role==='hq'&&<section aria-label="경영진 공개 미리보기" className="space-y-3 rounded-2xl border border-teal-200 bg-white p-3 sm:p-4">
+        <h5 className="font-bold text-teal-950">경영진 공개 미리보기</h5>
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div><dt className="text-slate-600">업무 종류</dt><dd className="font-semibold">{categoryLabel(detail.category)}</dd></div>
+          <div><dt className="text-slate-600">보고 당시 상태</dt><dd className="font-semibold">{statusLabel(detail.state)}</dd></div>
+          <div><dt className="text-slate-600">우선도</dt><dd className="font-semibold">{detail.priority==='high'?'고위험':'일반'}</dd></div>
+          <div><dt className="text-slate-600">조치 기한</dt><dd className="font-semibold">{detail.due_on}</dd></div>
+        </dl>
+        <p className="text-sm text-slate-700">위 항목과 반영 시각만 경영진 결과표에 표시됩니다. 제목, 사진·파일, 작성자, 내부 메모는 표시되지 않으며 이메일을 보내지 않습니다.</p>
+        {latestPublished?.state===detail.state&&<p className="text-sm text-amber-950">이전 보고와 상태가 같습니다. 다시 반영하면 보고 시각이 갱신됩니다.</p>}
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-teal-300 bg-teal-50 px-3 py-2 text-sm font-semibold text-teal-950">
+          <input type="checkbox" required checked={reportReviewed} onChange={e=>setReportReview(e.target.checked?reportVersion:null)} className="h-5 w-5 shrink-0 accent-teal-800" />
+          이 내용이 경영진에게 표시되는 것을 확인했습니다
+        </label>
+      </section>}
       {fresh&&<><label className="block">업무 제목<input required minLength={2} maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} className={control}/></label>
       <label className="block">업무 종류<select value={category} onChange={e=>setCategory(e.target.value)} className={control}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label className="block">우선도<select value={priority} onChange={e=>setPriority(e.target.value)} className={control}><option value="normal">일반</option><option value="high">고위험</option></select></label>
@@ -420,7 +443,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
       {file&&<p className="break-all text-sm text-slate-700">선택한 파일: {file.name}</p>}
       </fieldset>
       {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
-      <button className={button+' w-full sm:w-auto'} disabled={busy||Boolean(recovery)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':actions[action]+' 저장'}</button>
+      <button className={button+' w-full sm:w-auto'} disabled={busy||Boolean(recovery)||(action==='report'&&!reportReviewed)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':action==='report'?'보고 반영 확정':actions[action]+' 저장'}</button>
       {dirty&&<p className="text-xs text-slate-600">저장 전 입력은 이 화면에만 남습니다. 새로고침이나 로그아웃 후에는 복원되지 않습니다.</p>}
     </form>}
 
