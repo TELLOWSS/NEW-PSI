@@ -23,13 +23,14 @@ const control='block w-full min-h-11 rounded-xl border border-slate-300 bg-white
 const button='min-h-11 rounded-xl bg-teal-800 px-3 py-2 font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
 const secondary='min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-50';
 const themes:Record<string,string>={returned:'bg-amber-100 text-amber-950',rechecked:'bg-emerald-100 text-emerald-950',submitted:'bg-sky-100 text-sky-950',recheck_pending:'bg-sky-100 text-sky-950',confirmed:'bg-teal-100 text-teal-950'};
-const lead={field:'보완 요청과 재점검을 먼저 확인하세요.',hq:'제출된 증빙과 재점검 결과를 검토하세요.',executive:'본사에서 보고한 결과와 남은 고위험을 확인하세요.'};
+const lead={field:'보완 요청과 재점검을 먼저 확인하세요.',hq:'제출된 증빙과 재점검 결과를 검토하세요.',executive:'본사 보고 당시의 결과와 재점검 미확인 고위험을 확인하세요.'};
 const statusLabel=(state:string)=>states[state]||'상태 확인 필요';
 const categoryLabel=(category:string)=>categories[category]||'기타';
 const seoulTime=(date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 const seoulDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
-type Filter='all'|'todo'|'high'|'done';
+const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+type Filter='all'|'todo'|'high'|'done'|'overdue'|'dueSoon';
 const needsAttention=(role:Site['role'],state:string)=>role==='field' ? ['returned','confirmed'].includes(state) : ['submitted','recheck_pending'].includes(state);
 const allowed=['image/jpeg','image/png','application/pdf'];
 const extensions: Record<string,string> = {'image/jpeg':'.jpg','image/png':'.png','application/pdf':'.pdf'};
@@ -69,6 +70,13 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const [unavailable,setUnavailable]=useState(false);
  const [sitesFailed,setSitesFailed]=useState(false);
  const [retry,setRetry]=useState(0);
+ const [today,setToday]=useState(seoulDay);
+ useEffect(()=>{
+   const refreshDay=()=>setToday(seoulDay());
+   const timer=window.setInterval(refreshDay,30_000);
+   window.addEventListener('focus',refreshDay);
+   return ()=>{window.clearInterval(timer);window.removeEventListener('focus',refreshDay);};
+ },[]);
  const [recovery,setRecovery]=useState<Recovery|null>(null);
  const noteGuideId=useId();
  const returnReasonId=useId();
@@ -264,29 +272,35 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
  const visibleEntries=entries.slice(0,100);
  const visibleReports=reports.slice(0,100);
  const buckets=role==='executive'?visibleReports:visibleEntries;
- const isMatch=(row:{priority:string;state:string},mode:Filter)=>mode==='all'||
+ const weekEnd=shiftCalendarDay(today,6);
+ const deadline=(row:{state:string;due_on:string})=>row.state==='rechecked'?'done':
+   row.due_on<today?'overdue':row.due_on<=weekEnd?'dueSoon':'later';
+ const isMatch=(row:{priority:string;state:string;due_on:string},mode:Filter)=>mode==='all'||
    (mode==='high'&&row.priority==='high'&&row.state!=='rechecked')||
    (mode==='done'&&row.state==='rechecked')||
-   (mode==='todo'&&Boolean(role&&role!=='executive'&&needsAttention(role,row.state)));
+   (mode==='todo'&&Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))||
+   (role!=='executive'&&(mode==='overdue'||mode==='dueSoon')&&deadline(row)===mode);
  const filters:{id:Filter;label:string}[]=role==='executive'?
    [{id:'all',label:'보고된 결과'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}]:
-   [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},{id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
+   [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},
+    {id:'overdue',label:'기한 지남'},{id:'dueSoon',label:'7일 내 기한'},
+    {id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
  const plain=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
  const matches=visibleEntries.filter(row=>isMatch(row,filter)&&plain(row.title+' '+categoryLabel(row.category)).includes(plain(query)));
  const rank=(row:Entry)=>Number(Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))*4+
    Number(row.state!=='rechecked')*2+Number(row.priority==='high');
  const ranked=matches.slice().sort((a,b)=>rank(b)-rank(a)||a.due_on.localeCompare(b.due_on));
  const filteredReports=visibleReports.filter(row=>isMatch(row,filter));
- const today=seoulDay();
  const chips=(row:{priority:string;state:string;due_on:string})=><span className="flex flex-wrap gap-1.5 text-xs font-bold">
    <span className={'rounded-lg px-2.5 py-1.5 '+(themes[row.state]||'bg-slate-100 text-slate-800')}>{statusLabel(row.state)}</span>
    {row.priority==='high'&&<span className="rounded-lg bg-rose-100 px-2.5 py-1.5 text-rose-950">고위험</span>}
-   {role!=='executive'&&row.state!=='rechecked'&&row.due_on<today&&<span className="rounded-lg bg-amber-100 px-2.5 py-1.5 text-amber-950">기한 지남</span>}
+   {role!=='executive'&&deadline(row)==='overdue'&&<span className="rounded-lg bg-amber-100 px-2.5 py-1.5 text-amber-950">기한 지남</span>}
+   {role!=='executive'&&row.due_on===today&&deadline(row)==='dueSoon'&&<span className="rounded-lg bg-teal-100 px-2.5 py-1.5 text-teal-950">오늘 기한</span>}
  </span>;
  const startFresh=()=>{
    if(!busy&&allowLeave()){rememberList('fresh');resetForm();setError('');setMessage('');focusDetail.current=true;setFresh(true);setAction('submit');}
  };
- const showFilters=<div role="group" aria-label="업무 목록 필터" className={'grid grid-cols-2 gap-2 '+(role==='executive'?'sm:grid-cols-3':'sm:grid-cols-4')}>
+ const showFilters=<div role="group" aria-label="업무 목록 필터" className={'grid grid-cols-2 gap-2 '+(role==='executive'?'sm:grid-cols-3':'sm:grid-cols-3 lg:grid-cols-6')}>
    {filters.map(({id,label})=><button key={id} type="button" aria-pressed={filter===id} disabled={busy} onClick={()=>setFilter(id)}
      className={secondary+' text-left '+(filter===id?'border-teal-700 bg-teal-50 text-teal-950 ring-1 ring-inset ring-teal-700':'')}>
      <span className="block break-keep">{label}</span>{' '}<strong className="block text-lg tabular-nums">{buckets.filter(row=>isMatch(row,id)).length}건</strong>
@@ -326,18 +340,25 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({request,onAccessLost}) => {
          {role==='field'&&<button type="button" disabled={busy} className={button+' flex-1 sm:flex-none'} ref={trackButton('fresh')} onClick={startFresh}>새 증빙 제출</button>}
          <button type="button" disabled={busy} onClick={()=>void openSite(site)} className={secondary}>목록 새로고침</button>
        </div>
-       {role==='executive'&&<p className="text-sm text-slate-700">본사가 보고에 반영한 항목만 집계합니다. 현장 전체 이행률이 아닙니다.</p>}
+       {role==='executive'&&<p className="text-sm text-slate-700">본사가 보고에 반영한 항목의 보고 당시 상태입니다. 현재 현장 상태나 전체 이행률을 뜻하지 않습니다.</p>}
        {(reports.length>100||entries.length>100)&&<p className="text-sm text-slate-700">최근 100건 기준으로 검색하고 집계합니다.</p>}
        {showFilters}
+       {role!=='executive'&&<p className="text-xs leading-relaxed text-slate-700">기한 집계는 한국시간 기준입니다. ‘7일 내 기한’은 오늘을 포함하며, 재점검 확인 건은 기한 집계에서 제외합니다.</p>}
        {role==='executive'?(!visibleReports.length?<p className="rounded-xl bg-white p-4 text-sm">보고에 반영된 결과가 없습니다.</p>:
          !filteredReports.length?<p className="rounded-xl bg-white p-4 text-sm">선택한 조건에 맞는 보고가 없습니다.</p>:
          <ul className="grid gap-2 sm:grid-cols-2">{filteredReports.map((r,index)=><li key={r.reported_at+index} className="min-w-0 space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
            <p className="font-bold">{categoryLabel(r.category)}</p>{chips(r)}
            <p className="text-slate-700">기한 {r.due_on} · 반영 {seoulTime(r.reported_at)}</p>
          </li>)}</ul>):<>
-         {visibleEntries.length>0&&<label className="block text-sm font-semibold">업무 찾기
-           <input className={control+' mt-1 font-normal'} type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="제목 또는 업무 종류" />
-         </label>}
+         {visibleEntries.length>0&&<div className="space-y-2">
+           <label className="block text-sm font-semibold">업무 찾기
+             <input className={control+' mt-1 font-normal'} type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="제목 또는 업무 종류" />
+           </label>
+           <div className="flex flex-wrap items-center justify-between gap-2">
+             <p role="status" className="text-sm text-slate-700">조건에 맞는 업무 {ranked.length}건</p>
+             {(query||filter!=='all')&&<button type="button" disabled={busy} className={secondary} onClick={()=>{setQuery('');setFilter('all');}}>검색·필터 초기화</button>}
+           </div>
+         </div>}
          {!visibleEntries.length?<p className="rounded-xl bg-white p-4 text-sm">아직 접수된 증빙이 없습니다.</p>:ranked.length===0?
            <p className="rounded-xl bg-white p-4 text-sm">조건에 맞는 업무가 없습니다. 검색어나 필터를 바꿔 보세요.</p>:
            <ul className="grid gap-2 sm:grid-cols-2" aria-label="증빙 업무 목록">{ranked.map(item=><li key={item.id} className="min-w-0">

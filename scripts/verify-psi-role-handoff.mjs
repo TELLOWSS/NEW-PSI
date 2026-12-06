@@ -43,6 +43,7 @@ const getCase=async()=>(
 async function signIn(user,mobile){
  const page=await browser.newPage({viewport:{width:mobile?320:1440,height:800},isMobile:mobile,hasTouch:mobile});
  page.on('pageerror',e=>errors.push(e.message));
+ await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z')); // Dec 6, midnight KST, still Dec 5 in UTC
  const email=user.name+'@example.invalid';
  const userObj={id:user.id,aud:'authenticated',role:'authenticated',email,app_metadata:{},user_metadata:{},created_at:new Date().toISOString()};
  const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -213,6 +214,35 @@ try{
  await panel(ceo).getByText('선택한 조건에 맞는 보고가 없습니다.').waitFor();
  assert.equal(await panel(ceo).getByText(title).count(),0);
  assert.equal(await panel(ceo).getByRole('button',{name:/원본|제출|확인 저장/}).count(),0);
+ assert.equal(await panel(ceo).getByRole('button',{name:/기한 지남|7일 내 기한/}).count(),0);
+ await panel(ceo).getByText(/보고 당시 상태/).waitFor();
+ // Seed precise calendar boundaries and a completed historical item, without any executive publication.
+ const expiryFixtures=[
+  [31,'합성 기한 초과','2026-12-05'],[32,'합성 오늘 기한','2026-12-06'],
+  [33,'합성 7일 경계','2026-12-12'],[34,'합성 8일 경계','2026-12-13'],
+  [35,'합성 이미 재점검','2026-12-01'],
+ ];
+ const runAction=(person,caseId,revision,action,extra={})=>transport(person,'POST',new URL(origin),{site:siteId,id:caseId,revision,action,note:'합성 기한 점검용 기록',...extra});
+ const attachment={media:inputFile.mimeType,base64:inputFile.buffer.toString('base64')};
+ for(const [n,title,dueOn] of expiryFixtures)await runAction(personas[0],id(n),0,'submit',{title,dueOn,category:'action',priority:'normal',...attachment});
+ await runAction(personas[1],id(35),1,'confirm');
+ await runAction(personas[0],id(35),2,'submit_recheck',attachment);
+ await runAction(personas[1],id(35),3,'confirm_recheck');
+ await refresh(field,personas[0]);
+ await panel(field).getByRole('button',{name:/기한 지남.*1건/}).click();
+ await panel(field).getByRole('button',{name:/합성 기한 초과/}).waitFor();
+ assert.equal(await panel(field).getByRole('button',{name:/합성 이미 재점검/}).count(),0);
+ await panel(field).getByRole('button',{name:/7일 내 기한.*2건/}).click();
+ await panel(field).getByRole('button',{name:/합성 오늘 기한.*오늘 기한/}).waitFor();
+ await panel(field).getByRole('button',{name:/합성 7일 경계/}).waitFor();
+ assert.equal(await panel(field).getByRole('button',{name:/합성 8일 경계/}).count(),0);
+ await panel(field).getByRole('searchbox',{name:'업무 찾기'}).fill('7일 경계');
+ await panel(field).getByText('조건에 맞는 업무 1건',{exact:true}).waitFor();
+ await panel(field).getByRole('button',{name:'검색·필터 초기화',exact:true}).click();
+ await panel(field).getByRole('button',{name:/합성 8일 경계/}).waitFor();
+ await refresh(hq,personas[1]);
+ await panel(hq).getByRole('button',{name:/기한 지남.*1건/}).click();
+ await panel(hq).getByRole('button',{name:/합성 기한 초과/}).waitFor();
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
