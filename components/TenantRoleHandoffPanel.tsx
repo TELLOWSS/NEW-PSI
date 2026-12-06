@@ -29,6 +29,8 @@ const statusLabel=(state:string)=>states[state]||'상태 확인 필요';
 const categoryLabel=(category:string)=>categories[category]||'기타';
 const seoulTime=(date:string)=>new Date(date).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 const seoulDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+type BrowserConnection='offline'|'back'|'online';
+const reportsOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
 type HistoryFilter='all'|'files'|'corrections';
 const historyFilters:{id:HistoryFilter;label:string}[]=[
  {id:'all',label:'전체 이력'},{id:'files',label:'첨부 이력'},{id:'corrections',label:'보완 이력'},
@@ -89,6 +91,16 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const [receipt,setReceipt]=useState<SaveReceipt|null>(null);
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
+ const [connection,setConnection]=useState<BrowserConnection>(()=>reportsOffline()?'offline':'online');
+ const offline=connection==='offline';
+ useEffect(()=>{
+   const reportOffline=()=>setConnection('offline');
+   const reportOnline=()=>setConnection(previous=>previous==='offline'?'back':previous);
+   window.addEventListener('offline',reportOffline);
+   window.addEventListener('online',reportOnline);
+   if(reportsOffline())reportOffline();
+   return ()=>{window.removeEventListener('offline',reportOffline);window.removeEventListener('online',reportOnline);};
+ },[]);
  const [filter,setFilter]=useState<Filter>('all');
  const [siteQuery,setSiteQuery]=useState('');
  const [siteLimit,setSiteLimit]=useState(8);
@@ -223,7 +235,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    setEntries(d.cases||[]);setReports(d.reports||[]);setSite(s);
  };
  const openSite=async(s:Site,jump?:Filter)=>{
-   if(busy||!allowLeave())return;
+   if(busy||offline||reportsOffline()||!allowLeave())return;
    closeOverview();
    if(s.id!==site?.id||s.role!==site?.role){
      if(site)preferencesBySite.current.set(site.id,{role:site.role,filter,query});
@@ -236,7 +248,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
  const openEntry=async(entry:Entry,originKey=entry.id)=>{
-   if(!site||busy||!allowLeave())return;
+   if(!site||busy||offline||reportsOffline()||!allowLeave())return;
    rememberList(originKey);resetForm();setMessage('');setError('');setBusy(true);
    try{
      const data=await call({site:site.id,id:entry.id});
@@ -250,7 +262,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    }catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
  const refreshDetail=async()=>{
-   if(!site||!detail||!recovery||busy)return;
+   if(!site||!detail||!recovery||busy||offline||reportsOffline())return;
    setBusy(true);setError('');
    try{
      const data=await call({site:site.id,id:detail.id});
@@ -267,6 +279,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const save=async(e:React.FormEvent)=>{
    e.preventDefault();
    if(!site||busy||confirming.current||recovery||!action||(!fresh&&!detail))return;
+   if(reportsOffline()){setConnection('offline');return;}
    if(detail&&!followups(site.role,detail.state).includes(action))return;
    if(note.trim().length<2||(fresh&&title.trim().length<2)){
      setError('제목과 내용은 공백을 제외하고 두 글자 이상 입력해 주세요.');return;
@@ -276,6 +289,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    if(action==='report'&&!reportReviewed){setError('경영진 공개 범위를 먼저 확인해 주세요.');return;}
    if(action==='report')setReportReview(null);
    confirming.current=true;
+   setConnection('online');
    setBusy(true);setSaving(true);setError('');setMessage('');setReceipt(null);
    let sent=false;
    let timer:number|undefined;
@@ -284,6 +298,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      const body={site:site.id,id:detail?.id||nonce.current,revision:detail?.revision||0,action,note,
        ...(fresh?{title,category,priority,dueOn}:{}),...(withFile&&file?{media:file.type,base64:await getBase64(file)}:{})};
      if(!alive.current)return;
+     // A photo may have been read after the device dropped its connection. Nothing has been sent yet.
+     if(reportsOffline()){setConnection('offline');return;}
      const controller=new AbortController();
      writeController.current=controller;
      timer=window.setTimeout(()=>controller.abort(),25000);
@@ -334,7 +350,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    }
  };
  const download=async(revision:number)=>{
-   if(!site||!detail||busy)return;
+   if(!site||!detail||busy||offline||reportsOffline())return;
    setBusy(true);setError('');
    try{
      const d=await call({site:site.id,id:detail.id,revision:String(revision)});
@@ -355,7 +371,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
  const overviewSites=overviewMode==='hq'?hqSites:executiveSites;
  const showOverview=async(mode:OverviewMode)=>{
    const assigned=mode==='hq'?hqSites:executiveSites;
-   if(busy||overviewController.current||!assignmentsRead||assigned.length<2)return;
+   if(busy||offline||reportsOffline()||overviewController.current||!assignmentsRead||assigned.length<2)return;
    const controller=new AbortController();
    overviewController.current=controller;
    setError('');setMessage('');setOverviewMode(mode);setOverviewLoading(true);setOverviewRows([]);setOverviewStamp('');
@@ -471,6 +487,13 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      <p className="mt-2 text-sm leading-relaxed text-teal-100">현장 제출부터 본사 확인과 경영진 결과까지, 하나의 기록으로 이어집니다.</p>
    </div>
    <div className="min-w-0 space-y-4 p-3 sm:p-5">
+   {offline&&<div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+     <p className="font-bold">기기가 오프라인입니다</p>
+     <p>새 조회와 제출은 연결 후 가능합니다. 작성 중인 내용과 첨부는 이 화면에 남으며 자동으로 전송되지 않습니다.</p>
+   </div>}
+   {connection==='back'&&(dirty||recovery)&&<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
+     기기 연결이 돌아왔습니다. 연결 복구만으로 새 제출을 시작하지 않습니다. 작성 내용과 저장 상태를 확인한 뒤 직접 진행하세요.
+   </p>}
    {canSeeSetup&&!editing&&<details className="rounded-2xl border border-teal-200 bg-white px-4 py-2">
      <summary className="cursor-pointer py-2 text-sm font-bold text-teal-950">운영 시작 전 확인</summary>
      <div className="space-y-3 pb-2 text-sm">
@@ -494,15 +517,15 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    {unavailable?<div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
      <h3 className="font-bold text-amber-950">운영 업무함 준비 중</h3>
      <p className="text-sm text-amber-950">현재 운영판에서는 역할별 증빙을 조회하거나 제출할 수 없습니다. 운영 관리자에게 활성화 여부를 확인해 주세요.</p>
-     <button type="button" className={secondary} disabled={busy} onClick={()=>setRetry(n=>n+1)}>다시 확인</button>
+     <button type="button" className={secondary} disabled={busy||offline} onClick={()=>setRetry(n=>n+1)}>다시 확인</button>
    </div>:<>
    {!editing&&!overviewOpen&&(hqSites.length>1||executiveSites.length>1)&&<div className="flex flex-wrap gap-2">
-     {hqSites.length>1&&<button ref={hqOverviewTrigger} type="button" className={button} disabled={busy}
+     {hqSites.length>1&&<button ref={hqOverviewTrigger} type="button" className={button} disabled={busy||offline}
        onClick={()=>void showOverview('hq')}>본사 현장별 요약 보기</button>}
-     {executiveSites.length>1&&<button ref={executiveOverviewTrigger} type="button" className={button} disabled={busy}
+     {executiveSites.length>1&&<button ref={executiveOverviewTrigger} type="button" className={button} disabled={busy||offline}
        onClick={()=>void showOverview('executive')}>경영진 현장별 요약 보기</button>}
    </div>}
-   {!editing&&!overviewOpen&&sites.length>0&&<fieldset disabled={busy} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
+   {!editing&&!overviewOpen&&sites.length>0&&<fieldset disabled={busy||offline} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
      {sites.length>1&&<div className="flex flex-wrap items-end gap-2">
        <label className="min-w-0 flex-1 text-sm font-semibold">현장 찾기
          <input type="search" value={siteQuery} onChange={e=>{setSiteQuery(e.target.value);setSiteLimit(8);}}
@@ -526,7 +549,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    {assignmentsRead&&!sites.length&&!error&&!busy&&<div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">
      <h3 className="font-bold">운영 업무함은 열렸지만 내 배정이 없습니다</h3>
      <p>운영 관리자에게 이 계정의 현장과 역할 배정을 요청하세요.</p>
-     <button type="button" className={secondary} onClick={()=>setRetry(n=>n+1)}>배정 다시 확인</button>
+     <button type="button" className={secondary} disabled={offline} onClick={()=>setRetry(n=>n+1)}>배정 다시 확인</button>
    </div>}
    {sites.length>0&&!overviewOpen&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
    {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
@@ -543,7 +566,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
      {overviewSites.length>SITE_OVERVIEW_LIMIT&&<p className="text-sm text-slate-700">목록 앞 {SITE_OVERVIEW_LIMIT}곳만 요약합니다. 나머지는 현장별로 열어 확인해 주세요.</p>}
      {overviewLoading?<p role="status">현장별 목록을 확인하는 중…</p>:<>
        {overviewStamp&&<p className="text-xs text-slate-700">조회 완료 {seoulTime(overviewStamp)} · 다시 조회하기 전까지 새 상태는 반영되지 않습니다.</p>}
-       <button type="button" className={secondary} onClick={()=>void showOverview(overviewMode)}>요약 다시 조회</button>
+       <button type="button" className={secondary} disabled={offline} onClick={()=>void showOverview(overviewMode)}>요약 다시 조회</button>
        <ul className="grid gap-3 sm:grid-cols-2">
          {overviewRows.slice().sort((a,b)=>Number(Boolean(b.metrics))-Number(Boolean(a.metrics))||
            b.sort[0]-a.sort[0]||b.sort[1]-a.sort[1]).map(row=><li key={row.site.id}
@@ -554,7 +577,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
                {overviewMode==='executive'&&<p className="w-full text-sm text-slate-700">
                  {row.lastReported?'최근 보고 반영 '+seoulTime(row.lastReported):'반영된 보고 없음'}
                </p>}
-               {row.metrics.map(({filter,label,count})=><button key={filter} type="button" className={secondary} onClick={()=>void openSite(row.site,filter)}>{label} {count}건</button>)}
+               {row.metrics.map(({filter,label,count})=><button key={filter} type="button" className={secondary} disabled={offline} onClick={()=>void openSite(row.site,filter)}>{label} {count}건</button>)}
                {row.truncated&&<p className="w-full text-xs text-slate-700">이 현장은 최근 100건만 집계했습니다.</p>}
              </div>:<p className="text-sm font-semibold text-amber-950">조회 실패 · 건수를 확인하지 못했습니다.</p>}
            </section>
@@ -577,12 +600,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
              {receiptNext?.role&&<> · 다음 담당 {roles[receiptNext.role]}</>}
            </p>
          </div>
-         <button type="button" className={secondary} disabled={busy} ref={trackButton('receipt:'+listReceipt.entry.id)}
+         <button type="button" className={secondary} disabled={busy||offline} ref={trackButton('receipt:'+listReceipt.entry.id)}
            onClick={()=>void openEntry(listReceipt.entry,'receipt:'+listReceipt.entry.id)}>방금 저장한 기록 다시 열기</button>
        </section>}
        <div className="flex flex-wrap gap-2">
          {role==='field'&&<button type="button" disabled={busy} className={button+' flex-1 sm:flex-none'} ref={trackButton('fresh')} onClick={startFresh}>새 증빙 제출</button>}
-         <button type="button" disabled={busy} onClick={()=>void openSite(site)} className={secondary}>목록 새로고침</button>
+         <button type="button" disabled={busy||offline} onClick={()=>void openSite(site)} className={secondary}>목록 새로고침</button>
        </div>
        {role==='executive'&&<p className="text-sm text-slate-700">본사가 보고에 반영한 항목의 보고 당시 상태입니다. 현재 현장 상태나 전체 이행률을 뜻하지 않습니다.</p>}
        {(reports.length>100||entries.length>100)&&<p className="text-sm text-slate-700">최근 100건 기준으로 검색하고 집계합니다.</p>}
@@ -606,7 +629,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
          {!visibleEntries.length?<p className="rounded-xl bg-white p-4 text-sm">아직 접수된 증빙이 없습니다.</p>:ranked.length===0?
            <p className="rounded-xl bg-white p-4 text-sm">조건에 맞는 업무가 없습니다. 검색어나 필터를 바꿔 보세요.</p>:
            <ul className="grid gap-2 sm:grid-cols-2" aria-label="증빙 업무 목록">{ranked.map(item=><li key={item.id} className="min-w-0">
-             <button type="button" disabled={busy} ref={trackButton(item.id)} onClick={()=>void openEntry(item)} className="flex h-full min-h-12 w-full items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-60 sm:p-4">
+             <button type="button" disabled={busy||offline} ref={trackButton(item.id)} onClick={()=>void openEntry(item)} className="flex h-full min-h-12 w-full items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-60 sm:p-4">
                <span className="min-w-0 space-y-2"><span className="block break-words font-bold [overflow-wrap:anywhere]">{item.title}</span>
                {chips(item)}<span className="block text-sm text-slate-700">{categoryLabel(item.category)} · 기한 {item.due_on}</span></span>
                <span aria-hidden="true" className="text-lg font-bold text-teal-800">›</span>
@@ -636,7 +659,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
        {newestEvidence&&<section aria-label="본사 검토용 최근 원본" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
          <div className="min-w-0"><h5 className="font-bold">가장 최근에 제출된 원본</h5>
            <p>{actions[newestEvidence.action]} · {seoulTime(newestEvidence.recorded_at)}</p></div>
-         <button type="button" disabled={busy} className={secondary} onClick={()=>void download(newestEvidence.revision)}>최근 첨부 원본 내려받기</button>
+         <button type="button" disabled={busy||offline} className={secondary} onClick={()=>void download(newestEvidence.revision)}>최근 첨부 원본 내려받기</button>
        </section>}
        {latestPublished&&<p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-800">
          <b>최근 경영진 보고:</b> {statusLabel(latestPublished.state)} · {seoulTime(latestPublished.recorded_at)}
@@ -655,7 +678,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
           {recovery.kind==='uncertain'?'다른 변경이 있어 같은 요청을 다시 보내지 않습니다. 최신 이력에서 반영 여부를 확인하세요.':'기존 작업을 그대로 저장할 수 없습니다. 현재 상태에서 가능한 작업을 선택하세요.'}
         </p>}
       </div>
-      <button type="button" disabled={busy} className={secondary} onClick={()=>void refreshDetail()}>최신 이력 확인</button>
+      <button type="button" disabled={busy||offline} className={secondary} onClick={()=>void refreshDetail()}>최신 이력 확인</button>
       {canResume&&<button type="button" disabled={busy} className={secondary+' ml-2'} onClick={()=>{setRecovery(null);setError('');}}>확인했고 작성 이어가기</button>}
     </div>}
     {retryNew&&<p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
@@ -690,7 +713,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
         onSelect={(next,errorMessage)=>{setFile(next);setError(errorMessage||'');}}/>}
       </fieldset>
       {error&&<p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950">{error}</p>}
-      <button className={button+' w-full sm:w-auto'} disabled={busy||Boolean(recovery)||(action==='report'&&!reportReviewed)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':action==='report'?'보고 반영 확정':actions[action]+' 저장'}</button>
+      <button className={button+' w-full sm:w-auto'} disabled={busy||offline||Boolean(recovery)||(action==='report'&&!reportReviewed)}>{saving?'저장 확인 중…':retryNew?'같은 증빙으로 다시 확인':action==='report'?'보고 반영 확정':actions[action]+' 저장'}</button>
       {dirty&&<p className="text-xs text-slate-600">저장 전 입력은 이 화면에만 남습니다. 새로고침이나 로그아웃 후에는 복원되지 않습니다.</p>}
     </form>}
 
@@ -705,7 +728,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
        {visibleHistory.length===0?<p className="mt-3 text-sm text-slate-700">이 유형의 이력이 아직 없습니다.</p>:<ol className="mt-2 divide-y">{visibleHistory.map(item=><li key={item.revision} className="break-words py-3 text-sm">
          <p><b>{actions[item.action]}</b> · {seoulTime(item.recorded_at)}</p>
          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{item.note}</p>
-         {item.media&&<button type="button" disabled={busy} className="min-h-11 font-semibold text-teal-900 underline" onClick={()=>void download(item.revision)}>원본 {item.revision} 내려받기</button>}
+         {item.media&&<button type="button" disabled={busy||offline} className="min-h-11 font-semibold text-teal-900 underline" onClick={()=>void download(item.revision)}>원본 {item.revision} 내려받기</button>}
        </li>)}</ol>}
      </section>}
    </section>}

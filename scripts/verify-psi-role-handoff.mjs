@@ -35,6 +35,7 @@ async function transport(user,method,path,body,scope=tenant) {
  return run;
 }
 const errors=[];
+let capturedWrites=0;
 let loseFreshAck=true;
 let addConcurrentReport=true;
 let loseResubmitAck=true;
@@ -59,6 +60,7 @@ async function signIn(user,mobile){
     const scope=req.headers()['x-psi-tenant-id'];
     assert.ok(scope===tenant||(scope===secondTenant&&user.assignment==='field'));
     const body=req.method()==='POST'?req.postDataJSON():null;
+    if(req.method()==='POST')capturedWrites+=1;
     try{
      if(user.assignment==='hq'&&body?.action==='return'&&addConcurrentReport){
       addConcurrentReport=false;
@@ -159,7 +161,22 @@ try{
  await back(field).click();
  assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),title);
  await file(field);
- await panel(field).getByRole('button',{name:'본사에 제출 저장',exact:true}).click();
+ const initialSubmit=panel(field).getByRole('button',{name:'본사에 제출 저장',exact:true});
+ const writesBeforeOffline=capturedWrites;
+ await field.context().setOffline(true);
+ await panel(field).getByText('기기가 오프라인입니다',{exact:true}).waitFor();
+ assert.equal(await initialSubmit.isDisabled(),true);
+ await note(field,'합성 최초 위험 근거 추가');
+ assert.equal(await attachmentInput.evaluate(n=>n.files[0]?.name),'synthetic.jpg');
+ assert.equal(await getCase(),undefined);
+ await field.context().setOffline(false);
+ await panel(field).getByText(/기기 연결이 돌아왔습니다/).waitFor();
+ assert.equal(await initialSubmit.isEnabled(),true);
+ assert.equal(await panel(field).getByLabel('내용 또는 확인 근거').inputValue(),'합성 최초 위험 근거 추가');
+ assert.equal(await attachmentInput.evaluate(n=>n.files[0]?.name),'synthetic.jpg');
+ assert.equal(capturedWrites,writesBeforeOffline,'no automatic POST when connection comes back');
+ assert.equal(await getCase(),undefined);
+ await initialSubmit.click();
  const safeRetry=panel(field).getByRole('button',{name:'같은 증빙으로 다시 확인'});
  await safeRetry.waitFor();
  const first=await getCase();assert.equal(first.revision,1);
