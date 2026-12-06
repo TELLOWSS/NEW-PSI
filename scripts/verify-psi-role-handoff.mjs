@@ -84,6 +84,8 @@ async function signIn(user,mobile){
  return page;
 }
 const panel=page=>page.getByRole('region',{name:'현장별 증빙',exact:true});
+const historyRegion=page=>panel(page).getByRole('region',{name:'처리 이력',exact:true});
+const fixRegion=page=>panel(page).getByRole('region',{name:'본사 보완 요청',exact:true});
 const note=async(page,value)=>panel(page).getByLabel('내용 또는 확인 근거').fill(value);
 const file=async page=>panel(page).getByLabel(/사진·파일 원본/).setInputFiles(inputFile);
 const row=page=>panel(page).getByRole('button',{name:new RegExp(title)});
@@ -125,7 +127,14 @@ try{
  assert.deepEqual(await getCase(),first);
  assert.equal((await db.query('select count(*)::int as n from public.psi_role_handoff_cases')).rows[0].n,1);
  await refresh(hq,personas[1]);await select(hq);
- await panel(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
+ await historyRegion(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
+ const recentOriginal=panel(hq).getByRole('region',{name:'본사 검토용 최근 원본'});
+ const download= hq.waitForEvent('download');
+ await recentOriginal.getByRole('button',{name:'최근 첨부 원본 내려받기'}).click();
+ const original=await download;
+ assert.equal(original.suggestedFilename(),'PSI-원본-1.jpg');
+ assert.deepEqual(await readFile(await original.path()),inputFile.buffer);
+ await panel(hq).getByText('원본 다운로드를 요청했습니다.').waitFor();
  await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
  await note(hq,'합성 보완 안내');
  const returnButton=panel(hq).getByRole('button',{name:'보완 요청 저장',exact:true});
@@ -138,13 +147,18 @@ try{
  assert.equal(await returnButton.isDisabled(),true);
  await panel(hq).getByRole('button',{name:'확인했고 작성 이어가기',exact:true}).click();
  await submit(hq,'보완 요청');
+ // A later report must not replace the actual correction request in the field view.
+ const returned=await getCase();
+ await transport(personas[1],'POST',new URL(origin),{site:siteId,id:returned.id,revision:returned.revision,action:'report',note:'합성 보완 이후 보고 메모'});
  await refresh(field,personas[0]);
  const fieldFilter=panel(field).getByRole('button',{name:/현장 처리 대기.*1건/});
  await fieldFilter.click();
  const search=panel(field).getByRole('searchbox',{name:'업무 찾기'});
  await search.fill('철근단부');
  await select(field);
- await panel(field).getByText('합성 보완 안내').waitFor();
+ await fixRegion(field).getByText('합성 보완 안내',{exact:true}).waitFor();
+ assert.equal(await fixRegion(field).getByText('합성 보완 이후 보고 메모').count(),0);
+ await historyRegion(field).getByText('합성 보완 이후 보고 메모',{exact:true}).waitFor();
  assert.equal(await search.count(),0,'detail replaces list instead of rendering below it');
  assert.equal(await field.evaluate(()=>document.activeElement?.textContent),title);
  await back(field).click();
@@ -153,7 +167,14 @@ try{
  assert.equal(await row(field).evaluate(n=>n===document.activeElement),true,'focus returns to opening row');
  assert.equal(await panel(field).evaluate(n=>n.scrollWidth<=n.clientWidth),true,'320px panel does not overflow');
  await select(field);
- await panel(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
+ await fixRegion(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
+ await panel(field).getByText('보완본과 새 설명을 추가합니다. 최초 제출 원본은 이력에 보존됩니다.').waitFor();
+ assert.equal(await panel(field).getByLabel('내용 또는 확인 근거').inputValue(),'');
+ assert.match(await panel(field).getByLabel('내용 또는 확인 근거').ariaSnapshot(),/내용 또는 확인 근거/);
+ await note(field,'   ');
+ await file(field);
+ await panel(field).getByRole('button',{name:'보완본 제출 저장',exact:true}).click();
+ await panel(field).getByRole('alert').getByText(/공백을 제외하고 두 글자/).waitFor();
  await note(field,'합성 보완본 근거');await file(field);
  const resubmitButton=panel(field).getByRole('button',{name:'보완본 제출 저장',exact:true});
  await resubmitButton.click();
@@ -167,6 +188,8 @@ try{
  field.once('dialog',d=>d.accept());
  await back(field).click();
  await refresh(hq,personas[1]);await select(hq);
+ await recentOriginal.getByText(/보완본 제출/).waitFor();
+ await historyRegion(hq).getByRole('button',{name:'원본 1 내려받기'}).waitFor();
  await panel(hq).getByRole('button',{name:'증빙 확인',exact:true}).click();
  await note(hq,'합성 검토 확인 근거');await submit(hq,'증빙 확인');
  await refresh(field,personas[0]);await select(field);
@@ -184,6 +207,8 @@ try{
  await refresh(ceo,personas[2]);
  await panel(ceo).getByRole('button',{name:/재점검 확인.*1건/}).click();
  await panel(ceo).getByText('위험성평가',{exact:true}).waitFor();
+ assert.equal(await fixRegion(ceo).count(),0);
+ assert.equal(await panel(ceo).getByText('합성 보완 안내',{exact:true}).count(),0);
  await panel(ceo).getByRole('button',{name:/고위험 미확인.*0건/}).click();
  await panel(ceo).getByText('선택한 조건에 맞는 보고가 없습니다.').waitFor();
  assert.equal(await panel(ceo).getByText(title).count(),0);
