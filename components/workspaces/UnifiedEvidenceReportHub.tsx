@@ -1,4 +1,6 @@
-import React, { Suspense, lazy, useState } from 'react';
+import type { FieldFlowEntry, FieldFlowNavigate } from '../../config/psiFieldFlow';
+import type { ReportWorkspacePosition } from '../../config/psiNavigationTrail';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { BriefingData, Page, RiskForecastData, WorkerRecord } from '../../types';
 import { Spinner } from '../Spinner';
 
@@ -14,8 +16,9 @@ interface UnifiedEvidenceReportHubProps {
     setBriefingData: React.Dispatch<React.SetStateAction<BriefingData | null>>;
     forecastData: RiskForecastData | null;
     setForecastData: React.Dispatch<React.SetStateAction<RiskForecastData | null>>;
-    onNavigateToPage: (page: Page) => void;
+    onNavigateToPage: FieldFlowNavigate;
     initialTab?: UnifiedEvidenceTab;
+    onPositionChange?: ReportWorkspacePosition<{ hub: 'evidence'; tab: UnifiedEvidenceTab }>;
 }
 
 export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> = ({
@@ -25,20 +28,28 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
     forecastData,
     setForecastData,
     onNavigateToPage,
+    onPositionChange,
     initialTab = 'bigdata',
 }) => {
     const [activeTab, setActiveTab] = useState<UnifiedEvidenceTab>(initialTab);
+    useEffect(() => { onPositionChange?.({ hub: 'evidence', tab: activeTab }); }, [activeTab, onPositionChange]);
+    const selectTab = (tab: UnifiedEvidenceTab) => {
+        if (tab === activeTab) return;
+        onPositionChange?.({ hub: 'evidence', tab }, true, { hub: 'evidence', tab: activeTab });
+        setActiveTab(tab);
+    };
 
-    const handleHubNavigation = (page: Page) => {
+
+    const handleHubNavigation = (page: Page, entry?: FieldFlowEntry) => {
         if (page === 'monthly-guidance-report') {
-            setActiveTab('guidance');
+            selectTab('guidance');
             return;
         }
         if (page === 'reports') {
-            setActiveTab('reports');
+            selectTab('reports');
             return;
         }
-        onNavigateToPage(page);
+        onNavigateToPage(page, entry);
     };
 
     return (
@@ -64,7 +75,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                             role="tab"
                             aria-selected={activeTab === 'bigdata'}
                             className={`psi-glass-tab ${activeTab === 'bigdata' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('bigdata')}
+                            onClick={() => selectTab('bigdata')}
                         >
                             📊 동종재해 사례 DB
                         </button>
@@ -73,7 +84,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                             role="tab"
                             aria-selected={activeTab === 'guidance'}
                             className={`psi-glass-tab ${activeTab === 'guidance' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('guidance')}
+                            onClick={() => selectTab('guidance')}
                         >
                             🗓️ 주기별 계도 리포트
                         </button>
@@ -82,7 +93,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                             role="tab"
                             aria-selected={activeTab === 'reports'}
                             className={`psi-glass-tab ${activeTab === 'reports' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('reports')}
+                            onClick={() => selectTab('reports')}
                         >
                             📦 제출용 증빙 · 분석 리포트
                         </button>

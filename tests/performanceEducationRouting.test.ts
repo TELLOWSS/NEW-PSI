@@ -36,7 +36,7 @@ describe('PerformanceAnalysis unified metric trust',()=>{
 describe('monthly guidance cross-workflow buttons preserve separate outputs',()=>{
  it('keeps the education-return hub and explicit A4 and admin report destinations',()=>{
   const m=source('pages/MonthlyGuidanceReport.tsx');
-  expect(m).toContain("onNavigateToPage('education-return')");
+  expect(m).toContain("onNavigateToPage('education-return', 'education-feedback')");
   expect(m).toContain("onNavigateToPage('a4-education-material')");
   expect(m).toContain("onNavigateToPage('reports')");
   expect(m).toContain('자동 복사하지 않습니다');

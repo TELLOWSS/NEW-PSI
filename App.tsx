@@ -25,7 +25,8 @@ import {
 import { getSafetyLevelThresholds } from './utils/safetyLevelUtils';
 import { useOperationalMode } from './contexts/OperationalModeContext';
 import { isPageVisibleByOperationalMode } from './utils/operationalModeUtils';
-import { isRouteAccessibleInMode } from './config/routeMeta';
+import { getRouteLabel, isRouteAccessibleInMode } from './config/routeMeta';
+import { findTrailBack, positionBelongsToPage, pushTrail, type WorkspacePosition } from './config/psiNavigationTrail';
 import { nexusFeatureFlags } from './config/nexusFeatureFlags';
 import { useUiAudienceMode } from './hooks/useUiAudienceMode';
 import { requestServerOcrAnalysis } from './services/ocrGatewayService';
@@ -748,14 +749,30 @@ const sanitizeRecords = (records: unknown[]): WorkerRecord[] => {
 
 const defaultOperationsPage: Page = nexusFeatureFlags.uiEnabled ? 'safety-nexus' : 'dashboard';
 
+type FeatureFrame = {
+    page: Page;
+    entry?: FieldFlowEntry;
+    position?: WorkspacePosition;
+    scroll: number;
+    allowedTraining: boolean;
+    report?: { id: string; from: Page; qr: boolean };
+    nexusView?: NexusViewState | null;
+    nexusTrade: string;
+    board?: { trade: string; view: OperationsViewState | null };
+};
+
 const App: React.FC = () => {
     const { mode: operationalMode } = useOperationalMode();
     const uiAudienceMode = useUiAudienceMode();
     const [currentPage, setCurrentPage] = useState<Page>(defaultOperationsPage);
     const inspectorDirtyRef = useRef(false);
     const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
-    const [nexusReturnPage, setNexusReturnPage] = useState<Page | null>(null);
-    const [resumeSphere, setResumeSphere] = useState(false);
+    const [featureTrail, setFeatureTrail] = useState<FeatureFrame[]>([]);
+    const [returnedFrame, setReturnedFrame] = useState<{ frame: FeatureFrame; revision: number } | null>(null);
+    const [navigationNotice, setNavigationNotice] = useState('');
+    const workspacePositionRef = useRef<WorkspacePosition>();
+    const boardPositionRef = useRef<{ trade: string; view: OperationsViewState }>();
+    const returnRevision = useRef(0);
     const [reportReturnPage, setReportReturnPage] = useState<Page>('ocr-analysis');
     // Contextual education handoff may open an admin-only tool even when its sidebar entry is hidden.
     const [safetyTrainingHandoffOpen, setSafetyTrainingHandoffOpen] = useState(false);
@@ -768,6 +785,12 @@ const App: React.FC = () => {
     const [workerRecords, setWorkerRecords] = useState<WorkerRecord[]>([]);
     const [nexusInitialTrade, setNexusInitialTrade] = useState('');
     const [nexusView, setNexusView] = useState<NexusViewState|null>(null);
+    const nexusViewRef = useRef<NexusViewState | null>(null);
+    nexusViewRef.current = nexusView;
+    const reportNexusView = useCallback((view: NexusViewState) => {
+        nexusViewRef.current = view;
+        setNexusView(view);
+    }, []);
     const [dashboardReturnTrade, setDashboardReturnTrade] = useState('');
     const [dashboardView, setDashboardView] = useState<OperationsViewState|null>(null);
     const [workerRecordsLoadState, setWorkerRecordsLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -883,53 +906,104 @@ const App: React.FC = () => {
         }
     }, [currentPage, operationalMode, uiAudienceMode, isWorkerKioskMode, safetyTrainingHandoffOpen]);
 
-    const navigateToPage = useCallback((page: Page, entry?: FieldFlowEntry) => {
-        if ((currentPage === 'safety-inspector' || currentPage === 'safety-compliance-hub') && page !== currentPage && inspectorDirtyRef.current) {
-            if (!confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 화면으로 이동할까요?')) {
-                return false;
-            }
-            inspectorDirtyRef.current = false;
+    const captureFeatureFrame = (source = workspacePositionRef.current): FeatureFrame => ({
+        page: currentPage, entry: fieldFlowEntry,
+        position: positionBelongsToPage(currentPage, source) ? source : undefined,
+        scroll: document.getElementById('psi-main-content')?.scrollTop ?? 0,
+        allowedTraining: currentPage === 'admin-training' && safetyTrainingHandoffOpen,
+        report: currentPage === 'individual-report' && recordForReport
+            ? { id: recordForReport.id, from: reportReturnPage, qr: isQrScanMode } : undefined,
+        nexusView: currentPage === 'safety-nexus' ? nexusViewRef.current : undefined,
+        nexusTrade: nexusInitialTrade,
+        board: currentPage === 'dashboard' || currentPage === 'safety-nexus'
+            ? boardPositionRef.current ?? { trade: dashboardReturnTrade, view: dashboardView } : undefined,
+    });
+
+    const reportWorkspacePosition = (position: WorkspacePosition, remember = false, source = workspacePositionRef.current) => {
+        if (!positionBelongsToPage(currentPage, position)) return;
+        if (remember && positionBelongsToPage(currentPage, source)) {
+            const frame = captureFeatureFrame(source);
+            setFeatureTrail(previous => pushTrail(previous, frame));
         }
-        if (currentPage === 'worker-management' && page !== 'worker-management' && typeof window !== 'undefined') {
+        workspacePositionRef.current = position;
+    };
+
+    const reportBoardPosition = useCallback((trade: string, view: OperationsViewState) => {
+        boardPositionRef.current = { trade, view };
+    }, []);
+
+    const canLeaveFeature = () => {
+        if ((currentPage !== 'safety-inspector' && currentPage !== 'safety-compliance-hub') || !inspectorDirtyRef.current) return true;
+        if (!confirm('저장하지 않은 사진점검 또는 조치 초안이 있습니다. 저장하지 않고 다른 화면으로 이동할까요?')) return false;
+        inspectorDirtyRef.current = false;
+        return true;
+    };
+
+    const isFeatureAllowed = (page: Page, trainingHandoff = false) =>
+        isPageVisibleByOperationalMode(page, operationalMode) &&
+        ((page === 'admin-training' && trainingHandoff) || isRouteAccessibleInMode(page, uiAudienceMode));
+
+    const navigateToPage = (page: Page, entry?: FieldFlowEntry) => {
+        const resolvedPage: Page = page === 'ppt-pdf-one-page-summary' ? 'a4-education-material' : page;
+        const trainingHandoff = resolvedPage === 'admin-training';
+        if (!isFeatureAllowed(resolvedPage, trainingHandoff)) {
+            setNavigationNotice('현재 보기에서는 이 화면을 열 수 없어요. 보던 화면은 그대로 두었습니다.');
+            return false;
+        }
+        if (resolvedPage === currentPage) return true;
+        if (!canLeaveFeature()) return false;
+        const frame = captureFeatureFrame();
+        setFeatureTrail(previous => pushTrail(previous, frame));
+        workspacePositionRef.current = undefined;
+        boardPositionRef.current = undefined;
+        setNavigationNotice('');
+        setReturnedFrame(null);
+        if (currentPage === 'worker-management') {
             const url = new URL(window.location.href);
             if (url.searchParams.has('filter') || url.searchParams.has('harnessFilter')) {
                 url.searchParams.delete('filter');
                 url.searchParams.delete('harnessFilter');
-                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
             }
         }
-        setNexusReturnPage(null);
-        setResumeSphere(false);
         setNexusInitialTrade('');
         setDashboardReturnTrade('');
-        if (page === 'admin-training') {
-            setSafetyTrainingHandoffOpen(true);
-            setCurrentPage('admin-training');
-            return true;
-        }
-        setSafetyTrainingHandoffOpen(false);
-        const resolvedPage: Page = page === 'ppt-pdf-one-page-summary'
-            ? 'a4-education-material'
-            : page;
-        // 운영 모드 기반 방어
-        if (!isPageVisibleByOperationalMode(resolvedPage, operationalMode)) {
-            setCurrentPage(defaultOperationsPage);
-            return false;
-        }
-        // 역할(UiAudienceMode) 기반 방어 — 사이드바 표시 조건과 동일하게 맞춤
-        if (!isRouteAccessibleInMode(resolvedPage, uiAudienceMode)) {
-            setCurrentPage(defaultOperationsPage);
-            return false;
-        }
+        setSafetyTrainingHandoffOpen(trainingHandoff);
         setFieldFlowEntry(resolveFieldFlowEntry(resolvedPage, entry));
         setCurrentPage(resolvedPage);
         return true;
-    }, [currentPage, operationalMode, uiAudienceMode]);
+    };
 
-    const openAdminTrainingHandoff = useCallback(() => {
-        setSafetyTrainingHandoffOpen(true);
-        setCurrentPage('admin-training');
-    }, []);
+    const getPreviousFeature = () => findTrailBack<FeatureFrame>(featureTrail, frame => isFeatureAllowed(frame.page, frame.allowedTraining) &&
+        (!frame.report || workerRecordsRef.current.some(row => row.id === frame.report?.id)));
+
+    const returnToFeature = () => {
+        const { target, remaining } = getPreviousFeature();
+        if (!target || !canLeaveFeature()) return false;
+        setNavigationNotice('');
+        setFeatureTrail(remaining);
+        workspacePositionRef.current = target.position;
+        boardPositionRef.current = undefined;
+        setReturnedFrame({ frame: target, revision: ++returnRevision.current });
+        setFieldFlowEntry(target.entry);
+        setSafetyTrainingHandoffOpen(target.allowedTraining);
+        setNexusInitialTrade(target.nexusTrade);
+        if (target.page === 'safety-nexus') setNexusView(target.nexusView ?? null);
+        if (target.board) {
+            setDashboardReturnTrade(target.board.trade);
+            setDashboardView(target.board.view);
+        }
+        if (target.report) {
+            const latest = workerRecordsRef.current.find(row => row.id === target.report?.id);
+            setRecordForReport(latest ? applyIdentityPolicy(latest) : null);
+            setReportReturnPage(target.report.from);
+            setIsQrScanMode(target.report.qr);
+        }
+        setCurrentPage(target.page);
+        return true;
+    };
+
+    const openAdminTrainingHandoff = () => navigateToPage('admin-training');
 
     const handleAdminUnlock = useCallback(async (password: string, bypass = false) => {
         setIsUnlockSubmitting(true);
@@ -949,8 +1023,12 @@ const App: React.FC = () => {
         setNexusView(null);
         setDashboardView(null);
         setFieldFlowEntry(undefined);
-        setNexusReturnPage(null);
-        setResumeSphere(false);
+        setFeatureTrail([]);
+        setReturnedFrame(null);
+        setNavigationNotice('');
+        workspacePositionRef.current = undefined;
+        boardPositionRef.current = undefined;
+        setRecordForReport(null);
         setIsAdminUnlocked(false);
         setCurrentPage(defaultOperationsPage);
     }, []);
@@ -1465,6 +1543,15 @@ const App: React.FC = () => {
         );
     }
 
+    const previousFeature = getPreviousFeature().target;
+    const restored = returnedFrame?.frame.page === currentPage ? returnedFrame.frame.position : undefined;
+    const remountKey = returnedFrame?.revision ?? 0;
+    const returnLabel = previousFeature?.page === 'safety-nexus' && previousFeature.position?.hub === 'home' && previousFeature.position.tab === 'nexus' &&
+        (!previousFeature.nexusView?.workspaceView || ['hq_command', 'field_sphere'].includes(previousFeature.nexusView.workspaceView))
+        ? '← 구체로 돌아가기'
+        : previousFeature?.page === currentPage ? '← 이전 탭으로 돌아가기'
+        : previousFeature ? `← 돌아가기 · ${getRouteLabel(previousFeature.page, uiAudienceMode)}` : '';
+
     return (
         <ErrorBoundary>
             {currentPage === 'worker-training' && isWorkerKioskMode ? (
@@ -1478,19 +1565,19 @@ const App: React.FC = () => {
             ) : (
                 <Layout
                     currentPage={currentPage}
+                    restoredScroll={returnedFrame?.frame.page === currentPage ? returnedFrame.frame.scroll : undefined}
+                    restorationRevision={remountKey}
+                    featureReturnLabel={previousFeature && !(currentPage === 'individual-report' && recordForReport) ? returnLabel : undefined}
+                    onFeatureReturn={returnToFeature}
                     setCurrentPage={navigateToPage}
                     onAdminLogout={handleAdminLogout}
                     workerRecords={workerRecords}
                     safetyCheckRecords={safetyCheckRecords}
                     onOpenWorkerRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                 >
-                    {nexusReturnPage === currentPage && (
-                        <button type="button" className="psi-glass-pill-link no-print mb-3 min-h-11" onClick={() => {
-                            if (navigateToPage('safety-nexus')) setResumeSphere(true);
-                        }}>← 구체로 돌아가기</button>
-                    )}
+                    {navigationNotice && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{navigationNotice}</p>}
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
-                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>nextNexusEntryView(previous, trade, purpose)); }} />}
+                        {currentPage === 'dashboard' && <Dashboard workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { setDashboardView(view); navigateToPage('safety-nexus'); setNexusInitialTrade(trade); setNexusView(previous=>nextNexusEntryView(previous, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
                                 workerRecords={workerRecords}
@@ -1498,30 +1585,35 @@ const App: React.FC = () => {
                                 loadState={workerRecordsLoadState}
                                 initialTrade={nexusInitialTrade}
                                 initialView={nexusView}
-                                resumeSphere={resumeSphere}
-                                onViewChange={setNexusView}
+                                key={remountKey}
+                                restoreTab={restored?.hub === 'home' ? restored.tab : undefined}
+                                onPositionChange={reportWorkspacePosition}
+                                onBoardPositionChange={reportBoardPosition}
+                                onViewChange={reportNexusView}
                                 dashboardReturnTrade={dashboardReturnTrade}
                                 dashboardView={dashboardView}
                                 onSetDashboardView={setDashboardView}
                                 onSetDashboardReturnTrade={setDashboardReturnTrade}
                                 onSetNexusInitialTrade={setNexusInitialTrade}
                                 onNavigateToPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)}
-                                onNavigateFromSphere={(page, entry) => {
-                                    if (navigateToPage(page, entry)) setNexusReturnPage(page);
-                                }}
                                 onOpenRecord={(record, source) => setModalState({ type: 'recordDetail', record, source })}
                             />
                         )}
                         {currentPage === 'sapa-defense-center' && <SapaDefenseCenter workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'education-return' && (
                             <UnifiedEducationHub
+                                key={remountKey}
+                                onPositionChange={reportWorkspacePosition}
                                 workerRecords={workerRecords}
-                                initialTab={fieldFlowEntry === 'education-feedback' ? 'return' : 'a4'}
+                                initialTab={restored?.hub === 'education' ? restored.tab : fieldFlowEntry === 'education-feedback' ? 'return' : 'a4'}
                                 onNavigateToPage={(page) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page)}
                             />
                         )}
                         {currentPage === 'accident-bigdata' && (
                             <UnifiedEvidenceReportHub
+                                key={remountKey}
+                                onPositionChange={reportWorkspacePosition}
+                                initialTab={restored?.hub === 'evidence' ? restored.tab : undefined}
                                 workerRecords={workerRecords}
                                 briefingData={briefingData}
                                 setBriefingData={setBriefingData}
@@ -1554,7 +1646,7 @@ const App: React.FC = () => {
                                     record={recordForReport} 
                                     isQrScanMode={isQrScanMode}
                                     history={workerRecords.filter(r => isSameWorkerTimeline(recordForReport, r))}
-                                    onBack={() => { setRecordForReport(null); setIsQrScanMode(false); navigateToPage(reportReturnPage); }} 
+                                    onBack={() => { if (!returnToFeature() && !previousFeature) navigateToPage(reportReturnPage); }}
                                     onUpdateRecord={async (updated) => {
                                         const normalized = applyIdentityPolicy(updated, workerRecordsRef.current);
                                         const saved = await handleUpdateRecord(normalized);
@@ -1591,8 +1683,12 @@ const App: React.FC = () => {
                         {currentPage === 'safety-inspector' && <SafetyInspector onUnsavedChange={(dirty) => { inspectorDirtyRef.current = dirty; }} />}
                         {currentPage === 'safety-compliance-hub' && (
                             <UnifiedInspectionHub
+                                key={remountKey}
+                                onPositionChange={reportWorkspacePosition}
+                                initialRegisterView={restored?.hub === 'inspection' ? restored.register : undefined}
+                                initialActionTarget={restored?.hub === 'inspection' ? restored.target : undefined}
                                 workerRecords={workerRecords}
-                                initialTab={fieldFlowEntry === 'inspection-ledger' ? 'issues' : 'inspector'}
+                                initialTab={restored?.hub === 'inspection' ? restored.tab : fieldFlowEntry === 'inspection-ledger' ? 'issues' : 'inspector'}
                                 onUnsavedChange={(dirty) => { inspectorDirtyRef.current = dirty; }}
                                 onNavigateToPage={navigateToPage}
                             />
@@ -1601,15 +1697,7 @@ const App: React.FC = () => {
                         {currentPage === 'introduction' && <Introduction workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'settings' && <Settings workerRecords={workerRecords} onResetAllData={handleDeleteAll} />}
                         {currentPage === 'field-context-input' && <FieldContextInput />}
-                        {currentPage === 'intervention-coaching' && <InterventionCoaching workerRecords={workerRecords} onNavigateToPage={(page) => {
-                            if (page === 'admin-training') {
-                                // Explicit safety-case action: open the training authoring tool without revealing it in the menu.
-                                setSafetyTrainingHandoffOpen(true);
-                                setCurrentPage('admin-training');
-                            } else {
-                                navigateToPage(page);
-                            }
-                        }} />}
+                        {currentPage === 'intervention-coaching' && <InterventionCoaching workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'judgment-tagging-input' && <JudgmentTaggingInput />}
                     </Suspense>
                 </Layout>

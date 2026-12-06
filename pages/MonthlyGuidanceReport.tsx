@@ -1,7 +1,8 @@
+import type { FieldFlowNavigate } from '../config/psiFieldFlow';
 import React, { useMemo, useState } from 'react';
 import { EvidenceScopePanel } from '../components/shared/EvidenceScopePanel';
 import { QRCodeCanvas } from 'qrcode.react';
-import type { MonthlyGuidanceReport as StoredGuidanceData, SixMetricBreakdown, WorkerRecord, Page } from '../types';
+import type { MonthlyGuidanceReport as StoredGuidanceData, SixMetricBreakdown, WorkerRecord } from '../types';
 import { summarizeScoreMetricEvidence, type ScoreMetricEvidence, SCORE_EVIDENCE_VERSION } from '../utils/scoreMetricEvidence';
 import { hasValidSafetyScore } from '../utils/coreMetrics';
 import { FieldRadarChart } from '../components/charts/FieldRadarChart';
@@ -14,7 +15,7 @@ import {
     type AssessmentCycleCopy,
 } from '../utils/assessmentCycle';
 
-interface Props { workerRecords: WorkerRecord[]; onNavigateToPage?: (page:Page)=>void; embeddedInHub?: boolean; }
+interface Props { workerRecords: WorkerRecord[]; onNavigateToPage?: FieldFlowNavigate; embeddedInHub?: boolean; }
 
 type GuidanceData = Omit<StoredGuidanceData, 'sixMetricTrends'> & { sixMetricTrends: { [K in keyof StoredGuidanceData['sixMetricTrends']]: number | null }; metricEvidence: ScoreMetricEvidence[] };
 type MetricKey = keyof SixMetricBreakdown;
@@ -505,7 +506,7 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, onNavigateToPag
           <p className="text-sm font-black text-sky-900 dark:text-sky-100">자료는 한 번 검토하고, 필요한 결과물로 이어서 작업합니다.</p>
           <p className="mt-1 text-xs leading-5 text-sky-800 dark:text-sky-200">여기는 익명 계도 요약입니다. 5단계 전파교육 제작·개인 보호 리포트·교육 환류는 각각 별도 검토와 출력 절차가 있으며 승인 상태나 첨부자료를 자동 복사하지 않습니다.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={()=>onNavigateToPage('education-return')} className="min-h-11 rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-bold text-sky-900 dark:bg-slate-800 dark:text-sky-100">교육 환류 전체 흐름</button>
+            <button type="button" onClick={()=>onNavigateToPage('education-return', 'education-feedback')} className="min-h-11 rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-bold text-sky-900 dark:bg-slate-800 dark:text-sky-100">교육 환류 전체 흐름</button>
             <button type="button" onClick={()=>onNavigateToPage('a4-education-material')} className="min-h-11 rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-bold text-sky-900 dark:bg-slate-800 dark:text-sky-100">5단계 A4 교육자료 제작</button>
             <button type="button" onClick={()=>onNavigateToPage('reports')} className="min-h-11 rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-bold text-sky-900 dark:bg-slate-800 dark:text-sky-100">관리자 안전 리포트</button>
           </div>

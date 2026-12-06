@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useState } from 'react';
+import type { ReportWorkspacePosition } from '../../config/psiNavigationTrail';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { Page, WorkerRecord } from '../../types';
 import { Spinner } from '../Spinner';
 
@@ -12,22 +13,31 @@ interface UnifiedEducationHubProps {
     workerRecords: WorkerRecord[];
     onNavigateToPage: (page: Page) => void;
     initialTab?: UnifiedEducationTab;
+    onPositionChange?: ReportWorkspacePosition<{ hub: 'education'; tab: UnifiedEducationTab }>;
 }
 
 export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
     workerRecords,
     onNavigateToPage,
+    onPositionChange,
     initialTab = 'a4',
 }) => {
     const [activeTab, setActiveTab] = useState<UnifiedEducationTab>(initialTab);
+    useEffect(() => { onPositionChange?.({ hub: 'education', tab: activeTab }); }, [activeTab, onPositionChange]);
+    const selectTab = (tab: UnifiedEducationTab) => {
+        if (tab === activeTab) return;
+        onPositionChange?.({ hub: 'education', tab }, true, { hub: 'education', tab: activeTab });
+        setActiveTab(tab);
+    };
+
 
     const handleHubNavigation = (page: Page) => {
         if (page === 'a4-education-material') {
-            setActiveTab('a4');
+            selectTab('a4');
             return;
         }
         if (page === 'admin-training') {
-            setActiveTab('qr');
+            selectTab('qr');
             return;
         }
         onNavigateToPage(page);
@@ -56,7 +66,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'a4'}
                             className={`psi-glass-tab ${activeTab === 'a4' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('a4')}
+                            onClick={() => selectTab('a4')}
                         >
                             1. 한 장 교육자료 (A4 · PPTX)
                         </button>
@@ -65,7 +75,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'qr'}
                             className={`psi-glass-tab ${activeTab === 'qr' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('qr')}
+                            onClick={() => selectTab('qr')}
                         >
                             2. QR · 다국어 전파
                         </button>
@@ -74,7 +84,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                             role="tab"
                             aria-selected={activeTab === 'return'}
                             className={`psi-glass-tab ${activeTab === 'return' ? 'is-active' : ''}`}
-                            onClick={() => setActiveTab('return')}
+                            onClick={() => selectTab('return')}
                         >
                             3. 환류 · 서명 현황
                         </button>
@@ -94,7 +104,7 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
                     {activeTab === 'a4' && (
                         <A4EducationMaterial
                             workerRecords={workerRecords}
-                            onOpenTraining={() => setActiveTab('qr')}
+                            onOpenTraining={() => selectTab('qr')}
                         />
                     )}
                     {activeTab === 'qr' && <AdminTraining />}
