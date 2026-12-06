@@ -1,5 +1,5 @@
 import '../styles.css';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import TenantWorkersPanel from '../components/TenantWorkersPanel';
 import TenantTrainingDraftsPanel from '../components/TenantTrainingDraftsPanel';
@@ -14,6 +14,11 @@ export default function TenantAccess() {
     const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
     const clientRef = useRef<SupabaseClient | null>(null);
     const generation = useRef(0);
+    const exitGuard = useRef<(() => boolean) | null>(null);
+    const registerExitGuard = useCallback((guard: () => boolean) => {
+        exitGuard.current = guard;
+        return () => { if (exitGuard.current === guard) exitGuard.current = null; };
+    }, []);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -55,6 +60,7 @@ export default function TenantAccess() {
     };
 
     const signOut = async () => {
+        if (handoffOnly && exitGuard.current && !exitGuard.current()) return;
         generation.current += 1;
         setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false);
         await clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
@@ -84,6 +90,7 @@ export default function TenantAccess() {
     };
 
     const selectTenant = async (membership: Membership) => {
+        if (handoffOnly && (selected?.tenantId === membership.tenant_id || (exitGuard.current && !exitGuard.current()))) return;
         const ticket = ++generation.current;
         setBusy(true); setSelected(null); setError('');
         try {
@@ -119,9 +126,9 @@ export default function TenantAccess() {
             </div>}
             {selected && <div role="status" className="mt-6 rounded-lg bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
                 <p className="font-bold">{selected.name} · {roleNames[selected.role]}</p>
-                <p>{handoffOnly ? '업무함은 기업 계정에 실제로 배정된 역할과 현장만 표시합니다.' : '현재 기업의 조치 기록·근로자 명단·교육 초안을 확인합니다.'} 기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.</p>
+                <p>{handoffOnly ? '업무함은 기업 계정에 실제로 배정된 역할과 현장만 표시합니다.' : '현재 기업의 조치 기록·근로자 명단·교육 초안을 확인합니다.'} {handoffOnly ? '작성 중 기업을 바꾸거나 로그아웃하면 먼저 확인합니다. 나가기로 선택하면 열린 기록과 입력이 지워집니다.' : '기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.'}</p>
             </div>}
-            {selected && handoffOnly && <TenantRoleHandoffPanel key={`${selected.userId}:${selected.tenantId}`} companyRole={selected.role}
+            {selected && handoffOnly && <TenantRoleHandoffPanel key={`${selected.userId}:${selected.tenantId}`} companyRole={selected.role} registerExitGuard={registerExitGuard}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {selected && !handoffOnly && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}

@@ -6,7 +6,7 @@ type Site={id:string;name:string;role:'field'|'hq'|'executive'};
 type Entry={id:string;title:string;category:string;priority:string;state:string;due_on:string;revision:number};
 type Event={revision:number;action:string;state:string;note:string;recorded_at:string;media:string|null};
 type Report=Omit<Entry,'id'|'title'|'revision'>&{reported_at:string};
-type Props={companyRole:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(cause:TenantWorkspaceRequestError)=>void};
+type Props={companyRole:string;registerExitGuard:(guard:()=>boolean)=>()=>void;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(cause:TenantWorkspaceRequestError)=>void};
 const roles={field:'현장 관리자',hq:'본사 관리자',executive:'경영진'};
 const states:Record<string,string>={submitted:'본사 확인 대기',returned:'보완 요청',confirmed:'본사 확인 · 재점검 대기',recheck_pending:'재점검 확인 대기',rechecked:'재점검 확인'};
 const categories:Record<string,string>={risk:'위험성평가',action:'개선 조치',education:'교육',periodic:'정기 점검'};
@@ -69,7 +69,7 @@ function getBase64(file:File):Promise<string> {
  });
 }
 
-const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLost}) => {
+const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,request,onAccessLost}) => {
  const [sites,setSites]=useState<Site[]>([]);
  const [site,setSite]=useState<Site|null>(null);
  const [entries,setEntries]=useState<Entry[]>([]);
@@ -186,9 +186,14 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
    window.addEventListener('beforeunload',warn);
    return ()=>window.removeEventListener('beforeunload',warn);
  },[dirty]);
- const allowLeave=()=>!dirty||window.confirm(retryNew||recovery?.kind==='uncertain'
+ const uncertainWrite=retryNew||recovery?.kind==='uncertain';
+ const allowLeave=()=>!dirty||window.confirm(uncertainWrite
    ?'저장 결과가 확인되지 않았습니다. 나가면 화면에 남은 입력이 지워집니다. 나갈까요?'
    :'아직 제출하지 않은 입력이 있습니다. 이 화면을 나갈까요?');
+ useLayoutEffect(()=>registerExitGuard(()=>{
+   if(saving||uncertainWrite)return window.confirm('서버 저장 여부를 아직 확인하지 못했습니다. 나가면 이 화면의 작성 내용과 첨부를 복원할 수 없습니다. 그래도 나갈까요?');
+   return !dirty||window.confirm('아직 제출하지 않은 작성 내용과 첨부가 있습니다. 나가면 복원할 수 없습니다. 그래도 나갈까요?');
+ }),[registerExitGuard,dirty,saving,uncertainWrite]);
  const rememberList=(key:string)=>{listOrigin.current={key,y:window.scrollY};};
  const returnToList=()=>{if(!busy&&allowLeave()){needsRestore.current=true;resetForm();setError('');}};
  useLayoutEffect(()=>{
@@ -295,6 +300,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
        title:detail?.title||title.trim(),category:detail?.category||category,
        priority:detail?.priority||priority,due_on:detail?.due_on||dueOn,
      };
+     setSaving(false);
      setReceipt({siteId:site.id,role:site.role,action,entry});
      needsReceiptFocus.current=true;
      resetForm();

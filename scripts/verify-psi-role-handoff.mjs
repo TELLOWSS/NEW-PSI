@@ -7,7 +7,7 @@ import { preview } from 'vite';
 const origin='http://127.0.0.1:4249';
 const fakeAuth='https://handoff-identity.example.invalid';
 const id=n=>'e9180000-0000-4000-8000-'+String(n).padStart(12,'0');
-const [tenant,siteId,fieldId,hqId,ceoId,secondSite]=[1,2,3,4,5,6].map(id);
+const [tenant,siteId,fieldId,hqId,ceoId,secondSite,secondTenant]=[1,2,3,4,5,6,7].map(id);
 const personas=[
  {name:'field',id:fieldId,role:'reviewer',assignment:'field',label:'현장 관리자'},
  {name:'hq',id:hqId,role:'admin',assignment:'hq',label:'본사 관리자'},
@@ -19,14 +19,14 @@ const db=new PGlite();
 const server=await preview({build:{outDir:process.env.PSI_HANDOFF_DIST||'dist'},preview:{host:'127.0.0.1',port:4249,strictPort:true}});
 const browser=await chromium.launch({headless:true});
 let serial=Promise.resolve();
-async function transport(user,method,path,body) {
+async function transport(user,method,path,body,scope=tenant) {
  const run=serial.then(async()=>{
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user.id]);
   try{
    const [fn,args]=method==='GET'?
-    ['psi_role_handoff_read',[tenant,path.searchParams.get('site'),path.searchParams.get('id'),path.searchParams.get('revision')]]:
-    ['psi_role_handoff_write',[tenant,body.site,body.id,body.revision,body.action,body.note,body.category??null,body.priority??null,body.title??null,body.dueOn??null,body.media??null,body.base64??null]];
+    ['psi_role_handoff_read',[scope,path.searchParams.get('site'),path.searchParams.get('id'),path.searchParams.get('revision')]]:
+    ['psi_role_handoff_write',[scope,body.site,body.id,body.revision,body.action,body.note,body.category??null,body.priority??null,body.title??null,body.dueOn??null,body.media??null,body.base64??null]];
    const output=await db.query('select public.'+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args);
    return {ok:true,result:output.rows[0].result};
   }finally{await db.exec('reset role');}
@@ -56,14 +56,15 @@ async function signIn(user,mobile){
   if(path.pathname==='/api/saas/access'){
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(path.searchParams.get('resource')==='role-handoff'){
-    assert.equal(req.headers()['x-psi-tenant-id'],tenant);
+    const scope=req.headers()['x-psi-tenant-id'];
+    assert.ok(scope===tenant||(scope===secondTenant&&user.assignment==='field'));
     const body=req.method()==='POST'?req.postDataJSON():null;
     try{
      if(user.assignment==='hq'&&body?.action==='return'&&addConcurrentReport){
       addConcurrentReport=false;
       await transport(user,'POST',path,{...body,action:'report',note:'합성 동시 보고'});
      }
-     const result=await transport(user,req.method(),path,body);
+     const result=await transport(user,req.method(),path,body,scope);
      if(body?.action==='submit'&&loseFreshAck){loseFreshAck=false;return route.abort('connectionreset');}
      if(body?.action==='resubmit'&&loseResubmitAck){loseResubmitAck=false;return route.abort('connectionreset');}
      return await route.fulfill({json:result});
@@ -72,7 +73,11 @@ async function signIn(user,mobile){
      errors.push(e.message);return route.fulfill({status:403,json:{ok:false,message:'Denied in synthetic SQL'}});
     }
    }
-   return route.fulfill({json:req.headers()['x-psi-tenant-id']?{ok:true,userId:user.id,tenantId:tenant,role:user.role}:{ok:true,userId:user.id,memberships:[{tenant_id:tenant,role:user.role,psi_tenants:{name:'Synthetic Co'}}]}});
+   const selectedTenant=req.headers()['x-psi-tenant-id'];
+   const memberships=[{tenant_id:tenant,role:user.role,psi_tenants:{name:'Synthetic Co'}}];
+   if(user.assignment==='field')memberships.push({tenant_id:secondTenant,role:user.role,psi_tenants:{name:'Synthetic Alternate'}});
+   if(selectedTenant)assert.ok(memberships.some(m=>m.tenant_id===selectedTenant));
+   return route.fulfill({json:selectedTenant?{ok:true,userId:user.id,tenantId:selectedTenant,role:user.role}:{ok:true,userId:user.id,memberships}});
   }
   return route.continue();
  });
@@ -108,6 +113,8 @@ try{
   await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,siteId,u.id]);
   await db.query('insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,$4)',[tenant,siteId,u.id,u.assignment]);
  }
+ await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic Alternate')",[secondTenant]);
+ await db.query("insert into public.psi_tenant_memberships(tenant_id,user_id,role) values($1,$2,'reviewer')",[secondTenant,fieldId]);
  await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'합성 북부현장')",[tenant,secondSite]);
  await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,secondSite,hqId]);
  await db.query("insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,'hq')",[tenant,secondSite,hqId]);
@@ -128,6 +135,14 @@ try{
  await field.waitForFunction(()=>{const img=document.querySelector('img[alt="제출 전 사진 미리보기"]');return img?.naturalWidth>0&&img.src.startsWith('blob:');});
  assert.equal(await attachmentPreview.getByText('synthetic-preview.png',{exact:true}).count(),1);
  assert.equal(await getCase(),undefined,'preview makes no submission');
+ await field.getByRole('button',{name:/^Synthetic Co/}).click();
+ assert.equal(await attachmentInput.evaluate(n=>n.files[0]?.name),'synthetic-preview.png');
+ field.once('dialog',d=>{assert.match(d.message(),/작성 내용과 첨부/);return d.dismiss();});
+ await field.getByRole('button',{name:/^Synthetic Alternate/}).click();
+ field.once('dialog',d=>{assert.match(d.message(),/작성 내용과 첨부/);return d.dismiss();});
+ await field.getByRole('button',{name:'로그아웃',exact:true}).click();
+ assert.equal(await attachmentInput.evaluate(n=>n.files[0]?.name),'synthetic-preview.png');
+ assert.equal(await panel(field).getByLabel('내용 또는 확인 근거').inputValue(),'합성 최초 위험 근거');
  await attachmentPreview.getByRole('button',{name:'첨부 제거',exact:true}).click();
  assert.equal(await attachmentPreview.count(),0);
  assert.equal(await attachmentInput.inputValue(),'');
@@ -407,6 +422,17 @@ try{
  assert.equal(await unpublishedSummary.getByText('반영된 보고 없음',{exact:true}).count(),0);
  await executiveOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
  assert.equal(await executiveButton.evaluate(n=>n===document.activeElement),true);
+ await panel(field).getByRole('button',{name:'새 증빙 제출',exact:true}).click();
+ await panel(field).getByLabel('업무 제목').fill('합성 전환 전 미제출');
+ field.once('dialog',d=>{assert.match(d.message(),/복원할 수 없습니다/);return d.accept();});
+ await field.getByRole('button',{name:/^Synthetic Alternate/}).click();
+ await panel(field).getByRole('heading',{name:'운영 업무함은 열렸지만 내 배정이 없습니다'}).waitFor();
+ assert.equal(await panel(field).getByLabel('업무 제목').count(),0);
+ await field.getByRole('button',{name:/^Synthetic Co/}).click();
+ await panel(field).getByRole('button',{name:/합성 현장 · 현장 관리자/}).click();
+ await panel(field).getByRole('button',{name:'새 증빙 제출',exact:true}).click();
+ assert.equal(await panel(field).getByLabel('업무 제목').inputValue(),'');
+ await back(field).click();
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
