@@ -41,6 +41,8 @@ const nextStep:Record<string,{role:'field'|'hq'|null;label:string;description:st
 };
 const historyMatches=(event:Event,mode:HistoryFilter)=>mode==='all'||(mode==='files'&&Boolean(event.media))||
  (mode==='corrections'&&['return','resubmit'].includes(event.action));
+type SiteQueue={site:Site;counts:{todo:number;overdue:number;high:number}|null;truncated:boolean};
+const HQ_OVERVIEW_LIMIT=20;
 type ListPreferences={role:Site['role'];filter:Filter;query:string};
 const flatSearch=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 type SaveReceipt={siteId:string;role:Site['role'];action:string;entry:Entry};
@@ -86,6 +88,18 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const [filter,setFilter]=useState<Filter>('all');
  const [siteQuery,setSiteQuery]=useState('');
  const [siteLimit,setSiteLimit]=useState(8);
+ const [overviewOpen,setOverviewOpen]=useState(false);
+ const [overviewLoading,setOverviewLoading]=useState(false);
+ const [overviewRows,setOverviewRows]=useState<SiteQueue[]>([]);
+ const [overviewStamp,setOverviewStamp]=useState('');
+ const overviewController=useRef<AbortController|null>(null);
+ const overviewHeading=useRef<HTMLHeadingElement>(null);
+ const overviewTrigger=useRef<HTMLButtonElement>(null);
+ const restoreOverviewFocus=useRef(false);
+ useLayoutEffect(()=>{
+   if(overviewOpen)overviewHeading.current?.focus();
+   else if(restoreOverviewFocus.current){restoreOverviewFocus.current=false;overviewTrigger.current?.focus();}
+ },[overviewOpen]);
  const preferencesBySite=useRef(new Map<string,ListPreferences>());
  const [query,setQuery]=useState('');
  const [unavailable,setUnavailable]=useState(false);
@@ -125,12 +139,16 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const alive=useRef(true);
  const call=async (query?:Record<string,string>,body?:unknown,signal?:AbortSignal) =>
    (await requestRef.current({resource:'role-handoff',query,body,method:body?'POST':'GET',signal})).result;
+ const closeOverview=()=>{
+   overviewController.current?.abort();overviewController.current=null;
+   setOverviewOpen(false);setOverviewLoading(false);setOverviewRows([]);setOverviewStamp('');
+ };
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
-     if(e.code==='HANDOFF_NOT_READY'){preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
-     if(e.status===401||e.code==='TENANT_FORBIDDEN'){accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
+     if(e.code==='HANDOFF_NOT_READY'){closeOverview();preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
+     if(e.status===401||e.code==='TENANT_FORBIDDEN'){closeOverview();accessRef.current(e);return;}
+     if(e.code==='HANDOFF_FORBIDDEN'){closeOverview();preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
@@ -148,7 +166,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
        setSites(data.sites);setAssignmentsRead(true);
      })
      .catch(e=>{if(!c.signal.aborted){setSitesFailed(true);reportError(e);}}).finally(()=>{if(!c.signal.aborted)setBusy(false);});
-   return ()=>{alive.current=false;c.abort();writeController.current?.abort();};
+   return ()=>{alive.current=false;c.abort();writeController.current?.abort();overviewController.current?.abort();};
  },[retry]);
  const resetForm=()=>{setHistoryFilter('all');setReportReview(null);setRecovery(null);setRetryNew(false);setFresh(false);setDetail(null);setHistory([]);setAction('');setNote('');setTitle('');setFile(null);nonce.current='';setDueOn('');setCategory('risk');setPriority('normal');};
  const dirty=Boolean(note.trim()||file||title.trim()||(fresh&&(dueOn||category!=='risk'||priority!=='normal')));
@@ -189,14 +207,16 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
    if(d.role!==s.role) {throw new TenantWorkspaceRequestError('역할이 변경됐습니다. 현장을 다시 선택하세요.',403,'HANDOFF_FORBIDDEN');}
    setEntries(d.cases||[]);setReports(d.reports||[]);setSite(s);
  };
- const openSite=async(s:Site)=>{
+ const openSite=async(s:Site,jump?:Filter)=>{
    if(busy||!allowLeave())return;
+   closeOverview();
    if(s.id!==site?.id||s.role!==site?.role){
      if(site)preferencesBySite.current.set(site.id,{role:site.role,filter,query});
      const previous=preferencesBySite.current.get(s.id);
      const saved=previous?.role===s.role?previous:null;
      setReceipt(null);setFilter(saved?.filter||'all');setQuery(saved?.query||'');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);
    }
+   if(jump){setFilter(jump);setQuery('');}
    resetForm();setMessage('');setError('');setBusy(true);
    try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
@@ -314,6 +334,49 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  };
 
 
+ const hqSites=sites.filter(s=>s.role==='hq');
+ const showOverview=async()=>{
+   if(busy||overviewController.current||!assignmentsRead||!hqSites.length)return;
+   const controller=new AbortController();
+   overviewController.current=controller;
+   setError('');setMessage('');setOverviewOpen(true);setOverviewLoading(true);setOverviewRows([]);setOverviewStamp('');
+   const candidates=hqSites.slice(0,HQ_OVERVIEW_LIMIT);
+   const day=seoulDay();
+   const rows:SiteQueue[]=[];
+   try{
+     for(let i=0;i<candidates.length&&!controller.signal.aborted;i+=4){
+       const group=await Promise.all(candidates.slice(i,i+4).map(async(s):Promise<SiteQueue>=>{
+         try{
+           const data=await call({site:s.id},undefined,controller.signal);
+           if(data?.role!=='hq'){
+             if(typeof data?.role==='string')throw new TenantWorkspaceRequestError('배정이 달라졌습니다. 현장을 다시 불러와 주세요.',403,'HANDOFF_FORBIDDEN');
+             throw new Error('현장 조회 응답을 확인하지 못했습니다.');
+           }
+           if(!Array.isArray(data.cases))throw new Error('업무 목록을 확인하지 못했습니다.');
+           const recent:Entry[]=data.cases.slice(0,100);
+           if(recent.some(row=>!row||!Object.prototype.hasOwnProperty.call(states,row.state)||!/^\d{4}-\d{2}-\d{2}$/.test(row.due_on)||!['normal','high'].includes(row.priority)))
+             throw new Error('현장 집계를 확인하지 못했습니다.');
+           return {site:s,truncated:data.cases.length>100,counts:{
+             todo:recent.filter(row=>needsAttention('hq',row.state)).length,
+             overdue:recent.filter(row=>row.state!=='rechecked'&&row.due_on<day).length,
+             high:recent.filter(row=>row.state!=='rechecked'&&row.priority==='high').length,
+           }};
+         }catch(e){
+           if(!controller.signal.aborted&&alive.current&&e instanceof TenantWorkspaceRequestError&&
+             (e.status===401||['TENANT_FORBIDDEN','HANDOFF_FORBIDDEN','HANDOFF_NOT_READY'].includes(e.code)))reportError(e);
+           return {site:s,counts:null,truncated:false};
+         }
+       }));
+       if(!controller.signal.aborted)rows.push(...group);
+     }
+     if(!controller.signal.aborted&&alive.current){setOverviewRows(rows);setOverviewStamp(new Date().toISOString());}
+   }finally{
+     if(overviewController.current===controller){
+       overviewController.current=null;
+       if(alive.current)setOverviewLoading(false);
+     }
+   }
+ };
  const role=site?.role;
  const editing=Boolean(detail||fresh);
  const listReceipt=!editing&&receipt&&site?.id===receipt.siteId&&site.role===receipt.role?receipt:null;
@@ -401,7 +464,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      <p className="text-sm text-amber-950">현재 운영판에서는 역할별 증빙을 조회하거나 제출할 수 없습니다. 운영 관리자에게 활성화 여부를 확인해 주세요.</p>
      <button type="button" className={secondary} disabled={busy} onClick={()=>setRetry(n=>n+1)}>다시 확인</button>
    </div>:<>
-   {!editing&&sites.length>0&&<fieldset disabled={busy} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
+   {!editing&&!overviewOpen&&hqSites.length>1&&<button ref={overviewTrigger} type="button" className={button} disabled={busy}
+     onClick={()=>void showOverview()}>본사 현장별 요약 보기</button>}
+   {!editing&&!overviewOpen&&sites.length>0&&<fieldset disabled={busy} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
      {sites.length>1&&<div className="flex flex-wrap items-end gap-2">
        <label className="min-w-0 flex-1 text-sm font-semibold">현장 찾기
          <input type="search" value={siteQuery} onChange={e=>{setSiteQuery(e.target.value);setSiteLimit(8);}}
@@ -427,11 +492,38 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      <p>운영 관리자에게 이 계정의 현장과 역할 배정을 요청하세요.</p>
      <button type="button" className={secondary} onClick={()=>setRetry(n=>n+1)}>배정 다시 확인</button>
    </div>}
-   {sites.length>0&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
+   {sites.length>0&&!overviewOpen&&!site&&!error&&!busy&&<p className="text-sm text-slate-700">업무를 확인할 현장을 선택하세요.</p>}
    {error&&!action&&<div className="space-y-2"><p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-950">{error}</p>
      {sitesFailed&&!site&&<button type="button" disabled={busy} className={secondary} onClick={()=>setRetry(n=>n+1)}>현장 다시 불러오기</button>}</div>}
    {message&&<p role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-bold text-teal-950">{message}</p>}
-   {site&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
+   {overviewOpen&&<section aria-label="본사 현장별 업무 요약" className="space-y-3 rounded-2xl border border-teal-200 bg-white p-3 sm:p-4">
+     <div className="flex flex-wrap items-start justify-between gap-2">
+       <h3 tabIndex={-1} ref={overviewHeading} className="font-bold text-teal-950">본사 현장별 업무 요약</h3>
+       <button type="button" className={secondary} onClick={()=>{restoreOverviewFocus.current=true;closeOverview();}}>← 현장 선택으로</button>
+     </div>
+     <p className="text-sm text-slate-700">본사 관리자 역할로 배정받은 현장을 확인합니다. 집계는 현장별 최근 100건, 한국시간 기준이며 전체 이행률이 아닙니다.</p>
+     {hqSites.length>HQ_OVERVIEW_LIMIT&&<p className="text-sm text-slate-700">목록 앞 {HQ_OVERVIEW_LIMIT}곳만 요약합니다. 나머지는 현장별로 열어 확인해 주세요.</p>}
+     {overviewLoading?<p role="status">현장별 목록을 확인하는 중…</p>:<>
+       {overviewStamp&&<p className="text-xs text-slate-700">조회 완료 {seoulTime(overviewStamp)} · 다시 조회하기 전까지 새 상태는 반영되지 않습니다.</p>}
+       <button type="button" className={secondary} onClick={()=>void showOverview()}>요약 다시 조회</button>
+       <ul className="grid gap-3 sm:grid-cols-2">
+         {overviewRows.slice().sort((a,b)=>Number(Boolean(b.counts))-Number(Boolean(a.counts))||
+           (b.counts?.overdue||0)-(a.counts?.overdue||0)||(b.counts?.todo||0)-(a.counts?.todo||0)).map(row=><li key={row.site.id}
+           className="min-w-0 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+           <section aria-label={row.site.name+' 업무 요약'}>
+             <h4 className="mb-2 break-words font-bold">{row.site.name}</h4>
+             {row.counts?<div className="flex flex-wrap gap-2">
+               <button type="button" className={secondary} onClick={()=>void openSite(row.site,'todo')}>본사 검토 대기 {row.counts.todo}건</button>
+               <button type="button" className={secondary} onClick={()=>void openSite(row.site,'overdue')}>기한 지남 {row.counts.overdue}건</button>
+               <button type="button" className={secondary} onClick={()=>void openSite(row.site,'high')}>고위험 미확인 {row.counts.high}건</button>
+               {row.truncated&&<p className="w-full text-xs text-slate-700">이 현장은 최근 100건만 집계했습니다.</p>}
+             </div>:<p className="text-sm font-semibold text-amber-950">조회 실패 · 건수를 확인하지 못했습니다.</p>}
+           </section>
+         </li>)}
+       </ul>
+     </>}
+   </section>}
+   {site&&!overviewOpen&&<section aria-label="현장 업무" className="min-w-0 space-y-4">
      {editing&&<button type="button" className={secondary} disabled={busy} onClick={returnToList}>← 업무 목록으로</button>}
      <div>
        <h3 tabIndex={-1} ref={listHeading} className="break-words text-sm font-bold text-teal-900">{site.name} · {roles[site.role]}</h3>

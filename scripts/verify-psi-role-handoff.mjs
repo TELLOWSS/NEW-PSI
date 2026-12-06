@@ -329,6 +329,33 @@ try{
  await panel(hq).getByRole('button',{name:/합성 북부현장 · 본사 관리자/}).click();
  await panel(hq).getByText('아직 접수된 증빙이 없습니다.',{exact:true}).waitFor();
  assert.equal(await panel(hq).getByRole('button',{name:/7일 내 기한.*0건/}).getAttribute('aria-pressed'),'true');
+ const hqOverviewButton=panel(hq).getByRole('button',{name:'본사 현장별 요약 보기',exact:true});
+ const hqOverview=panel(hq).getByRole('region',{name:'본사 현장별 업무 요약',exact:true});
+ const siteOneSummary=hqOverview.getByRole('region',{name:'합성 현장 업무 요약',exact:true});
+ const siteTwoSummary=hqOverview.getByRole('region',{name:'합성 북부현장 업무 요약',exact:true});
+ assert.equal(await panel(field).getByRole('button',{name:'본사 현장별 요약 보기',exact:true}).count(),0);
+ assert.equal(await panel(ceo).getByRole('button',{name:'본사 현장별 요약 보기',exact:true}).count(),0);
+ await hqOverviewButton.click();
+ assert.equal(await hqOverview.getByRole('heading',{name:'본사 현장별 업무 요약',exact:true}).evaluate(n=>n===document.activeElement),true);
+ await siteOneSummary.getByRole('button',{name:'본사 검토 대기 4건',exact:true}).waitFor();
+ await siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true}).waitFor();
+ await siteTwoSummary.getByRole('button',{name:'본사 검토 대기 0건',exact:true}).waitFor();
+ assert.equal(await hqOverview.getByText('합성 기한 초과',{exact:true}).count(),0);
+ assert.equal(await hqOverview.getByText('합성 보완 안내',{exact:true}).count(),0);
+ await siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true}).click();
+ await panel(hq).getByRole('button',{name:/합성 오늘 기한.*기한 지남/}).waitFor();
+ assert.equal(await workSearch.inputValue(),'');
+ assert.equal(await panel(hq).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/기한 지남.*2건/}).getAttribute('aria-pressed'),'true');
+ const failSiteRead=url=>url.pathname==='/api/saas/access'&&url.searchParams.get('resource')==='role-handoff'&&url.searchParams.get('site')===secondSite&&!url.searchParams.get('id');
+ const failSite=route=>route.fulfill({status:503,json:{ok:false,code:'HANDOFF_UNAVAILABLE',message:'Synthetic outage'}});
+ await hq.route(failSiteRead,failSite);
+ await hqOverviewButton.click();
+ await siteOneSummary.getByRole('button',{name:'기한 지남 2건',exact:true}).waitFor();
+ await siteTwoSummary.getByText('조회 실패 · 건수를 확인하지 못했습니다.',{exact:true}).waitFor();
+ assert.equal(await siteTwoSummary.getByRole('button').count(),0);
+ await hqOverview.getByRole('button',{name:'← 현장 선택으로',exact:true}).click();
+ assert.equal(await hqOverviewButton.evaluate(n=>n===document.activeElement),true);
+ await hq.unroute(failSiteRead,failSite);
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
