@@ -41,6 +41,8 @@ const nextStep:Record<string,{role:'field'|'hq'|null;label:string;description:st
 };
 const historyMatches=(event:Event,mode:HistoryFilter)=>mode==='all'||(mode==='files'&&Boolean(event.media))||
  (mode==='corrections'&&['return','resubmit'].includes(event.action));
+type ListPreferences={role:Site['role'];filter:Filter;query:string};
+const flatSearch=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 type SaveReceipt={siteId:string;role:Site['role'];action:string;entry:Entry};
 type Recovery={kind:'conflict'|'uncertain';previous:number;latest?:number};
 const shiftCalendarDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
@@ -82,6 +84,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
  const [filter,setFilter]=useState<Filter>('all');
+ const [siteQuery,setSiteQuery]=useState('');
+ const [siteLimit,setSiteLimit]=useState(8);
+ const preferencesBySite=useRef(new Map<string,ListPreferences>());
  const [query,setQuery]=useState('');
  const [unavailable,setUnavailable]=useState(false);
  const [sitesFailed,setSitesFailed]=useState(false);
@@ -123,9 +128,9 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  const reportError=(e:unknown)=>{
    if(e instanceof TenantWorkspaceRequestError){
      if(e.code==='REQUEST_CANCELLED')return;
-     if(e.code==='HANDOFF_NOT_READY'){setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
+     if(e.code==='HANDOFF_NOT_READY'){preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setUnavailable(true);setSites([]);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();return;}
      if(e.status===401||e.code==='TENANT_FORBIDDEN'){accessRef.current(e);return;}
-     if(e.code==='HANDOFF_FORBIDDEN'){setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
+     if(e.code==='HANDOFF_FORBIDDEN'){preferencesBySite.current.clear();setSiteQuery('');setSiteLimit(8);setReceipt(null);setAssignmentsRead(false);setSites([]);setSitesFailed(true);setSite(null);setDetail(null);setHistory([]);setEntries([]);setReports([]);resetForm();}
    }
    if(alive.current)setError(e instanceof Error?e.message:'요청하지 못했습니다.');
  };
@@ -186,7 +191,12 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
  };
  const openSite=async(s:Site)=>{
    if(busy||!allowLeave())return;
-   if(s.id!==site?.id){setReceipt(null);setFilter('all');setQuery('');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);}
+   if(s.id!==site?.id||s.role!==site?.role){
+     if(site)preferencesBySite.current.set(site.id,{role:site.role,filter,query});
+     const previous=preferencesBySite.current.get(s.id);
+     const saved=previous?.role===s.role?previous:null;
+     setReceipt(null);setFilter(saved?.filter||'all');setQuery(saved?.query||'');listOrigin.current=null;setSite(null);setEntries([]);setReports([]);
+   }
    resetForm();setMessage('');setError('');setBusy(true);
    try{await load(s);}catch(e){reportError(e);}finally{if(alive.current)setBusy(false);}
  };
@@ -337,8 +347,8 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
    [{id:'all',label:'전체'},{id:'todo',label:role==='field'?'현장 처리 대기':'본사 검토 대기'},
     {id:'overdue',label:'기한 지남'},{id:'dueSoon',label:'7일 내 기한'},
     {id:'high',label:'고위험 미확인'},{id:'done',label:'재점검 확인'}];
- const plain=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
- const matches=visibleEntries.filter(row=>isMatch(row,filter)&&plain(row.title+' '+categoryLabel(row.category)).includes(plain(query)));
+ const matchingSites=sites.filter(s=>flatSearch(s.name).includes(flatSearch(siteQuery)));
+ const matches=visibleEntries.filter(row=>isMatch(row,filter)&&flatSearch(row.title+' '+categoryLabel(row.category)).includes(flatSearch(query)));
  const rank=(row:Entry)=>Number(Boolean(role&&role!=='executive'&&needsAttention(role,row.state)))*4+
    Number(row.state!=='rechecked')*2+Number(row.priority==='high');
  const ranked=matches.slice().sort((a,b)=>rank(b)-rank(a)||a.due_on.localeCompare(b.due_on));
@@ -391,9 +401,25 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,request,onAccessLo
      <p className="text-sm text-amber-950">현재 운영판에서는 역할별 증빙을 조회하거나 제출할 수 없습니다. 운영 관리자에게 활성화 여부를 확인해 주세요.</p>
      <button type="button" className={secondary} disabled={busy} onClick={()=>setRetry(n=>n+1)}>다시 확인</button>
    </div>:<>
-   {!editing&&sites.length>0&&<fieldset disabled={busy} className="flex min-w-0 flex-wrap gap-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
-     {sites.map(s=><button key={s.id} type="button" className={secondary+' max-w-full break-words '+(site?.id===s.id?'border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
-       aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}
+   {!editing&&sites.length>0&&<fieldset disabled={busy} className="min-w-0 space-y-2"><legend className="mb-2 text-sm font-bold">배정된 현장</legend>
+     {sites.length>1&&<div className="flex flex-wrap items-end gap-2">
+       <label className="min-w-0 flex-1 text-sm font-semibold">현장 찾기
+         <input type="search" value={siteQuery} onChange={e=>{setSiteQuery(e.target.value);setSiteLimit(8);}}
+           placeholder="배정된 현장 이름" className={control+' mt-1 font-normal'} />
+       </label>
+       {siteQuery&&<button type="button" className={secondary} onClick={()=>{setSiteQuery('');setSiteLimit(8);}}>현장 검색 지우기</button>}
+     </div>}
+     {Boolean(siteQuery)&&<p role="status" className="text-sm text-slate-700">
+       검색 결과 {matchingSites.length}개 현장{site&&!matchingSites.some(s=>s.id===site.id)?' · 현재 현장은 변경되지 않았습니다.':''}
+     </p>}
+     <div className="flex min-w-0 flex-wrap gap-2">
+       {matchingSites.slice(0,siteLimit).map(s=><button key={s.id} type="button" className={secondary+' max-w-full break-words '+(site?.id===s.id?'border-teal-700 bg-teal-50 ring-1 ring-inset ring-teal-700':'')}
+         aria-pressed={site?.id===s.id} onClick={()=>void openSite(s)}>{s.name} · {roles[s.role]}</button>)}
+     </div>
+     {matchingSites.length===0&&<p className="rounded-xl bg-white p-3 text-sm">배정된 현장 중 검색어와 일치하는 곳이 없습니다.</p>}
+     {matchingSites.length>siteLimit&&<button type="button" className={secondary} onClick={()=>setSiteLimit(n=>n+8)}>
+       현장 더 보기 ({siteLimit}/{matchingSites.length})
+     </button>}
    </fieldset>}
    {busy&&<p role="status" className="text-sm text-slate-700">{saving?'서버에 저장하는 중…':'서버 확인 중…'}</p>}
    {assignmentsRead&&!sites.length&&!error&&!busy&&<div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm">

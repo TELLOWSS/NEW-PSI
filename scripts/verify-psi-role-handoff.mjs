@@ -7,7 +7,7 @@ import { preview } from 'vite';
 const origin='http://127.0.0.1:4249';
 const fakeAuth='https://handoff-identity.example.invalid';
 const id=n=>'e9180000-0000-4000-8000-'+String(n).padStart(12,'0');
-const [tenant,siteId,fieldId,hqId,ceoId]=[1,2,3,4,5].map(id);
+const [tenant,siteId,fieldId,hqId,ceoId,secondSite]=[1,2,3,4,5,6].map(id);
 const personas=[
  {name:'field',id:fieldId,role:'reviewer',assignment:'field',label:'현장 관리자'},
  {name:'hq',id:hqId,role:'admin',assignment:'hq',label:'본사 관리자'},
@@ -108,7 +108,12 @@ try{
   await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,siteId,u.id]);
   await db.query('insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,$4)',[tenant,siteId,u.id,u.assignment]);
  }
+ await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'합성 북부현장')",[tenant,secondSite]);
+ await db.query('insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)',[tenant,secondSite,hqId]);
+ await db.query("insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,'hq')",[tenant,secondSite,hqId]);
  const field=await signIn(personas[0],true),hq=await signIn(personas[1],false),ceo=await signIn(personas[2],false);
+ assert.equal(await panel(field).getByRole('searchbox',{name:'현장 찾기'}).count(),0);
+ assert.equal(await panel(ceo).getByRole('button',{name:/합성 북부현장/}).count(),0);
  await panel(ceo).getByText('보고에 반영된 결과가 없습니다.').waitFor();
  await panel(field).getByRole('button',{name:'새 증빙 제출'}).click();
  await panel(field).getByLabel('업무 제목').fill(title);
@@ -304,6 +309,26 @@ try{
  await hq.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await panel(hq).getByRole('button',{name:/기한 지남.*2건/}).waitFor();
  await panel(hq).getByRole('button',{name:/합성 오늘 기한.*기한 지남/}).waitFor();
+ const siteSearch=panel(hq).getByRole('searchbox',{name:'현장 찾기'});
+ const workSearch=panel(hq).getByRole('searchbox',{name:'업무 찾기'});
+ await workSearch.fill('기한 초과');
+ await panel(hq).getByText('조건에 맞는 업무 1건',{exact:true}).waitFor();
+ await siteSearch.fill('북부 현장');
+ await panel(hq).getByText(/현재 현장은 변경되지 않았습니다/).waitFor();
+ await panel(hq).getByRole('button',{name:/합성 북부현장 · 본사 관리자/}).click();
+ await panel(hq).getByRole('heading',{name:/합성 북부현장 · 본사 관리자/}).waitFor();
+ await panel(hq).getByText('아직 접수된 증빙이 없습니다.',{exact:true}).waitFor();
+ assert.equal(await panel(hq).getByRole('button',{name:/합성 기한 초과/}).count(),0);
+ assert.equal(await receiptRegion(hq).count(),0);
+ await panel(hq).getByRole('button',{name:/7일 내 기한.*0건/}).click();
+ await panel(hq).getByRole('button',{name:'현장 검색 지우기',exact:true}).click();
+ await refresh(hq,personas[1]);
+ await panel(hq).getByRole('button',{name:/합성 기한 초과/}).waitFor();
+ assert.equal(await workSearch.inputValue(),'기한 초과');
+ assert.equal(await panel(hq).getByRole('group',{name:'업무 목록 필터'}).getByRole('button',{name:/기한 지남.*2건/}).getAttribute('aria-pressed'),'true');
+ await panel(hq).getByRole('button',{name:/합성 북부현장 · 본사 관리자/}).click();
+ await panel(hq).getByText('아직 접수된 증빙이 없습니다.',{exact:true}).waitFor();
+ assert.equal(await panel(hq).getByRole('button',{name:/7일 내 기한.*0건/}).getAttribute('aria-pressed'),'true');
  assert.deepEqual(errors,[]);
  await field.route('**/api/saas/access?resource=role-handoff',route=>route.fulfill({
    status:503,json:{ok:false,code:'HANDOFF_NOT_READY',message:'not active'}
@@ -345,7 +370,7 @@ try{
  await panel(hq).getByText('배정된 현장 없음',{exact:true}).waitFor();
  readiness='assigned';
  await panel(hq).getByRole('button',{name:'배정 다시 확인',exact:true}).click();
- await panel(hq).getByText('1개 현장 조회됨',{exact:true}).waitFor();
+ await panel(hq).getByText('2개 현장 조회됨',{exact:true}).waitFor();
  await panel(hq).getByRole('button',{name:'합성 현장 · 본사 관리자',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
