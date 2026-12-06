@@ -106,7 +106,7 @@ const refresh=async(page,user)=>{await panel(page).getByRole('button',{name:new 
 try{
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;");
  await db.exec(await readFile('supabase/migrations/20260929000000_tenant_identity_foundation.sql','utf8'));
- for(const name of ['role_handoff_site_identity.sql','role_handoff.sql'])await db.exec(await readFile('supabase/releases/'+name,'utf8'));
+ for(const name of ['role_handoff_site_identity.sql','role_handoff.sql','role_handoff_recheck_return.sql'])await db.exec(await readFile('supabase/releases/'+name,'utf8'));
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic Co')",[tenant]);
  await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'합성 현장')",[tenant,siteId]);
  for(const u of personas){
@@ -282,6 +282,18 @@ try{
  await note(field,'합성 재점검 사진');await file(field);await submit(field,'재점검 증빙 제출');
  await refresh(hq,personas[1]);await select(hq);
  await nextRegion(hq).getByRole('heading',{name:'재점검 증빙 검토'}).waitFor();
+ await panel(hq).getByRole('button',{name:'보완 요청',exact:true}).click();
+ await note(hq,'합성 재점검 보완 요청');await submit(hq,'보완 요청');
+ await refresh(field,personas[0]);await select(field);
+ await fixRegion(field).getByText('합성 재점검 보완 요청',{exact:true}).waitFor();
+ await fixRegion(field).getByText('보완본을 올리면 본사 재점검 확인 단계로 돌아갑니다.',{exact:true}).waitFor();
+ await fixRegion(field).getByRole('button',{name:'보완본 제출',exact:true}).click();
+ await note(field,'합성 재점검 보완본');await file(field);await submit(field,'보완본 제출');
+ await receiptRegion(field).getByText(/저장 확인 시점: 재점검 확인 대기/).waitFor();
+ await refresh(hq,personas[1]);await select(hq);
+ await nextRegion(hq).getByRole('heading',{name:'재점검 증빙 검토'}).waitFor();
+ assert.equal(await panel(hq).getByRole('button',{name:'증빙 확인',exact:true}).count(),0);
+ await historyRegion(hq).getByText('합성 재점검 사진',{exact:true}).waitFor();
  await panel(hq).getByRole('button',{name:'재점검 확인',exact:true}).click();
  await note(hq,'합성 재점검 확인');await submit(hq,'재점검 확인');
  await refresh(ceo,personas[2]);

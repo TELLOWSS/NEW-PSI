@@ -433,6 +433,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
    (recovery.kind==='conflict'?recovery.latest>recovery.previous:recovery.latest===recovery.previous));
  const canChangeAction=!recovery||Boolean(recovery.kind==='conflict'&&recovery.latest!==undefined);
  const requestedFix=role==='field'&&detail?.state==='returned'?history.find(event=>event.action==='return'):undefined;
+ const previousStep=requestedFix?history.find(event=>event.revision<requestedFix.revision&&event.action!=='report'):undefined;
  const newestEvidence=role==='hq'&&detail?history.find(event=>event.media&&allowed.includes(event.media)):undefined;
  const handoffNext=detail?nextStep[detail.state]:undefined;
  const visibleHistory=history.filter(event=>historyMatches(event,historyFilter));
@@ -655,6 +656,7 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
          <button type="button" disabled={busy||!canChangeAction} aria-pressed={action==='resubmit'} aria-describedby={returnReasonId}
            className={button+' w-full sm:w-auto'} onClick={()=>selectAction('resubmit')}>보완본 제출</button>
          <p id={returnReasonId} className="whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{requestedFix.note}</p>
+         {previousStep?.state==='recheck_pending'&&<p className="text-sm">보완본을 올리면 본사 재점검 확인 단계로 돌아갑니다.</p>}
        </section>}
        {newestEvidence&&<section aria-label="본사 검토용 최근 원본" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
          <div className="min-w-0"><h5 className="font-bold">가장 최근에 제출된 원본</h5>

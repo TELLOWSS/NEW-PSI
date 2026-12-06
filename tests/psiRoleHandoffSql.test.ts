@@ -25,7 +25,7 @@ beforeAll(async()=>{
  db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  await db.exec(await readFile('supabase/migrations/20260929000000_tenant_identity_foundation.sql','utf-8'));
- for(const f of ['role_handoff_site_identity.sql','role_handoff.sql'])await db.exec(await readFile('supabase/releases/'+f,'utf-8'));
+ for(const f of ['role_handoff_site_identity.sql','role_handoff.sql','role_handoff_recheck_return.sql'])await db.exec(await readFile('supabase/releases/'+f,'utf-8'));
  await db.query('insert into auth.users values($1),($2),($3),($4),($5)',[field,hq,executive,fieldB,noAssignment]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
  await db.query("insert into public.psi_tenant_memberships(tenant_id,user_id,role) values($1,$3,'reviewer'),($1,$4,'admin'),($1,$5,'viewer'),($1,$6,'reviewer'),($1,$7,'owner'),($2,$6,'reviewer')",[tenant,other,field,hq,executive,fieldB,noAssignment]);
@@ -73,15 +73,26 @@ describe('Role-specific evidence handoff in a disposable PostgreSQL instance',()
   await who(field);
   expect(await step('submit_recheck',5)).toMatchObject({revision:6,state:'recheck_pending'});
   await who(hq);
-  expect(await step('confirm_recheck',6)).toMatchObject({revision:7,state:'rechecked'});
-  expect(await step('report',7)).toMatchObject({revision:8,state:'rechecked'});
+  expect(await step('report',6)).toMatchObject({revision:7,state:'recheck_pending'});
+  expect(await step('return',7)).toMatchObject({revision:8,state:'returned'});
+  expect(await step('report',8)).toMatchObject({revision:9,state:'returned'});
+  await who(field);
+  expect(await step('resubmit',9,{original:'/9j/AQM='})).toMatchObject({revision:10,state:'recheck_pending'});
+  expect((await read(site,caseId,6)).base64).toBe('/9j/AQI=');
+  expect((await read(site,caseId,10)).base64).toBe('/9j/AQM=');
+  const history=(await read(site,caseId)).history;
+  expect(history.slice(0,5).map((x:any)=>x.action)).toEqual(['resubmit','report','return','report','submit_recheck']);
+  await who(hq);
+  await expect(step('confirm',10)).rejects.toMatchObject({code:'23514'});
+  expect(await step('confirm_recheck',10)).toMatchObject({revision:11,state:'rechecked'});
+  expect(await step('report',11)).toMatchObject({revision:12,state:'rechecked'});
 
   await who(executive);
   const report=(await read()).reports;
   expect(report).toHaveLength(1);
   expect(Object.keys(report[0]).sort()).toEqual(['category','due_on','priority','reported_at','state']);
   expect(report[0].state).toBe('rechecked');
-  await expect(step('report',8)).rejects.toMatchObject({code:'42501'});
+  await expect(step('report',12)).rejects.toMatchObject({code:'42501'});
   await expect(read(site,caseId)).rejects.toMatchObject({code:'42501'});
   await who(fieldB);
   await expect(read(site,caseId,1)).rejects.toMatchObject({code:'42501'});
