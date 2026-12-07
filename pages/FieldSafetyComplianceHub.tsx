@@ -1935,7 +1935,7 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
         : 'risk-check';
 
     return (
-        <div className="psi-field-screen psi-compliance-precision mx-auto max-w-[1600px] space-y-5 p-4 sm:space-y-6 sm:p-6 xl:px-8 2xl:px-10">
+        <div className={`psi-field-screen psi-compliance-precision mx-auto max-w-[1600px] ${embeddedInHub ? 'space-y-3.5 p-0' : 'space-y-5 p-4 sm:space-y-6 sm:p-6 xl:px-8 2xl:px-10'}`}>
             <div className="psi-compliance-mobile-summary sm:hidden rounded-2xl border border-slate-800 bg-slate-950 px-4 py-4 text-white">
                 <div className="flex items-center justify-between gap-3">
                     <div>
@@ -1993,84 +1993,105 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
                 </label>
             </div>
 
-            {/* 헤더 */}
+            {/* 헤더 + 탭 통합 툴바 */}
             {embeddedInHub ? (
-                <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <h2 className="text-base font-black tracking-tight text-slate-900 dark:text-white">정기 이행점검 · 행동코칭</h2>
+                <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/80 bg-white/85 p-2 shadow-sm lg:flex-row lg:items-center lg:justify-between dark:border-slate-700 dark:bg-slate-900/80">
+                    <div className="psi-compliance-tabs grid flex-1 grid-cols-1 gap-1.5 rounded-xl bg-slate-100/90 p-1 sm:grid-cols-3 dark:bg-slate-800/80" role="tablist" aria-label="안전조치 업무 영역">
+                        {tabs.map(tab => (
+                            <button
+                                key={tab.id}
+                                id={`hub-tab-${tab.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === tab.id}
+                                aria-controls={`hub-panel-${tab.id}`}
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`relative flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-bold transition-all
+                                    ${activeTab === tab.id ? 'bg-white text-indigo-800 shadow-sm shadow-slate-300/50 dark:bg-slate-900 dark:text-indigo-200' : 'text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70'}`}>
+                                <span>{tab.icon}</span>
+                                <span className="hidden sm:inline">{tab.label}</span>
+                                <span className="sm:hidden">{tab.shortLabel}</span>
+                                {tab.badge !== undefined && (
+                                    <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-black text-white">{tab.badge}</span>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="hidden sm:flex items-center gap-2 shrink-0 px-1">
                         {onOpenUnifiedIssues && (
                             <button
                                 type="button"
                                 onClick={onOpenUnifiedIssues}
-                                className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                                className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-700/60 dark:bg-indigo-950/50 dark:text-indigo-200"
                             >
                                 📋 통합 지적·개선 대장 →
                             </button>
                         )}
+                        <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                            <span>평가 월</span>
+                            <input type="month" value={assessmentMonth} onChange={e => setAssessmentMonth(e.target.value)}
+                                className="min-h-9 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
+                        </label>
                     </div>
-                    <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                        <span>평가 월</span>
-                        <input type="month" value={assessmentMonth} onChange={e => setAssessmentMonth(e.target.value)}
-                            className="min-h-9 rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />
-                    </label>
                 </div>
             ) : (
-                <div className="psi-compliance-header hidden rounded-[28px] border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-indigo-50/70 p-4 shadow-[0_18px_45px_-28px_rgba(15,23,42,0.35)] sm:block sm:p-6">
-                    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-                        <div className="space-y-3">
-                            <div>
-                                <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-slate-900">정기 이행점검 · 행동코칭 허브</h1>
-                                <p className="mt-1 text-sm font-medium text-slate-700 sm:text-base">
-                                    위험성평가 이행점검 · 행동관찰코칭 · 통합 종합판정
-                                </p>
+                <>
+                    <div className="psi-compliance-header hidden rounded-[28px] border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-indigo-50/70 p-4 shadow-[0_18px_45px_-28px_rgba(15,23,42,0.35)] sm:block sm:p-6">
+                        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                            <div className="space-y-3">
+                                <div>
+                                    <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-slate-900">정기 이행점검 · 행동코칭 허브</h1>
+                                    <p className="mt-1 text-sm font-medium text-slate-700 sm:text-base">
+                                        위험성평가 이행점검 · 행동관찰코칭 · 통합 종합판정
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">위험성평가 이행</span>
+                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">행동관찰·코칭</span>
+                                    {onOpenUnifiedIssues ? (
+                                        <button
+                                            type="button"
+                                            onClick={onOpenUnifiedIssues}
+                                            className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
+                                        >
+                                            📋 통합 지적·개선 대장 (일원화) →
+                                        </button>
+                                    ) : (
+                                        <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">통합 지적·종합판정</span>
+                                    )}
+                                </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">위험성평가 이행</span>
-                                <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">행동관찰·코칭</span>
-                                {onOpenUnifiedIssues ? (
-                                    <button
-                                        type="button"
-                                        onClick={onOpenUnifiedIssues}
-                                        className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-800 hover:bg-indigo-100"
-                                    >
-                                        📋 통합 지적·개선 대장 (일원화) →
-                                    </button>
-                                ) : (
-                                    <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-600">통합 지적·종합판정</span>
-                                )}
+                            <div className="w-full max-w-xs rounded-2xl border border-white/80 bg-white/90 p-4 shadow-sm">
+                                <span className="text-sm font-semibold text-slate-700">평가 월</span>
+                                <input type="month" value={assessmentMonth} onChange={e => setAssessmentMonth(e.target.value)}
+                                    className={`${INPUT_CLASS} mt-2`} />
                             </div>
-                        </div>
-                        <div className="w-full max-w-xs rounded-2xl border border-white/80 bg-white/90 p-4 shadow-sm">
-                            <span className="text-sm font-semibold text-slate-700">평가 월</span>
-                            <input type="month" value={assessmentMonth} onChange={e => setAssessmentMonth(e.target.value)}
-                                className={`${INPUT_CLASS} mt-2`} />
                         </div>
                     </div>
-                </div>
-            )}
 
-            {/* 탭 네비게이션 (업무 전환을 최상단 헤더 바로 아래에 배치) */}
-            <div className="psi-compliance-tabs grid grid-cols-1 gap-2 rounded-2xl bg-slate-100/90 p-2 sm:grid-cols-3 dark:bg-slate-800/80" role="tablist" aria-label="안전조치 업무 영역">
-                {tabs.map(tab => (
-                    <button
-                        key={tab.id}
-                        id={`hub-tab-${tab.id}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTab === tab.id}
-                        aria-controls={`hub-panel-${tab.id}`}
-                        onClick={() => setActiveTab(tab.id)}
-                        className={`relative flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition-all
-                            ${activeTab === tab.id ? 'bg-white text-indigo-800 shadow-sm shadow-slate-300/50 dark:bg-slate-900 dark:text-indigo-200' : 'text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70'}`}>
-                        <span>{tab.icon}</span>
-                        <span className="hidden sm:inline">{tab.label}</span>
-                        <span className="sm:hidden">{tab.shortLabel}</span>
-                        {tab.badge !== undefined && (
-                            <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-black text-white">{tab.badge}</span>
-                        )}
-                    </button>
-                ))}
-            </div>
+                    <div className="psi-compliance-tabs grid grid-cols-1 gap-2 rounded-2xl bg-slate-100/90 p-2 sm:grid-cols-3 dark:bg-slate-800/80" role="tablist" aria-label="안전조치 업무 영역">
+                        {tabs.map(tab => (
+                            <button
+                                key={tab.id}
+                                id={`hub-tab-${tab.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === tab.id}
+                                aria-controls={`hub-panel-${tab.id}`}
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`relative flex min-h-[48px] min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition-all
+                                    ${activeTab === tab.id ? 'bg-white text-indigo-800 shadow-sm shadow-slate-300/50 dark:bg-slate-900 dark:text-indigo-200' : 'text-slate-700 hover:bg-white/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700/70'}`}>
+                                <span>{tab.icon}</span>
+                                <span className="hidden sm:inline">{tab.label}</span>
+                                <span className="sm:hidden">{tab.shortLabel}</span>
+                                {tab.badge !== undefined && (
+                                    <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-black text-white">{tab.badge}</span>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
 
             {embeddedInHub ? (
                 <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">

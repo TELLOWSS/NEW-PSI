@@ -192,7 +192,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                         />
                     )}
                     {activeTab === 'issues' && (
-                        <div className="space-y-4">
+                        <div className="space-y-3">
                             <div className="psi-issues-subview-bar no-print" data-psi-issues-subview="true">
                                 <div className="psi-issues-subview-tabs" role="tablist" aria-label="통합 지적·개선관제 세부 보기">
                                     <button

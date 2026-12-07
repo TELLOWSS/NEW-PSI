@@ -458,19 +458,35 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
     }, [newIssue.actionRequired, newIssue.description, newIssue.image, newIssue.location, newIssue.riskLevel, newIssue.type]);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
+            <input
+                ref={externalIssueInputRef}
+                type="file"
+                accept="image/*,.pdf,application/pdf"
+                onChange={handleExternalIssueUpload}
+                className="hidden"
+            />
+            <input
+                ref={issueImageInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleIssueImageChange}
+                className="hidden"
+            />
+
             {/* 🔴 즉시 조치 대상 고정 카드 (모바일 P0) */}
             {issueSummary.pendingCount > 0 && (
-                <div className="sticky top-0 z-30 rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-900/30 dark:to-amber-900/30 p-4 shadow-lg">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div>
-                            <p className="text-xs font-black uppercase tracking-[0.18em] text-orange-600 dark:text-orange-300">🔴 즉시 조치 대상</p>
-                            <p className="mt-1 text-sm font-black text-orange-800 dark:text-orange-100">
+                <div className="sticky top-0 z-30 rounded-2xl border border-orange-300 bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-900/30 dark:to-amber-900/30 p-3.5 shadow-lg">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                            <span className="text-xs font-black uppercase tracking-[0.14em] text-orange-600 dark:text-orange-300">🔴 즉시 조치 대상</span>
+                            <span className="text-sm font-black text-orange-800 dark:text-orange-100">
                                 검토 필요 {issueSummary.pendingCount}건
-                            </p>
-                            <p className="mt-0.5 text-xs font-medium text-orange-700 dark:text-orange-200">
-                                {issueSummary.inProgressCount}건 처리 중, {issueSummary.completedCount}건 완료
-                            </p>
+                            </span>
+                            <span className="text-xs font-medium text-orange-700 dark:text-orange-200">
+                                {issueSummary.inProgressCount}건 처리 중 · {issueSummary.completedCount}건 완료
+                            </span>
                         </div>
                         <button
                             type="button"
@@ -480,7 +496,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                     issueListSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                                 });
                             }}
-                            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm transition-colors flex-shrink-0"
+                            className="min-h-[38px] px-4 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs transition-colors flex-shrink-0"
                         >
                             조치 보기 →
                         </button>
@@ -488,281 +504,463 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                 </div>
             )}
 
-            {/* 컴팩트 경보 현황 스트립 */}
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3 shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
-                    <p className="text-[11px] font-black text-slate-500 dark:text-slate-400">로컬 지적 처리율</p>
-                    <p className="mt-0.5 text-2xl font-black text-slate-900 dark:text-white">
+            {/* 슬림 1행 4-KPI 스트립 */}
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">로컬 지적 처리율</span>
+                    <strong className="text-lg font-black text-slate-900 dark:text-white">
                         {issues.length > 0 ? Math.round((issueSummary.completedCount / issues.length) * 100) : 0}%
-                    </p>
+                    </strong>
                 </div>
-                <div className="rounded-2xl border border-orange-200/80 bg-orange-50/75 px-4 py-3 shadow-sm dark:border-orange-900/40 dark:bg-orange-950/30">
-                    <p className="text-[11px] font-black text-orange-700 dark:text-orange-300">미검토 (검토 필요)</p>
-                    <p className="mt-0.5 text-2xl font-black text-orange-800 dark:text-orange-200">{issueSummary.pendingCount}건</p>
+                <div className="rounded-xl border border-orange-200/80 bg-orange-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-orange-900/40 dark:bg-orange-950/30">
+                    <span className="text-xs font-bold text-orange-700 dark:text-orange-300">미검토 (검토 필요)</span>
+                    <strong className="text-lg font-black text-orange-800 dark:text-orange-200">{issueSummary.pendingCount}건</strong>
                 </div>
-                <div className="rounded-2xl border border-amber-200/80 bg-amber-50/75 px-4 py-3 shadow-sm dark:border-amber-900/40 dark:bg-amber-950/30">
-                    <p className="text-[11px] font-black text-amber-700 dark:text-amber-300">처리중 (조치 진행)</p>
-                    <p className="mt-0.5 text-2xl font-black text-amber-800 dark:text-amber-200">{issueSummary.inProgressCount}건</p>
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-amber-900/40 dark:bg-amber-950/30">
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-300">처리중 (조치 진행)</span>
+                    <strong className="text-lg font-black text-amber-800 dark:text-amber-200">{issueSummary.inProgressCount}건</strong>
                 </div>
-                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 shadow-sm dark:border-emerald-900/40 dark:bg-emerald-950/30">
-                    <p className="text-[11px] font-black text-emerald-700 dark:text-emerald-300">완료 (처리 완료)</p>
-                    <p className="mt-0.5 text-2xl font-black text-emerald-800 dark:text-emerald-200">{issueSummary.completedCount}건</p>
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-emerald-900/40 dark:bg-emerald-950/30">
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">완료 (처리 완료)</span>
+                    <strong className="text-lg font-black text-emerald-800 dark:text-emerald-200">{issueSummary.completedCount}건</strong>
                 </div>
             </div>
 
-            <div className="bg-white/95 dark:bg-slate-900/90 p-5 sm:p-6 rounded-2xl shadow-lg border border-slate-200/80 dark:border-slate-800">
-                <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg">
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+            {storageWarning && (
+                <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800 dark:bg-red-950 dark:text-red-100">
+                    {storageWarning} 저장 확인 전에는 현재 화면을 닫지 말고 관리자에게 문의하세요.
+                </p>
+            )}
+
+            {/* PC 2열 글래스모피즘 워크벤치 (좌: 통합 대장 필터·목록 / 우: 빠른 등록·AI 추출 패널) */}
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_380px] 2xl:grid-cols-[minmax(0,1.3fr)_410px] gap-4 items-start">
+                {/* 좌: 통합 대장 헤더 · 필터 · 목록 */}
+                <div ref={issueListSectionRef} className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 sm:p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 space-y-3.5">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg">
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                            </div>
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">통합 지적 · 개선조치 대장</h2>
+                                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                        총 {filteredIssues.length}건
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                    자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.
+                                </p>
+                            </div>
                         </div>
-                        <h2 className="text-2xl font-bold text-slate-900 dark:text-white">통합 지적 · 개선조치 대장</h2>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>전체</button>
+                            <button onClick={() => setFilter('pending')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'pending' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionNeeded}</button>
+                            <button onClick={() => setFilter('completed')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'completed' ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionCompleted}</button>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <input
-                            ref={externalIssueInputRef}
-                            type="file"
-                            accept="image/*,.pdf,application/pdf"
-                            onChange={handleExternalIssueUpload}
-                            className="hidden"
-                        />
+
+                    {/* 모바일·태블릿 등록 액션 (PC는 우측 고정 패널 사용) */}
+                    <div className="flex flex-wrap gap-2 xl:hidden">
                         <button
+                            type="button"
                             onClick={() => externalIssueInputRef.current?.click()}
-                            className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 shadow-md transition-transform hover:-translate-y-0.5"
+                            className="flex-1 min-w-[160px] px-3 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 shadow-sm"
                         >
                             🤖 외부 지적사항 AI 자동 등록
                         </button>
-                        <button onClick={() => setShowAddModal(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg font-bold hover:bg-indigo-700 shadow-md transition-transform hover:-translate-y-0.5">
+                        <button
+                            type="button"
+                            onClick={() => setShowAddModal(true)}
+                            className="flex-1 min-w-[140px] px-3 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 shadow-sm"
+                        >
                             + 새 지적사항 등록
                         </button>
                     </div>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.</p>
-                {storageWarning&&<p role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-bold text-red-800 dark:bg-red-950 dark:text-red-100">{storageWarning} 저장 확인 전에는 현재 화면을 닫지 말고 관리자에게 문의하세요.</p>}
 
-                <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 dark:border-slate-700 dark:bg-slate-800/60">
-                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
-                        운영 기준 · 사진점검 연계 및 저장 범위 안내 펼치기
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                        <section aria-label="지적사항과 인스펙터 보관 범위" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
-                          <p>사진점검(1탭) 결과에서 <b>‘통합 지적·개선 대장으로 발행’</b>을 누르면 사진·위치·위험내용이 이 대장으로 즉시 연계됩니다. 기존 자체 지적·원청·외부 점검 기록도 이곳에 단일 통합되어 이행 종합판정에 자동 합산됩니다.</p>
-                          {onOpenInspector&&<button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">📷 사진점검 · AI 분석으로 이동</button>}
-                        </section>
-
-                <InterpretationCardGrid
-                    items={managementInterpretationCards}
-                    className="mt-4 grid-cols-1 xl:grid-cols-3"
-                    cardClassName="border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50"
-                    eyebrowClassName="text-slate-500 dark:text-slate-400"
-                    titleClassName="text-slate-900 dark:text-white"
-                    descriptionClassName="text-slate-600 dark:text-slate-300"
-                />
-                <div className="mt-4 space-y-4">
-                    <SummaryMetricGrid
-                        items={[
-                            {
-                                key: 'site-issue-system-connected',
-                                label: '안전 기록 저장 상태',
-                                value: `${harnessSummary.connected}명`,
-                                helper: '관제 시스템 연동 완료',
-                                tone: `${BRAND_TONE.emeraldSoft80} dark:bg-emerald-950/20 dark:border-emerald-900/30`,
-                            },
-                            {
-                                key: 'site-issue-system-backlog',
-                                label: '검토 대기 항목',
-                                value: `${harnessSummary.approvalBacklog}명`,
-                                helper: `재확인 필요 ${harnessSummary.reviewNeeded}명을 포함합니다.`,
-                                tone: harnessSummary.approvalBacklog > 0 ? 'border-violet-200 bg-violet-50/80 dark:border-violet-900/30 dark:bg-violet-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
-                            },
-                            {
-                                key: 'site-issue-harness-risk',
-                                label: '즉시 보호 대상',
-                                value: `${harnessSummary.immediateAttention}명`,
-                                helper: '현장 지적 등록보다 먼저 설명·보완 순서를 정할 대상입니다.',
-                                tone: harnessSummary.immediateAttention > 0 ? 'border-rose-200 bg-rose-50/80 dark:border-rose-900/30 dark:bg-rose-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
-                            },
-                            {
-                                key: 'site-issue-system-fallback',
-                                label: '로컬 보관/저장 대기',
-                                value: `${harnessSummary.fallback + harnessSummary.pending}명`,
-                                helper: `로컬 보관 ${harnessSummary.fallback}명 · 저장 대기 ${harnessSummary.pending}명`,
-                                tone: harnessSummary.fallback > 0 ? 'border-amber-200 bg-amber-50/80 dark:border-amber-900/30 dark:bg-amber-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
-                            },
-                        ]}
-                        columnsClassName="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-                        cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100 dark:shadow-none"
-                    />
-                    {(harnessSummary.approvalBacklog > 0 || harnessSummary.immediateAttention > 0 || harnessSummary.fallback > 0) && (
-                        <NoticeCallout
-                            variant={harnessSummary.immediateAttention > 0 ? 'rose' : harnessSummary.fallback > 0 ? 'amber' : 'indigo'}
-                            title={harnessSummary.immediateAttention > 0
-                                ? `즉시 관찰 보호 대상 ${harnessSummary.immediateAttention}명이 있어 지적사항 조치 전에 조치 우선순위를 먼저 확인해야 합니다.`
-                                : harnessSummary.fallback > 0
-                                    ? `안전 기록 로컬 보관 ${harnessSummary.fallback}명이 있어 지적사항 조치와 함께 저장 연동 여부도 점검해야 합니다.`
-                                    : `검토 대기 항목이 ${harnessSummary.approvalBacklog}명 남아 있어 지적사항 후속 조치 전에 승인 대기 건을 먼저 정리해야 합니다.`}
-                            description="현장 지적사항 관리도 안전 기록 승인 및 저장 연동 상태와 함께 읽으면 기록이 단순 지적 목록이 아니라 보호 우선순위 지도처럼 작동합니다."
-                            className="rounded-2xl border px-4 py-3"
-                            bodyClassName="block"
-                            titleClassName="text-sm font-black"
-                            descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
-                        />
-                    )}
-                </div>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="지적 출처별 필터">
+                        {([
+                            ['all', '전체 출처'],
+                            ['photo-inspector', '📷 사진점검 연계'],
+                            ['general-contractor', '🏢 원청·발주처'],
+                            ['external', '🏛️ 외부감찰'],
+                            ['self', '🦺 자체 순회'],
+                        ] as const).map(([srcKey, srcLabel]) => (
+                            <button
+                                key={srcKey}
+                                type="button"
+                                onClick={() => setSourceFilter(srcKey)}
+                                className={`rounded-full border px-3 py-1 text-xs font-extrabold transition-colors ${
+                                    sourceFilter === srcKey
+                                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
+                                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                            >
+                                {srcLabel}
+                            </button>
+                        ))}
                     </div>
-                </details>
-            </div>
 
-            <div ref={issueListSectionRef} className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-800">
-                <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-4">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-white">통합 지적·개선조치 목록 <span className="text-slate-500 dark:text-slate-400 font-normal text-sm ml-2">총 {filteredIssues.length}건</span></h3>
-                    <div className="flex flex-wrap gap-2">
-                        <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>전체</button>
-                        <button onClick={() => setFilter('pending')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'pending' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionNeeded}</button>
-                        <button onClick={() => setFilter('completed')} className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${filter === 'completed' ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionCompleted}</button>
-                    </div>
-                </div>
-                <div className="mb-6 flex flex-wrap gap-1.5" role="group" aria-label="지적 출처별 필터">
-                    {([
-                        ['all', '전체 출처'],
-                        ['photo-inspector', '📷 사진점검 연계'],
-                        ['general-contractor', '🏢 원청·발주처'],
-                        ['external', '🏛️ 외부감찰'],
-                        ['self', '🦺 자체 순회'],
-                    ] as const).map(([srcKey, srcLabel]) => (
-                        <button
-                            key={srcKey}
-                            type="button"
-                            onClick={() => setSourceFilter(srcKey)}
-                            className={`rounded-full border px-3 py-1 text-xs font-extrabold transition-colors ${
-                                sourceFilter === srcKey
-                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
-                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                            }`}
-                        >
-                            {srcLabel}
-                        </button>
-                    ))}
-                </div>
+                    <details className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 dark:border-slate-700 dark:bg-slate-800/60">
+                        <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                            운영 기준 · 사진점검 연계 및 저장 범위 안내 펼치기
+                        </summary>
+                        <div className="mt-3 space-y-3">
+                            <section aria-label="지적사항과 인스펙터 보관 범위" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900 dark:bg-sky-950/40 dark:text-sky-100">
+                                <p>사진점검(1탭) 결과에서 <b>‘통합 지적·개선 대장으로 발행’</b>을 누르면 사진·위치·위험내용이 이 대장으로 즉시 연계됩니다. 기존 자체 지적·원청·외부 점검 기록도 이곳에 단일 통합되어 이행 종합판정에 자동 합산됩니다.</p>
+                                {onOpenInspector && <button type="button" onClick={onOpenInspector} className="mt-2 min-h-11 rounded-lg border border-sky-700 bg-white px-4 py-2 font-bold text-sky-800 dark:bg-slate-800 dark:text-sky-100">📷 사진점검 · AI 분석으로 이동</button>}
+                            </section>
 
-                <div className="grid grid-cols-1 gap-6">
-                    {filteredIssues.length > 0 ? filteredIssues.map((issue) => {
-                        const imageSrc = normalizeIssueImageSrc(issue.image);
-                        const sourceMeta = UNIFIED_ISSUE_SOURCE_LABELS[issue.source || 'self'];
-                        return (
-                        <div key={issue.id} className="flex flex-col md:flex-row gap-6 border border-slate-200 dark:border-slate-800 rounded-xl p-6 hover:border-indigo-300 dark:hover:border-indigo-800 hover:shadow-md transition-all bg-white dark:bg-slate-900">
-                            {/* Image Placeholder */}
-                            <div className="w-full md:w-48 h-48 bg-slate-100 dark:bg-slate-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800 overflow-hidden">
-                                {imageSrc ? (
-                                    <img src={imageSrc} alt="Issue" className="w-full h-full object-cover rounded-lg"/>
-                                ) : (
-                                    <div className="text-center text-slate-400 dark:text-slate-600">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                                        <span className="text-xs">사진 없음</span>
-                                    </div>
-                                )}
-                            </div>
-                            
-                            <div className="flex-1 flex flex-col">
-                                <div className="flex justify-between items-start mb-2">
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                                            <span className={`px-2 py-0.5 text-xs font-bold rounded ${sourceMeta.badgeClass}`}>{sourceMeta.shortLabel}</span>
-                                            <span className={`px-2 py-0.5 text-xs font-bold rounded ${getStatusBadge(issue.status)}`}>{getStatusLabel(issue.status)}</span>
-                                            <span className={`px-2 py-0.5 text-xs font-bold rounded ${getRiskBadge(issue.riskLevel)}`}>위험도 {issue.riskLevel || 'Medium'}</span>
-                                            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{issue.date} {issue.time}</span>
-                                            {issue.dueDate && (
-                                                <span className="text-xs font-bold text-amber-700 dark:text-amber-300">기한 {issue.dueDate}</span>
-                                            )}
-                                        </div>
-                                        <h4 className="text-lg font-bold text-slate-900 dark:text-white">{issue.location} - {issue.type}</h4>
-                                    </div>
-                                    <button onClick={() => deleteIssue(issue.id)} className="text-slate-400 hover:text-red-500"><svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg></button>
-                                </div>
-                                
-                                <p className="text-slate-700 dark:text-slate-300 font-medium mb-4 flex-1">{issue.description}</p>
-                                {onOpenLinkedInspection && issue.source === 'photo-inspector' && issue.linkedInspectionId && (
-                                    <button type="button" className="mb-3 min-h-11 self-start rounded-lg border border-sky-600 px-3 text-sm font-bold text-sky-800 dark:text-sky-200"
-                                        onClick={() => onOpenLinkedInspection(issue.linkedInspectionId!)}>
-                                        연결된 원본 사진점검 열기 ↗
-                                    </button>
-                                )}
-
-                                <StatusEvidenceActionPanel
-                                    className="mb-4 grid grid-cols-1 gap-2 xl:grid-cols-3"
-                                    cardClassName="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-3"
-                                    titleClassName="mt-1 text-[11px] font-black text-slate-900 dark:text-white"
-                                    descriptionClassName="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-400"
+                            <InterpretationCardGrid
+                                items={managementInterpretationCards}
+                                className="grid-cols-1 xl:grid-cols-3"
+                                cardClassName="border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50"
+                                eyebrowClassName="text-slate-500 dark:text-slate-400"
+                                titleClassName="text-slate-900 dark:text-white"
+                                descriptionClassName="text-slate-600 dark:text-slate-300"
+                            />
+                            <div className="space-y-3">
+                                <SummaryMetricGrid
                                     items={[
                                         {
-                                            key: `${issue.id}-status`,
-                                            eyebrow: '지금 상태',
-                                            title: issue.status === '조치 완료'
-                                                ? '현장 보완이 마무리되어 종료 확인 단계입니다.'
-                                                : issue.status === '조치 중'
-                                                    ? '현재 보완이 진행 중이라 후속 확인이 필요한 상태입니다.'
-                                                    : '아직 검토와 담당자 연결이 더 필요한 상태입니다.',
-                                            tone: issue.status === '조치 완료' ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-950/20' : issue.status === '조치 중' ? 'border-sky-200 bg-sky-50 dark:border-sky-900/30 dark:bg-sky-950/20' : 'border-rose-200 bg-rose-50 dark:border-rose-900/30 dark:bg-rose-950/20',
-                                            eyebrowClassName: `text-[10px] font-black uppercase tracking-[0.16em] ${issue.status === '조치 완료' ? 'text-emerald-700 dark:text-emerald-400' : issue.status === '조치 중' ? 'text-sky-700 dark:text-sky-400' : 'text-rose-700 dark:text-rose-400'}`,
-                                            description: `${issue.date} ${issue.time}`,
+                                            key: 'site-issue-system-connected',
+                                            label: '안전 기록 저장 상태',
+                                            value: `${harnessSummary.connected}명`,
+                                            helper: '관제 시스템 연동 완료',
+                                            tone: `${BRAND_TONE.emeraldSoft80} dark:bg-emerald-950/20 dark:border-emerald-900/30`,
                                         },
                                         {
-                                            key: `${issue.id}-evidence`,
-                                            eyebrow: '판단 근거',
-                                            title: `위험도 ${issue.riskLevel || 'Medium'} · 담당자 ${issue.responsiblePerson || '미지정'}`,
-                                            description: issue.actionRequired || '조치 요구 문구가 아직 정리되지 않았습니다.',
-                                            tone: BRAND_TONE.slate,
-                                            eyebrowClassName: 'text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400',
+                                            key: 'site-issue-system-backlog',
+                                            label: '검토 대기 항목',
+                                            value: `${harnessSummary.approvalBacklog}명`,
+                                            helper: `재확인 필요 ${harnessSummary.reviewNeeded}명을 포함합니다.`,
+                                            tone: harnessSummary.approvalBacklog > 0 ? 'border-violet-200 bg-violet-50/80 dark:border-violet-900/30 dark:bg-violet-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
                                         },
                                         {
-                                            key: `${issue.id}-action`,
-                                            eyebrow: '다음 행동',
-                                            title: issue.status === '조치 완료'
-                                                ? '동일 유형이 반복되는지만 추적하면 됩니다.'
-                                                : issue.status === '조치 중'
-                                                    ? '조치 요구가 실제로 반영됐는지 완료 처리 전 한 번 더 확인하세요.'
-                                                    : '담당자 지정과 조치 시작을 먼저 연결해 현장 대기 시간을 줄이세요.',
-                                            tone: BRAND_TONE.indigo,
-                                            eyebrowClassName: 'text-[10px] font-black uppercase tracking-[0.16em] text-indigo-700 dark:text-indigo-400',
+                                            key: 'site-issue-harness-risk',
+                                            label: '즉시 보호 대상',
+                                            value: `${harnessSummary.immediateAttention}명`,
+                                            helper: '현장 지적 등록보다 먼저 설명·보완 순서를 정할 대상입니다.',
+                                            tone: harnessSummary.immediateAttention > 0 ? 'border-rose-200 bg-rose-50/80 dark:border-rose-900/30 dark:bg-rose-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
+                                        },
+                                        {
+                                            key: 'site-issue-system-fallback',
+                                            label: '로컬 보관/저장 대기',
+                                            value: `${harnessSummary.fallback + harnessSummary.pending}명`,
+                                            helper: `로컬 보관 ${harnessSummary.fallback}명 · 저장 대기 ${harnessSummary.pending}명`,
+                                            tone: harnessSummary.fallback > 0 ? 'border-amber-200 bg-amber-50/80 dark:border-amber-900/30 dark:bg-amber-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/50',
                                         },
                                     ]}
+                                    columnsClassName="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+                                    cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100 dark:shadow-none"
                                 />
-                                
-                                {issue.actionRequired && (
-                                    <div className="bg-slate-50 dark:bg-slate-950 p-3 rounded-md text-sm text-slate-600 dark:text-slate-300 mb-4 border border-slate-200 dark:border-slate-800">
-                                        <span className="font-bold text-slate-800 dark:text-slate-200 mr-2">조치 요구:</span> {issue.actionRequired}
-                                    </div>
+                                {(harnessSummary.approvalBacklog > 0 || harnessSummary.immediateAttention > 0 || harnessSummary.fallback > 0) && (
+                                    <NoticeCallout
+                                        variant={harnessSummary.immediateAttention > 0 ? 'rose' : harnessSummary.fallback > 0 ? 'amber' : 'indigo'}
+                                        title={harnessSummary.immediateAttention > 0
+                                            ? `즉시 관찰 보호 대상 ${harnessSummary.immediateAttention}명이 있어 지적사항 조치 전에 조치 우선순위를 먼저 확인해야 합니다.`
+                                            : harnessSummary.fallback > 0
+                                                ? `안전 기록 로컬 보관 ${harnessSummary.fallback}명이 있어 지적사항 조치와 함께 저장 연동 여부도 점검해야 합니다.`
+                                                : `검토 대기 항목이 ${harnessSummary.approvalBacklog}명 남아 있어 지적사항 후속 조치 전에 승인 대기 건을 먼저 정리해야 합니다.`}
+                                        description="현장 지적사항 관리도 안전 기록 승인 및 저장 연동 상태와 함께 읽으면 기록이 단순 지적 목록이 아니라 보호 우선순위 지도처럼 작동합니다."
+                                        className="rounded-2xl border px-4 py-3"
+                                        bodyClassName="block"
+                                        titleClassName="text-sm font-black"
+                                        descriptionClassName="mt-1 text-xs font-semibold leading-relaxed"
+                                    />
                                 )}
+                            </div>
+                        </div>
+                    </details>
 
-                                <div className="flex items-center justify-between mt-auto pt-4 border-t border-slate-100 dark:border-slate-800">
-                                    <div className="text-sm text-slate-500 dark:text-slate-400">
-                                        담당자: <span className="font-semibold text-slate-800 dark:text-slate-200">{issue.responsiblePerson || '미지정'}</span>
+                    <div className="grid grid-cols-1 gap-4">
+                        {filteredIssues.length > 0 ? filteredIssues.map((issue) => {
+                            const imageSrc = normalizeIssueImageSrc(issue.image);
+                            const sourceMeta = UNIFIED_ISSUE_SOURCE_LABELS[issue.source || 'self'];
+                            return (
+                            <div key={issue.id} className="flex flex-col md:flex-row gap-4 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-indigo-300 dark:hover:border-indigo-800 hover:shadow-md transition-all bg-white dark:bg-slate-900">
+                                {/* Image Placeholder */}
+                                <div className="w-full md:w-36 h-36 bg-slate-100 dark:bg-slate-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800 overflow-hidden">
+                                    {imageSrc ? (
+                                        <img src={imageSrc} alt="Issue" className="w-full h-full object-cover rounded-lg"/>
+                                    ) : (
+                                        <div className="text-center text-slate-400 dark:text-slate-600">
+                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 mx-auto mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                            <span className="text-xs">사진 없음</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex-1 flex flex-col">
+                                    <div className="flex justify-between items-start mb-1.5">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                <span className={`px-2 py-0.5 text-xs font-bold rounded ${sourceMeta.badgeClass}`}>{sourceMeta.shortLabel}</span>
+                                                <span className={`px-2 py-0.5 text-xs font-bold rounded ${getStatusBadge(issue.status)}`}>{getStatusLabel(issue.status)}</span>
+                                                <span className={`px-2 py-0.5 text-xs font-bold rounded ${getRiskBadge(issue.riskLevel)}`}>위험도 {issue.riskLevel || 'Medium'}</span>
+                                                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{issue.date} {issue.time}</span>
+                                                {issue.dueDate && (
+                                                    <span className="text-xs font-bold text-amber-700 dark:text-amber-300">기한 {issue.dueDate}</span>
+                                                )}
+                                            </div>
+                                            <h4 className="text-base font-bold text-slate-900 dark:text-white">{issue.location} - {issue.type}</h4>
+                                        </div>
+                                        <button onClick={() => deleteIssue(issue.id)} className="text-slate-400 hover:text-red-500" aria-label="지적사항 삭제"><svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg></button>
                                     </div>
-                                    <div className="flex gap-2">
-                                        {issue.status !== '조치 완료' && (
-                                            <button onClick={() => updateStatus(issue.id, '조치 완료')} className="px-3 py-1.5 bg-green-600 text-white text-sm font-bold rounded hover:bg-green-700 transition-colors shadow-sm">
-                                                {BRAND_STATUS_LABELS.actionCompleted} 처리
-                                            </button>
-                                        )}
-                                        {issue.status === '검토 필요' && (
-                                            <button onClick={() => updateStatus(issue.id, '조치 중')} className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold rounded hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm">
-                                                {BRAND_STATUS_LABELS.actionInProgress} 시작
-                                            </button>
-                                        )}
+
+                                    <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mb-2.5 flex-1">{issue.description}</p>
+                                    {onOpenLinkedInspection && issue.source === 'photo-inspector' && issue.linkedInspectionId && (
+                                        <button type="button" className="mb-2.5 min-h-9 self-start rounded-lg border border-sky-600 px-3 text-xs font-bold text-sky-800 dark:text-sky-200"
+                                            onClick={() => onOpenLinkedInspection(issue.linkedInspectionId!)}>
+                                            연결된 원본 사진점검 열기 ↗
+                                        </button>
+                                    )}
+
+                                    {issue.actionRequired && (
+                                        <div className="bg-slate-50 dark:bg-slate-950 p-2.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 mb-2.5 border border-slate-200 dark:border-slate-800">
+                                            <span className="font-bold text-slate-800 dark:text-slate-200 mr-1.5">조치 요구:</span> {issue.actionRequired}
+                                        </div>
+                                    )}
+
+                                    <details className="mb-2.5 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-950/60">
+                                        <summary className="cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-400 select-none">
+                                            판단 근거 · 다음 행동 펼치기
+                                        </summary>
+                                        <div className="mt-2">
+                                            <StatusEvidenceActionPanel
+                                                className="grid grid-cols-1 gap-2 xl:grid-cols-3"
+                                                cardClassName="rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2.5"
+                                                titleClassName="mt-1 text-[11px] font-black text-slate-900 dark:text-white"
+                                                descriptionClassName="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-400"
+                                                items={[
+                                                    {
+                                                        key: `${issue.id}-status`,
+                                                        eyebrow: '지금 상태',
+                                                        title: issue.status === '조치 완료'
+                                                            ? '현장 보완이 마무리되어 종료 확인 단계입니다.'
+                                                            : issue.status === '조치 중'
+                                                                ? '현재 보완이 진행 중이라 후속 확인이 필요한 상태입니다.'
+                                                                : '아직 검토와 담당자 연결이 더 필요한 상태입니다.',
+                                                        tone: issue.status === '조치 완료' ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/30 dark:bg-emerald-950/20' : issue.status === '조치 중' ? 'border-sky-200 bg-sky-50 dark:border-sky-900/30 dark:bg-sky-950/20' : 'border-rose-200 bg-rose-50 dark:border-rose-900/30 dark:bg-rose-950/20',
+                                                        eyebrowClassName: `text-[10px] font-black uppercase tracking-[0.16em] ${issue.status === '조치 완료' ? 'text-emerald-700 dark:text-emerald-400' : issue.status === '조치 중' ? 'text-sky-700 dark:text-sky-400' : 'text-rose-700 dark:text-rose-400'}`,
+                                                        description: `${issue.date} ${issue.time}`,
+                                                    },
+                                                    {
+                                                        key: `${issue.id}-evidence`,
+                                                        eyebrow: '판단 근거',
+                                                        title: `위험도 ${issue.riskLevel || 'Medium'} · 담당자 ${issue.responsiblePerson || '미지정'}`,
+                                                        description: issue.actionRequired || '조치 요구 문구가 아직 정리되지 않았습니다.',
+                                                        tone: BRAND_TONE.slate,
+                                                        eyebrowClassName: 'text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400',
+                                                    },
+                                                    {
+                                                        key: `${issue.id}-action`,
+                                                        eyebrow: '다음 행동',
+                                                        title: issue.status === '조치 완료'
+                                                            ? '동일 유형이 반복되는지만 추적하면 됩니다.'
+                                                            : issue.status === '조치 중'
+                                                                ? '조치 요구가 실제로 반영됐는지 완료 처리 전 한 번 더 확인하세요.'
+                                                                : '담당자 지정과 조치 시작을 먼저 연결해 현장 대기 시간을 줄이세요.',
+                                                        tone: BRAND_TONE.indigo,
+                                                        eyebrowClassName: 'text-[10px] font-black uppercase tracking-[0.16em] text-indigo-700 dark:text-indigo-400',
+                                                    },
+                                                ]}
+                                            />
+                                        </div>
+                                    </details>
+
+                                    <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+                                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                                            담당자: <span className="font-semibold text-slate-800 dark:text-slate-200">{issue.responsiblePerson || '미지정'}</span>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {issue.status !== '조치 완료' && (
+                                                <button onClick={() => updateStatus(issue.id, '조치 완료')} className="px-3 py-1 bg-green-600 text-white text-xs font-bold rounded-lg hover:bg-green-700 transition-colors shadow-sm">
+                                                    {BRAND_STATUS_LABELS.actionCompleted} 처리
+                                                </button>
+                                            )}
+                                            {issue.status === '검토 필요' && (
+                                                <button onClick={() => updateStatus(issue.id, '조치 중')} className="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm">
+                                                    {BRAND_STATUS_LABELS.actionInProgress} 시작
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                    ); }) : (
-                        <div className="text-center py-16 bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
-                            <div className="flex justify-center mb-4">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-16 w-16 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        ); }) : (
+                            <div className="text-center py-10 bg-slate-50/80 dark:bg-slate-900/50 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                                <div className="flex justify-center mb-3">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                </div>
+                                <p className="text-slate-600 dark:text-slate-300 font-bold text-base">등록된 지적사항이 없습니다.</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">우측 빠른 등록 패널 또는 외부 지적 공문 AI 추출로 지적사항을 등록해 보세요.</p>
                             </div>
-                            <p className="text-slate-500 dark:text-slate-400 font-medium text-lg">등록된 지적사항이 없습니다.</p>
-                            <p className="text-sm text-slate-400 dark:text-slate-500 mt-1">위험성 평가 기록 분석 외 별도의 현장 지적사항을 관리해보세요.</p>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </div>
+
+                {/* 우: PC 전용 Sticky 빠른 지적사항 등록 · AI 공문 추출 패널 */}
+                <aside className="hidden xl:block xl:sticky xl:top-4 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur space-y-3 dark:border-slate-800 dark:bg-slate-900/90" aria-label="빠른 지적사항 등록 및 AI 공문 추출">
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 className="text-sm font-black text-slate-900 dark:text-white">빠른 지적사항 등록 · AI 공문 추출</h3>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">공문·사진 자동 추출 또는 수기 즉시 등록</p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => externalIssueInputRef.current?.click()}
+                        className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors"
+                    >
+                        🤖 외부 지적사항 공문·사진 AI 자동 등록
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">지적 출처</label>
+                            <select
+                                value={newIssue.source || 'general-contractor'}
+                                onChange={e => setNewIssue({ ...newIssue, source: e.target.value as UnifiedIssueSource })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            >
+                                <option value="general-contractor">원청·발주처 지적</option>
+                                <option value="external">외부감찰 (노동부·감독)</option>
+                                <option value="self">자체 순회점검</option>
+                                <option value="photo-inspector">사진점검 연계</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">위험 등급</label>
+                            <select
+                                value={newIssue.riskLevel || 'Medium'}
+                                onChange={e => setNewIssue({ ...newIssue, riskLevel: e.target.value as Issue['riskLevel'] })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            >
+                                <option value="High">높음 (High)</option>
+                                <option value="Medium">보통 (Medium)</option>
+                                <option value="Low">낮음 (Low)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">발견 일자</label>
+                            <input
+                                type="date"
+                                value={newIssue.date}
+                                onChange={e => setNewIssue({ ...newIssue, date: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">개선 기한</label>
+                            <input
+                                type="date"
+                                value={newIssue.dueDate || ''}
+                                onChange={e => setNewIssue({ ...newIssue, dueDate: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">위치 (구역/층)</label>
+                            <input
+                                type="text"
+                                placeholder="예: 103동 5층 슬라브"
+                                value={newIssue.location || ''}
+                                onChange={e => setNewIssue({ ...newIssue, location: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">유형</label>
+                            <select
+                                value={newIssue.type}
+                                onChange={e => setNewIssue({ ...newIssue, type: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            >
+                                <option value="추락 위험">추락 위험</option>
+                                <option value="낙하물 위험">낙하물 위험</option>
+                                <option value="화재 위험">화재 위험</option>
+                                <option value="전기 위험">전기 위험</option>
+                                <option value="보호구 미착용">보호구 미착용</option>
+                                <option value="기타">기타</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">지적 내용</label>
+                        <textarea
+                            rows={2}
+                            placeholder="현장에서 확인한 위험 요인을 입력하세요"
+                            value={newIssue.description || ''}
+                            onChange={e => setNewIssue({ ...newIssue, description: e.target.value })}
+                            className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">조치 요구 사항</label>
+                            <input
+                                type="text"
+                                placeholder="예: 즉시 난간 설치"
+                                value={newIssue.actionRequired || ''}
+                                onChange={e => setNewIssue({ ...newIssue, actionRequired: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">담당자</label>
+                            <input
+                                type="text"
+                                placeholder="담당자 이름"
+                                value={newIssue.responsiblePerson || ''}
+                                onChange={e => setNewIssue({ ...newIssue, responsiblePerson: e.target.value })}
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            onClick={() => issueImageInputRef.current?.click()}
+                            className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                            📷 사진 첨부
+                        </button>
+                        {newIssue.image && (
+                            <div className="flex items-center gap-2">
+                                <img src={`data:image/jpeg;base64,${newIssue.image}`} alt="첨부 미리보기" className="w-8 h-8 object-cover rounded border border-slate-200 dark:border-slate-700" />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setNewIssue({ ...newIssue, image: undefined });
+                                        if (issueImageInputRef.current) issueImageInputRef.current.value = '';
+                                    }}
+                                    className="text-[11px] text-rose-600 dark:text-rose-400 font-bold"
+                                >
+                                    삭제
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleAddIssue}
+                        className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition-colors"
+                    >
+                        + 통합 대장에 즉시 등록
+                    </button>
+                </aside>
             </div>
 
             {/* Add Issue Modal */}
@@ -842,14 +1040,6 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">사진 첨부</label>
-                                <input
-                                    ref={issueImageInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    onChange={handleIssueImageChange}
-                                    className="hidden"
-                                />
                                 <button
                                     type="button"
                                     onClick={() => issueImageInputRef.current?.click()}

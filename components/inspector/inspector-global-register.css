@@ -8,6 +8,15 @@
 .si-global-register-stats b{font-size:19px;line-height:1.1}.si-global-register-stats span{font-size:11px;text-align:center;line-height:1.25}
 @media(min-width:768px){.si-global-register-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(min-width:1180px){.si-global-register-body{gap:10px}.si-global-register-stats{grid-template-columns:repeat(8,minmax(0,1fr))}.si-global-register-stats button{min-height:52px;padding:8px 4px}.si-global-register-stats b{font-size:17px}.si-global-register-stats span{font-size:10.5px}}
+@media(min-width:1024px){
+  .si-global-register{margin:4px 0 8px}
+  .si-global-register>summary{padding:9px 14px;min-height:40px}
+  .si-global-register-body{padding:4px 14px 12px;gap:8px}
+  .si-global-register-controls input,.si-global-register-controls select{min-height:36px;padding:5px 8px;font-size:12.5px}
+  .si-global-register-scope{padding:8px 12px;gap:6px}
+  .si-global-register-scope-grid input,.si-global-register-scope-grid select{min-height:36px;padding:5px 8px;font-size:12.5px}
+  .si-global-register-scope-footer .si-btn{min-height:34px;padding:4px 10px;font-size:12px}
+}
 .si-global-register-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr);gap:10px}
 .si-global-register-controls label{display:grid;gap:5px;font-size:12px;font-weight:700}
 .si-global-register-controls input,.si-global-register-controls select{width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:9px;min-height:44px;padding:8px;color:#0f172a}

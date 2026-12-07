@@ -1041,8 +1041,8 @@ html.dark .psi-issues-subtab.is-active {
 }
 
 .psi-glass-hq-register-shell {
-    padding: 18px;
-    border-radius: 22px;
+    padding: 12px 14px;
+    border-radius: 18px;
     background: var(--psi-glass-g2-grad);
     backdrop-filter: blur(18px) saturate(185%);
     -webkit-backdrop-filter: blur(18px) saturate(185%);
@@ -1065,10 +1065,10 @@ html.dark .psi-issues-subtab.is-active {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px 14px;
-    padding: 10px 16px;
-    margin-bottom: 10px;
-    border-radius: 16px;
+    gap: 8px 12px;
+    padding: 6px 12px;
+    margin-bottom: 8px;
+    border-radius: 12px;
     background: var(--psi-glass-g2-grad);
     border: 1px solid var(--psi-glass-rim-bottom);
     box-shadow: var(--psi-glass-shadow-sm);
@@ -1149,16 +1149,50 @@ html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero .si-inspe
 @media (min-width: 1024px) {
     .si-workspace.si-refresh.si-embedded-in-hub .si-quick-input {
         display: grid;
-        grid-template-columns: minmax(320px, 43%) minmax(0, 1fr);
-        gap: 16px;
+        grid-template-columns: minmax(320px, 42%) minmax(0, 1fr);
+        gap: 14px;
         align-items: start;
-        padding: 16px;
-        border-radius: 20px;
+        padding: 12px 14px;
+        border-radius: 18px;
     }
 
     .si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo {
-        min-height: 290px;
-        padding: 20px 16px;
+        min-height: 260px;
+        padding: 18px 14px;
+    }
+
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context {
+        padding: 12px 14px;
+        gap: 8px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) {
+        max-width: 1520px;
+        padding: 12px 16px 64px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) .si-quick-heading.si-refresh-hero {
+        min-height: 0;
+        padding: 16px 22px;
+        margin-bottom: 10px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) .si-refresh-hero h1 {
+        font-size: clamp(20px, 2vw, 26px);
+        margin-bottom: 4px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) .si-refresh-hero-points {
+        margin-top: 10px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) .si-refresh-paths {
+        margin-bottom: 12px;
+    }
+
+    .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) .si-refresh-path {
+        min-height: 0;
+        padding: 10px 14px;
     }
 }
 
