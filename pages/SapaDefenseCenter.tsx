@@ -504,17 +504,17 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
           <strong>{matrix.summary.defenseReadinessPct}%</strong>
           <span>이행·봉인 {matrix.summary.greenCount} / 전체 {matrix.summary.totalCells}항목</span>
         </article>
-        <article className={'sapa-kpi-card' + (matrix.summary.criticalGapCount > 0 ? ' is-danger' : '')}>
+        <article className={'sapa-kpi-card psi-specular-card' + (matrix.summary.criticalGapCount > 0 ? ' is-danger' : '')}>
           <small>핵심 조항 미이행 · 마감임박</small>
           <strong>{matrix.summary.redCount + matrix.summary.yellowCount}건</strong>
           <span>핵심(3·5·7·9호) 취약 {matrix.summary.criticalGapCount}건 즉시 보완 필요</span>
         </article>
-        <article className={'sapa-kpi-card' + (matrix.summary.pendingCeoCount > 0 ? ' is-purple' : '')}>
+        <article className={'sapa-kpi-card psi-specular-card' + (matrix.summary.pendingCeoCount > 0 ? ' is-purple' : '')}>
           <small>대표이사 · CSO 결재·지시 대기</small>
           <strong>{matrix.summary.pendingCeoCount}건</strong>
           <span>확인·예산지원 시 타임스탬프 + SHA-256 봉인</span>
         </article>
-        <article className="sapa-kpi-card">
+        <article className="sapa-kpi-card psi-specular-card">
           <small>{mode === 'erp_bridge' ? '기존 ERP 품의·문서 연계' : 'PSI 단독 전자결재 봉인'}</small>
           <strong>
             {mode === 'erp_bridge'
@@ -531,6 +531,36 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
 
       {/* TAB 1: CEO MATRIX & 1-MINUTE DIRECTIVE */}
       {activeTab === 'ceo_matrix' && (
+        matrix.sites.length === 0 ? (
+          <section className="sapa-matrix-panel p-8 text-center" aria-label="등록 현장 없음 안내">
+            <div className="mx-auto max-w-lg space-y-3">
+              <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-2xl dark:bg-indigo-950/60">🏛️</span>
+              <h2 className="text-lg font-black text-slate-900 dark:text-white">아직 등록된 관리 현장이 없습니다</h2>
+              <p className="text-xs sm:text-sm font-medium leading-relaxed text-slate-600 dark:text-slate-300">
+                위험관리 홈에서 첫 골조 현장을 등록하거나, 현장 안전 공지센터에서 TBM 다국어 공지를 먼저 발송하면
+                전 현장 중대재해처벌법 제4조 9대 확보의무 이행 신호등 매트릭스가 자동으로 구성됩니다.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                {onNavigateToPage && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToPage('safety-nexus')}
+                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-indigo-700 transition-colors"
+                  >
+                    + 위험관리 홈에서 첫 현장 등록하기
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openSafetyNoticeDrawer('compose')}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors"
+                >
+                  🔔 현장 안전 공지 발송하기
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : (
         <div className="sapa-ceo-layout">
           <section className="sapa-matrix-panel" aria-label="전 현장 9대 안전보건 확보의무 이행 신호등 매트릭스">
             <div className="sapa-panel-head">
@@ -669,6 +699,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
             )}
           </section>
         </div>
+        )
       )}
 
       {/* TAB 2: FIELD ROUTINE + ERP SPECIFIC FIELDS + DYNAMIC APPROVAL LINE */}

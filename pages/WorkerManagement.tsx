@@ -1135,6 +1135,7 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         birth_date: '',
         passport_number: '',
     });
+    const [isWorkerRegisterDrawerOpen, setIsWorkerRegisterDrawerOpen] = useState(false);
     const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
     const printAreaRef = useRef<HTMLDivElement | null>(null);
     const bulkMessageReportRef = useRef<HTMLDivElement | null>(null);
@@ -4159,159 +4160,28 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                     className="hidden"
                     onChange={handleBulkFileChange}
                 />
-                <div className="w-full relative min-w-0">
-                    <svg className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-300 dark:text-slate-650" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" strokeWidth={3}/></svg>
-                    <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="근로자 이름으로 검색..." className={`w-full border-transparent focus:bg-white dark:focus:bg-slate-850 focus:border-indigo-500 rounded-2xl pl-14 pr-6 py-4 font-bold text-base transition-all shadow-inner ${BRAND_TONE.slate} dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800`} />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
+                    <div className="flex-1 relative min-w-0">
+                        <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" strokeWidth={2.5}/></svg>
+                        <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="근로자 이름·공종·팀으로 검색..." className={`w-full border focus:bg-white dark:focus:bg-slate-850 focus:border-indigo-500 rounded-2xl pl-12 pr-5 py-3 font-bold text-sm sm:text-base transition-all shadow-inner ${BRAND_TONE.slate} dark:bg-slate-950 dark:text-slate-100 dark:border-slate-800`} />
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setIsWorkerRegisterDrawerOpen(true)}
+                        data-testid="open-worker-register-drawer"
+                        className={`shrink-0 inline-flex items-center justify-center gap-2 px-4 py-3 text-white border rounded-2xl text-xs sm:text-sm font-black shadow-sm hover:opacity-95 transition-all ${BRAND_TONE.indigoStrong}`}
+                    >
+                        <span>+ 근로자 등록 · CSV 대량 업로드</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPhotoFilter(prev => (prev === 'missing-photo' ? 'all' : 'missing-photo'))}
+                        className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-3 border rounded-2xl text-xs font-black transition-colors ${photoFilter === 'missing-photo' ? `${BRAND_TONE.indigoStrong} text-white` : `${BRAND_TONE.slateWhite} text-slate-700 dark:text-slate-200 dark:bg-slate-900 dark:border-slate-800`}`}
+                    >
+                        <span>📷 사진 미등록 필터</span>
+                        <span className="psi-tabular-num font-black">({filteredPhotoSummary.missingCount})</span>
+                    </button>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 w-full">
-                    <button
-                        type="button"
-                        onClick={handleDownloadTemplate}
-                        className={`w-full px-4 py-3 text-emerald-700 dark:text-emerald-400 border rounded-xl text-xs sm:text-sm font-black hover:bg-emerald-100 dark:hover:bg-emerald-950/40 transition-colors ${BRAND_TONE.emerald} dark:bg-emerald-950/20 dark:border-emerald-900/50`}
-                    >
-                        업로드 양식 다운로드
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => bulkFileInputRef.current?.click()}
-                        disabled={isBulkUploading}
-                        className={`w-full px-4 py-3 text-indigo-700 dark:text-indigo-400 border rounded-xl text-xs sm:text-sm font-black hover:bg-indigo-100 dark:hover:bg-indigo-950/40 transition-colors disabled:opacity-60 ${BRAND_TONE.indigo} dark:bg-indigo-950/20 dark:border-indigo-900/50`}
-                    >
-                        {isBulkUploading ? 'CSV 대량 업로드 처리 중...' : 'CSV 대량 업로드'}
-                    </button>
-                </div>
-
-                <details className={`psi-smooth-details rounded-2xl border p-3.5 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/40`}>
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-black text-indigo-900 dark:text-indigo-200">
-                        <span>📷 사진 등록 최적 작업 가이드 · 직접 등록 펼치기 (클릭)</span>
-                        <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">필요 시 펼침</span>
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                        <SectionPanelCard
-                            variant="indigo"
-                            className="w-full"
-                            title="사진 등록 최적 작업 모드"
-                            description="가장 효율적인 방식은 먼저 사진 미등록자만 좁혀서, 상세 보기에서 프로필 사진만 빠르게 연속 등록한 뒤 발급하는 순서다."
-                            headerAction={(
-                                <div className="flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setPhotoFilter('missing-photo')}
-                                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'missing-photo' ? `${BRAND_TONE.indigoStrong} text-white` : `${BRAND_TONE.indigoWhite} text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
-                                    >
-                                        사진 미등록자만 보기
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPhotoFilter('all')}
-                                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'all' ? `${BRAND_TONE.slateStrong} text-white` : `${BRAND_TONE.slateWhite} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
-                                    >
-                                        전체 보기
-                                    </button>
-                                </div>
-                            )}
-                            headerClassName="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
-                            titleClassName="text-sm font-black text-indigo-900 dark:text-indigo-200"
-                            descriptionClassName="mt-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
-                            bodyClassName="mt-3"
-                        >
-                            <div className="psi-stagger-grid grid grid-cols-1 md:grid-cols-3 gap-2">
-                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 1</p>
-                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">사진 미등록자만 필터</p>
-                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">누락자만 남겨서 등록 대상을 한 번에 정리</p>
-                                </div>
-                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 2</p>
-                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">근로자 카드 클릭 → 상세 보기</p>
-                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">상단 `증명사진(프로필) 등록` 영역에서 즉시 업로드</p>
-                                </div>
-                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 3</p>
-                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">저장 후 스티커/사원증 발급</p>
-                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">얼굴 기반 본인 확인이 가능해져 현장 신뢰감이 크게 올라감</p>
-                                </div>
-                            </div>
-                        </SectionPanelCard>
-                    </div>
-                </details>
-
-                <SectionPanelCard
-                    className={`w-full rounded-2xl border px-4 py-4 ${BRAND_TONE.slate} dark:bg-slate-900/40 dark:border-slate-800`}
-                    title="프로그램에서 근로자 직접 등록"
-                    description="CSV 없이 1명씩 바로 등록할 수 있습니다. (공종: 관리 포함)"
-                    titleClassName="text-sm font-black text-slate-800 dark:text-slate-200"
-                    descriptionClassName="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400"
-                    bodyClassName="mt-3"
-                >
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                        <input
-                            type="text"
-                            value={manualWorkerForm.name}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, name: e.target.value }))}
-                            placeholder="이름*"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                        <input
-                            type="text"
-                            value={manualWorkerForm.nationality}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, nationality: e.target.value }))}
-                            placeholder="국적*"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                        <select
-                            value={manualWorkerForm.job_field}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, job_field: e.target.value }))}
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        >
-                            {ALLOWED_JOB_FIELDS.map((field) => (
-                                <option key={field} value={field} className="dark:bg-slate-950 dark:text-slate-100">{field}</option>
-                            ))}
-                        </select>
-                        <input
-                            type="text"
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, team_name: e.target.value }))}
-                            placeholder="팀명*"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                    </div>
-                    <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <input
-                            type="text"
-                            value={manualWorkerForm.phone_number}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, phone_number: normalizePhone(e.target.value).slice(0, 11) }))}
-                            inputMode="numeric"
-                            maxLength={11}
-                            placeholder="핸드폰번호 숫자만 입력 (선택)"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                        <input
-                            type="text"
-                            value={formatBirthDateForDisplay(manualWorkerForm.birth_date)}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, birth_date: normalizeBirthDate(e.target.value).slice(0, 8) }))}
-                            inputMode="numeric"
-                            maxLength={8}
-                            placeholder="생년월일 6/8자리 (선택)"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                        <input
-                            type="text"
-                            value={manualWorkerForm.passport_number}
-                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, passport_number: e.target.value }))}
-                            placeholder="여권번호 (선택)"
-                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
-                        />
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handleManualRegisterWorker}
-                        disabled={isManualRegistering || isBulkUploading}
-                        className={`mt-3 inline-flex items-center rounded-xl border px-4 py-2 text-xs font-black text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/40 disabled:opacity-60 ${BRAND_TONE.indigo} dark:bg-indigo-950/20 dark:border-indigo-900/50`}
-                    >
-                        {isManualRegistering ? '프로그램 등록 처리 중...' : '프로그램에서 1명 등록'}
-                    </button>
-                    <p className="mt-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">동일 이름·공종·팀 기준에서 전화번호/생년월일/여권번호가 같으면 새 행을 만들지 않고 기존 등록자 유지 또는 보완 업데이트로 처리합니다.</p>
-                </SectionPanelCard>
 
                 {bulkUploadMessage && (
                     <div className={`w-full rounded-2xl px-4 py-3 text-sm font-bold border ${bulkUploadMessage.startsWith('✅') ? `${BRAND_TONE.emerald} text-emerald-700` : `${BRAND_TONE.rose} text-rose-700`}`}>
@@ -6273,6 +6143,194 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                         </div>
                     )}
                 </div>
+
+                {isWorkerRegisterDrawerOpen && (
+                    <div
+                        className="fixed inset-0 z-[125] flex justify-end bg-slate-950/55 backdrop-blur-sm"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="근로자 등록 및 CSV 대량 업로드"
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget) setIsWorkerRegisterDrawerOpen(false);
+                        }}
+                    >
+                        <div className={`relative flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l p-5 shadow-2xl ${BRAND_TONE.slateWhite} dark:bg-slate-900 dark:border-slate-800`}>
+                            <div className={`sticky top-0 z-10 -mx-5 -mt-5 mb-4 flex items-center justify-between gap-3 border-b px-5 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 ${BRAND_TONE.slateWhite}`}>
+                                <div>
+                                    <p className="text-[11px] font-black uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-400">WORKER REGISTRATION &amp; CSV</p>
+                                    <h3 className="text-lg font-black text-slate-900 dark:text-white">근로자 등록 · CSV 대량 업로드</h3>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsWorkerRegisterDrawerOpen(false)}
+                                    className={`rounded-xl border px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:bg-slate-800 dark:border-slate-700 ${BRAND_TONE.slateWhite}`}
+                                >
+                                    닫기 ✕
+                                </button>
+                            </div>
+
+                            <div className="space-y-4">
+                                <SectionPanelCard
+                                    className={`w-full rounded-2xl border px-4 py-4 ${BRAND_TONE.slate} dark:bg-slate-900/40 dark:border-slate-800`}
+                                    title="CSV 일괄 업로드 · 양식"
+                                    description="명단 엑셀(CSV) 양식을 내려받아 100명 이상도 한 번에 등록하거나 보완 업데이트할 수 있습니다."
+                                    titleClassName="text-sm font-black text-slate-800 dark:text-slate-200"
+                                    descriptionClassName="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400"
+                                    bodyClassName="mt-3"
+                                >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleDownloadTemplate}
+                                            className={`w-full px-4 py-3 text-emerald-700 dark:text-emerald-400 border rounded-xl text-xs sm:text-sm font-black hover:bg-emerald-100 dark:hover:bg-emerald-950/40 transition-colors ${BRAND_TONE.emerald} dark:bg-emerald-950/20 dark:border-emerald-900/50`}
+                                        >
+                                            업로드 양식 다운로드
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => bulkFileInputRef.current?.click()}
+                                            disabled={isBulkUploading}
+                                            className={`w-full px-4 py-3 text-indigo-700 dark:text-indigo-400 border rounded-xl text-xs sm:text-sm font-black hover:bg-indigo-100 dark:hover:bg-indigo-950/40 transition-colors disabled:opacity-60 ${BRAND_TONE.indigo} dark:bg-indigo-950/20 dark:border-indigo-900/50`}
+                                        >
+                                            {isBulkUploading ? 'CSV 대량 업로드 처리 중...' : 'CSV 대량 업로드'}
+                                        </button>
+                                    </div>
+                                </SectionPanelCard>
+
+                                <SectionPanelCard
+                                    className={`w-full rounded-2xl border px-4 py-4 ${BRAND_TONE.slate} dark:bg-slate-900/40 dark:border-slate-800`}
+                                    title="프로그램에서 근로자 직접 등록"
+                                    description="CSV 없이 1명씩 바로 등록할 수 있습니다. (공종: 관리 포함)"
+                                    titleClassName="text-sm font-black text-slate-800 dark:text-slate-200"
+                                    descriptionClassName="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400"
+                                    bodyClassName="mt-3"
+                                >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <input
+                                            type="text"
+                                            value={manualWorkerForm.name}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, name: e.target.value }))}
+                                            placeholder="이름*"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                        <input
+                                            type="text"
+                                            value={manualWorkerForm.nationality}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, nationality: e.target.value }))}
+                                            placeholder="국적*"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                        <select
+                                            value={manualWorkerForm.job_field}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, job_field: e.target.value }))}
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        >
+                                            {ALLOWED_JOB_FIELDS.map((field) => (
+                                                <option key={field} value={field} className="dark:bg-slate-950 dark:text-slate-100">{field}</option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            type="text"
+                                            value={manualWorkerForm.team_name}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, team_name: e.target.value }))}
+                                            placeholder="팀명*"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <input
+                                            type="text"
+                                            value={manualWorkerForm.phone_number}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, phone_number: normalizePhone(e.target.value).slice(0, 11) }))}
+                                            inputMode="numeric"
+                                            maxLength={11}
+                                            placeholder="핸드폰번호 숫자만 입력 (선택)"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                        <input
+                                            type="text"
+                                            value={formatBirthDateForDisplay(manualWorkerForm.birth_date)}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, birth_date: normalizeBirthDate(e.target.value).slice(0, 8) }))}
+                                            inputMode="numeric"
+                                            maxLength={8}
+                                            placeholder="생년월일 6/8자리 (선택)"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                        <input
+                                            type="text"
+                                            value={manualWorkerForm.passport_number}
+                                            onChange={(e) => setManualWorkerForm((prev) => ({ ...prev, passport_number: e.target.value }))}
+                                            placeholder="여권번호 (선택)"
+                                            className={`w-full rounded-xl border px-3 py-2 text-sm font-bold text-slate-900 dark:text-slate-100 ${BRAND_TONE.slateWhiteDarkPanel}`}
+                                        />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleManualRegisterWorker}
+                                        disabled={isManualRegistering || isBulkUploading}
+                                        className={`mt-3 inline-flex items-center rounded-xl border px-4 py-2 text-xs font-black text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-950/40 disabled:opacity-60 ${BRAND_TONE.indigo} dark:bg-indigo-950/20 dark:border-indigo-900/50`}
+                                    >
+                                        {isManualRegistering ? '프로그램 등록 처리 중...' : '프로그램에서 1명 등록'}
+                                    </button>
+                                    <p className="mt-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">동일 이름·공종·팀 기준에서 전화번호/생년월일/여권번호가 같으면 새 행을 만들지 않고 기존 등록자 유지 또는 보완 업데이트로 처리합니다.</p>
+                                </SectionPanelCard>
+
+                                <SectionPanelCard
+                                    variant="indigo"
+                                    className="w-full"
+                                    title="사진 등록 최적 작업 모드"
+                                    description="먼저 사진 미등록자만 좁혀서, 상세 보기에서 프로필 사진만 연속 등록한 뒤 스티커·사원증을 발급하세요."
+                                    headerAction={(
+                                        <div className="flex flex-wrap gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPhotoFilter('missing-photo');
+                                                    setIsWorkerRegisterDrawerOpen(false);
+                                                }}
+                                                className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'missing-photo' ? `${BRAND_TONE.indigoStrong} text-white` : `${BRAND_TONE.indigoWhite} text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
+                                            >
+                                                사진 미등록자만 보고 닫기
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setPhotoFilter('all');
+                                                    setIsWorkerRegisterDrawerOpen(false);
+                                                }}
+                                                className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'all' ? `${BRAND_TONE.slateStrong} text-white` : `${BRAND_TONE.slateWhite} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
+                                            >
+                                                전체 보기
+                                            </button>
+                                        </div>
+                                    )}
+                                    headerClassName="flex flex-col gap-3"
+                                    titleClassName="text-sm font-black text-indigo-900 dark:text-indigo-200"
+                                    descriptionClassName="mt-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                                    bodyClassName="mt-3"
+                                >
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 1</p>
+                                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">사진 미등록자만 필터</p>
+                                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">누락자만 남겨 대상 정리</p>
+                                        </div>
+                                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 2</p>
+                                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">근로자 카드 → 상세 보기</p>
+                                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">프로필 사진 영역 즉시 업로드</p>
+                                        </div>
+                                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 3</p>
+                                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">저장 후 스티커·사원증 발급</p>
+                                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">얼굴 확인으로 현장 신뢰감 향상</p>
+                                        </div>
+                                    </div>
+                                </SectionPanelCard>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {mobileBackGuideMessage && (
                     <div className={`fixed bottom-[calc(env(safe-area-inset-bottom)+5rem)] left-1/2 z-[120] w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-2xl border px-4 py-3 text-center text-[12px] font-bold text-white shadow-2xl sm:hidden ${BRAND_TONE.slateDarkBorderLight95}`}>

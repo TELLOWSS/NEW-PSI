@@ -6803,15 +6803,15 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         <span className="psi-ocr-flow-step"><b>③</b> 조치·교육 환류</span>
                     </div>
                 </div>
-                <div className="mt-4 grid gap-2.5 sm:grid-cols-2" aria-label="작업 선택">
-                    <button type="button" data-mobile-proof="action-scan" aria-pressed={workflowIntent === 'new'} onClick={() => openWorkflowDestination('new')} className="psi-ocr-action-card is-primary rounded-xl border border-slate-200 p-3 text-left">
+                <div className="psi-stagger-grid mt-4 grid gap-2.5 sm:grid-cols-2" aria-label="작업 선택">
+                    <button type="button" data-mobile-proof="action-scan" aria-pressed={workflowIntent === 'new'} onClick={() => openWorkflowDestination('new')} className="psi-ocr-action-card psi-specular-card is-primary rounded-xl border border-slate-200 p-3 text-left">
                         <span className="psi-ocr-action-icon" aria-hidden="true">📷</span>
                         <span className="min-w-0 flex-1">
                             <span className="block font-black">기록지 찍기</span>
                             <span className="block text-sm">카메라로 찍거나 사진·PDF를 선택합니다.</span>
                         </span>
                     </button>
-                    <button type="button" data-worker-voice="open-review-queue" aria-pressed={workflowIntent === 'review'} onClick={() => openWorkflowDestination('review')} className="psi-ocr-action-card is-review rounded-xl border border-slate-200 p-3 text-left">
+                    <button type="button" data-worker-voice="open-review-queue" aria-pressed={workflowIntent === 'review'} onClick={() => openWorkflowDestination('review')} className="psi-ocr-action-card psi-specular-card is-review rounded-xl border border-slate-200 p-3 text-left">
                         <span className="psi-ocr-action-icon" aria-hidden="true">{voiceReviewQueue.length > 0 ? '🔎' : '✅'}</span>
                         <span className="min-w-0 flex-1">
                             <span className="block font-black">확인이 필요한 기록 {voiceReviewQueue.length}건</span>

@@ -2157,6 +2157,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
             data-embedded-in-hub={embeddedInHub ? 'true' : undefined}
             className="psi-page space-y-4 pb-16"
         >
+            {!embeddedInHub && (
             <section className="psi-enterprise-hero no-print">
                 <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-100">Evidence-based Risk Assessment Studio</p>
                 <h2 className="mt-2 text-2xl font-black sm:text-3xl">위험성평가 교육자료 스튜디오</h2>
@@ -2170,6 +2171,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                     <span className="rounded-full bg-white/15 px-3 py-2">PNG · PDF · PPTX</span>
                 </div>
             </section>
+            )}
 
             {/* 공통 설정 영역 (교육자료 보관 월 및 공종 선택) */}
             <section className="psi-enterprise-panel grid gap-4 p-5 lg:grid-cols-3 no-print">

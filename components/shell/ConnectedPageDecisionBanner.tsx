@@ -83,11 +83,31 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
   );
   const [desktopExpanded, setDesktopExpanded] = useState(false);
   const [slimCollapsed, setSlimCollapsed] = useState(isSelfHeadedHub);
+  const [userPinnedOpen, setUserPinnedOpen] = useState(false);
   const [revisionTick, setRevisionTick] = useState(0);
 
   useEffect(() => {
     setSlimCollapsed(isSelfHeadedHub);
+    setUserPinnedOpen(false);
   }, [isSelfHeadedHub, currentPage]);
+
+  useEffect(() => {
+    const handleToggleBanner = () => {
+      setUserPinnedOpen(prev => {
+        const next = !prev;
+        if (next) {
+          setSlimCollapsed(false);
+        } else if (isSelfHeadedHub) {
+          setSlimCollapsed(true);
+        }
+        return next;
+      });
+    };
+    window.addEventListener('psi:toggle-decision-banner', handleToggleBanner);
+    return () => {
+      window.removeEventListener('psi:toggle-decision-banner', handleToggleBanner);
+    };
+  }, [isSelfHeadedHub]);
 
   useEffect(() => {
     const syncState = () => {
@@ -177,6 +197,15 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
   };
 
   if (isSelfHeadedHub && slimCollapsed) {
+    if (
+      vm.signalLevel === 'normal' &&
+      vm.openActionCount === 0 &&
+      vm.offlinePendingCount === 0 &&
+      !userPinnedOpen
+    ) {
+      return null;
+    }
+
     return (
       <section
         className="psi-connected-decision-shell is-desktop-compact is-slim-hub-bar mb-3"
@@ -308,7 +337,10 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
             <button
               type="button"
               className="psi-cd-expand-btn"
-              onClick={() => setSlimCollapsed(true)}
+              onClick={() => {
+                setSlimCollapsed(true);
+                setUserPinnedOpen(false);
+              }}
             >
               슬림 바 접기 ▲
             </button>

@@ -718,6 +718,44 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
             className="pb-10"
         >
             {/* Hero Banner */}
+            {embeddedInHub ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-2.5 shadow-sm dark:border-slate-700/70 dark:bg-slate-900/80">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-black text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
+                            <span className="h-1.5 w-1.5 rounded-full bg-teal-500" aria-hidden="true" />
+                            추가 토큰 비용 0원 · AI 변환 사고 DB
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            비식별 검증 · 위험성평가 동종재해 경고 자동 연계
+                        </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleLoadSamples}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-black text-teal-800 hover:bg-teal-100 dark:border-teal-700 dark:bg-teal-950/40 dark:text-teal-200 transition-colors"
+                        >
+                            체험 예시 6건 불러오기
+                        </button>
+                        <button
+                            type="button"
+                            disabled={records.length === 0}
+                            onClick={() => triggerDownloadFile(`psi-accident-bigdata-${new Date().toISOString().slice(0, 10)}.json`, exportAccidentRecordsToJson(records), 'application/json;charset=utf-8')}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors"
+                        >
+                            JSON 내보내기
+                        </button>
+                        <button
+                            type="button"
+                            disabled={records.length === 0}
+                            onClick={() => triggerDownloadFile(`psi-accident-bigdata-${new Date().toISOString().slice(0, 10)}.csv`, exportAccidentRecordsToCsv(records), 'text/csv;charset=utf-8')}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors"
+                        >
+                            엑셀(CSV) 저장
+                        </button>
+                    </div>
+                </div>
+            ) : (
             <header className="psi-ab-hero">
                 <div className="psi-ab-hero-grid" aria-hidden="true" />
                 <div className="psi-ab-sweep" aria-hidden="true" />
@@ -760,6 +798,7 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
                     </div>
                 </div>
             </header>
+            )}
 
             {storageWarning && (
                 <div role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-100">

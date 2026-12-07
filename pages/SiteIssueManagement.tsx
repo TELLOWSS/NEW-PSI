@@ -23,7 +23,9 @@ import { InterpretationCardGrid, type InterpretationCardItem } from '../componen
 import { NoticeCallout } from '../components/shared/NoticeCallout';
 import { StatusEvidenceActionPanel } from '../components/shared/StatusEvidenceActionPanel';
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
+import { BeforeAfterPhotoSlider } from '../components/shared/BeforeAfterPhotoSlider';
 import { BRAND_TONE } from '../utils/brandToneTokens';
+import { emitPsiToast } from '../utils/psiToast';
 
 type Issue = UnifiedInspectionIssue;
 
@@ -189,8 +191,12 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
     const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
     const [sourceFilter, setSourceFilter] = useState<'all' | UnifiedIssueSource>('all');
     const [showAddModal, setShowAddModal] = useState(false);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+    const [compareIssue, setCompareIssue] = useState<Issue | null>(null);
+    const [afterImageTargetId, setAfterImageTargetId] = useState<string | null>(null);
     const [isAiAnalyzing, setIsAiAnalyzing] = useState(false);
     const issueImageInputRef = useRef<HTMLInputElement>(null);
+    const afterImageInputRef = useRef<HTMLInputElement>(null);
     const externalIssueInputRef = useRef<HTMLInputElement>(null);
     const issueListSectionRef = useRef<HTMLDivElement>(null);
 
@@ -354,12 +360,44 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
     };
 
     const updateStatus = (id: string, newStatus: Issue['status']) => {
-        writeIssues(issues.map(i => i.id === id ? {...i, status: newStatus, updatedAt: new Date().toISOString()} : i));
+        if (writeIssues(issues.map(i => i.id === id ? {...i, status: newStatus, updatedAt: new Date().toISOString()} : i))) {
+            emitPsiToast({ title: `지적사항 상태를 '${newStatus}'(으)로 변경했습니다`, tone: newStatus === '조치 완료' ? 'success' : 'info' });
+        }
     };
 
     const deleteIssue = (id: string) => {
-        if(window.confirm("삭제하시겠습니까?")) {
-            writeIssues(issues.filter(i => i.id !== id));
+        if (writeIssues(issues.filter(i => i.id !== id))) {
+            setPendingDeleteId(null);
+            emitPsiToast({ title: '지적사항을 삭제했습니다', tone: 'info' });
+        }
+    };
+
+    const handleAfterImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        const targetId = afterImageTargetId;
+        event.target.value = '';
+        setAfterImageTargetId(null);
+        if (!file || !targetId) return;
+        try {
+            const compressed = await compressImage(file);
+            const updated = issues.map(item =>
+                item.id === targetId
+                    ? { ...item, afterImage: compressed, updatedAt: new Date().toISOString() }
+                    : item,
+            );
+            if (writeIssues(updated)) {
+                const matched = updated.find(i => i.id === targetId) || null;
+                if (matched?.image && matched?.afterImage) {
+                    setCompareIssue(matched);
+                }
+                emitPsiToast({ title: '조치 후 사진을 등록했습니다', tone: 'success' });
+            }
+        } catch (err) {
+            emitPsiToast({
+                title: '조치 후 사진 처리에 실패했습니다',
+                detail: err instanceof Error ? err.message : undefined,
+                tone: 'warning',
+            });
         }
     };
 
@@ -671,6 +709,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                     <div className="grid grid-cols-1 gap-4">
                         {filteredIssues.length > 0 ? filteredIssues.map((issue) => {
                             const imageSrc = normalizeIssueImageSrc(issue.image);
+                            const afterImageSrc = normalizeIssueImageSrc(issue.afterImage);
                             const sourceMeta = UNIFIED_ISSUE_SOURCE_LABELS[issue.source || 'self'];
                             return (
                             <div key={issue.id} className="flex flex-col md:flex-row gap-4 border border-slate-200 dark:border-slate-800 rounded-xl p-4 hover:border-indigo-300 dark:hover:border-indigo-800 hover:shadow-md transition-all bg-white dark:bg-slate-900">
@@ -700,7 +739,33 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                             </div>
                                             <h4 className="text-base font-bold text-slate-900 dark:text-white">{issue.location} - {issue.type}</h4>
                                         </div>
-                                        <button onClick={() => deleteIssue(issue.id)} className="text-slate-400 hover:text-red-500" aria-label="지적사항 삭제"><svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg></button>
+                                        {pendingDeleteId === issue.id ? (
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => deleteIssue(issue.id)}
+                                                    className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-black text-white hover:bg-rose-700"
+                                                >
+                                                    삭제 확인
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPendingDeleteId(null)}
+                                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                                >
+                                                    취소
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => setPendingDeleteId(issue.id)}
+                                                className="text-slate-400 hover:text-red-500 transition-colors"
+                                                aria-label="지적사항 삭제"
+                                            >
+                                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
+                                            </button>
+                                        )}
                                     </div>
 
                                     <p className="text-sm text-slate-700 dark:text-slate-300 font-medium mb-2.5 flex-1">{issue.description}</p>
@@ -764,11 +829,32 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                         </div>
                                     </details>
 
-                                    <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-3 border-t border-slate-100 dark:border-slate-800">
                                         <div className="text-xs text-slate-500 dark:text-slate-400">
                                             담당자: <span className="font-semibold text-slate-800 dark:text-slate-200">{issue.responsiblePerson || '미지정'}</span>
                                         </div>
-                                        <div className="flex gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {imageSrc && afterImageSrc && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setCompareIssue(issue)}
+                                                    className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-black rounded-lg hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-200 dark:border-indigo-700 transition-colors"
+                                                >
+                                                    ⇄ 전·후 사진 비교
+                                                </button>
+                                            )}
+                                            {imageSrc && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAfterImageTargetId(issue.id);
+                                                        afterImageInputRef.current?.click();
+                                                    }}
+                                                    className="px-2.5 py-1 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold rounded-lg hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 transition-colors"
+                                                >
+                                                    {afterImageSrc ? '📷 조치후 교체' : '📷 조치후 사진'}
+                                                </button>
+                                            )}
                                             {issue.status !== '조치 완료' && (
                                                 <button onClick={() => updateStatus(issue.id, '조치 완료')} className="px-3 py-1 bg-green-600 text-white text-xs font-bold rounded-lg hover:bg-green-700 transition-colors shadow-sm">
                                                     {BRAND_STATUS_LABELS.actionCompleted} 처리
@@ -1079,6 +1165,23 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mt-2">외부 지적사항 문서를 AI가 분석 중입니다...</p>
                     </div>
                 </div>
+            )}
+
+            <input
+                ref={afterImageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleAfterImageChange}
+            />
+
+            {compareIssue && normalizeIssueImageSrc(compareIssue.image) && normalizeIssueImageSrc(compareIssue.afterImage) && (
+                <BeforeAfterPhotoSlider
+                    beforeSrc={normalizeIssueImageSrc(compareIssue.image)!}
+                    afterSrc={normalizeIssueImageSrc(compareIssue.afterImage)!}
+                    title={`${compareIssue.location} · ${compareIssue.type}`}
+                    onClose={() => setCompareIssue(null)}
+                />
             )}
         </div>
     );

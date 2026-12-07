@@ -234,5 +234,31 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(educationHubSrc).toContain('is-compact-home-bar');
         expect(evidenceHubSource).toContain('is-compact-home-bar');
         expect(shouldShowPageHeader('worker-management')).toBe(false);
+
+        // V4.0 Enterprise UI/UX Upgrade contracts
+        const a4FullSrc = readSource('pages/A4EducationMaterial.tsx');
+        const bigdataSrc = readSource('pages/AccidentBigDataHub.tsx');
+        const nexusSrc = readSource('pages/SafetyNexus.tsx');
+        const workerSrc = readSource('pages/WorkerManagement.tsx');
+        const ocrSrc = readSource('pages/OcrAnalysis.tsx');
+        const noticeDrawerSrc = readSource('components/notices/SafetyNoticeDrawer.tsx');
+        const beforeAfterSrc = readSource('components/shared/BeforeAfterPhotoSlider.tsx');
+
+        expect(bannerSource).toContain('psi:toggle-decision-banner');
+        expect(bannerSource).toContain('userPinnedOpen');
+        expect(topBarSrc).toContain('psi:toggle-decision-banner');
+        expect(a4FullSrc).toContain('{!embeddedInHub && (');
+        expect(bigdataSrc).toContain('{embeddedInHub ? (');
+        expect(nexusSrc).toMatch(/\{immersive && \([\s\S]*?nexus-theme-toggle/);
+        expect(workerSrc).toContain('isWorkerRegisterDrawerOpen');
+        expect(sapaSrc).toContain('matrix.sites.length === 0');
+        expect(settingsSource).toContain('hasUnsavedChanges');
+        expect(siteIssueSrc).toContain('BeforeAfterPhotoSlider');
+        expect(siteIssueSrc).not.toContain('window.confirm("삭제하시겠습니까?")');
+        expect(beforeAfterSrc).toContain('조치 전');
+        expect(ocrSrc).toContain('psi-ocr-action-card psi-specular-card');
+        expect(noticeDrawerSrc).toContain('Microsoft Edge 12개국어 자연음성 준비 완료');
+        expect(noticeDrawerSrc).toContain("e.code === 'Space'");
+        expect(noticeDrawerSrc).toContain("e.code === 'KeyB'");
     });
 });

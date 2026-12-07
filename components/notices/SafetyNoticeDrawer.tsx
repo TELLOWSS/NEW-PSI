@@ -87,6 +87,20 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const [priorityFilter, setPriorityFilter] = useState<SafetyNoticePriority | 'all'>('all');
   const [showArchived, setShowArchived] = useState(false);
   const [selectedNoticeId, setSelectedNoticeId] = useState<string>(initialNoticeId || '');
+  const [justCreatedNoticeId, setJustCreatedNoticeId] = useState<string>('');
+  const isEdgeBrowser = useMemo(
+    () => typeof navigator !== 'undefined' && /Edg\//.test(navigator.userAgent),
+    [],
+  );
+  const kioskShortcutHandlersRef = useRef<{
+    togglePlay: () => void;
+    speakChant: () => void;
+    stepLang: (dir: -1 | 1) => void;
+  }>({
+    togglePlay: () => {},
+    speakChant: () => {},
+    stepLang: () => {},
+  });
 
   // Kiosk & TBM Korean MC state
   const [savedPrefs] = useState<SavedTbmMcPrefs>(() => readSavedMcPrefs());
@@ -232,13 +246,14 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
       stopRelayPlayback();
       setIsKioskFullscreen(false);
       setSpeechErrorNote('');
+      setJustCreatedNoticeId('');
       return;
     }
     setTab(initialTab);
     if (initialNoticeId) setSelectedNoticeId(initialNoticeId);
   }, [open, initialTab, initialNoticeId, stopRelayPlayback]);
 
-  // Separate Escape keyboard effect so toggling fullscreen never resets background tab
+  // Separate keyboard effect so toggling fullscreen never resets background tab
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -249,6 +264,26 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
         } else {
           onClose();
         }
+        return;
+      }
+      if (!isKioskFullscreen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        kioskShortcutHandlersRef.current.togglePlay();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        kioskShortcutHandlersRef.current.stepLang(-1);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        kioskShortcutHandlersRef.current.stepLang(1);
+      } else if (e.code === 'KeyB') {
+        e.preventDefault();
+        kioskShortcutHandlersRef.current.speakChant();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -396,6 +431,25 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
 
   if (!open) return null;
 
+  kioskShortcutHandlersRef.current = {
+    togglePlay: () => {
+      if (isRelayPlaying) {
+        stopRelayPlayback();
+      } else {
+        handleStartRelayBroadcast();
+      }
+    },
+    speakChant: () => handleSpeakSafetyChant(),
+    stepLang: (dir: -1 | 1) => {
+      const idx = SAFETY_NOTICE_LANGUAGES.findIndex(l => l.code === kioskLanguage);
+      const nextIdx =
+        idx < 0
+          ? 0
+          : (idx + dir + SAFETY_NOTICE_LANGUAGES.length) % SAFETY_NOTICE_LANGUAGES.length;
+      setKioskLanguage(SAFETY_NOTICE_LANGUAGES[nextIdx].code);
+    },
+  };
+
   const handleCopyBroadcast = async (notice: SafetyNotice) => {
     const url = encodeSafetyNoticeShareUrl(notice);
     const text = buildNoticeBroadcastText(notice, url);
@@ -462,6 +516,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     setDraftBody('');
     setDraftTemplateId(undefined);
     setDraftTranslationsInput('');
+    setJustCreatedNoticeId(created.id);
     setTab('list');
     emitPsiToast({
       title: '현장 안전 공지를 즉시 등록·송출했습니다',
@@ -924,6 +979,12 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
               </button>
             ))}
           </div>
+          <p className="mt-2.5 text-center text-[11px] font-bold text-slate-400">
+            ⌨️ 단축키: <span className="text-slate-200">Space</span> 방송 시작/정지 ·{' '}
+            <span className="text-slate-200">← / →</span> 언어 전환 ·{' '}
+            <span className="text-slate-200">B</span> 안전 구호 ·{' '}
+            <span className="text-slate-200">ESC</span> 닫기
+          </p>
         </div>
       ) : null}
 
@@ -980,6 +1041,43 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {tab === 'list' && (
             <div className="space-y-3">
+              {justCreatedNoticeId && (() => {
+                const createdItem = notices.find(n => n.id === justCreatedNoticeId);
+                if (!createdItem) return null;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50/95 px-3.5 py-2.5 dark:border-emerald-700 dark:bg-emerald-950/50">
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                        ✅ 새 공지가 전 현장 상단 공지 바에 즉시 반영되었습니다
+                      </p>
+                      <p className="truncate text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {createdItem.title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedNoticeId(createdItem.id);
+                          setTab('kiosk');
+                          setJustCreatedNoticeId('');
+                        }}
+                        className="rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-black text-white shadow-sm hover:bg-emerald-700"
+                      >
+                        📢 바로 TBM 음성·전광판 송출 →
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setJustCreatedNoticeId('')}
+                        className="rounded-lg px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300"
+                        aria-label="새 공지 안내 배너 닫기"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
                   {(
@@ -1405,6 +1503,35 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                         🔊 음성 테스트
                       </button>
                     </div>
+
+                    {isEdgeBrowser ? (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-[11px] font-extrabold text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+                        <span>🟢 Microsoft Edge 12개국어 자연음성 준비 완료</span>
+                        <span className="text-[10px] font-bold opacity-80">Microsoft Natural Voices</span>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-[11px] font-bold text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                        <span>💡 12개국어 모국어 음성은 Microsoft Edge에서 100% 무료·자연음성으로 즉시 재생됩니다.</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(window.location.href);
+                              emitPsiToast({
+                                title: '현재 주소를 복사했습니다',
+                                detail: 'Edge 주소창에 붙여넣기 하시면 바로 다국어 음성이 재생됩니다.',
+                                tone: 'success',
+                              });
+                            } catch {
+                              emitPsiToast({ title: '주소창 URL을 복사해 Edge에서 열어 주세요', tone: 'info' });
+                            }
+                          }}
+                          className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[10px] font-black text-amber-900 hover:bg-amber-100 dark:border-amber-600 dark:bg-slate-800 dark:text-amber-100"
+                        >
+                          Edge용 주소 복사
+                        </button>
+                      </div>
+                    )}
 
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       <button

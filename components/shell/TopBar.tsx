@@ -147,7 +147,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                         <span className="hidden h-8 items-center rounded-full border border-sky-200 bg-sky-50 px-3 text-xs font-bold text-sky-700 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200 2xl:inline-flex">
                             {todayLabel}
                         </span>
-                        <StatusPill variant="normal" label={statusLabel} size="md" />
+                        <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('psi:toggle-decision-banner'))}
+                            title="상황 요약 브리핑 열기/닫기"
+                            aria-label={`${statusLabel} 브리핑 열기 또는 닫기`}
+                            className="rounded-full transition-transform hover:scale-[1.03] active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                        >
+                            <StatusPill variant="normal" label={statusLabel} size="md" />
+                        </button>
                         <span className="hidden h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200 2xl:inline-flex">
                             {analysisModeLabel}
                         </span>

@@ -43,6 +43,7 @@ import {
 } from '../utils/constructionTrainingTranslation';
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
+import { emitPsiToast } from '../utils/psiToast';
 import {
     ASSESSMENT_CADENCE_OPTIONS,
     activateAssessmentCyclePolicy,
@@ -368,6 +369,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             includeMetadata: true,
         },
     });
+    const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<AppSettings>(() => settings);
 
     const [jobFieldInput, setJobFieldInput] = useState('');
     const [showKey, setShowKey] = useState(false);
@@ -509,8 +511,20 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         const normalized = normalizeSettingsForStorage(nextSettings);
         localStorage.setItem(PSI_APP_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
         setSettings(normalized);
+        setSavedSettingsSnapshot(normalized);
         notifyAssessmentCycleChanged();
         return normalized;
+    };
+
+    const hasUnsavedChanges = useMemo(
+        () => JSON.stringify(settings) !== JSON.stringify(savedSettingsSnapshot),
+        [settings, savedSettingsSnapshot],
+    );
+
+    const handleDiscardUnsavedChanges = () => {
+        setSettings(savedSettingsSnapshot);
+        setJobFieldInput((savedSettingsSnapshot.jobFields || []).join(', '));
+        emitPsiToast({ title: '변경 전 설정으로 되돌렸습니다', tone: 'info' });
     };
 
     useEffect(() => {
@@ -524,29 +538,33 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         if (savedSettings) {
             try {
                 const parsed = JSON.parse(savedSettings) as AppSettings;
-                setSettings((prev) => ({
-                    ...prev,
-                    ...parsed,
-                    assessmentCycle: normalizeAssessmentCycle(parsed.assessmentCycle),
-                    trainingLanguagePreset: normalizeTrainingLanguagePreset(parsed.trainingLanguagePreset),
-                    competencyWeights: sanitizeCompetencyWeights({
-                        ...prev.competencyWeights,
-                        ...(parsed.competencyWeights || {}),
-                    }),
-                    approvalPolicy: {
-                        ...prev.approvalPolicy,
-                        ...(parsed.approvalPolicy || {}),
-                    },
-                    safetyLevelThresholds: {
-                        advancedMin: toFiniteOr(parsed.safetyLevelThresholds?.advancedMin, prev.safetyLevelThresholds?.advancedMin ?? 80),
-                        intermediateMin: toFiniteOr(parsed.safetyLevelThresholds?.intermediateMin, prev.safetyLevelThresholds?.intermediateMin ?? 60),
-                    },
-                    batchSplitSize: toFiniteOr(parsed.batchSplitSize, prev.batchSplitSize ?? 50),
-                    feedbackChannel: {
-                        ...prev.feedbackChannel,
-                        ...(parsed.feedbackChannel || {}),
-                    },
-                }));
+                setSettings((prev) => {
+                    const hydrated: AppSettings = {
+                        ...prev,
+                        ...parsed,
+                        assessmentCycle: normalizeAssessmentCycle(parsed.assessmentCycle),
+                        trainingLanguagePreset: normalizeTrainingLanguagePreset(parsed.trainingLanguagePreset),
+                        competencyWeights: sanitizeCompetencyWeights({
+                            ...prev.competencyWeights,
+                            ...(parsed.competencyWeights || {}),
+                        }),
+                        approvalPolicy: {
+                            ...prev.approvalPolicy,
+                            ...(parsed.approvalPolicy || {}),
+                        },
+                        safetyLevelThresholds: {
+                            advancedMin: toFiniteOr(parsed.safetyLevelThresholds?.advancedMin, prev.safetyLevelThresholds?.advancedMin ?? 80),
+                            intermediateMin: toFiniteOr(parsed.safetyLevelThresholds?.intermediateMin, prev.safetyLevelThresholds?.intermediateMin ?? 60),
+                        },
+                        batchSplitSize: toFiniteOr(parsed.batchSplitSize, prev.batchSplitSize ?? 50),
+                        feedbackChannel: {
+                            ...prev.feedbackChannel,
+                            ...(parsed.feedbackChannel || {}),
+                        },
+                    };
+                    setSavedSettingsSnapshot(hydrated);
+                    return hydrated;
+                });
                 setJobFieldInput((parsed.jobFields || []).join(', '));
             } catch (e) {
                 console.error('Failed to load settings', e);
@@ -792,8 +810,12 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
 
         persistSettingsImmediately(newSettings);
 
-        alert('설정이 저장되었습니다. 시스템에 즉시 반영됩니다.');
-        window.location.reload();
+        emitPsiToast({
+            title: '설정이 저장되었습니다',
+            detail: '변경된 현장·평가 기준을 시스템에 즉시 반영합니다.',
+            tone: 'success',
+        });
+        window.setTimeout(() => window.location.reload(), 650);
     };
 
     const handleResetData = () => {
@@ -2897,6 +2919,35 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     <dd className="text-slate-800">대한민국 특허청 심사 대기 및 우선권 주장(선출원) 완료</dd>
                 </dl>
             </div>
+            )}
+
+            {hasUnsavedChanges && (
+                <div
+                    role="region"
+                    aria-label="저장되지 않은 설정 변경 바"
+                    className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] sm:bottom-5 left-1/2 z-[115] flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-white/92 px-4 py-3 shadow-2xl backdrop-blur-md dark:border-indigo-700/60 dark:bg-slate-900/92"
+                >
+                    <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
+                        <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+                        <span>저장되지 않은 설정 변경사항이 있습니다</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleDiscardUnsavedChanges}
+                            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                            되돌리기
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleSave}
+                            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-indigo-700"
+                        >
+                            ✓ 설정 저장 및 적용
+                        </button>
+                    </div>
+                </div>
             )}
         </div>
     );

@@ -14,6 +14,7 @@ export interface UnifiedInspectionIssue {
     actionRequired: string;
     status: UnifiedIssueStatus;
     image?: string;
+    afterImage?: string;
     responsiblePerson: string;
     riskLevel?: 'High' | 'Medium' | 'Low';
     source?: UnifiedIssueSource;
