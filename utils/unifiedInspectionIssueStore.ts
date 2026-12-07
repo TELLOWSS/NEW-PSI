@@ -1,5 +1,6 @@
 import { persistSiteIssueList, readSiteIssueList, SITE_ISSUES_STORAGE_KEY, SITE_ISSUES_UPDATED_EVENT } from './siteIssueStorage';
 import { LOCAL_RECORDS_CHANGED } from './checkedLocalPersistence';
+import type { SiteWeatherSnapshot } from './siteWeatherService';
 
 export type UnifiedIssueSource = 'photo-inspector' | 'general-contractor' | 'external' | 'self';
 export type UnifiedIssueStatus = '검토 필요' | '조치 중' | '조치 완료';
@@ -22,6 +23,8 @@ export interface UnifiedInspectionIssue {
     dueDate?: string;
     resolutionNote?: string;
     linkedInspectionId?: string;
+    siteRegionLabel?: string;
+    weatherSnapshot?: SiteWeatherSnapshot;
     createdAt?: string;
     updatedAt?: string;
 }

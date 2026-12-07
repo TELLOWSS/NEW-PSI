@@ -268,5 +268,23 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(noticeDrawerSrc).toContain('/Edg(?:A|iOS)?\\//');
         expect(workerSrc).toContain("event.key === 'Escape'");
         expect(settingsSource).toContain('normalizedJobFieldsInput');
+
+        // V4.2 Site-level regional weather & legal defense integration
+        const weatherServiceSrc = readSource('utils/siteWeatherService.ts');
+        const weatherBadgeSrc = readSource('components/shared/SiteWeatherBadge.tsx');
+        const ledgerSrc = readSource('utils/sapaDefenseLedger.ts');
+        const reportSrc = readSource('utils/sapaDefenseReport.ts');
+        const workbenchSrc = readSource('components/inspector/NexusHqCommandWorkbench.tsx');
+
+        expect(weatherServiceSrc).toContain('api.open-meteo.com');
+        expect(weatherServiceSrc).toContain('evaluateStructuralWeatherRisk');
+        expect(weatherBadgeSrc).toContain('data-psi-weather-panel');
+        expect(sapaSource).toContain('SiteWeatherBadge');
+        expect(sapaSource).toContain('현장별 골조 실시간 기상');
+        expect(ledgerSrc).toContain('weatherSnapshot?: SiteWeatherSnapshot');
+        expect(reportSrc).toContain('formatWeatherSnapshotSummary');
+        expect(siteIssueSrc).toContain('SiteWeatherBadge');
+        expect(workbenchSrc).toContain('현장 소재 지역 선택');
+        expect(settingsSource).toContain('siteRegionCode');
     });
 });

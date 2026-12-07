@@ -19,6 +19,7 @@ import {
   readManagedNexusSites,
   type NexusManagedSite,
 } from './nexusSiteRegistry';
+import type { SiteWeatherSnapshot } from './siteWeatherService';
 
 export const SAPA_DEFENSE_RECORDS_KEY = 'psi_sapa_defense_ledger_v1';
 export const SAPA_GOVERNANCE_MODE_KEY = 'psi_sapa_governance_mode_v1';
@@ -121,6 +122,8 @@ export interface SapaDefenseCardRecord {
   recordKey: string; // `${siteId}::${cardId}::${periodKey}`
   siteId: string;
   siteName: string;
+  regionCode?: string;
+  regionLabel?: string;
   cardId: SapaCardId;
   periodKey: string; // e.g. '2026-11'
   dueDate: string; // YYYY-MM-DD
@@ -131,6 +134,7 @@ export interface SapaDefenseCardRecord {
   ceoDirectiveNote: string;
   ceoDirectiveType: '' | 'confirmed' | 'budget_support' | 'revision_ordered';
   autoEvidence: SapaAutoEvidenceSnapshot;
+  weatherSnapshot?: SiteWeatherSnapshot;
   sealHash: string;
   sealedAt: string;
   updatedAt: string;
@@ -809,6 +813,8 @@ export const hydrateSapaDefenseMatrix = (
         ? {
             ...existing,
             siteName: site.siteName,
+            regionCode: existing.regionCode || site.regionCode,
+            regionLabel: existing.regionLabel || site.regionLabel,
             autoEvidence,
             erpBridge: {
               ...createDefaultErpBridge(site.siteId),
@@ -825,6 +831,8 @@ export const hydrateSapaDefenseMatrix = (
             recordKey,
             siteId: site.siteId,
             siteName: site.siteName,
+            regionCode: site.regionCode,
+            regionLabel: site.regionLabel,
             cardId: spec.cardId,
             periodKey,
             dueDate: computeRoutineDueDate(spec.cycle, asOfDate),
@@ -964,6 +972,7 @@ export const applyCeoDirectiveAndSealCard = async (
     directiveNote: string;
     actorName?: string;
     nowIso?: string;
+    weatherSnapshot?: SiteWeatherSnapshot;
   },
 ): Promise<SapaDefenseCardRecord> => {
   const nowIso = params.nowIso || new Date().toISOString();
@@ -990,6 +999,7 @@ export const applyCeoDirectiveAndSealCard = async (
     approvalSteps: nextSteps,
     ceoDirectiveType: params.directiveType,
     ceoDirectiveNote: params.directiveNote.trim(),
+    weatherSnapshot: params.weatherSnapshot ?? record.weatherSnapshot,
     erpBridge:
       !isRevision && record.erpBridge.erpDocNo.trim() && record.erpBridge.erpApprovalStatus === 'in_progress'
         ? {

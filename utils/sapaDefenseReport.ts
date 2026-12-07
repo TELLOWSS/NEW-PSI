@@ -5,6 +5,7 @@ import {
   type SapaDefensePortfolioSummary,
   type SapaGovernanceMode,
 } from './sapaDefenseLedger';
+import { formatWeatherSnapshotSummary } from './siteWeatherService';
 
 const PSI_REPORT_EMBLEM_SVG = printPsiMarkSvg();
 
@@ -73,7 +74,7 @@ export const openSapaDefenseSummaryPrint = (params: {
   const rowsHtml = params.cards
     .map(
       c => `<tr>
-        <td><b>${escapeHtml(c.siteName)}</b></td>
+        <td><b>${escapeHtml(c.siteName)}</b>${c.regionLabel ? `<br/><span style="color:#475569;font-size:10px;">📍 ${escapeHtml(c.regionLabel)}</span>` : ''}${c.weatherSnapshot ? `<br/><span style="color:#0f766e;font-size:10px;">${escapeHtml(formatWeatherSnapshotSummary(c.weatherSnapshot))}</span>` : ''}</td>
         <td><b>${escapeHtml(c.spec.code)}. ${escapeHtml(c.spec.shortTitle)}</b><br/><span style="color:#475569;">${escapeHtml(c.spec.legalBasis)}</span></td>
         <td>${escapeHtml(c.spec.cycleLabel)}<br/>(${escapeHtml(c.dDayLabel)})</td>
         <td><span class="badge sig-${c.signal}">${escapeHtml(c.signalLabel)}</span></td>
@@ -156,6 +157,8 @@ export const openErpAttachmentSummaryPrint = (card: SapaDefenseHydratedCard, asO
     </div>
     <div class="meta-bar">
       <span><b>현장명:</b> ${escapeHtml(card.siteName)}</span>
+      ${card.regionLabel ? `<span><b>소재 지역:</b> ${escapeHtml(card.regionLabel)}</span>` : ''}
+      ${card.weatherSnapshot ? `<span><b>확인 시점 기상:</b> ${escapeHtml(formatWeatherSnapshotSummary(card.weatherSnapshot))}</span>` : ''}
       <span><b>해당 조항:</b> ${escapeHtml(card.spec.legalBasis)} (${escapeHtml(card.spec.title)})</span>
       <span><b>기준 월/일:</b> ${escapeHtml(card.periodKey)} (${escapeHtml(asOfDate)})</span>
     </div>

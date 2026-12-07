@@ -47,6 +47,11 @@ import {
 } from '../../utils/nexusSiteRegistry';
 import { compressFieldPhotoForNexus } from '../../utils/nexusSyncEngine';
 import {
+  KOREA_SITE_WEATHER_REGIONS,
+  getSiteWeatherRegionByCode,
+  inferSiteWeatherRegion,
+} from '../../utils/siteWeatherService';
+import {
   NEXUS_HAZARD_EQUIPMENT_AXIS_OPTIONS,
   NEXUS_PROCESS_AXIS_OPTIONS,
   NEXUS_STRUCTURAL_INCIDENT_SEEDS,
@@ -125,6 +130,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   );
   const [newSiteName, setNewSiteName] = useState('');
   const [newSiteShortLabel, setNewSiteShortLabel] = useState('');
+  const [newSiteRegionCode, setNewSiteRegionCode] = useState('');
   const [newSiteZone, setNewSiteZone] = useState<NexusZoneAxis>('superstructure_std');
   const [newSiteProcess, setNewSiteProcess] = useState<NexusProcessAxis>('formwork_general');
   const [newSiteManager, setNewSiteManager] = useState('');
@@ -1443,6 +1449,18 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                 />
               </label>
               <label>
+                <span>소재 지역 (실시간 기상 연동)</span>
+                <select
+                  aria-label="현장 소재 지역 선택"
+                  value={newSiteRegionCode || inferSiteWeatherRegion(`${newSiteName} ${newSiteShortLabel}`).code}
+                  onChange={e => setNewSiteRegionCode(e.target.value)}
+                >
+                  {KOREA_SITE_WEATHER_REGIONS.map(r => (
+                    <option key={r.code} value={r.code}>{r.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
                 <span>단축 라벨</span>
                 <input
                   type="text"
@@ -1505,9 +1523,12 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                 className="nexus-3axis-submit"
                 onClick={() => {
                   try {
+                    const resolvedRegionCode =
+                      newSiteRegionCode || inferSiteWeatherRegion(`${newSiteName} ${newSiteShortLabel}`).code;
                     const { sites, savedSite } = upsertManagedNexusSite({
                       siteName: newSiteName,
                       shortLabel: newSiteShortLabel || undefined,
+                      regionCode: resolvedRegionCode,
                       focusZone: newSiteZone,
                       focusProcess: newSiteProcess,
                       managerName: newSiteManager || undefined,
@@ -1516,8 +1537,9 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                     setManagedSites(sites);
                     setNewSiteName('');
                     setNewSiteShortLabel('');
+                    setNewSiteRegionCode('');
                     setNewSiteManager('');
-                    setSiteMasterNotice(`[현장 마스터 등록] ${savedSite.shortLabel} 현장이 본사·현장 격리 포트폴리오에 반영되었습니다.`);
+                    setSiteMasterNotice(`[현장 마스터 등록] ${savedSite.shortLabel} (${getSiteWeatherRegionByCode(savedSite.regionCode).label}) 현장이 포트폴리오에 반영되었습니다.`);
                   } catch (err) {
                     setSiteMasterNotice(err instanceof Error ? err.message : '현장 등록 정보를 확인해 주세요.');
                   }
@@ -1542,7 +1564,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                   <div>
                     <strong>{site.shortLabel}</strong>
                     <small>
-                      책임: {site.managerName || '미지정'} · 장비: {site.registeredEquipment.join(', ') || '미등록'}
+                      📍 {site.regionLabel || getSiteWeatherRegionByCode(site.regionCode).label} · 책임: {site.managerName || '미지정'} · 장비: {site.registeredEquipment.join(', ') || '미등록'}
                     </small>
                   </div>
                   <div className="nexus-3axis-case-row-actions">

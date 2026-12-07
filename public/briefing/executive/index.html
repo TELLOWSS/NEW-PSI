@@ -622,6 +622,7 @@
             <div>
               <div style="font-size:11px;font-weight:900;color:#f59e0b;letter-spacing:0.1em;">1-MINUTE CEO SEAL PANEL</div>
               <h3 id="seal-target-title" style="margin:8px 0;font-size:19px;">현장·조항 셀을 선택하세요</h3>
+              <div id="seal-weather-line" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(20,184,166,0.16);border:1px solid rgba(20,184,166,0.4);font-size:11.5px;font-weight:800;color:#5eead4;margin-bottom:10px;"></div>
               <p id="seal-target-desc" style="margin:0 0 14px;font-size:13.5px;line-height:1.6;color:#cbd5e1;"></p>
               <div style="padding:12px;border-radius:12px;background:rgba(2,6,23,0.75);border:1px solid rgba(255,255,255,0.1);font-family:monospace;font-size:11.5px;color:#94a3b8;">
                 <div>SEAL STATUS: <strong id="seal-status-text" style="color:#e9d5ff;">PENDING</strong></div>
@@ -949,9 +950,9 @@
 
       // Slide 5 Interactive SAPA Matrix Simulator
       const INITIAL_MATRIX = [
-        { site: '용인 원클러스터 2·3', cells: ['green', 'purple', 'green', 'yellow', 'green'] },
-        { site: '평택 반도체 P4 골조', cells: ['green', 'green', 'purple', 'green', 'red'] },
-        { site: '수원 광교 복합현장', cells: ['green', 'yellow', 'green', 'purple', 'green'] },
+        { site: '용인 원클러스터 2·3', weather: '📍 용인 처인구 · ☀️ 4.2℃ · 💨 2.8m/s · 🟢 골조 양호', cells: ['green', 'purple', 'green', 'yellow', 'green'] },
+        { site: '평택 반도체 P4 골조', weather: '📍 평택 고덕 · 💨 14.5m/s · 🟡 강풍 인양 주의', cells: ['green', 'green', 'purple', 'green', 'red'] },
+        { site: '수원 광교 복합현장', weather: '📍 수원 광교 · 🌧️ 3.2mm · 🟡 타설·보양 주의', cells: ['green', 'yellow', 'green', 'purple', 'green'] },
       ];
       const LABELS = ['1호 목표·방침', '3호 안전예산', '5호 위험성평가', '7호 종사자 의견', '9호 점검·개선'];
       const STATUS_MAP = {
@@ -969,7 +970,10 @@
         let totalCells = 0;
         tbody.innerHTML = simState.map((row, r) => `
           <tr>
-            <td class="site-col">${row.site}</td>
+            <td class="site-col">
+              <div>${row.site}</div>
+              <div style="font-size:10.5px;font-weight:700;color:#94a3b8;margin-top:3px;">${row.weather}</div>
+            </td>
             ${row.cells.map((st, c) => {
               totalCells++;
               if (st === 'green') greenCount++;
@@ -985,6 +989,7 @@
         const row = simState[selectedCoord.r];
         const st = row.cells[selectedCoord.c];
         document.getElementById('seal-target-title').textContent = `${row.site} · ${LABELS[selectedCoord.c]}`;
+        document.getElementById('seal-weather-line').textContent = row.weather;
         document.getElementById('seal-target-desc').textContent = STATUS_MAP[st][2];
         const stEl = document.getElementById('seal-status-text');
         const hashEl = document.getElementById('seal-hash-text');

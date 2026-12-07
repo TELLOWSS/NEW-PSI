@@ -44,6 +44,8 @@ import {
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
 import { emitPsiToast } from '../utils/psiToast';
+import { SiteWeatherBadge } from '../components/shared/SiteWeatherBadge';
+import { KOREA_SITE_WEATHER_REGIONS, inferSiteWeatherRegion } from '../utils/siteWeatherService';
 import {
     ASSESSMENT_CADENCE_OPTIONS,
     activateAssessmentCyclePolicy,
@@ -349,6 +351,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
     const isDeveloperExperience = isDevMode && operationalMode === 'developer';
     const [settings, setSettings] = useState<AppSettings>({
         siteName: '용인 푸르지오 원클러스터 2,3단지',
+        siteRegionCode: 'yongin-cheoin',
         siteManager: '정 용 현',
         safetyManager: '박 성 훈',
         jobFields: ['시스템', '용역', '철근', '분석', '배체정리', '형틀', '타설', '미장', '견출', '설비', '전기'],
@@ -2396,6 +2399,26 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                         <div>
                             <label className="block text-sm font-bold text-slate-600 mb-2">현장명</label>
                             <input type="text" value={settings.siteName} onChange={(e) => setSettings({ ...settings, siteName: e.target.value })} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl" />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-bold text-slate-600 mb-2">현장 소재 지역 (실시간 기상 · 골조 위험 판정 연동)</label>
+                            <select
+                                aria-label="현장 소재 지역"
+                                value={settings.siteRegionCode || inferSiteWeatherRegion(settings.siteName).code}
+                                onChange={(e) => setSettings({ ...settings, siteRegionCode: e.target.value })}
+                                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800"
+                            >
+                                {KOREA_SITE_WEATHER_REGIONS.map((region) => (
+                                    <option key={region.code} value={region.code}>{region.label}</option>
+                                ))}
+                            </select>
+                            <div className="mt-2">
+                                <SiteWeatherBadge
+                                    variant="chip"
+                                    regionCode={settings.siteRegionCode}
+                                    siteName={settings.siteName}
+                                />
+                            </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>

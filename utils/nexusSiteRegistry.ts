@@ -2,6 +2,7 @@ import type {
   NexusProcessAxis,
   NexusZoneAxis,
 } from './nexusStructuralTaxonomy';
+import { getSiteWeatherRegionByCode, inferSiteWeatherRegion } from './siteWeatherService';
 
 export const NEXUS_SITE_MASTER_STORAGE_KEY = 'psi_nexus_site_master_v1';
 export const NEXUS_SITE_MASTER_UPDATED_EVENT = 'psi-nexus-site-master-updated';
@@ -10,6 +11,8 @@ export interface NexusSitePortfolioItem {
   siteId: string;
   siteName: string;
   shortLabel: string;
+  regionCode?: string;
+  regionLabel?: string;
   focusZone: NexusZoneAxis;
   focusProcess: NexusProcessAxis;
   focusNodeIndex: string;
@@ -30,6 +33,8 @@ export const DEFAULT_NEXUS_SITE_SEEDS: readonly NexusSitePortfolioItem[] = [
     siteId: 'SITE-01-SUBRC',
     siteName: '제1현장 지하 2층 RC구간',
     shortLabel: '제1현장 · 지하2층 RC외벽',
+    regionCode: 'yongin-cheoin',
+    regionLabel: '경기 용인시 처인구',
     focusZone: 'substructure_rc',
     focusProcess: 'formwork_general',
     focusNodeIndex: '01',
@@ -39,6 +44,8 @@ export const DEFAULT_NEXUS_SITE_SEEDS: readonly NexusSitePortfolioItem[] = [
     siteId: 'SITE-02-GANGFORM',
     siteName: '제2현장 103동 15층 갱폼',
     shortLabel: '제2현장 · 103동 갱폼·AL폼',
+    regionCode: 'pyeongtaek-godeok',
+    regionLabel: '경기 평택시 고덕동',
     focusZone: 'superstructure_std',
     focusProcess: 'gangform',
     focusNodeIndex: '03',
@@ -48,6 +55,8 @@ export const DEFAULT_NEXUS_SITE_SEEDS: readonly NexusSitePortfolioItem[] = [
     siteId: 'SITE-03-SHORING',
     siteName: '제3현장 전이층 시스템동바리',
     shortLabel: '제3현장 · 전이층 동바리·타설',
+    regionCode: 'suwon-gwanggyo',
+    regionLabel: '경기 수원시 영통구',
     focusZone: 'rooftop_special',
     focusProcess: 'concrete_pour',
     focusNodeIndex: '07',
@@ -140,6 +149,7 @@ export const upsertManagedNexusSite = (
     siteId?: string;
     siteName: string;
     shortLabel?: string;
+    regionCode?: string;
     focusZone?: NexusZoneAxis;
     focusProcess?: NexusProcessAxis;
     focusNodeIndex?: string;
@@ -185,10 +195,18 @@ export const upsertManagedNexusSite = (
     .filter(Boolean);
 
   const existing = current.find(s => s.siteId === siteId);
+  const resolvedRegion = input.regionCode
+    ? getSiteWeatherRegionByCode(input.regionCode)
+    : existing?.regionCode
+      ? getSiteWeatherRegionByCode(existing.regionCode)
+      : inferSiteWeatherRegion(`${siteName} ${shortLabel}`);
+
   const savedSite: NexusManagedSite = {
     siteId,
     siteName,
     shortLabel,
+    regionCode: resolvedRegion.code,
+    regionLabel: resolvedRegion.label,
     focusZone,
     focusProcess,
     focusNodeIndex,

@@ -24,8 +24,15 @@ import { NoticeCallout } from '../components/shared/NoticeCallout';
 import { StatusEvidenceActionPanel } from '../components/shared/StatusEvidenceActionPanel';
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { BeforeAfterPhotoSlider } from '../components/shared/BeforeAfterPhotoSlider';
+import { SiteWeatherBadge } from '../components/shared/SiteWeatherBadge';
 import { BRAND_TONE } from '../utils/brandToneTokens';
 import { emitPsiToast } from '../utils/psiToast';
+import { PSI_APP_SETTINGS_STORAGE_KEY } from '../utils/assessmentCycle';
+import {
+    getCachedSiteWeather,
+    resolveSiteRegion,
+    type SiteWeatherSnapshot,
+} from '../utils/siteWeatherService';
 
 type Issue = UnifiedInspectionIssue;
 
@@ -194,6 +201,24 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
     const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
     const [compareIssue, setCompareIssue] = useState<Issue | null>(null);
     const [afterImageTargetId, setAfterImageTargetId] = useState<string | null>(null);
+    const [siteWeatherSnapshot, setSiteWeatherSnapshot] = useState<SiteWeatherSnapshot | null>(null);
+    const currentSiteSettings = useMemo(() => {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                const raw = window.localStorage.getItem(PSI_APP_SETTINGS_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw) as { siteName?: string; siteRegionCode?: string };
+                    return {
+                        siteName: parsed?.siteName || '우리 현장',
+                        siteRegionCode: parsed?.siteRegionCode,
+                    };
+                }
+            }
+        } catch {
+            // Ignore
+        }
+        return { siteName: '우리 현장', siteRegionCode: undefined as string | undefined };
+    }, []);
     const [isAiAnalyzing, setIsAiAnalyzing] = useState(false);
     const issueImageInputRef = useRef<HTMLInputElement>(null);
     const afterImageInputRef = useRef<HTMLInputElement>(null);
@@ -338,6 +363,8 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             alert("위치와 내용을 입력해주세요.");
             return;
         }
+        const currentRegion = resolveSiteRegion(currentSiteSettings.siteRegionCode, currentSiteSettings.siteName);
+        const weatherForIssue = siteWeatherSnapshot ?? getCachedSiteWeather(currentRegion.code) ?? undefined;
         const issue: Issue = {
             id: crypto.randomUUID(),
             date: newIssue.date || new Date().toISOString().split('T')[0],
@@ -353,6 +380,8 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             source: newIssue.source || 'general-contractor',
             externalAuthority: newIssue.externalAuthority || '',
             dueDate: newIssue.dueDate || '',
+            siteRegionLabel: currentRegion.label,
+            weatherSnapshot: weatherForIssue,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         };
@@ -581,6 +610,13 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap">
                                     총 {filteredIssues.length}건
                                 </span>
+                                <SiteWeatherBadge
+                                    variant="chip"
+                                    regionCode={currentSiteSettings.siteRegionCode}
+                                    siteName={currentSiteSettings.siteName}
+                                    showRefresh={true}
+                                    onWeatherLoaded={setSiteWeatherSnapshot}
+                                />
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                 자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.
@@ -735,6 +771,9 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                                                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{issue.date} {issue.time}</span>
                                                 {issue.dueDate && (
                                                     <span className="text-xs font-bold text-amber-700 dark:text-amber-300">기한 {issue.dueDate}</span>
+                                                )}
+                                                {issue.weatherSnapshot && (
+                                                    <SiteWeatherBadge variant="chip" snapshot={issue.weatherSnapshot} />
                                                 )}
                                             </div>
                                             <h4 className="text-base font-bold text-slate-900 dark:text-white">{issue.location} - {issue.type}</h4>

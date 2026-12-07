@@ -37,11 +37,20 @@ import {
 import { NEXUS_SITE_MASTER_UPDATED_EVENT, readManagedNexusSites } from '../utils/nexusSiteRegistry';
 import {
   PSI_SAFETY_NOTICES_UPDATED_EVENT,
+  createSafetyNotice,
   getNoticeReadStats,
   openSafetyNoticeDrawer,
   readSafetyNotices,
 } from '../utils/safetyNoticeStore';
 import { emitPsiToast } from '../utils/psiToast';
+import { SiteWeatherBadge } from '../components/shared/SiteWeatherBadge';
+import {
+  fetchSiteWeather,
+  getCachedSiteWeather,
+  resolveSiteRegion,
+  type SiteWeatherSnapshot,
+} from '../utils/siteWeatherService';
+import { PSI_APP_SETTINGS_STORAGE_KEY } from '../utils/assessmentCycle';
 import './SapaDefenseCenter.css';
 
 interface SapaDefenseCenterProps {
@@ -304,10 +313,14 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
     try {
       const template = SAPA_CEO_DIRECTIVE_TEMPLATES.find(t => t.type === directiveType);
       const note = (customNote ?? draftCeoNote).trim() || template?.text || '';
+      const region = resolveSiteRegion(card.regionCode, card.siteName);
+      const weatherSnapshot =
+        getCachedSiteWeather(region.code) || (await fetchSiteWeather(region));
       const updated = await applyCeoDirectiveAndSealCard(card, {
         directiveType,
         directiveNote: note,
         actorName: '대표이사(경영책임자)',
+        weatherSnapshot,
       });
       setRevisionNonce(n => n + 1);
       setStatusNotice(
@@ -529,6 +542,70 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
         </article>
       </section>
 
+      {/* Site Regional Weather Strip for Structural Works */}
+      <section
+        aria-label="현장별 골조 실시간 기상 현황"
+        className="mb-4 rounded-2xl border border-slate-200/90 bg-white/90 px-4 py-3 shadow-sm dark:border-slate-700/70 dark:bg-slate-900/80"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+              🌤️ 현장별 골조 실시간 기상 · 증빙 판단 기준
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              기온·풍속·강수를 자동 감지해 타설·양중·고소작업 주의/중지 신호를 함께 표시합니다.
+            </span>
+          </div>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {matrix.sites.length > 0 ? (
+            matrix.sites.map(site => (
+              <div
+                key={`weather-${site.siteId}`}
+                className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800/60"
+              >
+                <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  {site.shortLabel.split(' · ')[0]}
+                </span>
+                <SiteWeatherBadge
+                  variant="chip"
+                  regionCode={site.regionCode}
+                  siteName={site.siteName}
+                />
+              </div>
+            ))
+          ) : (() => {
+            let fallbackSiteName = '본사 대표 현장';
+            let fallbackRegionCode: string | undefined;
+            try {
+              if (typeof window !== 'undefined' && window.localStorage) {
+                const raw = window.localStorage.getItem(PSI_APP_SETTINGS_STORAGE_KEY);
+                if (raw) {
+                  const parsed = JSON.parse(raw) as { siteName?: string; siteRegionCode?: string };
+                  if (parsed?.siteName) fallbackSiteName = parsed.siteName;
+                  if (parsed?.siteRegionCode) fallbackRegionCode = parsed.siteRegionCode;
+                }
+              }
+            } catch {
+              // Ignore
+            }
+            return (
+              <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800/60">
+                <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                  {fallbackSiteName}
+                </span>
+                <SiteWeatherBadge
+                  variant="chip"
+                  regionCode={fallbackRegionCode}
+                  siteName={fallbackSiteName}
+                  showRefresh={true}
+                />
+              </div>
+            );
+          })()}
+        </div>
+      </section>
+
       {/* TAB 1: CEO MATRIX & 1-MINUTE DIRECTIVE */}
       {activeTab === 'ceo_matrix' && (
         matrix.sites.length === 0 ? (
@@ -598,6 +675,13 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                         <th className="sapa-site-cell">
                           <strong>{site.shortLabel.split(' · ')[0]}</strong>
                           <small>{site.siteName}</small>
+                          <div className="mt-1">
+                            <SiteWeatherBadge
+                              variant="chip"
+                              regionCode={site.regionCode}
+                              siteName={site.siteName}
+                            />
+                          </div>
                         </th>
                         {SAPA_DEFENSE_CARD_SPECS.map(spec => {
                           const cell = matrix.cards.find(
@@ -649,6 +733,13 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                         <span className={`sapa-pill is-sig-${card.signal}`}>
                           {SIGNAL_EMOJI[card.signal]} {card.signalLabel} · {card.dDayLabel}
                         </span>
+                        <SiteWeatherBadge
+                          variant="chip"
+                          regionCode={card.regionCode}
+                          siteName={card.siteName}
+                          snapshot={card.weatherSnapshot}
+                          className="ml-1 mt-1"
+                        />
                       </div>
                       <button
                         type="button"
@@ -752,6 +843,33 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Field Regional Weather Context for Evidence Verification */}
+              <SiteWeatherBadge
+                variant="panel"
+                regionCode={selectedCard.regionCode}
+                siteName={selectedCard.siteName}
+                snapshot={selectedCard.weatherSnapshot}
+                showRefresh={true}
+                onTriggerWeatherNotice={(snap: SiteWeatherSnapshot) => {
+                  const created = createSafetyNotice({
+                    priority: snap.risk.level === 'stop_work' ? 'emergency' : 'priority',
+                    scope: 'all',
+                    siteName: selectedCard.siteName,
+                    authorName: '대표이사 · 안전보건총괄',
+                    title: `[기상 경보 · ${snap.regionShortLabel}] ${snap.risk.badgeText.replace(/^[^\s]+\s*/, '')} — 골조 안전조치 지시`,
+                    body: `${snap.risk.headline}. ${snap.risk.recommendedAction}`,
+                    pinned: true,
+                  });
+                  openSafetyNoticeDrawer('kiosk');
+                  emitPsiToast({
+                    title: '기상 안전공지를 생성했습니다',
+                    detail: `${created.title} — 현장 안전공지 전광판으로 송출하세요.`,
+                    tone: snap.risk.level === 'stop_work' ? 'danger' : 'warning',
+                  });
+                }}
+                className="mb-3"
+              />
 
               {/* PSI Live Auto-Evidence Box */}
               <div className="sapa-subpanel">

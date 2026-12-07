@@ -59,6 +59,7 @@ export interface AssessmentCycleSettings extends AssessmentCyclePolicySnapshot {
 
 export interface AppSettings {
     siteName: string;
+    siteRegionCode?: string;
     siteManager: string;
     safetyManager: string;
     jobFields: string[];
