@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
+import type { WorkerRecord } from '../../types';
 import {
   PSI_SAFETY_NOTICES_UPDATED_EVENT,
   SAFETY_NOTICE_LANGUAGES,
@@ -12,14 +13,28 @@ import {
   createSafetyNotice,
   deleteSafetyNotice,
   encodeSafetyNoticeShareUrl,
+  extractSiteRecommendedLanguages,
   getNoticeReadStats,
   getSafetyNoticeLanguageOption,
   readSafetyNotices,
   togglePinSafetyNotice,
+  updateSafetyNoticeTranslations,
   type SafetyNotice,
   type SafetyNoticePriority,
   type SafetyNoticeScope,
 } from '../../utils/safetyNoticeStore';
+import {
+  buildZeroCostNoticeTranslationPrompt,
+  parseNoticeTranslationsInput,
+  resolveNoticeLocalizedContent,
+} from '../../utils/safetyNoticeTranslations';
+import {
+  SAFETY_CHANT_TEXT,
+  buildTbmRelayQueue,
+  inspectSpeechVoiceSupport,
+  playTbmAttentionChime,
+  type TbmRelayStep,
+} from '../../utils/tbmNoticeSpeech';
 import { emitPsiToast } from '../../utils/psiToast';
 import { AnimatedNumber } from '../shared/AnimatedNumber';
 
@@ -31,7 +46,10 @@ interface SafetyNoticeDrawerProps {
   initialNoticeId?: string;
   onClose: () => void;
   defaultSiteName?: string;
+  workerRecords?: readonly WorkerRecord[];
 }
+
+const DEFAULT_FALLBACK_QUEUE = ['ko', 'vi', 'zh', 'en'];
 
 export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   open,
@@ -39,14 +57,33 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   initialNoticeId,
   onClose,
   defaultSiteName = '전 현장',
+  workerRecords = [],
 }) => {
   const [tab, setTab] = useState<SafetyNoticeDrawerTab>(initialTab);
   const [notices, setNotices] = useState<SafetyNotice[]>(() => readSafetyNotices());
   const [priorityFilter, setPriorityFilter] = useState<SafetyNoticePriority | 'all'>('all');
   const [showArchived, setShowArchived] = useState(false);
   const [selectedNoticeId, setSelectedNoticeId] = useState<string>(initialNoticeId || '');
+
+  // Kiosk & TBM Korean MC state
   const [kioskLanguage, setKioskLanguage] = useState<string>('ko');
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [queueLangs, setQueueLangs] = useState<string[]>(['ko', 'vi', 'zh']);
+  const [includeKoreanLead, setIncludeKoreanLead] = useState(true);
+  const [includeBridgePrompt, setIncludeBridgePrompt] = useState(true);
+  const [playChimeOnStart, setPlayChimeOnStart] = useState(true);
+  const [speechRate, setSpeechRate] = useState<number>(0.95);
+  const [isKioskFullscreen, setIsKioskFullscreen] = useState(false);
+  const [voiceSupportMap, setVoiceSupportMap] = useState(() => inspectSpeechVoiceSupport());
+
+  // Relay playback engine state
+  const [relayQueue, setRelayQueue] = useState<TbmRelayStep[]>([]);
+  const [relayIndex, setRelayIndex] = useState<number>(-1);
+  const [isRelayPlaying, setIsRelayPlaying] = useState(false);
+  const [isRelayPaused, setIsRelayPaused] = useState(false);
+  const relayRunIdRef = useRef(0);
+
+  // Zero-cost AI translation paste state
+  const [translationPasteInput, setTranslationPasteInput] = useState('');
 
   // Compose state
   const [draftPriority, setDraftPriority] = useState<SafetyNoticePriority>('priority');
@@ -60,6 +97,19 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const [draftPinned, setDraftPinned] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
+  const [draftTemplateId, setDraftTemplateId] = useState<string | undefined>(undefined);
+  const [draftTranslationsInput, setDraftTranslationsInput] = useState('');
+
+  const stopRelayPlayback = useCallback(() => {
+    relayRunIdRef.current += 1;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsRelayPlaying(false);
+    setIsRelayPaused(false);
+    setRelayIndex(-1);
+    setRelayQueue([]);
+  }, []);
 
   useEffect(() => {
     const sync = () => setNotices(readSafetyNotices());
@@ -72,11 +122,32 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const refreshVoices = () => setVoiceSupportMap(inspectSpeechVoiceSupport());
+    refreshVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
+  }, []);
+
+  const siteRecommendedLangs = useMemo(
+    () => extractSiteRecommendedLanguages(workerRecords),
+    [workerRecords],
+  );
+
+  // Sync default queue with site registered nationalities on mount if available
+  const didInitSiteQueueRef = useRef(false);
+  useEffect(() => {
+    if (didInitSiteQueueRef.current) return;
+    if (siteRecommendedLangs.length > 0) {
+      didInitSiteQueueRef.current = true;
+      setQueueLangs(siteRecommendedLangs.slice(0, 6).map(item => item.code));
+    }
+  }, [siteRecommendedLangs]);
+
+  useEffect(() => {
     if (!open) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        setIsSpeaking(false);
-      }
+      stopRelayPlayback();
+      setIsKioskFullscreen(false);
       return;
     }
     setTab(initialTab);
@@ -85,12 +156,16 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (isKioskFullscreen) {
+          setIsKioskFullscreen(false);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, initialTab, initialNoticeId, onClose]);
+  }, [open, initialTab, initialNoticeId, onClose, isKioskFullscreen, stopRelayPlayback]);
 
   const filteredNotices = useMemo(() => {
     return notices.filter(item => {
@@ -122,6 +197,50 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     return encodeSafetyNoticeShareUrl(activeKioskNotice);
   }, [activeKioskNotice]);
 
+  const previewLocalized = useMemo(() => {
+    if (!activeKioskNotice) {
+      return { title: '', body: '', isTranslated: false, source: 'untranslated_fallback' as const };
+    }
+    return resolveNoticeLocalizedContent(activeKioskNotice, kioskLanguage);
+  }, [activeKioskNotice, kioskLanguage]);
+
+  const speakRelayAtIndex = useCallback(
+    (steps: readonly TbmRelayStep[], idx: number, runId: number, rate: number) => {
+      if (relayRunIdRef.current !== runId) return;
+      if (idx < 0 || idx >= steps.length) {
+        setIsRelayPlaying(false);
+        setIsRelayPaused(false);
+        setRelayIndex(-1);
+        emitPsiToast({ title: 'TBM 다국어 음성 안내를 모두 마쳤습니다', tone: 'success' });
+        return;
+      }
+
+      const step = steps[idx];
+      setRelayIndex(idx);
+      setKioskLanguage(step.langCode);
+      setIsRelayPaused(false);
+
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        setIsRelayPlaying(false);
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(step.speakText);
+      utterance.lang = step.speakLang;
+      utterance.rate = rate;
+
+      const advance = () => {
+        if (relayRunIdRef.current !== runId) return;
+        speakRelayAtIndex(steps, idx + 1, runId, rate);
+      };
+      utterance.onend = advance;
+      utterance.onerror = advance;
+      window.speechSynthesis.speak(utterance);
+    },
+    [],
+  );
+
   if (!open) return null;
 
   const handleCopyBroadcast = async (notice: SafetyNotice) => {
@@ -135,10 +254,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
         tone: 'success',
       });
     } catch {
-      emitPsiToast({
-        title: '브라우저 클립보드 접근을 허용해 주세요',
-        tone: 'warning',
-      });
+      emitPsiToast({ title: '브라우저 클립보드 접근을 허용해 주세요', tone: 'warning' });
     }
   };
 
@@ -160,11 +276,18 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const handleCreateNotice = (event: React.FormEvent) => {
     event.preventDefault();
     if (!draftTitle.trim() || !draftBody.trim()) {
-      emitPsiToast({
-        title: '공지 제목과 전달 내용을 모두 입력해 주세요',
-        tone: 'warning',
-      });
+      emitPsiToast({ title: '공지 제목과 전달 내용을 모두 입력해 주세요', tone: 'warning' });
       return;
+    }
+
+    let parsedTranslations: Record<string, { title: string; body: string }> | undefined;
+    if (draftTranslationsInput.trim()) {
+      const parsed = parseNoticeTranslationsInput(draftTranslationsInput);
+      if (parsed.parsedCount === 0 && parsed.error) {
+        emitPsiToast({ title: parsed.error, tone: 'warning' });
+        return;
+      }
+      parsedTranslations = parsed.translations;
     }
 
     const created = createSafetyNotice({
@@ -177,11 +300,15 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
       expiresAt: draftExpiresAt,
       pinned: draftPinned,
       targetHeadcount: Number(draftHeadcount) || 40,
+      templateId: draftTemplateId,
+      translations: parsedTranslations,
     });
 
     setSelectedNoticeId(created.id);
     setDraftTitle('');
     setDraftBody('');
+    setDraftTemplateId(undefined);
+    setDraftTranslationsInput('');
     setTab('list');
     emitPsiToast({
       title: '현장 안전 공지를 즉시 등록·송출했습니다',
@@ -200,48 +327,348 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     setDraftBody(found.body);
     setDraftHeadcount(String(found.targetHeadcount));
     setDraftPinned(found.priority === 'emergency');
+    setDraftTemplateId(found.id);
   };
 
-  const handleSpeakKioskNotice = () => {
-    if (!activeKioskNotice || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      emitPsiToast({
-        title: '이 브라우저는 음성 안내를 지원하지 않습니다',
-        tone: 'warning',
-      });
-      return;
-    }
-
-    if (isSpeaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-      return;
-    }
-
-    const langOpt = getSafetyNoticeLanguageOption(kioskLanguage);
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(
-      `${langOpt.urgentBadge}. ${activeKioskNotice.title}. ${activeKioskNotice.body}`,
+  const handleToggleQueueLang = (code: string) => {
+    setQueueLangs(prev =>
+      prev.includes(code) ? (prev.length > 1 ? prev.filter(c => c !== code) : prev) : [...prev, code],
     );
-    utterance.lang = langOpt.speechLang;
-    utterance.rate = 0.96;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+  };
+
+  const handleApplyRecommendedQueue = () => {
+    const recommended =
+      siteRecommendedLangs.length > 0
+        ? siteRecommendedLangs.slice(0, 6).map(item => item.code)
+        : DEFAULT_FALLBACK_QUEUE;
+    setQueueLangs(recommended);
+    setKioskLanguage(recommended[0] || 'ko');
+    emitPsiToast({
+      title: `현장 맞춤형 ${recommended.length}개국 방송 순서를 선택했습니다`,
+      tone: 'info',
+    });
+  };
+
+  const handleStartRelayBroadcast = (customLangCodes?: string[]) => {
+    if (!activeKioskNotice) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      emitPsiToast({ title: '이 브라우저는 음성 안내를 지원하지 않습니다', tone: 'warning' });
+      return;
+    }
+
+    const targets = customLangCodes && customLangCodes.length > 0 ? customLangCodes : queueLangs;
+    const steps = buildTbmRelayQueue({
+      notice: activeKioskNotice,
+      selectedLangCodes: targets,
+      includeKoreanLead,
+      includeBridgePrompt,
+      voiceSupportMap,
+    });
+
+    if (steps.length === 0) {
+      emitPsiToast({ title: '방송할 언어를 1개 이상 선택해 주세요', tone: 'warning' });
+      return;
+    }
+
+    if (playChimeOnStart) {
+      playTbmAttentionChime();
+    }
+
+    const runId = relayRunIdRef.current + 1;
+    relayRunIdRef.current = runId;
+    setRelayQueue(steps);
+    setIsRelayPlaying(true);
+    setIsRelayPaused(false);
+
+    const startDelay = playChimeOnStart ? 420 : 40;
+    window.setTimeout(() => {
+      speakRelayAtIndex(steps, 0, runId, speechRate);
+    }, startDelay);
+  };
+
+  const handleTogglePauseRelay = () => {
+    if (!isRelayPlaying || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (isRelayPaused) {
+      window.speechSynthesis.resume();
+      setIsRelayPaused(false);
+    } else {
+      window.speechSynthesis.pause();
+      setIsRelayPaused(true);
+    }
+  };
+
+  const handleJumpRelayStep = (delta: number) => {
+    if (!isRelayPlaying || relayQueue.length === 0) return;
+    const nextIdx = Math.max(0, Math.min(relayQueue.length - 1, relayIndex + delta));
+    speakRelayAtIndex(relayQueue, nextIdx, relayRunIdRef.current, speechRate);
+  };
+
+  const handleSpeakSafetyChant = () => {
+    stopRelayPlayback();
+    playTbmAttentionChime();
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.setTimeout(() => {
+      const u = new SpeechSynthesisUtterance(SAFETY_CHANT_TEXT);
+      u.lang = 'ko-KR';
+      u.rate = 0.96;
+      window.speechSynthesis.speak(u);
+    }, 350);
+  };
+
+  const handleCopyTranslationPrompt = async (noticeToTranslate: {
+    title: string;
+    body: string;
+    siteName?: string;
+    scopeLabel?: string;
+  }) => {
+    const prompt = buildZeroCostNoticeTranslationPrompt(noticeToTranslate);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      emitPsiToast({
+        title: '0원 Gemini · ChatGPT 다국어 번역 지시문을 복사했습니다',
+        detail: '생성된 JSON 답변을 아래 입력칸에 붙여넣으세요.',
+        tone: 'success',
+      });
+    } catch {
+      emitPsiToast({ title: '클립보드 복사에 실패했습니다', tone: 'warning' });
+    }
+  };
+
+  const handleApplyPastedTranslations = () => {
+    if (!activeKioskNotice) return;
+    const parsed = parseNoticeTranslationsInput(translationPasteInput);
+    if (parsed.parsedCount === 0) {
+      emitPsiToast({ title: parsed.error || '번역 결과를 확인해 주세요', tone: 'warning' });
+      return;
+    }
+    updateSafetyNoticeTranslations(activeKioskNotice.id, parsed.translations);
+    setTranslationPasteInput('');
+    emitPsiToast({
+      title: `${parsed.parsedCount}개국어 안전 공지 번역을 반영했습니다`,
+      detail: '이제 TBM 음성안내와 QR 화면에서 해당 모국어로 안내됩니다.',
+      tone: 'success',
+    });
+  };
+
+  const currentRelayStep = relayIndex >= 0 && relayIndex < relayQueue.length ? relayQueue[relayIndex] : null;
+  const activeLangOpt = getSafetyNoticeLanguageOption(kioskLanguage);
+  const currentPriorityBadge = activeKioskNotice
+    ? activeKioskNotice.priority === 'emergency'
+      ? activeLangOpt.urgentBadge
+      : activeKioskNotice.priority === 'priority'
+        ? activeLangOpt.priorityBadge
+        : activeLangOpt.infoBadge
+    : '';
+
+  const renderDualScriptBoard = (fullscreen: boolean) => {
+    if (!activeKioskNotice) return null;
+    return (
+      <div
+        className={`rounded-3xl border border-slate-800 bg-slate-950 text-white shadow-2xl ${
+          fullscreen ? 'mx-auto w-full max-w-5xl p-6 sm:p-8' : 'p-4 sm:p-5'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-slate-950">
+              {activeLangOpt.flag} {activeLangOpt.label} ({activeLangOpt.nativeLabel})
+            </span>
+            <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-extrabold text-amber-200">
+              {currentPriorityBadge}
+            </span>
+          </div>
+          <span className="text-[11px] font-bold text-slate-300">
+            {activeKioskNotice.siteName} · {activeKioskNotice.scopeLabel}
+          </span>
+        </div>
+
+        {/* 한국인 관리자 진행 가이드 대본 (항상 한국어 원문 유지) */}
+        <div className="mt-3 rounded-2xl border border-indigo-400/35 bg-indigo-950/60 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-black text-indigo-300">
+              🇰🇷 한국인 관리자 진행 대본 (원문)
+            </span>
+            {currentRelayStep ? (
+              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+                진행 {relayIndex + 1}/{relayQueue.length} · {currentRelayStep.flag} {currentRelayStep.langLabel}{' '}
+                {currentRelayStep.phase === 'bridge_ko'
+                  ? '안내 멘트'
+                  : currentRelayStep.mode === 'subtitle_guidance'
+                    ? '자막·QR 안내 중'
+                    : '음성 송출 중'}
+              </span>
+            ) : null}
+          </div>
+          <p className={`mt-1 font-black text-white ${fullscreen ? 'text-lg' : 'text-xs sm:text-sm'}`}>
+            {activeKioskNotice.title}
+          </p>
+          <p className={`mt-1 leading-relaxed text-slate-200 ${fullscreen ? 'text-sm' : 'text-[11px]'}`}>
+            {activeKioskNotice.body}
+          </p>
+        </div>
+
+        {/* 근로자용 선택 외국어 대형 자막 (실제 번역본) */}
+        {kioskLanguage !== 'ko' && (
+          <div className="mt-3 rounded-2xl border border-amber-400/35 bg-slate-900/95 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-amber-300">
+                {activeLangOpt.flag} {activeLangOpt.label} ({activeLangOpt.nativeLabel}) 근로자 대형 자막
+              </span>
+              {!previewLocalized.isTranslated ? (
+                <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-black text-rose-200">
+                  번역 미등록 · 아래 0원 AI 번역으로 추가 가능
+                </span>
+              ) : voiceSupportMap[kioskLanguage]?.status === 'supported' ? (
+                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                  🟢 이 기기 {activeLangOpt.label} 음성 지원
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                  🟡 PC 음성 미설치 (한국어 안내 + 자막·QR 표시)
+                </span>
+              )}
+            </div>
+            <h3 className={`mt-2 font-black leading-snug text-white ${fullscreen ? 'text-2xl sm:text-3xl' : 'text-base sm:text-lg'}`}>
+              {previewLocalized.title}
+            </h3>
+            <p className={`mt-1.5 leading-relaxed text-slate-100 ${fullscreen ? 'text-base sm:text-lg' : 'text-xs sm:text-sm'}`}>
+              {previewLocalized.body}
+            </p>
+          </div>
+        )}
+
+        {/* 하단 QR 확인 코드 카드 */}
+        <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl bg-white p-3.5 text-slate-900 sm:flex-row">
+          <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-1.5">
+            <QRCodeCanvas value={shareUrl} size={fullscreen ? 164 : 124} />
+          </div>
+          <div className="min-w-0 flex-1 text-left">
+            <p className="text-xs font-black text-indigo-700">{activeLangOpt.screenTitle}</p>
+            <p className="mt-1 text-[11px] font-semibold leading-5 text-slate-600">
+              근로자가 스마트폰으로 QR을 찍으면 로그인 없이 자기 모국어 화면·음성으로 공지를 읽고 1탭 확인 서명을 제출합니다.
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    emitPsiToast({ title: '근로자 확인 QR 링크를 복사했습니다', tone: 'success' });
+                  } catch {
+                    emitPsiToast({ title: '복사에 실패했습니다', tone: 'warning' });
+                  }
+                }}
+                className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-slate-800"
+              >
+                확인 링크 복사
+              </button>
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-black text-slate-800 hover:bg-slate-100"
+              >
+                모바일 화면 미리보기 ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
     <div
       className="psi-universal-drawer-backdrop fixed inset-0 z-[80] flex justify-end bg-slate-950/45 backdrop-blur-sm no-print"
       onClick={e => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isKioskFullscreen) onClose();
       }}
     >
+      {/* TBM 전체화면 전광판 오버레이 */}
+      {isKioskFullscreen && activeKioskNotice ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="TBM 다국어 안전 공지 전체화면 전광판"
+          className="fixed inset-0 z-[90] flex flex-col justify-between overflow-y-auto bg-slate-950/95 p-4 sm:p-6"
+        >
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-indigo-600 px-3 py-1 text-xs font-black text-white">
+                TBM 전체화면 전광판 · 한국인 관리자 진행 모드
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  isRelayPlaying ? stopRelayPlayback() : handleStartRelayBroadcast()
+                }
+                className={`rounded-xl px-4 py-2 text-xs font-black text-white ${
+                  isRelayPlaying ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {isRelayPlaying ? '⏹ 연속 방송 정지' : `▶ 선택 ${queueLangs.length}개국 연속 방송`}
+              </button>
+              {isRelayPlaying && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleTogglePauseRelay}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700"
+                  >
+                    {isRelayPaused ? '▶ 재개' : '⏸ 일시정지'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleJumpRelayStep(1)}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700"
+                  >
+                    ⏭ 다음 언어
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={handleSpeakSafetyChant}
+                className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300"
+              >
+                📣 안전 구호
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsKioskFullscreen(false)}
+              className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-black text-white hover:bg-slate-800"
+            >
+              전체화면 닫기 (ESC)
+            </button>
+          </div>
+
+          {renderDualScriptBoard(true)}
+
+          <div className="mx-auto mt-4 flex w-full max-w-5xl flex-wrap justify-center gap-1.5">
+            {SAFETY_NOTICE_LANGUAGES.map(lang => (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => setKioskLanguage(lang.code)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition-colors ${
+                  kioskLanguage === lang.code
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                {lang.flag} {lang.label} · {lang.nativeLabel}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="현장 안전 공지센터"
-        className="psi-universal-drawer flex h-full w-full max-w-[540px] flex-col border-l border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-900/95"
+        className="psi-universal-drawer flex h-full w-full max-w-[560px] flex-col border-l border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-slate-700/80 dark:bg-slate-900/95"
       >
         <header className="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4 dark:border-slate-800">
           <div>
@@ -475,7 +902,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
             <form onSubmit={handleCreateNotice} className="space-y-3.5">
               <div>
                 <p className="mb-1.5 text-[11px] font-black text-slate-500 dark:text-slate-400">
-                  빠른 현장 공지 문구 채우기
+                  빠른 현장 공지 문구 채우기 (12개국어 번역 자동 포함)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {SAFETY_NOTICE_TEMPLATES.map(tpl => (
@@ -579,7 +1006,10 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                 <input
                   type="text"
                   value={draftTitle}
-                  onChange={e => setDraftTitle(e.target.value)}
+                  onChange={e => {
+                    setDraftTitle(e.target.value);
+                    setDraftTemplateId(undefined);
+                  }}
                   placeholder="핵심 안전 지시사항을 1줄로 입력하세요"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold dark:border-slate-700 dark:bg-slate-800"
                 />
@@ -590,11 +1020,47 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                 <textarea
                   rows={4}
                   value={draftBody}
-                  onChange={e => setDraftBody(e.target.value)}
+                  onChange={e => {
+                    setDraftBody(e.target.value);
+                    setDraftTemplateId(undefined);
+                  }}
                   placeholder="작업 전 준수사항, 작업중지 조건, 대피/연락 절차를 구체적으로 입력하세요."
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold leading-relaxed dark:border-slate-700 dark:bg-slate-800"
                 />
               </label>
+
+              <details className="psi-smooth-details rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 dark:border-indigo-500/30 dark:bg-indigo-950/20">
+                <summary className="cursor-pointer text-xs font-black text-indigo-800 dark:text-indigo-200">
+                  🌐 0원 Gemini · ChatGPT 12개국어 번역 추가 (선택)
+                </summary>
+                <div className="mt-2.5 space-y-2">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    직접 입력한 새 공지도 지시문을 복사해 유료 Gemini/ChatGPT에 붙여넣은 뒤 결과 JSON을 넣으면 12개국어 음성과 자막이 즉시 활성화됩니다.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={!draftTitle.trim() || !draftBody.trim()}
+                    onClick={() =>
+                      void handleCopyTranslationPrompt({
+                        title: draftTitle,
+                        body: draftBody,
+                        siteName: draftSiteName,
+                        scopeLabel: draftScopeLabel,
+                      })
+                    }
+                    className="rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-black text-white disabled:opacity-50"
+                  >
+                    📋 다국어 번역 지시문 복사
+                  </button>
+                  <textarea
+                    rows={3}
+                    value={draftTranslationsInput}
+                    onChange={e => setDraftTranslationsInput(e.target.value)}
+                    placeholder='{ "vi": { "title": "...", "body": "..." }, ... } 붙여넣기'
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </div>
+              </details>
 
               <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                 <input
@@ -616,18 +1082,22 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
           )}
 
           {tab === 'kiosk' && (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {!activeKioskNotice ? (
                 <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
                   전광판에 표시할 활성 공지가 없습니다. 새 공지를 먼저 등록해 주세요.
                 </p>
               ) : (
                 <>
+                  {/* 공지 선택 + 전체화면 전광판 버튼 */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <select
                       aria-label="전광판 공지 선택"
                       value={activeKioskNotice.id}
-                      onChange={e => setSelectedNoticeId(e.target.value)}
+                      onChange={e => {
+                        stopRelayPlayback();
+                        setSelectedNoticeId(e.target.value);
+                      }}
                       className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-extrabold dark:border-slate-700 dark:bg-slate-800"
                     >
                       {notices
@@ -640,96 +1110,267 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                     </select>
                     <button
                       type="button"
-                      onClick={handleSpeakKioskNotice}
-                      className={`rounded-xl px-3 py-2 text-xs font-black transition-colors ${
-                        isSpeaking
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-indigo-600'
-                      }`}
+                      onClick={() => setIsKioskFullscreen(true)}
+                      className="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
                     >
-                      {isSpeaking ? '⏹ 음성 정지' : '🔊 TBM 음성 안내'}
+                      🖥️ 전체화면 전광판
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap gap-1">
-                    {SAFETY_NOTICE_LANGUAGES.map(lang => (
+                  {/* 현장 등록 국적 기반 자동 추천 */}
+                  <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-3 dark:border-indigo-500/30 dark:bg-indigo-950/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-black text-indigo-900 dark:text-indigo-200">
+                          📍 한국인 관리자 진행 · 현장 맞춤 언어 추천
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                          {siteRecommendedLangs.length > 0
+                            ? siteRecommendedLangs
+                                .slice(0, 6)
+                                .map(item => `${getSafetyNoticeLanguageOption(item.code).label}(${item.count}명)`)
+                                .join(' · ')
+                            : '등록된 근로자 국적이 없어 주요 4개국(한국어·베트남어·중국어·영어)을 추천합니다.'}
+                        </p>
+                      </div>
                       <button
-                        key={lang.code}
                         type="button"
-                        onClick={() => setKioskLanguage(lang.code)}
-                        className={`rounded-lg px-2 py-1 text-[11px] font-extrabold ${
-                          kioskLanguage === lang.code
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                        onClick={handleApplyRecommendedQueue}
+                        className="shrink-0 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-indigo-700"
+                      >
+                        현장 국적 자동 선택
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 12개국어 한국어 국명 병기 그리드 + 음성 지원 배지 + 연속 방송 체크 */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span>12개국어 선택 (한국어명 + 현지어 병기 · 체크 시 연속 방송)</span>
+                      <span>🟢 음성지원 · 🟡 자막/QR</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                      {SAFETY_NOTICE_LANGUAGES.map(lang => {
+                        const isSelected = kioskLanguage === lang.code;
+                        const isQueued = queueLangs.includes(lang.code);
+                        const support = voiceSupportMap[lang.code];
+                        const voiceDot = support?.status === 'supported' ? '🟢' : '🟡';
+                        return (
+                          <div
+                            key={lang.code}
+                            className={`flex items-center justify-between gap-1 rounded-xl border px-2 py-1.5 transition-all ${
+                              isSelected
+                                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                                : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setKioskLanguage(lang.code)}
+                              className="min-w-0 flex-1 text-left"
+                              title={
+                                support?.status === 'supported'
+                                  ? `${lang.label} 음성 재생 가능 (${support.voiceName})`
+                                  : `${lang.label} PC 음성 미설치 · 대형 자막/QR로 안내`
+                              }
+                            >
+                              <span className="flex items-center gap-1 text-[11px] font-black">
+                                <span aria-hidden="true">{lang.flag}</span>
+                                <span className="truncate">{lang.label}</span>
+                                <span className="text-[9px]" aria-hidden="true">{voiceDot}</span>
+                              </span>
+                              <span
+                                className={`block truncate text-[10px] font-semibold ${
+                                  isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {lang.nativeLabel}
+                              </span>
+                            </button>
+                            <input
+                              type="checkbox"
+                              aria-label={`${lang.label} 연속 방송 포함`}
+                              checked={isQueued}
+                              onChange={() => handleToggleQueueLang(lang.code)}
+                              className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-amber-400"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 한국인 관리자 TBM 진행 컨트롤 바 (MC Console) */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/70">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={includeKoreanLead}
+                          onChange={e => setIncludeKoreanLead(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        한국어 먼저 안내
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={includeBridgePrompt}
+                          onChange={e => setIncludeBridgePrompt(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        언어 전환 안내 멘트
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={playChimeOnStart}
+                          onChange={e => setPlayChimeOnStart(e.target.checked)}
+                          className="rounded border-slate-300"
+                        />
+                        시작 차임벨
+                      </label>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] font-extrabold text-slate-500">속도</span>
+                        {[
+                          { val: 0.8, label: '0.8x 천천히' },
+                          { val: 0.95, label: '0.95x 표준' },
+                          { val: 1.1, label: '1.1x 빠르게' },
+                        ].map(item => (
+                          <button
+                            key={item.val}
+                            type="button"
+                            onClick={() => setSpeechRate(item.val)}
+                            className={`rounded-lg px-2 py-1 text-[10px] font-black transition-colors ${
+                              speechRate === item.val
+                                ? 'bg-slate-900 text-white dark:bg-indigo-600'
+                                : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={playTbmAttentionChime}
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-black text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          🔔 차임벨
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSpeakSafetyChant}
+                          className="rounded-lg border border-amber-300 bg-amber-100 px-2.5 py-1 text-[11px] font-black text-amber-900 hover:bg-amber-200"
+                        >
+                          📣 구호
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isRelayPlaying ? stopRelayPlayback() : handleStartRelayBroadcast()
+                        }
+                        className={`min-h-10 flex-1 rounded-xl px-3 text-xs font-black text-white shadow-sm transition-colors ${
+                          isRelayPlaying
+                            ? 'bg-rose-600 hover:bg-rose-700'
+                            : 'bg-indigo-600 hover:bg-indigo-700'
                         }`}
                       >
-                        {lang.nativeLabel}
+                        {isRelayPlaying
+                          ? '⏹ 연속 방송 정지'
+                          : `▶ 선택 ${queueLangs.length}개국 연속 TBM 방송`}
                       </button>
-                    ))}
-                  </div>
-
-                  <div className="rounded-3xl border border-slate-800 bg-slate-950 p-5 text-white shadow-xl">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-amber-400 px-3 py-1 text-[11px] font-black text-slate-950">
-                        {activeKioskNotice.priority === 'emergency'
-                          ? getSafetyNoticeLanguageOption(kioskLanguage).urgentBadge
-                          : activeKioskNotice.priority === 'priority'
-                            ? getSafetyNoticeLanguageOption(kioskLanguage).priorityBadge
-                            : getSafetyNoticeLanguageOption(kioskLanguage).infoBadge}
-                      </span>
-                      <span className="text-[11px] font-bold text-slate-300">
-                        {activeKioskNotice.siteName} · {activeKioskNotice.scopeLabel}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleStartRelayBroadcast([kioskLanguage])}
+                        className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+                        title="현재 선택한 1개 언어만 바로 안내"
+                      >
+                        🔊 {activeLangOpt.label}만 재생
+                      </button>
                     </div>
 
-                    <h3 className="mt-3 text-lg font-black leading-snug text-white">
-                      {activeKioskNotice.title}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-slate-200">
-                      {activeKioskNotice.body}
-                    </p>
-
-                    <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl bg-white p-4 text-slate-900 sm:flex-row">
-                      <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-2">
-                        <QRCodeCanvas value={shareUrl} size={136} />
-                      </div>
-                      <div className="min-w-0 flex-1 text-left">
-                        <p className="text-xs font-black text-indigo-700">
-                          {getSafetyNoticeLanguageOption(kioskLanguage).screenTitle}
-                        </p>
-                        <p className="mt-1 text-[11px] font-semibold leading-5 text-slate-600">
-                          근로자가 스마트폰 카메라로 QR을 스캔하면 로그인 없이 12개국어 안전 공지 확인 및 원탭 확인 서명이 즉시 기록됩니다.
-                        </p>
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {isRelayPlaying && (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2 text-xs text-white">
+                        <span className="truncate font-extrabold">
+                          {currentRelayStep
+                            ? `[${relayIndex + 1}/${relayQueue.length}] ${currentRelayStep.flag} ${currentRelayStep.langLabel}`
+                            : '준비 중'}
+                        </span>
+                        <div className="flex shrink-0 gap-1">
                           <button
                             type="button"
-                            onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(shareUrl);
-                                emitPsiToast({
-                                  title: '근로자 확인 QR 링크를 복사했습니다',
-                                  tone: 'success',
-                                });
-                              } catch {
-                                emitPsiToast({ title: '복사에 실패했습니다', tone: 'warning' });
-                              }
-                            }}
-                            className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-slate-800"
+                            onClick={() => handleJumpRelayStep(-1)}
+                            disabled={relayIndex <= 0}
+                            className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-black disabled:opacity-40"
                           >
-                            확인 링크 복사
+                            ⏮
                           </button>
-                          <a
-                            href={shareUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] font-black text-slate-800 hover:bg-slate-100"
+                          <button
+                            type="button"
+                            onClick={handleTogglePauseRelay}
+                            className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-black"
                           >
-                            모바일 화면 미리보기 ↗
-                          </a>
+                            {isRelayPaused ? '▶ 재개' : '⏸ 정지'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleJumpRelayStep(1)}
+                            disabled={relayIndex >= relayQueue.length - 1}
+                            className="rounded-lg bg-slate-800 px-2 py-1 text-[11px] font-black disabled:opacity-40"
+                          >
+                            ⏭
+                          </button>
                         </div>
                       </div>
-                    </div>
+                    )}
                   </div>
+
+                  {/* 2단 듀얼 대본 전광판 */}
+                  {renderDualScriptBoard(false)}
+
+                  {/* 0원 외부 AI 다국어 번역 추가/갱신 */}
+                  <details className="psi-smooth-details rounded-2xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                    <summary className="cursor-pointer text-xs font-black text-slate-800 dark:text-slate-200">
+                      🌐 0원 Gemini · ChatGPT 다국어 번역 채우기 / 수정
+                    </summary>
+                    <div className="mt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          지시문 복사 → Gemini/ChatGPT 붙여넣기 → 결과 JSON 적용 (API 비용 0원)
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyTranslationPrompt(activeKioskNotice)}
+                          className="rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-black text-white dark:bg-indigo-600"
+                        >
+                          📋 번역 지시문 복사
+                        </button>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={translationPasteInput}
+                        onChange={e => setTranslationPasteInput(e.target.value)}
+                        placeholder='{"vi": {"title": "...", "body": "..."}, "km": {"title": "...", "body": "..."}}'
+                        className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyPastedTranslations}
+                        className="rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-indigo-700"
+                      >
+                        ✓ 붙여넣은 다국어 번역 적용
+                      </button>
+                    </div>
+                  </details>
                 </>
               )}
             </div>

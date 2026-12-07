@@ -1073,6 +1073,7 @@ export const Layout: React.FC<LayoutProps> = ({
                         initialTab={noticeDrawerTab}
                         initialNoticeId={noticeDrawerFocusId}
                         defaultSiteName={siteTitle}
+                        workerRecords={workerRecords}
                         onClose={() => setIsNoticeDrawerOpen(false)}
                     />
                     <PsiToastHost />

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   SAFETY_NOTICE_LANGUAGES,
   SAFETY_NOTICE_PRIORITY_META,
@@ -7,6 +7,8 @@ import {
   getSafetyNoticeLanguageOption,
   type SafetyNotice,
 } from '../utils/safetyNoticeStore';
+import { resolveNoticeLocalizedContent } from '../utils/safetyNoticeTranslations';
+import { inspectSpeechVoiceSupport } from '../utils/tbmNoticeSpeech';
 
 interface WorkerNoticeConfirmProps {
   rawNoticeParam: string;
@@ -27,6 +29,24 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
   const [errorMsg, setErrorMsg] = useState('');
 
   const lang = getSafetyNoticeLanguageOption(languageCode);
+  const localized = useMemo(
+    () =>
+      notice
+        ? resolveNoticeLocalizedContent(notice, languageCode)
+        : { title: '', body: '', isTranslated: false, source: 'untranslated_fallback' as const },
+    [notice, languageCode],
+  );
+  const [voiceSupportMap, setVoiceSupportMap] = useState(() => inspectSpeechVoiceSupport());
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const refresh = () => setVoiceSupportMap(inspectSpeechVoiceSupport());
+    refresh();
+    window.speechSynthesis.addEventListener?.('voiceschanged', refresh);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', refresh);
+  }, []);
+
+  const currentVoiceSupport = voiceSupportMap[languageCode];
 
   const handleToggleSpeech = () => {
     if (!notice || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -36,9 +56,13 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
       return;
     }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(`${notice.title}. ${notice.body}`);
-    utterance.lang = lang.speechLang;
-    utterance.rate = 0.94;
+    const canSpeakForeign = localized.isTranslated && currentVoiceSupport?.status === 'supported';
+    const textToSpeak = canSpeakForeign
+      ? `${localized.title}. ${localized.body}`
+      : `${notice.title}. ${notice.body}`;
+    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    utterance.lang = canSpeakForeign ? lang.speechLang : 'ko-KR';
+    utterance.rate = 0.92;
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
     setIsSpeaking(true);
@@ -106,13 +130,19 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
                 key={item.code}
                 type="button"
                 onClick={() => setLanguageCode(item.code)}
-                className={`rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
                   languageCode === item.code
                     ? 'bg-indigo-600 text-white shadow-sm'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                {item.nativeLabel}
+                <span aria-hidden="true">{item.flag}</span>
+                <span>{item.nativeLabel}</span>
+                {item.code !== 'ko' && (
+                  <span className={`text-[10px] font-bold ${languageCode === item.code ? 'text-indigo-100' : 'text-slate-500'}`}>
+                    ({item.label})
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -143,10 +173,23 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
             </span>
           </div>
 
-          <h2 className="mt-3 text-lg font-black leading-snug">{notice.title}</h2>
+          <h2 className="mt-3 text-lg font-black leading-snug">{localized.title}</h2>
           <p className={`mt-2 text-sm font-medium leading-relaxed ${isEmergency ? 'text-rose-50' : 'text-slate-700'}`}>
-            {notice.body}
+            {localized.body}
           </p>
+
+          {languageCode !== 'ko' && (
+            <div
+              className={`mt-3 rounded-2xl border px-3 py-2 text-xs ${
+                isEmergency
+                  ? 'border-white/25 bg-black/20 text-rose-50'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              <p className="text-[10px] font-black opacity-80">🇰🇷 한국어 원문 (관리자 확인용)</p>
+              <p className="mt-0.5 font-extrabold">{notice.title}</p>
+            </div>
+          )}
 
           <button
             type="button"
@@ -160,6 +203,11 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
             <span aria-hidden="true">{isSpeaking ? '⏹' : '🔊'}</span>
             <span>{isSpeaking ? lang.stopSpeakLabel : lang.speakLabel}</span>
           </button>
+          {languageCode !== 'ko' && currentVoiceSupport?.status === 'fallback_subtitle' && (
+            <p className={`mt-1.5 text-center text-[11px] font-bold ${isEmergency ? 'text-rose-100' : 'text-amber-700'}`}>
+              이 기기에 {lang.label} 음성이 없어 한국어 안내로 재생되며 화면 텍스트로 확인합니다.
+            </p>
+          )}
         </section>
 
         {receiptCode ? (

@@ -1,3 +1,6 @@
+import { normalizeNationality } from './workerIdentity';
+import type { SafetyNoticeTranslation } from './safetyNoticeTranslations';
+
 export type SafetyNoticePriority = 'emergency' | 'priority' | 'info';
 export type SafetyNoticeScope = 'all' | 'trade' | 'team' | 'admin';
 export type SafetyNoticeAckChannel = 'qr_mobile' | 'tbm_kiosk' | 'admin_panel';
@@ -26,6 +29,8 @@ export interface SafetyNotice {
   pinned: boolean;
   targetHeadcount: number;
   archived?: boolean;
+  templateId?: string;
+  translations?: Record<string, SafetyNoticeTranslation>;
   acks: SafetyNoticeAck[];
 }
 
@@ -40,13 +45,17 @@ export interface CreateSafetyNoticeInput {
   expiresAt?: string;
   pinned?: boolean;
   targetHeadcount?: number;
+  templateId?: string;
+  translations?: Record<string, SafetyNoticeTranslation>;
 }
 
 export interface SafetyNoticeLanguageOption {
   code: string;
+  flag: string;
   label: string;
   nativeLabel: string;
   speechLang: string;
+  koreanLeadIn: string;
   urgentBadge: string;
   priorityBadge: string;
   infoBadge: string;
@@ -141,9 +150,11 @@ export const SAFETY_NOTICE_TEMPLATES: ReadonlyArray<{
 export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   {
     code: 'ko',
+    flag: '🇰🇷',
     label: '한국어',
     nativeLabel: '한국어',
     speechLang: 'ko-KR',
+    koreanLeadIn: '한국인 관리자 및 전 현장 근로자 안내입니다.',
     urgentBadge: '긴급 안전 지시',
     priorityBadge: '당일 핵심 공지',
     infoBadge: '현장 안전 안내',
@@ -163,9 +174,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'en',
+    flag: '🇺🇸',
     label: '영어',
     nativeLabel: 'English',
     speechLang: 'en-US',
+    koreanLeadIn: '다음은 영어 안전 공지 안내입니다.',
     urgentBadge: 'URGENT STOP-WORK NOTICE',
     priorityBadge: 'KEY DAILY SAFETY NOTICE',
     infoBadge: 'SITE SAFETY NOTICE',
@@ -185,9 +198,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'vi',
+    flag: '🇻🇳',
     label: '베트남어',
     nativeLabel: 'Tiếng Việt',
     speechLang: 'vi-VN',
+    koreanLeadIn: '다음은 베트남어 안전 공지 안내입니다.',
     urgentBadge: 'THÔNG BÁO KHẨN CẤP',
     priorityBadge: 'THÔNG BÁO AN TOÀN QUAN TRỌNG',
     infoBadge: 'HƯỚNG DẪN AN TOÀN',
@@ -207,9 +222,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'zh',
+    flag: '🇨🇳',
     label: '중국어',
     nativeLabel: '中文',
     speechLang: 'zh-CN',
+    koreanLeadIn: '다음은 중국어 안전 공지 안내입니다.',
     urgentBadge: '紧急安全通知',
     priorityBadge: '今日重点安全通知',
     infoBadge: '现场安全提示',
@@ -229,9 +246,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'th',
+    flag: '🇹🇭',
     label: '태국어',
     nativeLabel: 'ไทย',
     speechLang: 'th-TH',
+    koreanLeadIn: '다음은 태국어 안전 공지 안내입니다.',
     urgentBadge: 'ประกาศความปลอดภัยฉุกเฉิน',
     priorityBadge: 'ประกาศสำคัญประจำวัน',
     infoBadge: 'คำแนะนำความปลอดภัย',
@@ -251,9 +270,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'id',
+    flag: '🇮🇩',
     label: '인도네시아어',
     nativeLabel: 'Bahasa Indonesia',
     speechLang: 'id-ID',
+    koreanLeadIn: '다음은 인도네시아어 안전 공지 안내입니다.',
     urgentBadge: 'PEMBERITAHUAN DARURAT',
     priorityBadge: 'INFO KESELAMATAN PENTING',
     infoBadge: 'PANDUAN KESELAMATAN',
@@ -273,9 +294,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'km',
+    flag: '🇰🇭',
     label: '캄보디아어',
     nativeLabel: 'ខ្មែរ',
     speechLang: 'km-KH',
+    koreanLeadIn: '다음은 캄보디아어 안전 공지 안내입니다.',
     urgentBadge: 'សេចក្តីជូនដំណឹងបន្ទាន់',
     priorityBadge: 'សេចក្តីជូនដំណឹងសុវត្ថិភាពសំខាន់',
     infoBadge: 'ការណែនាំសុវត្ថិភាព',
@@ -295,9 +318,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'my',
+    flag: '🇲🇲',
     label: '미얀마어',
     nativeLabel: 'မြန်မာ',
     speechLang: 'my-MM',
+    koreanLeadIn: '다음은 미얀마어 안전 공지 안내입니다.',
     urgentBadge: 'အရေးပေါ် ဘေးကင်းရေး အသိပေးချက်',
     priorityBadge: 'ယနေ့ အရေးကြီး သတိပေးချက်',
     infoBadge: 'ဘေးကင်းရေး လမ်းညွှန်',
@@ -317,9 +342,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'uz',
+    flag: '🇺🇿',
     label: '우즈베크어',
     nativeLabel: "O'zbekcha",
     speechLang: 'uz-UZ',
+    koreanLeadIn: '다음은 우즈베크어 안전 공지 안내입니다.',
     urgentBadge: 'FAVQULODDA XAVFSIZLIK XABARI',
     priorityBadge: 'MUHIM XAVFSIZLIK YOʻRIQNOMASI',
     infoBadge: 'XAVFSIZLIK ESLATMASI',
@@ -339,9 +366,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'ru',
+    flag: '🇷🇺',
     label: '러시아어',
     nativeLabel: 'Русский',
     speechLang: 'ru-RU',
+    koreanLeadIn: '다음은 러시아어 안전 공지 안내입니다.',
     urgentBadge: 'ЭКСТРЕННОЕ УВЕДОМЛЕНИЕ',
     priorityBadge: 'ВАЖНЫЙ ИНСТРУКТАЖ',
     infoBadge: 'ПРАВИЛА БЕЗОПАСНОСТИ',
@@ -361,9 +390,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'ne',
+    flag: '🇳🇵',
     label: '네팔어',
     nativeLabel: 'नेपाली',
     speechLang: 'ne-NP',
+    koreanLeadIn: '다음은 네팔어 안전 공지 안내입니다.',
     urgentBadge: 'आपत्कालीन सुरक्षा सूचना',
     priorityBadge: 'आजको मुख्य सुरक्षा सूचना',
     infoBadge: 'सुरक्षा जानकारी',
@@ -383,9 +414,11 @@ export const SAFETY_NOTICE_LANGUAGES: readonly SafetyNoticeLanguageOption[] = [
   },
   {
     code: 'mn',
+    flag: '🇲🇳',
     label: '몽골어',
     nativeLabel: 'Монгол',
     speechLang: 'mn-MN',
+    koreanLeadIn: '다음은 몽골어 안전 공지 안내입니다.',
     urgentBadge: 'ЯАРАЛТАЙ АЮУЛГҮЙН МЭДЭГДЭЛ',
     priorityBadge: 'ЧУХАЛ АЮУЛГҮЙН ЗААВАР',
     infoBadge: 'АЮУЛГҮЙ АЖИЛЛАГААНЫ МЭДЭЭ',
@@ -556,11 +589,76 @@ export const createSafetyNotice = (input: CreateSafetyNoticeInput): SafetyNotice
     pinned: Boolean(input.pinned) || input.priority === 'emergency',
     targetHeadcount: Math.max(1, Math.round(input.targetHeadcount ?? 40)),
     archived: false,
+    templateId: input.templateId,
+    translations: input.translations,
     acks: [],
   };
   const current = readSafetyNotices();
   writeSafetyNotices([created, ...current]);
   return created;
+};
+
+export const updateSafetyNoticeTranslations = (
+  id: string,
+  translations: Record<string, SafetyNoticeTranslation>,
+): SafetyNotice | null => {
+  const current = readSafetyNotices();
+  let updated: SafetyNotice | null = null;
+  const next = current.map(item => {
+    if (item.id !== id) return item;
+    updated = {
+      ...item,
+      translations: {
+        ...(item.translations || {}),
+        ...translations,
+      },
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  writeSafetyNotices(next);
+  return updated;
+};
+
+const NATIONALITY_TO_NOTICE_LANG: Record<string, string> = {
+  한국: 'ko',
+  대한민국: 'ko',
+  미국: 'en',
+  영어: 'en',
+  영국: 'en',
+  베트남: 'vi',
+  중국: 'zh',
+  태국: 'th',
+  인도네시아: 'id',
+  캄보디아: 'km',
+  미얀마: 'my',
+  우즈베키스탄: 'uz',
+  러시아: 'ru',
+  네팔: 'ne',
+  몽골: 'mn',
+};
+
+export const extractSiteRecommendedLanguages = (
+  workerRecords: readonly { nationality?: string }[],
+): Array<{ code: string; count: number }> => {
+  if (!workerRecords || workerRecords.length === 0) return [];
+  const counts = new Map<string, number>();
+
+  for (const record of workerRecords) {
+    const normalized = normalizeNationality(String(record.nationality || ''));
+    const code = NATIONALITY_TO_NOTICE_LANG[normalized];
+    if (code) {
+      counts.set(code, (counts.get(code) || 0) + 1);
+    }
+  }
+
+  return Array.from(counts.entries())
+    .map(([code, count]) => ({ code, count }))
+    .sort((a, b) => {
+      if (a.code === 'ko') return -1;
+      if (b.code === 'ko') return 1;
+      return b.count - a.count;
+    });
 };
 
 export const togglePinSafetyNotice = (id: string): SafetyNotice[] => {
@@ -653,6 +751,7 @@ interface ShareNoticeEnvelope {
   an: string;
   c: string;
   th: number;
+  tid?: string;
 }
 
 const bytesToBase64Url = (bytes: Uint8Array): string => {
@@ -686,6 +785,7 @@ export const encodeSafetyNoticeShareParam = (notice: SafetyNotice): string => {
     an: notice.authorName,
     c: notice.createdAt,
     th: notice.targetHeadcount,
+    ...(notice.templateId ? { tid: notice.templateId } : {}),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(compact));
   return bytesToBase64Url(bytes);
@@ -709,6 +809,7 @@ export const decodeSafetyNoticeShareParam = (rawParam: string): SafetyNotice | n
       parsed.p === 'emergency' || parsed.p === 'priority' || parsed.p === 'info' ? parsed.p : 'priority';
     const scope: SafetyNoticeScope =
       parsed.s === 'all' || parsed.s === 'trade' || parsed.s === 'team' || parsed.s === 'admin' ? parsed.s : 'all';
+    const localMatch = readSafetyNotices().find(item => item.id === parsed.id);
     return {
       id: parsed.id,
       title: parsed.t,
@@ -721,6 +822,8 @@ export const decodeSafetyNoticeShareParam = (rawParam: string): SafetyNotice | n
       createdAt: parsed.c || new Date().toISOString(),
       pinned: priority === 'emergency',
       targetHeadcount: Math.max(1, Number(parsed.th || 40)),
+      templateId: parsed.tid || localMatch?.templateId,
+      translations: localMatch?.translations,
       acks: [],
     };
   } catch {

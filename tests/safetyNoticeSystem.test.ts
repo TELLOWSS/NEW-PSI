@@ -1,14 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  SAFETY_NOTICE_LANGUAGES,
+  SAFETY_NOTICE_TEMPLATES,
   acknowledgeSafetyNotice,
   buildNoticeBroadcastText,
   createSafetyNotice,
   decodeSafetyNoticeShareParam,
   encodeSafetyNoticeShareUrl,
+  extractSiteRecommendedLanguages,
   getActiveSafetyNotices,
   getNoticeReadStats,
   readSafetyNotices,
+  updateSafetyNoticeTranslations,
 } from '../utils/safetyNoticeStore';
+import {
+  buildZeroCostNoticeTranslationPrompt,
+  parseNoticeTranslationsInput,
+  resolveNoticeLocalizedContent,
+} from '../utils/safetyNoticeTranslations';
+import { buildTbmRelayQueue, inspectSpeechVoiceSupport } from '../utils/tbmNoticeSpeech';
 import { shouldBypassAdminGuardForSafetyNotice } from '../utils/adminGuard';
 import { buildNexusComplianceBundle } from '../utils/nexusComplianceBundle';
 
@@ -138,5 +148,104 @@ describe('Field safety notice closed-loop system', () => {
     const fileNames = bundle.manifest.files.map(f => f.name);
     expect(fileNames).toContain('07_현장안전공지_전파_및_열람확인대장.csv');
     expect(fileNames).toContain('08_현장안전공지_근로자_개별확인로그.csv');
+  });
+
+  it('provides complete 12-language built-in translations for seeds/templates and round-trips templateId in QR URLs', () => {
+    const foreignCodes = SAFETY_NOTICE_LANGUAGES.map(l => l.code).filter(c => c !== 'ko');
+    expect(foreignCodes.length).toBe(11);
+
+    for (const tpl of SAFETY_NOTICE_TEMPLATES) {
+      const notice = createSafetyNotice({
+        title: tpl.title,
+        body: tpl.body,
+        priority: tpl.priority,
+        scope: tpl.scope,
+        templateId: tpl.id,
+      });
+      const url = encodeSafetyNoticeShareUrl(notice, 'https://new-psi-eta.vercel.app');
+      const param = new URL(url).searchParams.get('safetyNotice') || '';
+      const decoded = decodeSafetyNoticeShareParam(param);
+      expect(decoded?.templateId).toBe(tpl.id);
+
+      for (const code of foreignCodes) {
+        const localized = resolveNoticeLocalizedContent(decoded!, code);
+        expect(localized.isTranslated).toBe(true);
+        expect(localized.title.length).toBeGreaterThan(3);
+        expect(localized.body.length).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it('builds Korean-MC relay queue with bridge prompts, voice fallback guards, and zero-cost translation paste', () => {
+    const custom = createSafetyNotice({
+      title: '지하 2층 전기 판넬 주변 물기 제거 철저',
+      body: '감전 위험 방지를 위해 절연 장갑 착용 후 점검하세요.',
+      priority: 'emergency',
+      scope: 'all',
+    });
+
+    const prompt = buildZeroCostNoticeTranslationPrompt(custom, ['vi', 'km']);
+    expect(prompt).toContain('"vi"');
+    expect(prompt).toContain('"km"');
+
+    const parsed = parseNoticeTranslationsInput(
+      '```json\n{"vi": {"title": "Làm khô khu vực tủ điện tầng B2", "body": "Đeo găng tay cách điện trước khi kiểm tra."}}\n```',
+    );
+    expect(parsed.parsedCount).toBe(1);
+
+    const updated = updateSafetyNoticeTranslations(custom.id, parsed.translations)!;
+    expect(resolveNoticeLocalizedContent(updated, 'vi').isTranslated).toBe(true);
+    expect(resolveNoticeLocalizedContent(updated, 'km').isTranslated).toBe(false);
+
+    // Simulate Korean + Vietnamese voices installed, Khmer not installed
+    const voiceMap = inspectSpeechVoiceSupport([
+      { lang: 'ko-KR', name: 'Heami', localService: true },
+      { lang: 'vi-VN', name: 'An', localService: false },
+    ]);
+    expect(voiceMap.ko.status).toBe('supported');
+    expect(voiceMap.vi.status).toBe('supported');
+    expect(voiceMap.km.status).toBe('fallback_subtitle');
+
+    // Add Vietnamese + Khmer + English using built-in template for km translation test
+    const tplNotice = createSafetyNotice({
+      title: SAFETY_NOTICE_TEMPLATES[0].title,
+      body: SAFETY_NOTICE_TEMPLATES[0].body,
+      priority: 'emergency',
+      scope: 'all',
+      templateId: SAFETY_NOTICE_TEMPLATES[0].id,
+    });
+
+    const queue = buildTbmRelayQueue({
+      notice: tplNotice,
+      selectedLangCodes: ['vi', 'km'],
+      includeKoreanLead: true,
+      includeBridgePrompt: true,
+      voiceSupportMap: voiceMap,
+    });
+
+    expect(queue.map(s => `${s.phase}:${s.langCode}:${s.mode}`)).toEqual([
+      'lead_ko:ko:native_tts',
+      'bridge_ko:vi:native_tts',
+      'notice_body:vi:native_tts',
+      'bridge_ko:km:native_tts',
+      'notice_body:km:subtitle_guidance',
+    ]);
+    // Ensure Khmer fallback retains actual translated Khmer subtitle while speaking Korean guidance
+    const kmStep = queue[4];
+    expect(kmStep.speakLang).toBe('ko-KR');
+    expect(kmStep.displayTitleLocalized).not.toBe(tplNotice.title);
+
+    // Recommend languages from registered worker nationalities
+    const rec = extractSiteRecommendedLanguages([
+      { nationality: '대한민국' },
+      { nationality: '베트남' },
+      { nationality: 'Vietnam' },
+      { nationality: '캄보디아' },
+    ]);
+    expect(rec).toEqual([
+      { code: 'ko', count: 1 },
+      { code: 'vi', count: 2 },
+      { code: 'km', count: 1 },
+    ]);
   });
 });

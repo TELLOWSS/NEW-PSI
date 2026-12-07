@@ -43,7 +43,7 @@ const sidebarMenuItems: SidebarMenuItem[] = [
     },
     {
         id: 'safety-nexus',
-        icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="3" strokeWidth={1.6}/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-35 12 12)" strokeWidth={1.4}/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(35 12 12)" strokeWidth={1.4}/></svg>,
+        icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="3" strokeWidth={1.6} /><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-35 12 12)" strokeWidth={1.4} /><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(35 12 12)" strokeWidth={1.4} /></svg>,
     },
     {
         id: 'sapa-defense-center',
@@ -334,11 +334,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                         type="button"
                                         onClick={() => setCurrentPage(item.id)}
                                         data-testid={`psi-nav-${item.id}`}
-                                        className={`psi-sidebar-item w-full flex min-h-[44px] items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] font-semibold transition-colors ${
-                                            isActive
+                                        className={`psi-sidebar-item w-full flex min-h-[44px] items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] font-semibold transition-colors ${isActive
                                                 ? 'psi-sidebar-nav-active is-active border-blue-200 bg-blue-50 text-[#102a43] dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-100'
                                                 : 'border-transparent text-slate-700 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-800/70 dark:hover:text-white'
-                                        }`}
+                                            }`}
                                         aria-current={isActive ? 'page' : undefined}
                                     >
                                         <span className="shrink-0">{item.icon}</span>
