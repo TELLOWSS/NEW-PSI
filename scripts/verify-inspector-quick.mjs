@@ -1,3 +1,4 @@
+// @ts-nocheck
 import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';

@@ -493,6 +493,7 @@ const PAGE_HEADER_HIDDEN_MAP: Partial<Record<Page, boolean>> = {
     'safety-compliance-hub': true,
     'safety-behavior-management': true,
     'site-issue-management': true,
+    'worker-management': true,
     'reports': true,
     'settings': true,
 };

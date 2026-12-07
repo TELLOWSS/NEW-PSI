@@ -4181,52 +4181,60 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                     </button>
                 </div>
 
-                <SectionPanelCard
-                    variant="indigo"
-                    className="w-full"
-                    title="사진 등록 최적 작업 모드"
-                    description="가장 효율적인 방식은 먼저 사진 미등록자만 좁혀서, 상세 보기에서 프로필 사진만 빠르게 연속 등록한 뒤 발급하는 순서다."
-                    headerAction={(
-                        <div className="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setPhotoFilter('missing-photo')}
-                                className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'missing-photo' ? `${BRAND_TONE.indigoStrong} text-white` : `${BRAND_TONE.indigoWhite} text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
-                            >
-                                사진 미등록자만 보기
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setPhotoFilter('all')}
-                                className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'all' ? `${BRAND_TONE.slateStrong} text-white` : `${BRAND_TONE.slateWhite} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
-                            >
-                                전체 보기
-                            </button>
-                        </div>
-                    )}
-                    headerClassName="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
-                    titleClassName="text-sm font-black text-indigo-900 dark:text-indigo-200"
-                    descriptionClassName="mt-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
-                    bodyClassName="mt-3"
-                >
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 1</p>
-                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">사진 미등록자만 필터</p>
-                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">누락자만 남겨서 등록 대상을 한 번에 정리</p>
-                        </div>
-                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 2</p>
-                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">근로자 카드 클릭 → 상세 보기</p>
-                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">상단 `증명사진(프로필) 등록` 영역에서 즉시 업로드</p>
-                        </div>
-                        <div className={`rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
-                            <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 3</p>
-                            <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">저장 후 스티커/사원증 발급</p>
-                            <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">얼굴 기반 본인 확인이 가능해져 현장 신뢰감이 크게 올라감</p>
-                        </div>
+                <details className={`psi-smooth-details rounded-2xl border p-3.5 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/40`}>
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-black text-indigo-900 dark:text-indigo-200">
+                        <span>📷 사진 등록 최적 작업 가이드 · 직접 등록 펼치기 (클릭)</span>
+                        <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">필요 시 펼침</span>
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                        <SectionPanelCard
+                            variant="indigo"
+                            className="w-full"
+                            title="사진 등록 최적 작업 모드"
+                            description="가장 효율적인 방식은 먼저 사진 미등록자만 좁혀서, 상세 보기에서 프로필 사진만 빠르게 연속 등록한 뒤 발급하는 순서다."
+                            headerAction={(
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPhotoFilter('missing-photo')}
+                                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'missing-photo' ? `${BRAND_TONE.indigoStrong} text-white` : `${BRAND_TONE.indigoWhite} text-indigo-700 dark:text-indigo-400 hover:bg-indigo-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
+                                    >
+                                        사진 미등록자만 보기
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPhotoFilter('all')}
+                                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${photoFilter === 'all' ? `${BRAND_TONE.slateStrong} text-white` : `${BRAND_TONE.slateWhite} text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:hover:bg-slate-800`}`}
+                                    >
+                                        전체 보기
+                                    </button>
+                                </div>
+                            )}
+                            headerClassName="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between"
+                            titleClassName="text-sm font-black text-indigo-900 dark:text-indigo-200"
+                            descriptionClassName="mt-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                            bodyClassName="mt-3"
+                        >
+                            <div className="psi-stagger-grid grid grid-cols-1 md:grid-cols-3 gap-2">
+                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 1</p>
+                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">사진 미등록자만 필터</p>
+                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">누락자만 남겨서 등록 대상을 한 번에 정리</p>
+                                </div>
+                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 2</p>
+                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">근로자 카드 클릭 → 상세 보기</p>
+                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">상단 `증명사진(프로필) 등록` 영역에서 즉시 업로드</p>
+                                </div>
+                                <div className={`psi-specular-card rounded-xl border px-3 py-3 ${BRAND_TONE.indigoSoft} dark:bg-indigo-950/20 dark:border-indigo-900/30`}>
+                                    <p className="text-[10px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-[0.2em]">STEP 3</p>
+                                    <p className="mt-1 text-xs font-black text-slate-900 dark:text-slate-100">저장 후 스티커/사원증 발급</p>
+                                    <p className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">얼굴 기반 본인 확인이 가능해져 현장 신뢰감이 크게 올라감</p>
+                                </div>
+                            </div>
+                        </SectionPanelCard>
                     </div>
-                </SectionPanelCard>
+                </details>
 
                 <SectionPanelCard
                     className={`w-full rounded-2xl border px-4 py-4 ${BRAND_TONE.slate} dark:bg-slate-900/40 dark:border-slate-800`}

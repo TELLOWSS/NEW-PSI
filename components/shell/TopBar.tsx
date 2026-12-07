@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ThemeMode } from '../../utils/themeUtils';
 import { StatusPill } from '../common/StatusPill';
 
@@ -17,6 +17,9 @@ interface TopBarProps {
     motionPaused?: boolean;
     onToggleMotionPaused?: () => void;
     onOpenQuickJump?: () => void;
+    onOpenNoticeDrawer?: (tab?: 'list' | 'compose' | 'kiosk') => void;
+    activeNoticeCount?: number;
+    hasEmergencyNotice?: boolean;
     patentBadge?: React.ReactNode;
     skinSwitcher?: React.ReactNode;
     controls?: React.ReactNode;
@@ -40,6 +43,9 @@ export const TopBar: React.FC<TopBarProps> = ({
     motionPaused = false,
     onToggleMotionPaused,
     onOpenQuickJump,
+    onOpenNoticeDrawer,
+    activeNoticeCount = 0,
+    hasEmergencyNotice = false,
     patentBadge,
     skinSwitcher,
     controls,
@@ -47,6 +53,27 @@ export const TopBar: React.FC<TopBarProps> = ({
     onGoToDashboard,
     returnAction,
 }) => {
+    const [displayMenuOpen, setDisplayMenuOpen] = useState(false);
+    const displayMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!displayMenuOpen) return;
+        const onPointerDown = (event: MouseEvent) => {
+            if (!displayMenuRef.current?.contains(event.target as Node)) {
+                setDisplayMenuOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setDisplayMenuOpen(false);
+        };
+        window.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            window.removeEventListener('mousedown', onPointerDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [displayMenuOpen]);
+
     const themeLabel =
         themeMode === 'system'
             ? `시스템/${isDark ? '다크' : '라이트'}`
@@ -142,63 +169,125 @@ export const TopBar: React.FC<TopBarProps> = ({
                         </button>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={onToggleTheme}
-                        className="ml-1 flex min-h-11 w-11 min-w-11 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-0 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/10 sm:min-h-10 sm:w-auto sm:min-w-10 sm:px-3"
-                        aria-label={`테마 전환 (현재: ${themeLabel})`}
-                        title={`테마: ${themeLabel} (클릭: 라이트→다크→시스템 순환)`}
-                    >
-                        {isDark ? (
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <circle cx="12" cy="12" r="5" strokeWidth={2} />
-                                <path strokeLinecap="round" strokeWidth={2} d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-                            </svg>
-                        ) : (
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-                            </svg>
+                    {onOpenNoticeDrawer && (
+                        <button
+                            type="button"
+                            onClick={() => onOpenNoticeDrawer('list')}
+                            className={`relative inline-flex min-h-11 w-11 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl border px-0 text-xs font-extrabold transition-colors sm:min-h-10 sm:w-auto sm:px-3 ${
+                                hasEmergencyNotice
+                                    ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200'
+                                    : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/70 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                            aria-label={`현장 안전 공지 (${activeNoticeCount}건)`}
+                            title="현장 안전 공지 발송 · 열람률 · QR 전광판"
+                        >
+                            <span className={hasEmergencyNotice ? 'psi-bell-chime' : ''} aria-hidden="true">🔔</span>
+                            <span className="hidden sm:inline">안전 공지</span>
+                            {activeNoticeCount > 0 && (
+                                <span
+                                    className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px] font-black tabular-nums ${
+                                        hasEmergencyNotice
+                                            ? 'bg-rose-600 text-white'
+                                            : 'bg-indigo-600 text-white'
+                                    }`}
+                                >
+                                    {activeNoticeCount}
+                                </span>
+                            )}
+                        </button>
+                    )}
+
+                    <div ref={displayMenuRef} className="relative">
+                        <button
+                            type="button"
+                            onClick={() => setDisplayMenuOpen(prev => !prev)}
+                            aria-expanded={displayMenuOpen}
+                            aria-haspopup="dialog"
+                            aria-label="화면 설정 열기"
+                            title="테마 · 배경 스킨 · 모션 · 야외 고대비 설정"
+                            className="inline-flex min-h-11 w-11 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-0 text-xs font-bold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/10 sm:min-h-10 sm:w-auto sm:px-3"
+                        >
+                            <span aria-hidden="true">{isDark ? '🌙' : '🎨'}</span>
+                            <span className="hidden md:inline">화면 설정</span>
+                            {(sunlightMode || motionPaused) && (
+                                <span className="hidden h-2 w-2 rounded-full bg-amber-500 sm:inline-block" aria-hidden="true" />
+                            )}
+                        </button>
+
+                        {displayMenuOpen && (
+                            <div
+                                role="dialog"
+                                aria-label="화면 표시 설정"
+                                className="psi-skin-popover absolute right-0 top-full z-[70] mt-2 w-72 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-2xl backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95"
+                            >
+                                <div className="mb-2 flex items-center justify-between border-b border-slate-200/70 pb-2 dark:border-slate-800">
+                                    <span className="text-xs font-black text-slate-900 dark:text-white">화면 · 시인성 설정</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDisplayMenuOpen(false)}
+                                        className="rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                    >
+                                        닫기
+                                    </button>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <button
+                                        type="button"
+                                        onClick={onToggleTheme}
+                                        className="flex min-h-10 w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 px-3 text-xs font-bold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                        aria-label={`테마 전환 (현재: ${themeLabel})`}
+                                    >
+                                        <span>{isDark ? '☀️ 다크 · 라이트 전환' : '🌙 다크 · 라이트 전환'}</span>
+                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-black text-indigo-700 dark:bg-slate-900 dark:text-indigo-300">
+                                            {themeLabel}
+                                        </span>
+                                    </button>
+
+                                    {onToggleMotionPaused && (
+                                        <button
+                                            type="button"
+                                            onClick={onToggleMotionPaused}
+                                            aria-pressed={!motionPaused}
+                                            className={`psi-motion-toggle-btn flex min-h-10 w-full items-center justify-between rounded-xl border px-3 text-xs font-bold transition-colors ${
+                                                motionPaused
+                                                    ? 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                                    : 'border-indigo-200 bg-indigo-50/70 text-indigo-900 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200'
+                                            }`}
+                                            aria-label={motionPaused ? '화면 모션 켜기' : '화면 모션 일시정지'}
+                                        >
+                                            <span>{motionPaused ? '⏸ 화면 모션 일시정지됨' : '✦ 럭셔리 모션 작동 중'}</span>
+                                            <span className="text-[10px] font-black">{motionPaused ? 'OFF' : 'ON'}</span>
+                                        </button>
+                                    )}
+
+                                    {onToggleSunlightMode && (
+                                        <button
+                                            type="button"
+                                            onClick={onToggleSunlightMode}
+                                            aria-pressed={sunlightMode}
+                                            className={`psi-sunlight-toggle-btn flex min-h-10 w-full items-center justify-between rounded-xl border px-3 text-xs font-bold transition-colors ${
+                                                sunlightMode
+                                                    ? 'border-slate-950 bg-slate-950 text-amber-300'
+                                                    : 'border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100'
+                                            }`}
+                                            aria-label={sunlightMode ? '야외 고대비 모드 끄기' : '야외 직사광선 고대비 모드 켜기'}
+                                        >
+                                            <span>{sunlightMode ? '☀️ 야외 고대비 모드 켜짐' : '🔆 야외 직사광선 고대비'}</span>
+                                            <span className="text-[10px] font-black">{sunlightMode ? 'ON' : 'OFF'}</span>
+                                        </button>
+                                    )}
+
+                                    {skinSwitcher && (
+                                        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+                                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">배경 유리 스킨</span>
+                                            {skinSwitcher}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
                         )}
-                        <span className="hidden text-xs font-bold md:inline">{themeLabel}</span>
-                    </button>
-
-                    {skinSwitcher}
-
-                    {onToggleMotionPaused && (
-                        <button
-                            type="button"
-                            onClick={onToggleMotionPaused}
-                            aria-pressed={!motionPaused}
-                            className={`psi-motion-toggle-btn hidden sm:flex min-h-10 shrink-0 whitespace-nowrap items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition-colors ${
-                                motionPaused
-                                    ? 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                            aria-label={motionPaused ? '화면 모션 켜기' : '화면 모션 일시정지'}
-                            title={motionPaused ? '실시간 모션 다시 재생' : '실시간 모션 일시정지'}
-                        >
-                            <span aria-hidden="true">{motionPaused ? '⏸' : '✦'}</span>
-                            <span className="hidden xl:inline">{motionPaused ? '모션 정지' : '모션 ON'}</span>
-                        </button>
-                    )}
-
-                    {onToggleSunlightMode && (
-                        <button
-                            type="button"
-                            onClick={onToggleSunlightMode}
-                            aria-pressed={sunlightMode}
-                            className={`psi-sunlight-toggle-btn flex min-h-11 shrink-0 whitespace-nowrap items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition-colors sm:min-h-10 ${
-                                sunlightMode
-                                    ? 'border-slate-950 bg-slate-950 text-amber-300'
-                                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                            aria-label={sunlightMode ? '야외 고대비 모드 끄기' : '야외 직사광선 고대비 모드 켜기'}
-                            title="야외 직사광선 고대비 모드 전환"
-                        >
-                            <span aria-hidden="true">{sunlightMode ? '☀️' : '🔆'}</span>
-                            <span className="hidden sm:inline">{sunlightMode ? '고대비 ON' : '야외 고대비'}</span>
-                        </button>
-                    )}
+                    </div>
 
                     {controls}
                 </div>

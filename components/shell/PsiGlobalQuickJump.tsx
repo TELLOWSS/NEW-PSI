@@ -44,6 +44,7 @@ interface PsiGlobalQuickJumpProps {
   onNavigateToPage: (page: Page, entry?: FieldFlowEntry) => boolean | void;
   onOpenWorkerRecord?: (record: WorkerRecord) => void;
   onOpenInspector: () => void;
+  onOpenNoticeDrawer?: (tab?: 'list' | 'compose' | 'kiosk') => void;
   onToggleSunlight: () => void;
   onToggleMotion: () => void;
   onToggleTheme: () => void;
@@ -51,7 +52,7 @@ interface PsiGlobalQuickJumpProps {
 
 export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
   open, onClose, currentPage, workerRecords = [], canOpenPage, onNavigateToPage,
-  onOpenWorkerRecord, onOpenInspector, onToggleSunlight, onToggleMotion, onToggleTheme,
+  onOpenWorkerRecord, onOpenInspector, onOpenNoticeDrawer, onToggleSunlight, onToggleMotion, onToggleTheme,
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -100,6 +101,9 @@ export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
       }));
     if (!needle) return pages;
     const actions = [
+      { id: 'notice-list', label: '현장 안전 공지함 열기', detail: '활성 안전 공지, 열람률, 카톡·밴드 전파 문구를 확인합니다.', aliases: '공지|안전공지|열람률|알림', action: () => onOpenNoticeDrawer?.('list'), available: Boolean(onOpenNoticeDrawer) },
+      { id: 'notice-compose', label: '긴급 안전 공지 작성·송출', detail: '작업중지·긴급 안전 공지를 즉시 작성해 전광판으로 송출합니다.', aliases: '긴급공지|공지작성|전파|작업중지', action: () => onOpenNoticeDrawer?.('compose'), available: Boolean(onOpenNoticeDrawer) },
+      { id: 'notice-kiosk', label: 'TBM 공지 전광판 · 다국어 QR', detail: '12개국어 현장 공지 전광판과 근로자 확인 QR을 엽니다.', aliases: '전광판|TBM공지|공지QR', action: () => onOpenNoticeDrawer?.('kiosk'), available: Boolean(onOpenNoticeDrawer) },
       { id: 'inbox', label: '현장 점검·결재함 열기', detail: '확인할 항목을 모아 봅니다. 자동 승인하지 않습니다.', aliases: '결재|보완|점검함', action: onOpenInspector, available: canOpenPage('safety-compliance-hub') },
       { id: 'sunlight', label: '야외 고대비 전환', detail: '햇빛 아래서 화면을 보기 쉽게 전환합니다.', aliases: '야외|햇빛|고대비', action: onToggleSunlight, available: true },
       { id: 'motion', label: '화면 움직임 전환', detail: '움직이는 효과를 켜거나 일시정지합니다.', aliases: '모션|애니메이션|정지', action: onToggleMotion, available: true },

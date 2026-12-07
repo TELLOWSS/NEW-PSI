@@ -54,18 +54,10 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
 
     return (
         <div className="psi-glass-hub" data-psi-hub="unified-evidence">
-            <header className="psi-glass-hub-bar no-print">
+            <header className="psi-glass-hub-bar is-compact-home-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="psi-glass-hub-kicker">인원 · 사례 · 제출 증빙</span>
-                        <span className="psi-storage-scope-pill">로컬 사례 DB · PDF/ZIP 생성</span>
-                    </div>
-                    <div>
-                        <h1 className="psi-glass-hub-heading">동종재해 · 증빙리포트 통합 허브</h1>
-                        <p className="psi-glass-hub-desc">
-                            골조·원청 동종재해 DB, 주기별 계도 리포트, 원청·감독관 제출용 PDF/ZIP 증빙 패키지를 일원화합니다.
-                        </p>
-                    </div>
+                    <h1 className="psi-glass-hub-heading">동종재해 · 증빙리포트</h1>
+                    <span className="psi-storage-scope-pill hidden 2xl:inline-flex">로컬 사례 DB · PDF/ZIP 생성</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

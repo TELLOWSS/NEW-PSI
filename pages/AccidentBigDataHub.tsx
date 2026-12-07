@@ -1042,7 +1042,8 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
                             </div>
 
                             <div
-                                className={`psi-ab-dropzone ${isDragging ? 'is-dragging' : ''}`}
+                                className={`psi-ab-dropzone psi-dropzone-orbit ${isDragging ? 'is-dragging' : ''}`}
+                                data-drag-active={isDragging ? 'true' : undefined}
                                 onDragOver={(e) => {
                                     e.preventDefault();
                                     setIsDragging(true);

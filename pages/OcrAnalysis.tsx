@@ -7018,7 +7018,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 id="new-ocr-capture-section"
                 tabIndex={-1}
                 ref={newOcrCaptureSectionRef}
-                className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-100 overflow-hidden relative"
+                className={`bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-100 overflow-hidden relative psi-dropzone-orbit ${isAnalyzing ? 'psi-scan-beam' : ''}`}
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                     <h3 className="text-xl sm:text-2xl font-black text-slate-900">신규 기록 분석</h3>

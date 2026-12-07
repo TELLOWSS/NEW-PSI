@@ -35,6 +35,13 @@ import {
   openSapaDefenseSummaryPrint,
 } from '../utils/sapaDefenseReport';
 import { NEXUS_SITE_MASTER_UPDATED_EVENT, readManagedNexusSites } from '../utils/nexusSiteRegistry';
+import {
+  PSI_SAFETY_NOTICES_UPDATED_EVENT,
+  getNoticeReadStats,
+  openSafetyNoticeDrawer,
+  readSafetyNotices,
+} from '../utils/safetyNoticeStore';
+import { emitPsiToast } from '../utils/psiToast';
 import './SapaDefenseCenter.css';
 
 interface SapaDefenseCenterProps {
@@ -101,10 +108,12 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
     };
     window.addEventListener(SAPA_DEFENSE_UPDATED_EVENT, sync);
     window.addEventListener(NEXUS_SITE_MASTER_UPDATED_EVENT, sync);
+    window.addEventListener(PSI_SAFETY_NOTICES_UPDATED_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
       window.removeEventListener(SAPA_DEFENSE_UPDATED_EVENT, sync);
       window.removeEventListener(NEXUS_SITE_MASTER_UPDATED_EVENT, sync);
+      window.removeEventListener(PSI_SAFETY_NOTICES_UPDATED_EVENT, sync);
       window.removeEventListener('storage', sync);
     };
   }, []);
@@ -161,6 +170,17 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
         (c.isPendingExecutive || c.signal === 'red' || c.signal === 'yellow'),
     );
   }, [matrix.cards, siteFilterId]);
+
+  const noticeStats = useMemo(() => {
+    void revisionNonce;
+    const all = readSafetyNotices().filter(n => !n.archived);
+    const totalAcks = all.reduce((sum, item) => sum + item.acks.length, 0);
+    const avgRate =
+      all.length > 0
+        ? Math.round(all.reduce((sum, item) => sum + getNoticeReadStats(item).readRatePercent, 0) / all.length)
+        : 0;
+    return { activeCount: all.length, totalAcks, avgRate };
+  }, [revisionNonce]);
 
   const calendarQueue = useMemo(() => {
     return [...filteredCards].sort((a, b) => a.daysRemaining - b.daysRemaining);
@@ -318,10 +338,16 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
         investigations: readAiInvestigations(),
         defenseCards: filteredCards,
         governanceMode: mode,
+        safetyNotices: readSafetyNotices(),
       });
       setStatusNotice(
-        `조항별 법정 이행 증빙 패키지 ZIP(${res.fileName}, 총 ${res.fileCount}파일, SHA-256 매니페스트 포함)을 저장했습니다.`,
+        `조항별 법정 이행 증빙 패키지 ZIP(${res.fileName}, 총 ${res.fileCount}파일, SHA-256 매니페스트·안전공지 확인부 포함)을 저장했습니다.`,
       );
+      emitPsiToast({
+        title: `법정 이행 증빙 패키지(${res.fileCount}파일)를 저장했습니다`,
+        detail: res.fileName,
+        tone: 'success',
+      });
     } finally {
       setBusyAction(false);
     }
@@ -380,7 +406,15 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
           <p role="status">{matrix.sites.length === 0
           ? '실제 등록 현장이 없습니다. 현장 관리에서 새 현장을 등록하면 증빙을 집계합니다. 예시 현장은 포함하지 않습니다.'
           : '등록 현장만 집계합니다. 현장 미지정 기록은 현장별 집계·ZIP에서 제외됩니다. 공식 결재 원본은 ERP에 보관하세요.'}</p>
-        <div className="sapa-primary-btns">
+          <div className="sapa-primary-btns">
+            <button
+              type="button"
+              className="sapa-btn-secondary"
+              onClick={() => openSafetyNoticeDrawer('list')}
+              title="현장 안전 공지 전파 및 열람 증빙 관리"
+            >
+              🔔 안전공지 증빙 ({noticeStats.activeCount}건 · 열람 {noticeStats.avgRate}%)
+            </button>
             <a className="sapa-btn-secondary" href="/saas/access?workspace=handoff">역할별 증빙 업무함 · 기업 계정</a>
             <button type="button" className="sapa-btn-secondary" disabled={filteredCards.length === 0} onClick={handlePrintDefensePdf}>
               🖨️ 법정 이행 요약서 (PDF)
@@ -464,8 +498,8 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       </div>
 
       {/* 4 Executive Scorecard KPIs */}
-      <section className="sapa-kpi-grid" aria-label="안전보건 확보의무 이행 핵심 지표">
-        <article className="sapa-kpi-card is-accent">
+      <section className="sapa-kpi-grid psi-stagger-grid" aria-label="안전보건 확보의무 이행 핵심 지표">
+        <article className="sapa-kpi-card psi-specular-card is-accent">
           <small>전사 확보의무 이행률</small>
           <strong>{matrix.summary.defenseReadinessPct}%</strong>
           <span>이행·봉인 {matrix.summary.greenCount} / 전체 {matrix.summary.totalCells}항목</span>

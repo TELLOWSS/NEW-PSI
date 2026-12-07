@@ -20,6 +20,7 @@ import {
     loginAdmin,
     logoutAdmin,
     refreshAdminAuthentication,
+    shouldBypassAdminGuardForSafetyNotice,
     shouldBypassAdminGuardForWorkerTraining,
 } from './utils/adminGuard';
 import { getSafetyLevelThresholds } from './utils/safetyLevelUtils';
@@ -129,6 +130,7 @@ const IndividualReport = lazyWithRecovery('IndividualReport', () => import('./pa
 const Settings = lazyWithRecovery('Settings', () => import('./pages/Settings'));
 const AdminTraining = lazyWithRecovery('AdminTraining', () => import('./pages/AdminTraining'));
 const WorkerTraining = lazyWithRecovery('WorkerTraining', () => import('./pages/WorkerTraining'));
+const WorkerNoticeConfirm = lazyWithRecovery('WorkerNoticeConfirm', () => import('./pages/WorkerNoticeConfirm'));
 const SafetyBehaviorManagement = lazyWithRecovery('SafetyBehaviorManagement', () => import('./pages/SafetyBehaviorManagement'));
 const SafetyInspector = lazyWithRecovery('SafetyInspector', () => import('./pages/SafetyInspector'));
 const FieldSafetyComplianceHub = lazyWithRecovery('FieldSafetyComplianceHub', () => import('./pages/FieldSafetyComplianceHub'));
@@ -830,6 +832,7 @@ const App: React.FC = () => {
 
     const sessionIdFromUrl = new URLSearchParams(window.location.search).get('sessionId') || '';
     const modeFromUrl = new URLSearchParams(window.location.search).get('mode') || '';
+    const safetyNoticeFromUrl = new URLSearchParams(window.location.search).get('safetyNotice') || '';
     const isWorkerKioskRequest = modeFromUrl === 'worker-kiosk' && Boolean(sessionIdFromUrl);
 
     useEffect(() => {
@@ -1548,12 +1551,24 @@ const App: React.FC = () => {
         return null;
     }, [handleUpdateRecord]);
     
-    const shouldBypassAdminGuard = shouldBypassAdminGuardForWorkerTraining({
-        currentPage,
-        isWorkerKioskMode,
-        requestedMode: modeFromUrl,
-        sessionId: sessionIdFromUrl,
-    });
+    const shouldBypassAdminGuard =
+        shouldBypassAdminGuardForSafetyNotice(window.location.search) ||
+        shouldBypassAdminGuardForWorkerTraining({
+            currentPage,
+            isWorkerKioskMode,
+            requestedMode: modeFromUrl,
+            sessionId: sessionIdFromUrl,
+        });
+
+    if (safetyNoticeFromUrl) {
+        return (
+            <ErrorBoundary>
+                <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Spinner /></div>}>
+                    <WorkerNoticeConfirm rawNoticeParam={safetyNoticeFromUrl} />
+                </Suspense>
+            </ErrorBoundary>
+        );
+    }
 
     if (!shouldBypassAdminGuard && isAdminAuthChecking) {
         return (

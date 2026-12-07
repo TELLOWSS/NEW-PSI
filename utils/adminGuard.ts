@@ -12,6 +12,16 @@ export const shouldBypassAdminGuardForWorkerTraining = (options: {
     && Boolean(options.sessionId)
 );
 
+export const shouldBypassAdminGuardForSafetyNotice = (search: string): boolean => {
+    if (!search) return false;
+    try {
+        const params = new URLSearchParams(search);
+        return Boolean(params.get('safetyNotice')?.trim());
+    } catch {
+        return false;
+    }
+};
+
 const setCachedAdminState = (authenticated: boolean): void => {
     if (typeof window === 'undefined') return;
     if (authenticated) {

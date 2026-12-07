@@ -45,18 +45,10 @@ export const UnifiedEducationHub: React.FC<UnifiedEducationHubProps> = ({
 
     return (
         <div className="psi-glass-hub" data-psi-hub="unified-education">
-            <header className="psi-glass-hub-bar no-print">
+            <header className="psi-glass-hub-bar is-compact-home-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="psi-glass-hub-kicker">현장 핵심 · 교육 전파</span>
-                        <span className="psi-storage-scope-pill">로컬 교육 초안 · 서버 QR 전파</span>
-                    </div>
-                    <div>
-                        <h1 className="psi-glass-hub-heading">전파교육 · 서명 통합 허브</h1>
-                        <p className="psi-glass-hub-desc">
-                            한 장 교육자료(A4·PPTX) 작성부터 다국어 QR 전파, 서명·실천 환류 추적까지 한 화면에서 완결합니다.
-                        </p>
-                    </div>
+                    <h1 className="psi-glass-hub-heading">전파교육 · 서명</h1>
+                    <span className="psi-storage-scope-pill hidden 2xl:inline-flex">로컬 교육 초안 · 서버 QR 전파</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

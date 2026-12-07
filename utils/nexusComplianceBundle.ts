@@ -160,6 +160,11 @@ const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
 
 import type { SapaDefenseHydratedCard, SapaGovernanceMode } from './sapaDefenseLedger';
 import { SAPA_ERP_STATUS_LABELS } from './sapaDefenseLedger';
+import {
+  SAFETY_NOTICE_PRIORITY_META,
+  getNoticeReadStats,
+  type SafetyNotice,
+} from './safetyNoticeStore';
 
 export interface NexusComplianceBundleInput {
   asOfDate?: string;
@@ -174,6 +179,7 @@ export interface NexusComplianceBundleInput {
   investigations: readonly NexusAiInvestigationRecord[];
   defenseCards?: readonly SapaDefenseHydratedCard[];
   governanceMode?: SapaGovernanceMode;
+  safetyNotices?: readonly SafetyNotice[];
 }
 
 export interface NexusComplianceBundleResult {
@@ -453,6 +459,56 @@ export const buildNexusComplianceBundle = async (
           });
         }
       }
+    }
+  }
+
+  if (input.safetyNotices && input.safetyNotices.length > 0) {
+    entries.push({
+      name: '07_현장안전공지_전파_및_열람확인대장.csv',
+      data: encoder.encode(
+        toCsv(
+          ['공지ID', '등급', '대상구분', '현장명', '공지제목', '발송일시', '목표인원', '확인인원', '열람률(%)'],
+          input.safetyNotices.map(n => {
+            const stats = getNoticeReadStats(n);
+            return [
+              n.id,
+              SAFETY_NOTICE_PRIORITY_META[n.priority].label,
+              n.scopeLabel,
+              n.siteName,
+              n.title,
+              n.createdAt,
+              stats.targetHeadcount,
+              stats.ackCount,
+              stats.readRatePercent,
+            ];
+          }),
+        ),
+      ),
+    });
+
+    const noticeAckRows = input.safetyNotices.flatMap(n =>
+      n.acks.map(ack => [
+        n.id,
+        n.title,
+        ack.id,
+        ack.workerName,
+        ack.teamName,
+        ack.tradeName,
+        ack.languageCode,
+        ack.channel,
+        ack.acknowledgedAt,
+      ]),
+    );
+    if (noticeAckRows.length > 0) {
+      entries.push({
+        name: '08_현장안전공지_근로자_개별확인로그.csv',
+        data: encoder.encode(
+          toCsv(
+            ['공지ID', '공지제목', '확인ID', '근로자성명', '소속팀', '공종', '언어코드', '확인경로', '확인일시'],
+            noticeAckRows,
+          ),
+        ),
+      });
     }
   }
 

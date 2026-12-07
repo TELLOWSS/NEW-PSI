@@ -11,6 +11,14 @@ import { PageHeader } from './shell/PageHeader';
 import { ConnectedPageDecisionBanner } from './shell/ConnectedPageDecisionBanner';
 import { PsiUniversalInspectorDrawer } from './shell/PsiUniversalInspectorDrawer';
 import { PsiGlobalQuickJump } from './shell/PsiGlobalQuickJump';
+import { SafetyNoticeTicker } from './notices/SafetyNoticeTicker';
+import { SafetyNoticeDrawer, type SafetyNoticeDrawerTab } from './notices/SafetyNoticeDrawer';
+import { PsiToastHost } from './shared/PsiToastHost';
+import {
+    PSI_OPEN_SAFETY_NOTICE_DRAWER_EVENT,
+    PSI_SAFETY_NOTICES_UPDATED_EVENT,
+    getActiveSafetyNotices,
+} from '../utils/safetyNoticeStore';
 import type { Page, SafetyCheckRecord, WorkerRecord } from '../types';
 import { readActiveNexusAuthority } from '../utils/psiPageDecisionBrief';
 import { API_MODE_CHANGED_EVENT, getIsPaidApiMode } from '../utils/apiModeUtils';
@@ -142,6 +150,13 @@ export const Layout: React.FC<LayoutProps> = ({
     const [motionPaused, setMotionPaused] = useState<boolean>(() => getMotionPaused());
     const [isInspectorDrawerOpen, setIsInspectorDrawerOpen] = useState(false);
     const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
+    const [isNoticeDrawerOpen, setIsNoticeDrawerOpen] = useState(false);
+    const [noticeDrawerTab, setNoticeDrawerTab] = useState<SafetyNoticeDrawerTab>('list');
+    const [noticeDrawerFocusId, setNoticeDrawerFocusId] = useState<string>('');
+    const [activeNoticeStats, setActiveNoticeStats] = useState(() => {
+        const list = getActiveSafetyNotices();
+        return { count: list.length, hasEmergency: list.some(item => item.priority === 'emergency') };
+    });
     const [nexusAuthority, setNexusAuthority] = useState(() => readActiveNexusAuthority());
     const [showScrollTop, setShowScrollTop] = useState(false);
     const mainRef = useRef<HTMLElement>(null);
@@ -414,6 +429,30 @@ export const Layout: React.FC<LayoutProps> = ({
         window.addEventListener('keydown', handleGlobalQuickJumpShortcut);
         return () => window.removeEventListener('keydown', handleGlobalQuickJumpShortcut);
     }, [isMobileMenuOpen, isInspectorDrawerOpen]);
+
+    useEffect(() => {
+        const refreshNotices = () => {
+            const list = getActiveSafetyNotices();
+            setActiveNoticeStats({
+                count: list.length,
+                hasEmergency: list.some(item => item.priority === 'emergency'),
+            });
+        };
+        const handleOpenDrawer = (event: Event) => {
+            const custom = event as CustomEvent<{ tab?: SafetyNoticeDrawerTab; noticeId?: string }>;
+            setNoticeDrawerTab(custom.detail?.tab || 'list');
+            setNoticeDrawerFocusId(custom.detail?.noticeId || '');
+            setIsNoticeDrawerOpen(true);
+        };
+        window.addEventListener(PSI_SAFETY_NOTICES_UPDATED_EVENT, refreshNotices);
+        window.addEventListener(PSI_OPEN_SAFETY_NOTICE_DRAWER_EVENT, handleOpenDrawer);
+        window.addEventListener('storage', refreshNotices);
+        return () => {
+            window.removeEventListener(PSI_SAFETY_NOTICES_UPDATED_EVENT, refreshNotices);
+            window.removeEventListener(PSI_OPEN_SAFETY_NOTICE_DRAWER_EVENT, handleOpenDrawer);
+            window.removeEventListener('storage', refreshNotices);
+        };
+    }, []);
 
     // Keep keyboard focus inside the modal navigation and restore it when closed.
     useEffect(() => {
@@ -700,6 +739,13 @@ export const Layout: React.FC<LayoutProps> = ({
                     motionPaused={motionPaused}
                     onToggleMotionPaused={handleToggleMotionPaused}
                     onOpenQuickJump={() => setIsQuickJumpOpen(true)}
+                    onOpenNoticeDrawer={(tab = 'list') => {
+                        setNoticeDrawerTab(tab);
+                        setNoticeDrawerFocusId('');
+                        setIsNoticeDrawerOpen(true);
+                    }}
+                    activeNoticeCount={activeNoticeStats.count}
+                    hasEmergencyNotice={activeNoticeStats.hasEmergency}
                     onGoToDashboard={currentPage !== 'safety-nexus' && currentPage !== 'dashboard' ? handleGoToDashboard : undefined}
                     returnAction={featureReturnLabel && onFeatureReturn ? (
                         <button
@@ -925,6 +971,13 @@ export const Layout: React.FC<LayoutProps> = ({
                             title={currentPageTitle}
                             description={currentPageDescription}
                         />
+                        <SafetyNoticeTicker
+                            onOpenNoticeDrawer={(tab = 'list', focusNoticeId) => {
+                                setNoticeDrawerTab(tab);
+                                setNoticeDrawerFocusId(focusNoticeId || '');
+                                setIsNoticeDrawerOpen(true);
+                            }}
+                        />
                         {currentPage !== 'safety-nexus' &&
                             currentPage !== 'introduction' &&
                             currentPage !== 'worker-training' && (
@@ -1006,10 +1059,23 @@ export const Layout: React.FC<LayoutProps> = ({
                         onNavigateToPage={handlePageChange}
                         onOpenWorkerRecord={onOpenWorkerRecord}
                         onOpenInspector={() => setIsInspectorDrawerOpen(true)}
+                        onOpenNoticeDrawer={(tab = 'list') => {
+                            setNoticeDrawerTab(tab);
+                            setNoticeDrawerFocusId('');
+                            setIsNoticeDrawerOpen(true);
+                        }}
                         onToggleSunlight={handleToggleSunlightMode}
                         onToggleMotion={handleToggleMotionPaused}
                         onToggleTheme={handleToggleTheme}
                     />
+                    <SafetyNoticeDrawer
+                        open={isNoticeDrawerOpen}
+                        initialTab={noticeDrawerTab}
+                        initialNoticeId={noticeDrawerFocusId}
+                        defaultSiteName={siteTitle}
+                        onClose={() => setIsNoticeDrawerOpen(false)}
+                    />
+                    <PsiToastHost />
                 </>
             }
             footer={<div className="lg:hidden"><Footer /></div>}

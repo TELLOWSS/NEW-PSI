@@ -214,5 +214,25 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(behaviorSrc).toContain('xl:grid-cols-');
         expect(behaviorSrc).not.toContain('Harness priority');
         expect(siteIssueSrc).toContain('xl:grid-cols-');
+
+        // Phase 1-3 Safety Notice Closed-Loop + Kinetic Motion V3.0 + Compact Hub Unification
+        const layoutSrc = readSource('components/Layout.tsx');
+        const topBarSrc = readSource('components/shell/TopBar.tsx');
+        const appSrc = readSource('App.tsx');
+        const a4Src = readSource('pages/A4EducationMaterial.tsx');
+        const sapaSrc = readSource('pages/SapaDefenseCenter.tsx');
+        const motionCssSrc = readSource('styles/psi-living-motion.css');
+        expect(motionCssSrc).toContain('psi-luxury-reveal');
+        expect(motionCssSrc).toContain('psi-toast-check-draw');
+        expect(layoutSrc).toContain('<SafetyNoticeTicker');
+        expect(layoutSrc).toContain('<SafetyNoticeDrawer');
+        expect(layoutSrc).toContain('<PsiToastHost');
+        expect(topBarSrc).toContain('onOpenNoticeDrawer');
+        expect(appSrc).toContain('WorkerNoticeConfirm');
+        expect(a4Src).toContain('importActiveSafetyNotices');
+        expect(sapaSrc).toContain('readSafetyNotices()');
+        expect(educationHubSrc).toContain('is-compact-home-bar');
+        expect(evidenceHubSource).toContain('is-compact-home-bar');
+        expect(shouldShowPageHeader('worker-management')).toBe(false);
     });
 });

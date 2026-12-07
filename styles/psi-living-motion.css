@@ -364,6 +364,130 @@
   }
 }
 
+/* ============================================================
+   PSI Kinetic Motion V3.0 (Stagger, Specular, Scan, Ticker, Toast)
+   ============================================================ */
+@keyframes psi-luxury-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes psi-rail-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scaleY(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes psi-dropzone-orbit {
+  0% {
+    transform: translate3d(-110%, 0, 0) skewX(-16deg);
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-16deg);
+  }
+}
+
+@keyframes psi-scan-beam {
+  0% {
+    transform: translate3d(0, -10%, 0);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, 110%, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes psi-notice-sonar {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(225, 29, 72, 0);
+  }
+}
+
+@keyframes psi-notice-roll-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes psi-toast-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(18px, 10px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes psi-toast-check-draw {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes psi-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes psi-bell-chime {
+  0%, 82%, 100% {
+    transform: rotate(0deg);
+  }
+  86% {
+    transform: rotate(12deg);
+  }
+  90% {
+    transform: rotate(-10deg);
+  }
+  94% {
+    transform: rotate(7deg);
+  }
+  97% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes psi-shimmer-sweep {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .psi-app-shell.psi-platform-field-canvas .psi-kinetic-beacon i::after {
     animation: psi-beacon-sonar 2.2s var(--psi-motion-ease) infinite;
@@ -473,22 +597,166 @@
   .psi-app-shell.psi-platform-field-canvas .psi-quickjump-dialog {
     animation: psi-quickjump-pop 180ms var(--psi-motion-ease) both;
   }
+
+  /* V3.0 Stagger Reveal */
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-enter,
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > * {
+    animation: psi-luxury-reveal 320ms var(--psi-motion-ease) both;
+  }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(2) { animation-delay: 45ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(3) { animation-delay: 90ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(4) { animation-delay: 135ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(5) { animation-delay: 180ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(6) { animation-delay: 225ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(7) { animation-delay: 270ms; }
+  .psi-app-shell.psi-platform-field-canvas .psi-stagger-grid > *:nth-child(8) { animation-delay: 315ms; }
+
+  /* V3.0 Sidebar Luminous Rail & Specular Card */
+  .psi-app-shell.psi-platform-field-canvas .psi-sidebar-nav-active {
+    position: relative;
+  }
+  .psi-app-shell.psi-platform-field-canvas .psi-sidebar-nav-active::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 7px;
+    bottom: 7px;
+    width: 3px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #38bdf8, #4f46e5);
+    animation: psi-rail-glow 2.8s ease-in-out infinite;
+  }
+
+  .psi-specular-card {
+    position: relative;
+    transition: transform var(--psi-motion-fast) var(--psi-motion-ease),
+                box-shadow var(--psi-motion-standard) var(--psi-motion-ease),
+                border-color var(--psi-motion-fast) ease;
+  }
+  .psi-specular-card:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
+  .psi-specular-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(280px circle at var(--gx, 50%) var(--gy, 20%), rgba(255, 255, 255, 0.34), transparent 60%);
+    transition: opacity 220ms ease;
+  }
+  [data-glass-lit="true"] .psi-specular-card:hover::after {
+    opacity: 0.55;
+  }
+
+  /* V3.0 Dropzone Orbit & Laser Telemetry Scan */
+  .psi-dropzone-orbit {
+    position: relative;
+    overflow: hidden;
+  }
+  .psi-dropzone-orbit::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 36%;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.14), transparent);
+    transform: translate3d(-120%, 0, 0);
+  }
+  .psi-dropzone-orbit:hover::after,
+  .psi-dropzone-orbit[data-drag-active="true"]::after {
+    animation: psi-dropzone-orbit 1.4s var(--psi-motion-ease) 1;
+  }
+
+  .psi-scan-beam {
+    position: relative;
+    overflow: hidden;
+  }
+  .psi-scan-beam::before {
+    content: "";
+    position: absolute;
+    inset-x: 0;
+    top: 0;
+    height: 3px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #38bdf8, #6366f1, transparent);
+    animation: psi-scan-beam 1.8s ease-in-out infinite;
+  }
+
+  /* V3.0 Safety Notice Ticker, Bell Chime, Details & Toast */
+  .psi-notice-urgent-pulse {
+    animation: psi-notice-sonar 2.1s ease-in-out infinite;
+  }
+  .psi-notice-roll-enter {
+    animation: psi-notice-roll-enter 280ms var(--psi-motion-ease) both;
+  }
+  .psi-notice-ticker:hover .psi-notice-roll-enter,
+  .psi-notice-ticker:focus-within .psi-notice-roll-enter {
+    animation-play-state: paused;
+  }
+
+  .psi-bell-chime {
+    display: inline-flex;
+    transform-origin: top center;
+    animation: psi-bell-chime 3.2s ease-in-out infinite;
+  }
+
+  details.psi-smooth-details[open] > *:not(summary) {
+    animation: psi-card-stagger-in 220ms var(--psi-motion-ease) both;
+  }
+
+  .psi-shimmer-skeleton {
+    position: relative;
+    overflow: hidden;
+  }
+  .psi-shimmer-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+    animation: psi-shimmer-sweep 1.5s linear infinite;
+  }
+
+  .psi-toast-card {
+    animation: psi-toast-enter 260ms var(--psi-motion-ease) both;
+  }
+  .psi-toast-check-path {
+    stroke-dasharray: 32;
+    stroke-dashoffset: 32;
+    animation: psi-toast-check-draw 380ms var(--psi-motion-ease) 90ms forwards;
+  }
+  .psi-toast-progress {
+    animation-name: psi-toast-progress;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
 }
 
-html[data-psi-motion-paused="true"] .psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog),
+html[data-psi-motion-paused="true"] .psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog, .psi-stagger-enter, .psi-stagger-grid > *, .psi-sidebar-nav-active::before, .psi-dropzone-orbit::after, .psi-scan-beam::before, .psi-notice-urgent-pulse, .psi-notice-roll-enter, .psi-bell-chime, .psi-shimmer-skeleton::after, .psi-toast-card, .psi-toast-check-path),
 html[data-psi-motion-paused="true"] .psi-skin-popover,
-html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.psi-kinetic-sweep, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .nexus-node-pin) {
+html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.psi-kinetic-sweep, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .nexus-node-pin, .psi-sidebar-nav-active::before, .psi-dropzone-orbit::after, .psi-scan-beam::before, .psi-notice-urgent-pulse, .psi-bell-chime, .psi-shimmer-skeleton::after) {
   animation: none !important;
   stroke-dashoffset: 0 !important;
   transform: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .psi-app-shell.psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog, .psi-universal-drawer-backdrop, .psi-quickjump-backdrop),
-  .psi-skin-popover {
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-kinetic-beacon i::after, .psi-kinetic-sweep, .psi-cd-card, .psi-glass-hub-bar, .psi-glass-hub-body > *, .sapa-kpi-card, [data-psi-screen="ocr-analysis"] #ocr-start-guide, .psi-ocr-utility-drawer[open] > *:not(summary), .nexus-node-pin, .psi-sparkline-path, .psi-sparkline-halo, .psi-cd-compact-cta::after, .psi-cd-action-btn::after, .psi-universal-drawer, .psi-quickjump-dialog, .psi-universal-drawer-backdrop, .psi-quickjump-backdrop, .psi-stagger-enter, .psi-stagger-grid > *, .psi-sidebar-nav-active::before, .psi-dropzone-orbit::after, .psi-scan-beam::before, .psi-notice-urgent-pulse, .psi-notice-roll-enter, .psi-bell-chime, .psi-shimmer-skeleton::after, .psi-toast-card, .psi-toast-check-path, .psi-toast-progress),
+  .psi-skin-popover,
+  .psi-specular-card {
     animation: none !important;
     transition: none !important;
     stroke-dashoffset: 0 !important;
     transform: none !important;
+  }
+}
+
+@media print {
+  .psi-app-shell.psi-platform-field-canvas :is(.psi-notice-urgent-pulse, .psi-bell-chime, .psi-toast-card, .psi-scan-beam::before, .psi-shimmer-skeleton::after) {
+    animation: none !important;
+    transition: none !important;
   }
 }

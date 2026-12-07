@@ -5,6 +5,8 @@ import { CountryFlag } from '../components/shared/CountryFlag';
 import A4SafetyPoster from '../components/tbm/A4SafetyPoster';
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
+import { getActiveSafetyNotices, SAFETY_NOTICE_PRIORITY_META } from '../utils/safetyNoticeStore';
+import { emitPsiToast } from '../utils/psiToast';
 import { useAssessmentCycle } from '../hooks/useAssessmentCycle';
 import { getA4LanguagePolicy } from '../utils/a4LanguagePolicy';
 import { inspectA4FontPreflight, type A4FontPreflight } from '../utils/educationA4FontPreflight';
@@ -1742,6 +1744,32 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
         }), '공지사항을 추가했습니다.');
     };
 
+    const importActiveSafetyNotices = () => {
+        const active = getActiveSafetyNotices();
+        if (active.length === 0) {
+            emitPsiToast({ title: '불러올 활성 현장 안전 공지가 없습니다', tone: 'info' });
+            return;
+        }
+        const formatted = active.slice(0, 5).map(item => {
+            const meta = SAFETY_NOTICE_PRIORITY_META[item.priority];
+            return `[${meta.shortLabel}] ${item.title} — ${item.body}`;
+        });
+        let addedCount = 0;
+        markPackageDraftChanged((currentDraft) => {
+            const existing = new Set(currentDraft.notices.map(text => text.trim()));
+            const additions = formatted.filter(line => !existing.has(line.trim()));
+            addedCount = additions.length;
+            return {
+                ...currentDraft,
+                notices: [...additions, ...currentDraft.notices],
+            };
+        }, '활성 현장 안전 공지를 교육자료에 불러왔습니다.');
+        emitPsiToast({
+            title: addedCount > 0 ? `활성 현장 공지 ${addedCount}건을 반영했습니다` : '이미 최신 현장 공지가 포함되어 있습니다',
+            tone: 'success',
+        });
+    };
+
     const captureSheet = async () => {
         if (!sheetRef.current) throw new Error('내보낼 한 장 자료를 찾지 못했습니다.');
         // Use best-effort browser font loading only. The offline renderer
@@ -2595,11 +2623,16 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                             </div>
                         </div>
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
-                            <div className="flex items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-lg font-black">5. 공지사항</h3>
-                                <button type="button" onClick={addNotice} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
-                                    공지 추가
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <button type="button" onClick={importActiveSafetyNotices} className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+                                        📢 활성 현장 공지 불러오기
+                                    </button>
+                                    <button type="button" onClick={addNotice} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-black text-violet-800 hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
+                                        공지 추가
+                                    </button>
+                                </div>
                             </div>
                             <div className="mt-3 space-y-2">
                                 {draft.notices.map((item, index) => (
