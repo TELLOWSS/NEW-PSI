@@ -532,7 +532,7 @@ export const SapaDefenseCenter: React.FC<SapaDefenseCenterProps> = ({
       {/* TAB 1: CEO MATRIX & 1-MINUTE DIRECTIVE */}
       {activeTab === 'ceo_matrix' && (
         matrix.sites.length === 0 ? (
-          <section className="sapa-matrix-panel p-8 text-center" aria-label="등록 현장 없음 안내">
+          <section className="sapa-matrix-panel p-5 sm:p-6 text-center" aria-label="등록 현장 없음 안내">
             <div className="mx-auto max-w-lg space-y-3">
               <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-2xl dark:bg-indigo-950/60">🏛️</span>
               <h2 className="text-lg font-black text-slate-900 dark:text-white">아직 등록된 관리 현장이 없습니다</h2>

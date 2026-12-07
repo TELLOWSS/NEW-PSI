@@ -89,7 +89,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const [selectedNoticeId, setSelectedNoticeId] = useState<string>(initialNoticeId || '');
   const [justCreatedNoticeId, setJustCreatedNoticeId] = useState<string>('');
   const isEdgeBrowser = useMemo(
-    () => typeof navigator !== 'undefined' && /Edg\//.test(navigator.userAgent),
+    () => typeof navigator !== 'undefined' && /Edg(?:A|iOS)?\//.test(navigator.userAgent),
     [],
   );
   const kioskShortcutHandlersRef = useRef<{
@@ -435,6 +435,8 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     togglePlay: () => {
       if (isRelayPlaying) {
         stopRelayPlayback();
+      } else if (queueLangs.length === 0) {
+        handleStartRelayBroadcast([kioskLanguage], { singleLanguageOnly: true });
       } else {
         handleStartRelayBroadcast();
       }
@@ -1511,7 +1513,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                       </div>
                     ) : (
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-[11px] font-bold text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
-                        <span>💡 12개국어 모국어 음성은 Microsoft Edge에서 100% 무료·자연음성으로 즉시 재생됩니다.</span>
+                        <span className="break-keep">💡 12개국어 자연음성은 Microsoft Edge에서 무료로 즉시 재생됩니다.</span>
                         <button
                           type="button"
                           onClick={async () => {

@@ -507,6 +507,8 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         };
     };
 
+    const allowReloadLeaveRef = useRef(false);
+
     const persistSettingsImmediately = (nextSettings: AppSettings): AppSettings => {
         const normalized = normalizeSettingsForStorage(nextSettings);
         localStorage.setItem(PSI_APP_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
@@ -516,10 +518,33 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         return normalized;
     };
 
+    const normalizedJobFieldsInput = jobFieldInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(',');
+    const normalizedSavedJobFields = (savedSettingsSnapshot.jobFields || [])
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(',');
+
     const hasUnsavedChanges = useMemo(
-        () => JSON.stringify(settings) !== JSON.stringify(savedSettingsSnapshot),
-        [settings, savedSettingsSnapshot],
+        () =>
+            JSON.stringify(settings) !== JSON.stringify(savedSettingsSnapshot) ||
+            normalizedJobFieldsInput !== normalizedSavedJobFields,
+        [settings, savedSettingsSnapshot, normalizedJobFieldsInput, normalizedSavedJobFields],
     );
+
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (allowReloadLeaveRef.current) return;
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [hasUnsavedChanges]);
 
     const handleDiscardUnsavedChanges = () => {
         setSettings(savedSettingsSnapshot);
@@ -815,6 +840,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             detail: '변경된 현장·평가 기준을 시스템에 즉시 반영합니다.',
             tone: 'success',
         });
+        allowReloadLeaveRef.current = true;
         window.setTimeout(() => window.location.reload(), 650);
     };
 
@@ -1680,7 +1706,7 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
         : SETTINGS_SECTION_LINKS.filter((item) => item.id !== 'settings-operations');
 
     return (
-        <div className={`${styles.page} space-y-3 animate-fade-in-up pb-10 sm:space-y-4 sm:pb-12`}>
+        <div className={`${styles.page} space-y-3 animate-fade-in-up sm:space-y-4 ${hasUnsavedChanges ? 'pb-28 sm:pb-24' : 'pb-10 sm:pb-12'}`}>
             <header className={styles.hero} aria-labelledby="settings-page-title">
                 <div className={styles.heroMain}>
                     <div className={styles.heroHeading}>

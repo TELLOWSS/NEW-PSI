@@ -198,7 +198,7 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
 
   if (isSelfHeadedHub && slimCollapsed) {
     if (
-      vm.signalLevel === 'normal' &&
+      vm.signalLevel === 'stable' &&
       vm.openActionCount === 0 &&
       vm.offlinePendingCount === 0 &&
       !userPinnedOpen

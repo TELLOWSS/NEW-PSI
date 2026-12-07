@@ -260,5 +260,13 @@ describe('PSI 2.0 Rebuild Architecture: 4 Groups · 8 Core Menus & Glassmorphism
         expect(noticeDrawerSrc).toContain('Microsoft Edge 12개국어 자연음성 준비 완료');
         expect(noticeDrawerSrc).toContain("e.code === 'Space'");
         expect(noticeDrawerSrc).toContain("e.code === 'KeyB'");
+
+        // V4.1 Hardening & Polish contracts
+        expect(bannerSource).toContain("vm.signalLevel === 'stable'");
+        expect(beforeAfterSrc).toContain('clipPath');
+        expect(beforeAfterSrc).toContain('onPointerDown');
+        expect(noticeDrawerSrc).toContain('/Edg(?:A|iOS)?\\//');
+        expect(workerSrc).toContain("event.key === 'Escape'");
+        expect(settingsSource).toContain('normalizedJobFieldsInput');
     });
 });

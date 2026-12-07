@@ -27,6 +27,7 @@ import { canvasToBlob, captureReportCanvases } from '../utils/pdfCapture';
 import { getWindowProp } from '../utils/windowUtils';
 import { getSafetyLevelDisplayLabel, getSafetyLevelFromScore, SAFETY_SIGNAL_COPY } from '../utils/safetyLevelUtils';
 import { BRAND_TONE } from '../utils/brandToneTokens';
+import { emitPsiToast } from '../utils/psiToast';
 import { buildWorkerMessageDashboardCards, buildWorkerRegisteredCards } from '../utils/roleViewModel';
 import { useMobileBackGuard } from '../hooks/useMobileBackGuard';
 import {
@@ -1153,11 +1154,29 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         || isOverrideSubmitting
         || isSavingWorkerEdit
         || Boolean(editingWorkerId)
+        || isWorkerRegisterDrawerOpen
         || isBulkSendingReports
         || isRegisteredWorkersLoading
         || isMessageLogLoading
         || isMessageLogLoadingMore
         || isReportMessageDashboardLoading;
+
+    useEffect(() => {
+        if (!isWorkerRegisterDrawerOpen || typeof document === 'undefined') return;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setIsWorkerRegisterDrawerOpen(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isWorkerRegisterDrawerOpen]);
 
     const { guideMessage: mobileBackGuideMessage } = useMobileBackGuard({
         hasActiveWork: hasActiveMobileWork,
@@ -2800,6 +2819,11 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                 fileName: file.name,
                 message: 'CSV 업로드가 정상 처리되었습니다.',
             });
+            emitPsiToast({
+                title: 'CSV 근로자 대량 업로드 완료',
+                detail: `신규 ${inserted}명 · 보완 ${updated}명 · 변경없음 ${skipped}명`,
+                tone: 'success',
+            });
             void fetchRegisteredWorkers();
         } catch (error: any) {
             setBulkUploadMessage(`❌ ${extractMessage(error)}`);
@@ -2812,6 +2836,7 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                 fileName: file.name,
                 message: extractMessage(error),
             });
+            emitPsiToast({ title: 'CSV 대량 업로드 실패', detail: extractMessage(error), tone: 'warning' });
         } finally {
             setIsBulkUploading(false);
             if (bulkFileInputRef.current) bulkFileInputRef.current.value = '';
@@ -2900,6 +2925,11 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                 skipped,
                 fileName: '프로그램 내 직접 등록',
                 message: '프로그램에서 근로자 등록이 완료되었습니다.',
+            });
+            emitPsiToast({
+                title: `${name} 근로자 등록 완료`,
+                detail: `신규 ${inserted}명 · 보완 ${updated}명`,
+                tone: 'success',
             });
             setRegisteredWorkerAdminTab('list');
             setRegisteredWorkerSearchTerm(name);
@@ -6170,6 +6200,21 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                             </div>
 
                             <div className="space-y-4">
+                                {bulkUploadMessage && (
+                                    <div className={`w-full rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold border ${bulkUploadMessage.startsWith('✅') ? `${BRAND_TONE.emerald} text-emerald-700 dark:text-emerald-300` : `${BRAND_TONE.rose} text-rose-700 dark:text-rose-300`}`}>
+                                        {bulkUploadMessage}
+                                    </div>
+                                )}
+                                {bulkUploadSummary && (
+                                    <div className={`w-full rounded-2xl border px-4 py-3 ${bulkUploadSummary.status === 'success' ? BRAND_TONE.emerald : BRAND_TONE.rose}`}>
+                                        <p className={`text-xs font-black ${bulkUploadSummary.status === 'success' ? 'text-emerald-800 dark:text-emerald-200' : 'text-rose-800 dark:text-rose-200'}`}>
+                                            업로드/등록 현황 · {bulkUploadSummary.fileName}
+                                        </p>
+                                        <p className="mt-1 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                            요청 {bulkUploadSummary.requested}명 · 신규 {bulkUploadSummary.inserted}명 · 보완 {bulkUploadSummary.updated}명 · 변경없음 {bulkUploadSummary.skipped}명
+                                        </p>
+                                    </div>
+                                )}
                                 <SectionPanelCard
                                     className={`w-full rounded-2xl border px-4 py-4 ${BRAND_TONE.slate} dark:bg-slate-900/40 dark:border-slate-800`}
                                     title="CSV 일괄 업로드 · 양식"
