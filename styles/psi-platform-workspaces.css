@@ -1904,6 +1904,24 @@ html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.text-slate-400, .
   color: #020617 !important;
 }
 
+html[data-psi-sunlight="true"] .psi-platform-field-canvas [data-education-return="hero"] {
+  background: #0f2938 !important;
+  color: #ffffff !important;
+  border-color: #0f172a !important;
+}
+
+html[data-psi-sunlight="true"] .psi-platform-field-canvas [data-education-return="hero"] .psi-eyebrow {
+  color: #a7f3d0 !important;
+}
+
+html[data-psi-sunlight="true"] .psi-platform-field-canvas [data-education-return="hero"] .psi-page-title {
+  color: #ffffff !important;
+}
+
+html[data-psi-sunlight="true"] .psi-platform-field-canvas [data-education-return="hero"] .psi-body-copy {
+  color: #f1f5f9 !important;
+}
+
 html[data-psi-sunlight="true"] .psi-platform-field-canvas :is(.psi-ab-hero, .psi-enterprise-hero, .psi-ops-intro, .bg-slate-900) :is(.text-slate-300, .text-slate-400, .text-slate-500, .text-slate-600, .psi-meta-label) {
   color: #e2e8f0 !important;
 }

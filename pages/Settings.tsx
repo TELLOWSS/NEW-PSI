@@ -2602,19 +2602,19 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                 <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('site')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
                     <h3 className="text-lg sm:text-xl font-bold text-slate-900 mb-5 sm:mb-6">{isDeveloperExperience ? '4단계' : '3단계'}: 공종 및 팀 구성</h3>
                     <textarea value={jobFieldInput} onChange={(e) => setJobFieldInput(e.target.value)} className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl h-32" placeholder="시스템, 철근, 형틀, 전기..." />
-                    <div className="text-xs text-slate-400 mt-2">감지된 공종: <span className="font-bold text-emerald-600">{jobFieldInput.split(',').filter((s) => s.trim()).length}개</span></div>
+                    <div className="text-xs text-slate-500 dark:text-slate-300 mt-2">감지된 공종: <span className="font-bold text-emerald-700 dark:text-emerald-300">{jobFieldInput.split(',').filter((s) => s.trim()).length}개</span></div>
                 </div>
 
-                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 lg:col-span-2">
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-violet-200 dark:border-violet-700/60 dark:bg-slate-900/90 lg:col-span-2">
                     <div className="mb-5 sm:mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-violet-600">Competency Weight</p>
-                            <h3 className="mt-1 text-lg sm:text-xl font-bold text-slate-900">개인 안전역량 가중치 설정</h3>
-                            <p className="mt-1 text-xs font-semibold leading-5 text-slate-500">
+                            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-violet-700 dark:text-violet-300">Competency Weight</p>
+                            <h3 className="mt-1 text-lg sm:text-xl font-bold text-slate-900 dark:text-white">개인 안전역량 가중치 설정</h3>
+                            <p className="mt-1 text-xs font-semibold leading-5 text-slate-600 dark:text-slate-300">
                                 W1~W5는 개인 안전역량 점수의 비중이고, W6은 반복지적 감점 배율입니다. 회사 규칙이나 현장 중점사항에 맞춰 조정할 수 있습니다.
                             </p>
                         </div>
-                        <div className={`rounded-2xl border px-4 py-3 text-xs font-black ${weightSum >= 0.95 && weightSum <= 1.05 ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700'}`}>
+                        <div className={`rounded-2xl border px-4 py-3 text-xs font-black ${weightSum >= 0.95 && weightSum <= 1.05 ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/60 dark:text-emerald-200' : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200'}`}>
                             W1~W5 합계 {weightSum.toFixed(2)} / W6 {repeatViolationMultiplier.toFixed(1)}배
                         </div>
                     </div>
@@ -2630,10 +2630,10 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                                 key={preset.id}
                                 type="button"
                                 onClick={() => applyWeightPreset(preset.id)}
-                                className="min-h-[72px] rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-left transition-colors hover:bg-violet-100"
+                                className="min-h-[72px] rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-left transition-colors hover:bg-violet-100 dark:border-violet-500/40 dark:bg-violet-950/50 dark:hover:bg-violet-900/60"
                             >
-                                <p className="text-sm font-black text-violet-800">{preset.label}</p>
-                                <p className="mt-1 text-[11px] font-semibold leading-4 text-violet-700">{preset.description}</p>
+                                <p className="text-sm font-black text-violet-900 dark:text-violet-100">{preset.label}</p>
+                                <p className="mt-1 text-[11px] font-semibold leading-4 text-violet-700 dark:text-violet-200">{preset.description}</p>
                             </button>
                         ))}
                     </div>
@@ -2643,13 +2643,13 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                             const value = Number(resolvedCompetencyWeights[field.key] ?? field.defaultValue);
                             const isPenalty = field.role === 'penalty-multiplier';
                             return (
-                                <div key={field.key} className={`rounded-2xl border p-3 ${isPenalty ? 'border-rose-200 bg-rose-50/60' : 'border-slate-200 bg-slate-50'}`}>
+                                <div key={field.key} className={`rounded-2xl border p-3 ${isPenalty ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/40 dark:bg-rose-950/50' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/75'}`}>
                                     <div className="mb-2 flex items-start justify-between gap-2">
-                                        <label className="block text-xs font-black text-slate-700">
-                                            <span className={`mr-1 rounded-md px-1.5 py-0.5 text-[10px] ${isPenalty ? 'bg-rose-100 text-rose-700' : 'bg-violet-100 text-violet-700'}`}>{field.code}</span>
+                                        <label className="block text-xs font-black text-slate-800 dark:text-slate-100">
+                                            <span className={`mr-1 rounded-md px-1.5 py-0.5 text-[10px] ${isPenalty ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/80 dark:text-rose-200' : 'bg-violet-100 text-violet-800 dark:bg-violet-900/80 dark:text-violet-200'}`}>{field.code}</span>
                                             {field.label}
                                         </label>
-                                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${isPenalty ? 'bg-rose-100 text-rose-700' : 'bg-white text-slate-500 border border-slate-200'}`}>
+                                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${isPenalty ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/80 dark:text-rose-200' : 'bg-white text-slate-700 border border-slate-200 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200'}`}>
                                             {isPenalty ? '감점 배율' : '점수 비중'}
                                         </span>
                                     </div>
@@ -2660,21 +2660,21 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                                         step={field.step}
                                         value={value}
                                         onChange={(e) => updateWeights({ [field.key]: Number(e.target.value) } as Partial<NonNullable<AppSettings['competencyWeights']>>)}
-                                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm font-bold"
+                                        className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm font-bold text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                                     />
-                                    <p className="mt-2 text-[11px] font-semibold leading-4 text-slate-500">{field.help}</p>
+                                    <p className="mt-2 text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">{field.help}</p>
                                 </div>
                             );
                         })}
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
                         <div>
-                            <label className="block text-xs font-bold text-slate-500 mb-1">가중치 버전</label>
-                            <input type="text" value={resolvedCompetencyWeights.version} onChange={(e) => updateWeights({ version: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-sm" />
+                            <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">가중치 버전</label>
+                            <input type="text" value={resolvedCompetencyWeights.version} onChange={(e) => updateWeights({ version: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-sm text-slate-900 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-100" />
                         </div>
-                        <div className={`text-xs font-bold rounded-lg p-3 border ${weightSum >= 0.95 && weightSum <= 1.05 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                        <div className={`text-xs font-bold rounded-lg p-3 border ${weightSum >= 0.95 && weightSum <= 1.05 ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-700/60' : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-200 dark:border-amber-700/60'}`}>
                             현재 W1~W5 합계: {weightSum.toFixed(2)} {weightSum >= 0.95 && weightSum <= 1.05 ? '(권장 범위)' : '(권장 범위 이탈)'}<br/>
-                            <span className="font-semibold text-slate-500">산식: W1~W5 가중합 - 반복지적감점 x W6</span>
+                            <span className="font-semibold text-slate-600 dark:text-slate-300">산식: W1~W5 가중합 - 반복지적감점 x W6</span>
                         </div>
                     </div>
                 </div>

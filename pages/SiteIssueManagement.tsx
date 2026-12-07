@@ -929,7 +929,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                     <button
                         type="button"
                         onClick={() => externalIssueInputRef.current?.click()}
-                        className="w-full py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors"
+                        className="w-full py-1.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors"
                     >
                         🤖 외부 지적사항 공문·사진 AI 자동 등록
                     </button>

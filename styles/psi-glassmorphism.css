@@ -714,11 +714,38 @@ html.dark .psi-platform-field-canvas .psi-mobile-nav {
     --si-soft: var(--fc-soft);
 }
 
-html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace.si-refresh {
-    --fc-paper: rgba(14, 30, 52, 0.46);
+html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace.si-refresh,
+html.dark .si-workspace.si-refresh,
+html.dark .si-workspace.si-refresh-advanced {
+    --fc-ink: #e2f1f5;
+    --fc-muted: #b0c7d1;
+    --fc-teal: #5eead4;
+    --fc-teal-deep: #2dd4bf;
+    --fc-line: #334e62;
+    --fc-paper: rgba(14, 30, 52, 0.56);
     --fc-soft: rgba(255, 255, 255, 0.08);
+    --fc-mint: rgba(20, 184, 166, 0.16);
+    --si-navy: var(--fc-ink);
+    --si-teal: var(--fc-teal);
+    --si-muted: var(--fc-muted);
+    --si-line: var(--fc-line);
     --si-surface: var(--fc-paper);
     --si-soft: var(--fc-soft);
+    color: var(--fc-ink);
+}
+
+html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace :is(label, b, strong, .si-check):not(.si-report):not(.si-report *):not(.nexus-3axis-submit):not(.si-novice-main-camera) {
+    color: #e2f1f5;
+}
+
+html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace :is(.nexus-photo-upload-chip, .nexus-photo-upload-chip span, .nexus-stopwork-toggle, .nexus-stopwork-toggle span) {
+    color: #e2f1f5;
+}
+
+html.dark .psi-app-shell.psi-platform-field-canvas .si-workspace :is(input:not([type=checkbox]):not([type=file]), select, textarea):not(.si-report *) {
+    background-color: #0f2438;
+    border-color: #334e62;
+    color: #e2f1f5;
 }
 
 .psi-platform-field-canvas .si-workspace.si-refresh :is(.si-quick-tabs, .si-entry-card, .si-start-card, .si-quick-input, .si-quick-answer, .si-legal-card, .si-quick-findings > section, .si-input-recap, .si-inspection-context, .si-workspace-tabs > button, .si-start-grid > article, .si-mode-card):not(.si-report):not(.si-report *) {
@@ -750,7 +777,7 @@ html.dark .psi-platform-field-canvas [data-psi-screen="accident-bigdata"] {
 }
 
 /* Promote Interior White Card Containers to Diagonal Frosted Crystal Glass */
-.psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.si-report):not(.si-report *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
+.psi-platform-field-canvas #psi-main-content :is(.rounded-xl, .rounded-2xl, .rounded-3xl).bg-white:not([data-report-page]):not([data-report-page] *):not(.si-report):not(.si-report *):not([data-education-return="hero"]):not([data-education-return="hero"] *):not(.no-glass):not(button):not(input):not(select):not(textarea):not(.recharts-wrapper *) {
     background: var(--psi-glass-g2-grad) !important;
     backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
     -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.02);
@@ -1423,14 +1450,23 @@ html.dark .psi-storage-scope-pill {
     border-radius: 18px !important;
 }
 
-[data-embedded-in-hub="true"]>header,
-[data-embedded-in-hub="true"]>[data-education-return="hero"] {
+[data-embedded-in-hub="true"]>header {
     padding: 16px 20px !important;
     border-radius: 20px !important;
     background: var(--psi-glass-g2-grad) !important;
     backdrop-filter: blur(16px) saturate(175%);
     -webkit-backdrop-filter: blur(16px) saturate(175%);
     border: 1px solid var(--psi-glass-rim-bottom) !important;
+}
+
+[data-embedded-in-hub="true"]>[data-education-return="hero"] {
+    padding: 16px 20px !important;
+    border-radius: 20px !important;
+    background: linear-gradient(125deg, rgba(16, 45, 62, 0.92) 0%, rgba(20, 71, 80, 0.90) 58%, rgba(18, 99, 88, 0.88) 100%) !important;
+    backdrop-filter: blur(18px) saturate(175%);
+    -webkit-backdrop-filter: blur(18px) saturate(175%);
+    border: 1px solid rgba(167, 234, 216, 0.28) !important;
+    color: #ffffff !important;
 }
 
 [data-embedded-in-hub="true"] [data-education-return="three-step-flow"] {

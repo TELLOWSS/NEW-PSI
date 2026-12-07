@@ -6854,6 +6854,13 @@
   border-top: 1px solid #59798f3d;
 }
 
+.safety-nexus .nexus-lightbox-decision-bar button.nexus-3axis-submit {
+  background-color: #047857 !important;
+  background-image: linear-gradient(110deg, #047857, #065f46) !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+}
+
 .nexus-cmd-palette-backdrop {
   position: fixed;
   inset: 0;
@@ -7835,9 +7842,9 @@
 .safety-nexus[data-nexus-theme="light"] .nexus-story-button,
 .safety-nexus[data-nexus-theme="light"] .nexus-layer-tab.is-active,
 .safety-nexus[data-nexus-theme="light"] .nexus-primary {
-  background-color: #b45309;
-  background-image: linear-gradient(120deg, #b45309, #d97706);
-  border-color: #b45309;
+  background-color: #9a3412;
+  background-image: linear-gradient(115deg, #9a3412, #b45309);
+  border-color: #9a3412;
   color: #ffffff !important;
 }
 
@@ -7999,6 +8006,7 @@
 .safety-nexus[data-nexus-theme="light"] .nexus-3axis-bridge-head h3,
 .safety-nexus[data-nexus-theme="light"] .nexus-ceo-training-head h3,
 .safety-nexus[data-nexus-theme="light"] .nexus-equip-card-body h4,
+.safety-nexus[data-nexus-theme="light"] .nexus-inv-card>strong,
 .safety-nexus[data-nexus-theme="light"] .nexus-followup-header h2,
 .safety-nexus[data-nexus-theme="light"] .nexus-metrics-caption strong,
 .safety-nexus[data-nexus-theme="light"] .nexus-compliance-panel h3,
@@ -8110,8 +8118,9 @@
 
 .safety-nexus[data-nexus-theme="light"] .nexus-3axis-submit,
 .safety-nexus[data-nexus-theme="light"] .nexus-3axis-case-row-actions button.nexus-3axis-submit {
-  background-color: #b45309;
-  background-image: linear-gradient(110deg, #b45309, #d97706);
+  background-color: #9a3412;
+  background-image: linear-gradient(115deg, #9a3412, #b45309);
+  border-color: #9a3412;
   color: #ffffff !important;
 }
 
@@ -8980,16 +8989,42 @@
   color: #0f172a;
 }
 
+.safety-nexus[data-nexus-theme="light"] .nexus-equip-lightbox-backdrop {
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.safety-nexus[data-nexus-theme="light"] .nexus-equip-lightbox-dialog {
+  border-color: #cbd5e1;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+
+.safety-nexus[data-nexus-theme="light"] .nexus-equip-lightbox-head h4 {
+  color: #0f172a;
+}
+
+.safety-nexus[data-nexus-theme="light"] .nexus-lightbox-decision-bar {
+  border-top-color: #e2e8f0;
+}
+
 .safety-nexus[data-nexus-theme="light"] .nexus-hq-directive-btn,
 .safety-nexus[data-nexus-theme="light"] .nexus-ceo-lang-pills button,
 .safety-nexus[data-nexus-theme="light"] .nexus-ba-toggle-btn,
 .safety-nexus[data-nexus-theme="light"] .nexus-empty-action-box button,
 .safety-nexus[data-nexus-theme="light"] .nexus-equip-lightbox-head button,
-.safety-nexus[data-nexus-theme="light"] .nexus-lightbox-decision-bar button {
+.safety-nexus[data-nexus-theme="light"] .nexus-lightbox-nav button,
+.safety-nexus[data-nexus-theme="light"] .nexus-cmd-palette-head button,
+.safety-nexus[data-nexus-theme="light"] .nexus-lightbox-decision-bar button:not(.nexus-3axis-submit) {
   background-color: #f1f5f9;
   background-image: none;
   border-color: #94a3b8;
   color: #0f172a;
+}
+
+.safety-nexus[data-nexus-theme="light"] .nexus-lightbox-decision-bar button.nexus-3axis-submit {
+  background-color: #047857;
+  background-image: linear-gradient(110deg, #047857, #065f46);
+  border-color: #065f46;
+  color: #ffffff !important;
 }
 
 .safety-nexus[data-nexus-theme="light"] .nexus-ceo-lang-pills button small {
@@ -9454,11 +9489,36 @@
 .safety-nexus[data-nexus-sunlight="true"] .nexus-followup-breakdown,
 .safety-nexus[data-nexus-sunlight="true"] .nexus-compliance-panel,
 .safety-nexus[data-nexus-sunlight="true"] .nexus-3axis-case-list li,
-.safety-nexus[data-nexus-sunlight="true"] .nexus-conflict-card {
+.safety-nexus[data-nexus-sunlight="true"] .nexus-conflict-card,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-equip-lightbox-dialog,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-cmd-palette-dialog {
   background: #ffffff !important;
   border: 2px solid #0f172a !important;
   box-shadow: none !important;
   color: #020617 !important;
+}
+
+.safety-nexus[data-nexus-sunlight="true"] .nexus-equip-lightbox-head h4,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-equip-lightbox-head small,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-inv-card>strong {
+  color: #020617 !important;
+}
+
+.safety-nexus[data-nexus-sunlight="true"] .nexus-equip-lightbox-head button,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-lightbox-nav button,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-cmd-palette-head button,
+.safety-nexus[data-nexus-sunlight="true"] .nexus-lightbox-decision-bar button:not(.nexus-3axis-submit) {
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 2px solid #0f172a !important;
+  color: #020617 !important;
+}
+
+.safety-nexus[data-nexus-sunlight="true"] .nexus-lightbox-decision-bar button.nexus-3axis-submit {
+  background: #065f46 !important;
+  background-image: none !important;
+  border: 2px solid #022c22 !important;
+  color: #ffffff !important;
 }
 
 .safety-nexus[data-nexus-sunlight="true"] .nexus-practice-evidence-card.is-selected,
@@ -11095,7 +11155,7 @@
   padding: 7px 14px;
   border-radius: 999px;
   border: 1px solid rgba(56, 189, 248, 0.55);
-  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  background: linear-gradient(135deg, #0369a1, #075985);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 900;

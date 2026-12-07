@@ -3847,7 +3847,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                                 onClick={handleCsvExportAction}
                                 disabled={filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence}
                                 className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-black transition-colors sm:w-auto
-                                    ${filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer'}`}
+                                    ${filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 cursor-not-allowed' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 cursor-pointer'}`}
                             >
                                 CSV 내보내기
                             </button>
@@ -3855,8 +3855,8 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                                 type="button"
                                 onClick={handleBulkGenerateAction}
                                 disabled={filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence}
-                                className={`order-first flex min-h-[52px] w-full items-center justify-center gap-2 rounded-lg px-6 py-2.5 text-sm font-black text-white transition-colors sm:order-none sm:min-h-[48px] sm:w-auto
-                                    ${filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence ? 'bg-slate-300 cursor-not-allowed' : 'cursor-pointer bg-slate-900 hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500'}`}
+                                className={`order-first flex min-h-[52px] w-full items-center justify-center gap-2 rounded-lg px-6 py-2.5 text-sm font-black transition-colors sm:order-none sm:min-h-[48px] sm:w-auto
+                                    ${filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence ? 'bg-slate-200 text-slate-600 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700 cursor-not-allowed' : 'cursor-pointer bg-slate-900 text-white hover:bg-slate-800 dark:bg-sky-700 dark:text-white dark:hover:bg-sky-600'}`}
                             >
                                 <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                                 일괄 생성 시작

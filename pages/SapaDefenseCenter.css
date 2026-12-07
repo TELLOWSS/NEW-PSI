@@ -1051,6 +1051,10 @@ html.dark .sapa-empty-box {
   color: #f1f5f9;
 }
 
+html.dark .sapa-kicker {
+  color: #7dd3fc;
+}
+
 html.dark .sapa-hero-title h1,
 html.dark .sapa-panel-head h2,
 html.dark .sapa-kpi-card strong,

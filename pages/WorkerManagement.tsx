@@ -3989,7 +3989,7 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                     <button
                         type="button"
                         onClick={() => startProcessing('sticker', filteredRecords)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-orange-600"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-700 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-orange-800"
                     >
                         <span aria-hidden="true">⛑</span>
                         <span>안전모 스티커 발급</span>
@@ -4586,8 +4586,8 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                             label: '완전 동일 중복',
                             value: `${registeredWorkerListMeta.hiddenExactDuplicateCount}건`,
                             tone: BRAND_TONE.amber,
-                            labelClassName: 'text-[10px] font-black text-amber-600',
-                            valueClassName: 'mt-1 text-lg font-black text-amber-900',
+                            labelClassName: 'text-[10px] font-black text-amber-800 dark:text-amber-300',
+                            valueClassName: 'mt-1 text-lg font-black text-amber-900 dark:text-amber-100',
                         },
                         {
                             key: 'registered-workers-duplicate-groups',
@@ -4603,9 +4603,9 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                             value: `${registeredWorkerHarnessSummary.connected}명`,
                             helper: `최신 리포트 연결 ${registeredWorkerHarnessSummary.linkedReport}명`,
                             tone: BRAND_TONE.emerald,
-                            labelClassName: 'text-[10px] font-black text-emerald-600',
-                            valueClassName: 'mt-1 text-lg font-black text-emerald-900',
-                            helperClassName: 'mt-1 text-[11px] font-bold text-emerald-700',
+                            labelClassName: 'text-[10px] font-black text-emerald-800 dark:text-emerald-300',
+                            valueClassName: 'mt-1 text-lg font-black text-emerald-900 dark:text-emerald-100',
+                            helperClassName: 'mt-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-200',
                         },
                         {
                             key: 'registered-workers-harness-attention',

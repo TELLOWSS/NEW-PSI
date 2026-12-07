@@ -392,7 +392,7 @@ export const BackdropSkinStudio: React.FC = () => {
                                                 }}
                                             />
                                             {isSelected ? (
-                                                <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-black text-white dark:bg-sky-500">
+                                                <span className="rounded-full bg-blue-700 px-1.5 py-0.5 text-[9px] font-black text-white dark:bg-sky-400 dark:text-slate-950">
                                                     적용 중
                                                 </span>
                                             ) : skin.badge ? (
@@ -657,7 +657,7 @@ export const BackdropSkinStudio: React.FC = () => {
                                                             activeVeil
                                                                 ? 'border-blue-600 bg-blue-50 text-blue-800 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
                                                                 : !selectedOwnAsset
-                                                                    ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-600'
+                                                                    ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
                                                                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200'
                                                         }`}
                                                     >
