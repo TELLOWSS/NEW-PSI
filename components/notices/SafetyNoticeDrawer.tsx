@@ -31,8 +31,11 @@ import {
 import {
   SAFETY_CHANT_TEXT,
   buildTbmRelayQueue,
+  findBestSpeechVoice,
   inspectSpeechVoiceSupport,
   playTbmAttentionChime,
+  summarizeBrowserVoiceDiagnostics,
+  unlockSpeechSynthesisSync,
   type TbmRelayStep,
 } from '../../utils/tbmNoticeSpeech';
 import { emitPsiToast } from '../../utils/psiToast';
@@ -50,6 +53,26 @@ interface SafetyNoticeDrawerProps {
 }
 
 const DEFAULT_FALLBACK_QUEUE = ['ko', 'vi', 'zh', 'en'];
+const TBM_MC_PREFS_KEY = 'psi_tbm_mc_prefs_v1';
+
+interface SavedTbmMcPrefs {
+  queueLangs?: string[];
+  speechRate?: number;
+  includeKoreanLead?: boolean;
+  includeBridgePrompt?: boolean;
+  playChimeOnStart?: boolean;
+}
+
+const readSavedMcPrefs = (): SavedTbmMcPrefs => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(TBM_MC_PREFS_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as SavedTbmMcPrefs;
+  } catch {
+    return {};
+  }
+};
 
 export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   open,
@@ -66,21 +89,38 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const [selectedNoticeId, setSelectedNoticeId] = useState<string>(initialNoticeId || '');
 
   // Kiosk & TBM Korean MC state
+  const [savedPrefs] = useState<SavedTbmMcPrefs>(() => readSavedMcPrefs());
   const [kioskLanguage, setKioskLanguage] = useState<string>('ko');
-  const [queueLangs, setQueueLangs] = useState<string[]>(['ko', 'vi', 'zh']);
-  const [includeKoreanLead, setIncludeKoreanLead] = useState(true);
-  const [includeBridgePrompt, setIncludeBridgePrompt] = useState(true);
-  const [playChimeOnStart, setPlayChimeOnStart] = useState(true);
-  const [speechRate, setSpeechRate] = useState<number>(0.95);
+  const [queueLangs, setQueueLangs] = useState<string[]>(() =>
+    Array.isArray(savedPrefs.queueLangs) ? savedPrefs.queueLangs : ['ko', 'vi', 'zh'],
+  );
+  const [includeKoreanLead, setIncludeKoreanLead] = useState<boolean>(
+    savedPrefs.includeKoreanLead ?? true,
+  );
+  const [includeBridgePrompt, setIncludeBridgePrompt] = useState<boolean>(
+    savedPrefs.includeBridgePrompt ?? true,
+  );
+  const [playChimeOnStart, setPlayChimeOnStart] = useState<boolean>(
+    savedPrefs.playChimeOnStart ?? true,
+  );
+  const [speechRate, setSpeechRate] = useState<number>(savedPrefs.speechRate ?? 0.95);
   const [isKioskFullscreen, setIsKioskFullscreen] = useState(false);
   const [voiceSupportMap, setVoiceSupportMap] = useState(() => inspectSpeechVoiceSupport());
+  const [voiceDiagnosticText, setVoiceDiagnosticText] = useState<string>('');
+  const [speechErrorNote, setSpeechErrorNote] = useState<string>('');
 
-  // Relay playback engine state
+  // Relay playback engine state & GC/race/watchdog refs
   const [relayQueue, setRelayQueue] = useState<TbmRelayStep[]>([]);
   const [relayIndex, setRelayIndex] = useState<number>(-1);
   const [isRelayPlaying, setIsRelayPlaying] = useState(false);
   const [isRelayPaused, setIsRelayPaused] = useState(false);
   const relayRunIdRef = useRef(0);
+  const relayChunkIdxRef = useRef(0);
+  const isManualCancelRef = useRef(false);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const watchdogTimerRef = useRef<number | null>(null);
+  const speechRateRef = useRef(speechRate);
+  speechRateRef.current = speechRate;
 
   // Zero-cost AI translation paste state
   const [translationPasteInput, setTranslationPasteInput] = useState('');
@@ -100,8 +140,19 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const [draftTemplateId, setDraftTemplateId] = useState<string | undefined>(undefined);
   const [draftTranslationsInput, setDraftTranslationsInput] = useState('');
 
+  const clearWatchdog = useCallback(() => {
+    if (watchdogTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+  }, []);
+
   const stopRelayPlayback = useCallback(() => {
     relayRunIdRef.current += 1;
+    relayChunkIdxRef.current = 0;
+    isManualCancelRef.current = true;
+    clearWatchdog();
+    activeUtteranceRef.current = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -109,7 +160,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     setIsRelayPaused(false);
     setRelayIndex(-1);
     setRelayQueue([]);
-  }, []);
+  }, [clearWatchdog]);
 
   useEffect(() => {
     const sync = () => setNotices(readSafetyNotices());
@@ -123,36 +174,73 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const refreshVoices = () => setVoiceSupportMap(inspectSpeechVoiceSupport());
+    const refreshVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      setVoiceSupportMap(inspectSpeechVoiceSupport(voices));
+      setVoiceDiagnosticText(summarizeBrowserVoiceDiagnostics(voices).recommendationText);
+    };
     refreshVoices();
+    const t1 = window.setTimeout(refreshVoices, 250);
+    const t2 = window.setTimeout(refreshVoices, 800);
     window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
-    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
+    };
   }, []);
+
+  // Persist manager TBM MC preferences locally
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const next: SavedTbmMcPrefs = {
+        queueLangs,
+        speechRate,
+        includeKoreanLead,
+        includeBridgePrompt,
+        playChimeOnStart,
+      };
+      window.localStorage.setItem(TBM_MC_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [queueLangs, speechRate, includeKoreanLead, includeBridgePrompt, playChimeOnStart]);
 
   const siteRecommendedLangs = useMemo(
     () => extractSiteRecommendedLanguages(workerRecords),
     [workerRecords],
   );
 
-  // Sync default queue with site registered nationalities on mount if available
+  // Sync default queue only if user has no saved preference yet
   const didInitSiteQueueRef = useRef(false);
   useEffect(() => {
     if (didInitSiteQueueRef.current) return;
+    if (savedPrefs.queueLangs) {
+      didInitSiteQueueRef.current = true;
+      return;
+    }
     if (siteRecommendedLangs.length > 0) {
       didInitSiteQueueRef.current = true;
       setQueueLangs(siteRecommendedLangs.slice(0, 6).map(item => item.code));
     }
-  }, [siteRecommendedLangs]);
+  }, [siteRecommendedLangs, savedPrefs.queueLangs]);
 
+  // Reset tab ONLY when drawer opens/closes (never when toggling fullscreen!)
   useEffect(() => {
     if (!open) {
       stopRelayPlayback();
       setIsKioskFullscreen(false);
+      setSpeechErrorNote('');
       return;
     }
     setTab(initialTab);
     if (initialNoticeId) setSelectedNoticeId(initialNoticeId);
+  }, [open, initialTab, initialNoticeId, stopRelayPlayback]);
 
+  // Separate Escape keyboard effect so toggling fullscreen never resets background tab
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -165,7 +253,7 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, initialTab, initialNoticeId, onClose, isKioskFullscreen, stopRelayPlayback]);
+  }, [open, isKioskFullscreen, onClose]);
 
   const filteredNotices = useMemo(() => {
     return notices.filter(item => {
@@ -205,12 +293,16 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   }, [activeKioskNotice, kioskLanguage]);
 
   const speakRelayAtIndex = useCallback(
-    (steps: readonly TbmRelayStep[], idx: number, runId: number, rate: number) => {
+    (steps: readonly TbmRelayStep[], idx: number, runId: number, initialChunkIdx = 0) => {
       if (relayRunIdRef.current !== runId) return;
+      clearWatchdog();
+
       if (idx < 0 || idx >= steps.length) {
+        activeUtteranceRef.current = null;
         setIsRelayPlaying(false);
         setIsRelayPaused(false);
         setRelayIndex(-1);
+        relayChunkIdxRef.current = 0;
         emitPsiToast({ title: 'TBM 다국어 음성 안내를 모두 마쳤습니다', tone: 'success' });
         return;
       }
@@ -219,26 +311,87 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
       setRelayIndex(idx);
       setKioskLanguage(step.langCode);
       setIsRelayPaused(false);
+      setSpeechErrorNote('');
 
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         setIsRelayPlaying(false);
+        setSpeechErrorNote('이 브라우저는 Web Speech 음성 출력을 지원하지 않습니다.');
         return;
       }
 
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(step.speakText);
-      utterance.lang = step.speakLang;
-      utterance.rate = rate;
+      const chunks = step.chunks && step.chunks.length > 0 ? step.chunks : [step.speakText];
+      const voices = window.speechSynthesis.getVoices();
+      const matchedVoice = findBestSpeechVoice(voices, step.speakLang);
 
-      const advance = () => {
+      const speakChunk = (chunkIdx: number) => {
         if (relayRunIdRef.current !== runId) return;
-        speakRelayAtIndex(steps, idx + 1, runId, rate);
+        clearWatchdog();
+
+        if (chunkIdx >= chunks.length) {
+          relayChunkIdxRef.current = 0;
+          speakRelayAtIndex(steps, idx + 1, runId, 0);
+          return;
+        }
+
+        relayChunkIdxRef.current = chunkIdx;
+        const text = chunks[chunkIdx];
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = step.speakLang;
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+        }
+        utterance.rate = speechRateRef.current;
+        activeUtteranceRef.current = utterance;
+
+        const finishChunk = () => {
+          clearWatchdog();
+          if (relayRunIdRef.current !== runId) return;
+          speakChunk(chunkIdx + 1);
+        };
+
+        utterance.onend = finishChunk;
+        utterance.onerror = event => {
+          clearWatchdog();
+          if (relayRunIdRef.current !== runId) return;
+          const errCode = String(event?.error || '');
+          // Ignore intentional cancel()/interrupted events so we never skip steps accidentally
+          if (isManualCancelRef.current || errCode === 'canceled' || errCode === 'interrupted') {
+            return;
+          }
+          if (errCode === 'not-allowed') {
+            setSpeechErrorNote('브라우저 자동재생이 차단되었습니다. 버튼을 직접 눌러 다시 시작해 주세요.');
+            setIsRelayPlaying(false);
+            return;
+          }
+          setSpeechErrorNote(`${step.langLabel} 음성 재생 중 브라우저 응답 지연(${errCode || 'unknown'})이 있어 다음 순서로 이어집니다.`);
+          finishChunk();
+        };
+
+        const timeoutMs = Math.max(10000, Math.round((text.length * 190) / Math.max(0.7, speechRateRef.current)));
+        watchdogTimerRef.current = window.setTimeout(() => {
+          if (relayRunIdRef.current !== runId) return;
+          isManualCancelRef.current = true;
+          window.speechSynthesis.cancel();
+          window.setTimeout(() => {
+            isManualCancelRef.current = false;
+            speakChunk(chunkIdx + 1);
+          }, 70);
+        }, timeoutMs);
+
+        isManualCancelRef.current = false;
+        window.speechSynthesis.speak(utterance);
       };
-      utterance.onend = advance;
-      utterance.onerror = advance;
-      window.speechSynthesis.speak(utterance);
+
+      // Cancel active queue safely with 60ms settle delay to avoid cancel->onerror race
+      isManualCancelRef.current = true;
+      window.speechSynthesis.cancel();
+      window.setTimeout(() => {
+        if (relayRunIdRef.current !== runId) return;
+        isManualCancelRef.current = false;
+        speakChunk(initialChunkIdx);
+      }, 60);
     },
-    [],
+    [clearWatchdog],
   );
 
   if (!open) return null;
@@ -332,8 +485,38 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
 
   const handleToggleQueueLang = (code: string) => {
     setQueueLangs(prev =>
-      prev.includes(code) ? (prev.length > 1 ? prev.filter(c => c !== code) : prev) : [...prev, code],
+      prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code],
     );
+  };
+
+  const handleSelectAllLangs = () => {
+    setQueueLangs(SAFETY_NOTICE_LANGUAGES.map(l => l.code));
+    emitPsiToast({ title: `전체 ${SAFETY_NOTICE_LANGUAGES.length}개 언어를 선택했습니다`, tone: 'info' });
+  };
+
+  const handleClearAllLangs = () => {
+    stopRelayPlayback();
+    setQueueLangs([]);
+    emitPsiToast({ title: '방송 언어 선택을 모두 해제했습니다', tone: 'info' });
+  };
+
+  const handleMoveQueueLang = (code: string, delta: -1 | 1) => {
+    setQueueLangs(prev => {
+      const idx = prev.indexOf(code);
+      if (idx < 0) return prev;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy;
+    });
+  };
+
+  const handleApplyQuickGroup = (codes: string[], label: string) => {
+    setQueueLangs(codes);
+    if (codes[0]) setKioskLanguage(codes[0]);
+    emitPsiToast({ title: `${label} (${codes.length}개국) 선택 완료`, tone: 'info' });
   };
 
   const handleApplyRecommendedQueue = () => {
@@ -349,20 +532,64 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
     });
   };
 
-  const handleStartRelayBroadcast = (customLangCodes?: string[]) => {
+  const handleTestVoiceSpeaker = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      emitPsiToast({ title: '이 브라우저는 음성 출력을 지원하지 않습니다', tone: 'warning' });
+      return;
+    }
+    stopRelayPlayback();
+    unlockSpeechSynthesisSync();
+    const latestVoices = window.speechSynthesis.getVoices();
+    const diag = summarizeBrowserVoiceDiagnostics(latestVoices);
+    setVoiceSupportMap(inspectSpeechVoiceSupport(latestVoices));
+    setVoiceDiagnosticText(diag.recommendationText);
+
+    const matchedKo = findBestSpeechVoice(latestVoices, 'ko-KR');
+    window.setTimeout(() => {
+      const u = new SpeechSynthesisUtterance('현장 안전 공지 음성 안내 테스트입니다. 소리가 정상 출력됩니다.');
+      u.lang = 'ko-KR';
+      if (matchedKo) u.voice = matchedKo;
+      u.rate = speechRateRef.current;
+      u.onerror = e => {
+        if (e.error !== 'canceled' && e.error !== 'interrupted') {
+          setSpeechErrorNote(`스피커 출력 오류(${e.error}): PC 음소거 또는 브라우저 권한을 확인하세요.`);
+        }
+      };
+      activeUtteranceRef.current = u;
+      window.speechSynthesis.speak(u);
+    }, 60);
+
+    emitPsiToast({
+      title: `설치된 브라우저 음성 ${diag.totalVoices}개 확인`,
+      detail: diag.recommendationText,
+      tone: 'info',
+      durationMs: 4800,
+    });
+  };
+
+  const handleStartRelayBroadcast = (
+    customLangCodes?: string[],
+    options?: { singleLanguageOnly?: boolean },
+  ) => {
     if (!activeKioskNotice) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       emitPsiToast({ title: '이 브라우저는 음성 안내를 지원하지 않습니다', tone: 'warning' });
       return;
     }
 
+    const latestVoices = window.speechSynthesis.getVoices();
+    const latestSupportMap = inspectSpeechVoiceSupport(latestVoices);
+    setVoiceSupportMap(latestSupportMap);
+
+    const isSingle = Boolean(options?.singleLanguageOnly);
     const targets = customLangCodes && customLangCodes.length > 0 ? customLangCodes : queueLangs;
     const steps = buildTbmRelayQueue({
       notice: activeKioskNotice,
       selectedLangCodes: targets,
       includeKoreanLead,
       includeBridgePrompt,
-      voiceSupportMap,
+      voiceSupportMap: latestSupportMap,
+      singleLanguageOnly: isSingle,
     });
 
     if (steps.length === 0) {
@@ -370,29 +597,35 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
       return;
     }
 
-    if (playChimeOnStart) {
+    // Unlock SpeechSynthesis synchronously inside click gesture before optional chime delay
+    unlockSpeechSynthesisSync();
+    if (playChimeOnStart && !isSingle) {
       playTbmAttentionChime();
     }
 
     const runId = relayRunIdRef.current + 1;
     relayRunIdRef.current = runId;
+    relayChunkIdxRef.current = 0;
     setRelayQueue(steps);
     setIsRelayPlaying(true);
     setIsRelayPaused(false);
+    setSpeechErrorNote('');
 
-    const startDelay = playChimeOnStart ? 420 : 40;
+    const startDelay = playChimeOnStart && !isSingle ? 360 : 70;
     window.setTimeout(() => {
-      speakRelayAtIndex(steps, 0, runId, speechRate);
+      speakRelayAtIndex(steps, 0, runId, 0);
     }, startDelay);
   };
 
   const handleTogglePauseRelay = () => {
     if (!isRelayPlaying || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     if (isRelayPaused) {
-      window.speechSynthesis.resume();
       setIsRelayPaused(false);
+      speakRelayAtIndex(relayQueue, Math.max(0, relayIndex), relayRunIdRef.current, relayChunkIdxRef.current);
     } else {
-      window.speechSynthesis.pause();
+      clearWatchdog();
+      isManualCancelRef.current = true;
+      window.speechSynthesis.cancel();
       setIsRelayPaused(true);
     }
   };
@@ -400,19 +633,25 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
   const handleJumpRelayStep = (delta: number) => {
     if (!isRelayPlaying || relayQueue.length === 0) return;
     const nextIdx = Math.max(0, Math.min(relayQueue.length - 1, relayIndex + delta));
-    speakRelayAtIndex(relayQueue, nextIdx, relayRunIdRef.current, speechRate);
+    relayChunkIdxRef.current = 0;
+    speakRelayAtIndex(relayQueue, nextIdx, relayRunIdRef.current, 0);
   };
 
   const handleSpeakSafetyChant = () => {
     stopRelayPlayback();
+    unlockSpeechSynthesisSync();
     playTbmAttentionChime();
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const latestVoices = window.speechSynthesis.getVoices();
+    const koVoice = findBestSpeechVoice(latestVoices, 'ko-KR');
     window.setTimeout(() => {
       const u = new SpeechSynthesisUtterance(SAFETY_CHANT_TEXT);
       u.lang = 'ko-KR';
-      u.rate = 0.96;
+      if (koVoice) u.voice = koVoice;
+      u.rate = speechRateRef.current;
+      activeUtteranceRef.current = u;
       window.speechSynthesis.speak(u);
-    }, 350);
+    }, 340);
   };
 
   const handleCopyTranslationPrompt = async (noticeToTranslate: {
@@ -599,17 +838,33 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
               </span>
               <button
                 type="button"
+                disabled={!isRelayPlaying && queueLangs.length === 0}
                 onClick={() =>
                   isRelayPlaying ? stopRelayPlayback() : handleStartRelayBroadcast()
                 }
-                className={`rounded-xl px-4 py-2 text-xs font-black text-white ${
+                className={`rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-45 ${
                   isRelayPlaying ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
                 {isRelayPlaying ? '⏹ 연속 방송 정지' : `▶ 선택 ${queueLangs.length}개국 연속 방송`}
               </button>
+              <button
+                type="button"
+                onClick={() => handleStartRelayBroadcast([kioskLanguage], { singleLanguageOnly: true })}
+                className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700"
+              >
+                🔊 {activeLangOpt.label}만 듣기
+              </button>
               {isRelayPlaying && (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => handleJumpRelayStep(-1)}
+                    disabled={relayIndex <= 0}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700 disabled:opacity-40"
+                  >
+                    ⏮ 이전
+                  </button>
                   <button
                     type="button"
                     onClick={handleTogglePauseRelay}
@@ -620,12 +875,20 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => handleJumpRelayStep(1)}
-                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700"
+                    disabled={relayIndex >= relayQueue.length - 1}
+                    className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-white hover:bg-slate-700 disabled:opacity-40"
                   >
-                    ⏭ 다음 언어
+                    ⏭ 다음
                   </button>
                 </>
               )}
+              <button
+                type="button"
+                onClick={playTbmAttentionChime}
+                className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-black text-white hover:bg-slate-800"
+              >
+                🔔 차임벨
+              </button>
               <button
                 type="button"
                 onClick={handleSpeakSafetyChant}
@@ -1117,12 +1380,12 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                     </button>
                   </div>
 
-                  {/* 현장 등록 국적 기반 자동 추천 */}
+                  {/* 현장 등록 국적 + 빠른 일괄 선택/해제 툴바 */}
                   <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-3 dark:border-indigo-500/30 dark:bg-indigo-950/30">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[11px] font-black text-indigo-900 dark:text-indigo-200">
-                          📍 한국인 관리자 진행 · 현장 맞춤 언어 추천
+                          📍 한국인 관리자 진행 · 다국어 일괄 선택 및 방송 순서
                         </p>
                         <p className="mt-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
                           {siteRecommendedLangs.length > 0
@@ -1130,74 +1393,218 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                                 .slice(0, 6)
                                 .map(item => `${getSafetyNoticeLanguageOption(item.code).label}(${item.count}명)`)
                                 .join(' · ')
-                            : '등록된 근로자 국적이 없어 주요 4개국(한국어·베트남어·중국어·영어)을 추천합니다.'}
+                            : '아래 빠른 묶음이나 일괄 선택/해제로 오늘 참석 인원만 1초 만에 구성하세요.'}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={handleApplyRecommendedQueue}
-                        className="shrink-0 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-indigo-700"
+                        onClick={handleTestVoiceSpeaker}
+                        className="shrink-0 rounded-xl border border-indigo-300 bg-white px-2.5 py-1.5 text-[11px] font-black text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-indigo-200"
+                        title="PC 스피커 출력 및 설치된 브라우저 음성 진단"
                       >
-                        현장 국적 자동 선택
+                        🔊 음성 테스트
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleSelectAllLangs}
+                        className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-black text-white hover:bg-indigo-700"
+                      >
+                        ✓ 전체 선택 (12)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearAllLangs}
+                        className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-black text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+                      >
+                        ✕ 일괄 해제
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleApplyRecommendedQueue}
+                        className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-black text-indigo-800 hover:bg-indigo-100 dark:border-slate-600 dark:bg-slate-900 dark:text-indigo-200"
+                      >
+                        📍 현장 국적
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyQuickGroup(['ko', 'vi', 'zh', 'en'], '한·베·중·영 주요 4국')}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        한·베·중·영
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyQuickGroup(['ko', 'vi', 'th', 'id', 'km', 'my'], '한국·동남아 5국')}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        동남아 묶음
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyQuickGroup(['ko', 'uz', 'ru', 'mn'], '한국·중앙아·러')}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        중앙아·러
                       </button>
                     </div>
                   </div>
 
-                  {/* 12개국어 한국어 국명 병기 그리드 + 음성 지원 배지 + 연속 방송 체크 */}
+                  {/* 12개국어 한국어 국명 병기 원탭 그리드 + 카드 우측 단독 재생 */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                      <span>12개국어 선택 (한국어명 + 현지어 병기 · 체크 시 연속 방송)</span>
-                      <span>🟢 음성지원 · 🟡 자막/QR</span>
+                      <span>카드 클릭: 자막 미리보기 · 방송 선택 토글</span>
+                      <span>🟢 음성지원 · 🟡 자막/QR · 🔊 단독</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                       {SAFETY_NOTICE_LANGUAGES.map(lang => {
-                        const isSelected = kioskLanguage === lang.code;
-                        const isQueued = queueLangs.includes(lang.code);
+                        const isPreview = kioskLanguage === lang.code;
+                        const queuePos = queueLangs.indexOf(lang.code);
+                        const isQueued = queuePos >= 0;
                         const support = voiceSupportMap[lang.code];
                         const voiceDot = support?.status === 'supported' ? '🟢' : '🟡';
                         return (
                           <div
                             key={lang.code}
                             className={`flex items-center justify-between gap-1 rounded-xl border px-2 py-1.5 transition-all ${
-                              isSelected
+                              isPreview
                                 ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                                : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                : isQueued
+                                  ? 'border-emerald-300 bg-emerald-50/70 text-slate-900 dark:border-emerald-500/40 dark:bg-emerald-950/30 dark:text-slate-100'
+                                  : 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                             }`}
                           >
                             <button
                               type="button"
-                              onClick={() => setKioskLanguage(lang.code)}
+                              onClick={() => {
+                                setKioskLanguage(lang.code);
+                                handleToggleQueueLang(lang.code);
+                              }}
+                              aria-pressed={isQueued}
                               className="min-w-0 flex-1 text-left"
                               title={
                                 support?.status === 'supported'
                                   ? `${lang.label} 음성 재생 가능 (${support.voiceName})`
-                                  : `${lang.label} PC 음성 미설치 · 대형 자막/QR로 안내`
+                                  : `${lang.label} 기기 음성 미설치 · 한국어 안내 + 대형 자막/QR`
                               }
                             >
                               <span className="flex items-center gap-1 text-[11px] font-black">
                                 <span aria-hidden="true">{lang.flag}</span>
                                 <span className="truncate">{lang.label}</span>
                                 <span className="text-[9px]" aria-hidden="true">{voiceDot}</span>
+                                {isQueued && (
+                                  <span
+                                    className={`ml-auto inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-black ${
+                                      isPreview
+                                        ? 'bg-amber-400 text-slate-950'
+                                        : 'bg-emerald-600 text-white'
+                                    }`}
+                                  >
+                                    {queuePos + 1}
+                                  </span>
+                                )}
                               </span>
                               <span
                                 className={`block truncate text-[10px] font-semibold ${
-                                  isSelected ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                                  isPreview ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
                                 }`}
                               >
                                 {lang.nativeLabel}
                               </span>
                             </button>
-                            <input
-                              type="checkbox"
-                              aria-label={`${lang.label} 연속 방송 포함`}
-                              checked={isQueued}
-                              onChange={() => handleToggleQueueLang(lang.code)}
-                              className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-amber-400"
-                            />
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setKioskLanguage(lang.code);
+                                handleStartRelayBroadcast([lang.code], { singleLanguageOnly: true });
+                              }}
+                              aria-label={`${lang.label}만 즉시 재생`}
+                              title={`${lang.label}만 즉시 1회 듣기`}
+                              className={`shrink-0 rounded-lg px-1.5 py-1 text-[11px] font-black transition-colors ${
+                                isPreview
+                                  ? 'bg-white/20 text-white hover:bg-white/30'
+                                  : 'bg-slate-100 text-slate-700 hover:bg-indigo-100 hover:text-indigo-700 dark:bg-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              🔊
+                            </button>
                           </div>
                         );
                       })}
                     </div>
+                  </div>
+
+                  {/* 방송 순서 큐 바 (순서 이동 · 개별 삭제 · 0개 안내) */}
+                  <div className="rounded-xl border border-slate-200/90 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900/70">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                      <span>실제 방송 순서 ({queueLangs.length}개국)</span>
+                      {queueLangs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllLangs}
+                          className="text-[10px] font-black text-rose-600 hover:underline dark:text-rose-300"
+                        >
+                          전체 비우기
+                        </button>
+                      )}
+                    </div>
+                    {queueLangs.length === 0 ? (
+                      <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        선택된 언어가 모두 해제되었습니다. 위 카드 또는 빠른 묶음에서 1개 이상 선택하거나, 개별 언어의 🔊 버튼을 눌러 바로 재생하세요.
+                      </p>
+                    ) : (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {queueLangs.map((code, idx) => {
+                          const opt = getSafetyNoticeLanguageOption(code);
+                          return (
+                            <span
+                              key={code}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-extrabold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            >
+                              <span className="text-indigo-600 dark:text-indigo-300">{idx + 1}.</span>
+                              <button
+                                type="button"
+                                onClick={() => setKioskLanguage(code)}
+                                className="hover:underline"
+                              >
+                                {opt.flag} {opt.label}
+                              </button>
+                              {idx > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveQueueLang(code, -1)}
+                                  aria-label={`${opt.label} 앞으로 이동`}
+                                  className="rounded px-0.5 text-[10px] text-slate-500 hover:bg-slate-200"
+                                >
+                                  ←
+                                </button>
+                              )}
+                              {idx < queueLangs.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveQueueLang(code, 1)}
+                                  aria-label={`${opt.label} 뒤로 이동`}
+                                  className="rounded px-0.5 text-[10px] text-slate-500 hover:bg-slate-200"
+                                >
+                                  →
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleQueueLang(code)}
+                                aria-label={`${opt.label} 선택 해제`}
+                                className="rounded px-0.5 text-[10px] font-black text-rose-500 hover:bg-rose-100"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* 한국인 관리자 TBM 진행 컨트롤 바 (MC Console) */}
@@ -1275,10 +1682,11 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       <button
                         type="button"
+                        disabled={!isRelayPlaying && queueLangs.length === 0}
                         onClick={() =>
                           isRelayPlaying ? stopRelayPlayback() : handleStartRelayBroadcast()
                         }
-                        className={`min-h-10 flex-1 rounded-xl px-3 text-xs font-black text-white shadow-sm transition-colors ${
+                        className={`min-h-10 flex-1 rounded-xl px-3 text-xs font-black text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                           isRelayPlaying
                             ? 'bg-rose-600 hover:bg-rose-700'
                             : 'bg-indigo-600 hover:bg-indigo-700'
@@ -1290,13 +1698,25 @@ export const SafetyNoticeDrawer: React.FC<SafetyNoticeDrawerProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleStartRelayBroadcast([kioskLanguage])}
+                        onClick={() => handleStartRelayBroadcast([kioskLanguage], { singleLanguageOnly: true })}
                         className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-black text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-                        title="현재 선택한 1개 언어만 바로 안내"
+                        title="한국어 선창 없이 현재 선택한 1개 언어만 즉시 1회 재생"
                       >
                         🔊 {activeLangOpt.label}만 재생
                       </button>
                     </div>
+
+                    {speechErrorNote && (
+                      <p role="alert" className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-extrabold text-rose-700 dark:border-rose-500/35 dark:bg-rose-950/40 dark:text-rose-200">
+                        {speechErrorNote}
+                      </p>
+                    )}
+
+                    {voiceDiagnosticText && !speechErrorNote && (
+                      <p className="mt-2 text-[10px] font-semibold leading-4 text-slate-500 dark:text-slate-400">
+                        ℹ️ {voiceDiagnosticText}
+                      </p>
+                    )}
 
                     {isRelayPlaying && (
                       <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3 py-2 text-xs text-white">

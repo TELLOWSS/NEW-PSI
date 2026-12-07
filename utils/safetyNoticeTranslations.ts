@@ -398,48 +398,154 @@ export interface ParsedTranslationsResult {
   error?: string;
 }
 
+const LANGUAGE_KEY_ALIASES: Record<string, string> = {
+  ko: 'ko',
+  korean: 'ko',
+  한국어: 'ko',
+  en: 'en',
+  english: 'en',
+  영어: 'en',
+  vi: 'vi',
+  vietnamese: 'vi',
+  'tiếng việt': 'vi',
+  베트남어: 'vi',
+  zh: 'zh',
+  cmn: 'zh',
+  chinese: 'zh',
+  中文: 'zh',
+  중국어: 'zh',
+  th: 'th',
+  thai: 'th',
+  태국어: 'th',
+  id: 'id',
+  indonesian: 'id',
+  'bahasa indonesia': 'id',
+  인도네시아어: 'id',
+  km: 'km',
+  kh: 'km',
+  khmer: 'km',
+  cambodian: 'km',
+  캄보디아어: 'km',
+  크메르어: 'km',
+  my: 'my',
+  mm: 'my',
+  myanmar: 'my',
+  burmese: 'my',
+  미얀마어: 'my',
+  uz: 'uz',
+  uzbek: 'uz',
+  우즈베크어: 'uz',
+  ru: 'ru',
+  russian: 'ru',
+  러시아어: 'ru',
+  ne: 'ne',
+  np: 'ne',
+  nepali: 'ne',
+  네팔어: 'ne',
+  mn: 'mn',
+  mongolian: 'mn',
+  몽골어: 'mn',
+};
+
+const normalizeTranslationLangKey = (rawKey: string): string => {
+  const cleaned = String(rawKey || '').trim().toLowerCase();
+  if (!cleaned) return '';
+  if (LANGUAGE_KEY_ALIASES[cleaned]) return LANGUAGE_KEY_ALIASES[cleaned];
+  const base = cleaned.split(/[-_(\s]/)[0];
+  return LANGUAGE_KEY_ALIASES[base] || base;
+};
+
+const extractTranslationEntries = (
+  obj: Record<string, unknown>,
+): Record<string, SafetyNoticeTranslation> => {
+  let target = obj;
+  for (const wrapperKey of ['translations', 'data', 'result', 'notices']) {
+    const inner = obj[wrapperKey];
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+      target = inner as Record<string, unknown>;
+      break;
+    }
+  }
+
+  const valid: Record<string, SafetyNoticeTranslation> = {};
+  for (const [rawKey, val] of Object.entries(target)) {
+    const normalizedKey = normalizeTranslationLangKey(rawKey);
+    if (!normalizedKey) continue;
+
+    if (typeof val === 'string' && val.trim()) {
+      const text = val.trim();
+      valid[normalizedKey] = { title: text, body: text };
+      continue;
+    }
+
+    if (!val || typeof val !== 'object') continue;
+    const rec = val as Record<string, unknown>;
+    const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+    const body = typeof rec.body === 'string' ? rec.body.trim() : '';
+    if (title || body) {
+      valid[normalizedKey] = {
+        title: title || body,
+        body: body || title,
+      };
+    }
+  }
+  return valid;
+};
+
 export const parseNoticeTranslationsInput = (rawText: string): ParsedTranslationsResult => {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) {
     return { translations: {}, parsedCount: 0, error: '붙여넣을 번역 결과가 비어 있습니다.' };
   }
 
-  // Extract JSON block if wrapped in markdown fences
+  // 1. JSON path (handles markdown fences & trailing commas)
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
   const firstBrace = candidate.indexOf('{');
   const lastBrace = candidate.lastIndexOf('}');
 
   if (firstBrace >= 0 && lastBrace > firstBrace) {
-    try {
-      const jsonText = candidate.slice(firstBrace, lastBrace + 1);
-      const parsed = JSON.parse(jsonText) as Record<string, unknown>;
-      const valid: Record<string, SafetyNoticeTranslation> = {};
-
-      for (const [rawKey, val] of Object.entries(parsed)) {
-        const key = rawKey.trim().toLowerCase().split('-')[0];
-        const normalizedKey = key === 'cmn' ? 'zh' : key;
-        if (!val || typeof val !== 'object') continue;
-        const rec = val as Record<string, unknown>;
-        const title = typeof rec.title === 'string' ? rec.title.trim() : '';
-        const body = typeof rec.body === 'string' ? rec.body.trim() : '';
-        if (title && body) {
-          valid[normalizedKey] = { title, body };
+    const rawSlice = candidate.slice(firstBrace, lastBrace + 1);
+    const cleanedJson = rawSlice.replace(/,\s*([}\]])/g, '$1');
+    for (const jsonCandidate of [rawSlice, cleanedJson]) {
+      try {
+        const parsed = JSON.parse(jsonCandidate) as Record<string, unknown>;
+        const valid = extractTranslationEntries(parsed);
+        const count = Object.keys(valid).length;
+        if (count > 0) {
+          return { translations: valid, parsedCount: count };
         }
+      } catch {
+        // try next candidate
       }
-
-      const count = Object.keys(valid).length;
-      if (count > 0) {
-        return { translations: valid, parsedCount: count };
-      }
-    } catch {
-      // Fall through to structured error
     }
+  }
+
+  // 2. Fallback markdown bullet parser: "- vi: 제목 | 본문"
+  const fallback: Record<string, SafetyNoticeTranslation> = {};
+  for (const line of candidate.split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:[-*•]\s*)?\[?([a-zA-Z가-힣-]+)\]?\s*[:：]\s*(.+)$/);
+    if (!match) continue;
+    const key = normalizeTranslationLangKey(match[1]);
+    if (!key) continue;
+    const rest = match[2].trim();
+    if (!rest) continue;
+    const pipeIdx = rest.indexOf('|');
+    if (pipeIdx > 0) {
+      const title = rest.slice(0, pipeIdx).trim();
+      const body = rest.slice(pipeIdx + 1).trim();
+      if (title || body) fallback[key] = { title: title || body, body: body || title };
+    } else {
+      fallback[key] = { title: rest, body: rest };
+    }
+  }
+  if (Object.keys(fallback).length > 0) {
+    return { translations: fallback, parsedCount: Object.keys(fallback).length };
   }
 
   return {
     translations: {},
     parsedCount: 0,
-    error: 'JSON 형식을 인식하지 못했습니다. Gemini/ChatGPT가 생성한 { "vi": { "title": "...", "body": "..." } } 블록을 그대로 붙여넣어 주세요.',
+    error: '번역 형식을 인식하지 못했습니다. Gemini/ChatGPT가 생성한 JSON 또는 "- vi: 제목 | 본문" 형식을 그대로 붙여넣어 주세요.',
   };
 };

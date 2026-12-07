@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SAFETY_NOTICE_LANGUAGES,
   SAFETY_NOTICE_PRIORITY_META,
@@ -8,7 +8,13 @@ import {
   type SafetyNotice,
 } from '../utils/safetyNoticeStore';
 import { resolveNoticeLocalizedContent } from '../utils/safetyNoticeTranslations';
-import { inspectSpeechVoiceSupport } from '../utils/tbmNoticeSpeech';
+import {
+  findBestSpeechVoice,
+  inspectSpeechVoiceSupport,
+  normalizeTtsTextForSpeech,
+  splitSpeechChunks,
+  unlockSpeechSynthesisSync,
+} from '../utils/tbmNoticeSpeech';
 
 interface WorkerNoticeConfirmProps {
   rawNoticeParam: string;
@@ -37,13 +43,21 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
     [notice, languageCode],
   );
   const [voiceSupportMap, setVoiceSupportMap] = useState(() => inspectSpeechVoiceSupport());
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const speechRunRef = useRef(0);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const refresh = () => setVoiceSupportMap(inspectSpeechVoiceSupport());
     refresh();
+    const t1 = window.setTimeout(refresh, 250);
+    const t2 = window.setTimeout(refresh, 800);
     window.speechSynthesis.addEventListener?.('voiceschanged', refresh);
-    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', refresh);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.speechSynthesis.removeEventListener?.('voiceschanged', refresh);
+    };
   }, []);
 
   const currentVoiceSupport = voiceSupportMap[languageCode];
@@ -51,22 +65,57 @@ export const WorkerNoticeConfirm: React.FC<WorkerNoticeConfirmProps> = ({ rawNot
   const handleToggleSpeech = () => {
     if (!notice || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     if (isSpeaking) {
+      speechRunRef.current += 1;
+      activeUtteranceRef.current = null;
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
       return;
     }
-    window.speechSynthesis.cancel();
-    const canSpeakForeign = localized.isTranslated && currentVoiceSupport?.status === 'supported';
-    const textToSpeak = canSpeakForeign
+
+    const latestVoices = window.speechSynthesis.getVoices();
+    const latestMap = inspectSpeechVoiceSupport(latestVoices);
+    const latestSupport = latestMap[languageCode];
+    const canSpeakForeign = localized.isTranslated && latestSupport?.status === 'supported';
+    const targetLang = canSpeakForeign ? lang.speechLang : 'ko-KR';
+    const rawText = canSpeakForeign
       ? `${localized.title}. ${localized.body}`
       : `${notice.title}. ${notice.body}`;
-    const utterance = new SpeechSynthesisUtterance(textToSpeak);
-    utterance.lang = canSpeakForeign ? lang.speechLang : 'ko-KR';
-    utterance.rate = 0.92;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
+    const normalized = normalizeTtsTextForSpeech(rawText, canSpeakForeign ? languageCode : 'ko');
+    const chunks = splitSpeechChunks(normalized, 110);
+    if (chunks.length === 0) return;
+
+    const runId = ++speechRunRef.current;
+    unlockSpeechSynthesisSync();
     setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+
+    const matchedVoice = findBestSpeechVoice(latestVoices, targetLang);
+
+    const speakChunk = (chunkIdx: number) => {
+      if (speechRunRef.current !== runId) return;
+      if (chunkIdx >= chunks.length) {
+        activeUtteranceRef.current = null;
+        setIsSpeaking(false);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+      utterance.lang = targetLang;
+      if (matchedVoice) utterance.voice = matchedVoice;
+      utterance.rate = 0.92;
+      utterance.onend = () => {
+        if (speechRunRef.current !== runId) return;
+        speakChunk(chunkIdx + 1);
+      };
+      utterance.onerror = event => {
+        if (speechRunRef.current !== runId) return;
+        if (event.error === 'canceled' || event.error === 'interrupted') return;
+        activeUtteranceRef.current = null;
+        setIsSpeaking(false);
+      };
+      activeUtteranceRef.current = utterance;
+      window.speechSynthesis.speak(utterance);
+    };
+
+    window.setTimeout(() => speakChunk(0), 60);
   };
 
   const handleConfirm = (event: React.FormEvent) => {

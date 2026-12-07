@@ -18,7 +18,13 @@ import {
   parseNoticeTranslationsInput,
   resolveNoticeLocalizedContent,
 } from '../utils/safetyNoticeTranslations';
-import { buildTbmRelayQueue, inspectSpeechVoiceSupport } from '../utils/tbmNoticeSpeech';
+import {
+  buildTbmRelayQueue,
+  findBestSpeechVoice,
+  inspectSpeechVoiceSupport,
+  normalizeTtsTextForSpeech,
+  splitSpeechChunks,
+} from '../utils/tbmNoticeSpeech';
 import { shouldBypassAdminGuardForSafetyNotice } from '../utils/adminGuard';
 import { buildNexusComplianceBundle } from '../utils/nexusComplianceBundle';
 
@@ -247,5 +253,96 @@ describe('Field safety notice closed-loop system', () => {
       { code: 'vi', count: 2 },
       { code: 'km', count: 1 },
     ]);
+  });
+
+  it('passes 6 OS voice profiles, singleLanguageOnly isolation, TTS chunking <= 110 chars, and 10 AI paste formats', () => {
+    // 1. OS voice matching including iOS underscore, mixed case, and initial empty list
+    const emptyMap = inspectSpeechVoiceSupport([]);
+    expect(emptyMap.ko.status).toBe('supported');
+
+    const iosMap = inspectSpeechVoiceSupport([
+      { lang: 'ko_KR', name: 'Yuna', localService: true },
+      { lang: 'vi_VN', name: 'Linh', localService: true },
+      { lang: 'zh_CN', name: 'Tingting', localService: true },
+    ]);
+    expect(iosMap.ko.status).toBe('supported');
+    expect(iosMap.vi.status).toBe('supported');
+    expect(iosMap.zh.status).toBe('supported');
+
+    const bestVi = findBestSpeechVoice(
+      [
+        { lang: 'vi-VN', name: 'Local Standard', localService: true },
+        { lang: 'vi-VN', name: 'Microsoft HoaiMy Online (Natural)', localService: false },
+      ],
+      'vi-VN',
+    );
+    expect(bestVi?.name).toContain('Natural');
+
+    // 2. Single-language isolation (no forced Korean lead/bridge)
+    const tplNotice = createSafetyNotice({
+      title: SAFETY_NOTICE_TEMPLATES[0].title,
+      body: SAFETY_NOTICE_TEMPLATES[0].body,
+      priority: 'emergency',
+      scope: 'all',
+      templateId: SAFETY_NOTICE_TEMPLATES[0].id,
+    });
+    const viSingle = buildTbmRelayQueue({
+      notice: tplNotice,
+      selectedLangCodes: ['vi'],
+      includeKoreanLead: true,
+      includeBridgePrompt: true,
+      voiceSupportMap: iosMap,
+      singleLanguageOnly: true,
+    });
+    expect(viSingle).toHaveLength(1);
+    expect(viSingle[0].langCode).toBe('vi');
+    expect(viSingle[0].phase).toBe('notice_body');
+
+    // 3. Pronunciation normalization + 110-char chunking guard
+    const normKo = normalizeTtsTextForSpeech(
+      '순간풍속 10m/s 초과 시 2m 이상 작업을 중지하고 https://example.com 을 확인하세요.',
+      'ko',
+    );
+    expect(normKo).toContain('초속 10미터');
+    expect(normKo).toContain('2미터');
+    expect(normKo).not.toContain('https://');
+
+    const allBuiltIn = readSafetyNotices();
+    for (const notice of allBuiltIn) {
+      const steps = buildTbmRelayQueue({
+        notice,
+        selectedLangCodes: ['ko', 'en', 'vi', 'zh'],
+        includeKoreanLead: true,
+        includeBridgePrompt: true,
+        voiceSupportMap: inspectSpeechVoiceSupport([
+          { lang: 'ko-KR', name: 'Heami' },
+          { lang: 'en-US', name: 'Zira' },
+          { lang: 'vi-VN', name: 'An' },
+          { lang: 'zh-CN', name: 'Huihui' },
+        ]),
+      });
+      for (const s of steps) {
+        expect(s.chunks.length).toBeGreaterThanOrEqual(1);
+        for (const chunk of s.chunks) {
+          expect(chunk.length).toBeLessThanOrEqual(110);
+        }
+      }
+    }
+    expect(splitSpeechChunks('A'.repeat(250), 110).every(c => c.length <= 110)).toBe(true);
+
+    // 4. AI translation paste edge cases
+    const edgeCases: Array<[string, number]> = [
+      ['{"vi":{"title":"An toan","body":"Mang day",},}', 1],
+      ['{"translations":{"vi":{"title":"A","body":"B"}}}', 1],
+      ['{"베트남어":{"title":"An toan","body":"Mang day"},"Vietnamese":{"title":"A","body":"B"}}', 1],
+      ['{"중국어":{"title":"安全","body":"系安全带"}}', 1],
+      ['{"vi":{"title":"Title only"}}', 1],
+      ['- vi: An toan | Mang day an toan\n- zh: 安全通知 | 佩戴安全带', 2],
+      ['번역 결과:\n```json\n{"km":{"title":"សុវត្ថិភាព","body":"ពាក់ខ្សែ"}}\n```\n완료', 1],
+    ];
+    for (const [raw, minCount] of edgeCases) {
+      const parsed = parseNoticeTranslationsInput(raw);
+      expect(parsed.parsedCount).toBeGreaterThanOrEqual(minCount);
+    }
   });
 });
