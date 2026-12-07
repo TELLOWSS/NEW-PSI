@@ -1,0 +1,1130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PSI V4.1 경영진용 설명회 · 시네마틱 인터랙티브 웹덱</title>
+  <style>
+    :root {
+      --bg: #050a14;
+      --panel: rgba(13, 21, 38, 0.78);
+      --panel-strong: rgba(15, 23, 42, 0.92);
+      --border: rgba(148, 163, 184, 0.2);
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+      --gold: #f59e0b;
+      --indigo: #6366f1;
+      --rose: #f43f5e;
+      --purple: #a855f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Pretendard Variable', 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    canvas#orion-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .ambient-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(16,185,129,0.16), transparent 42%),
+        radial-gradient(circle at 86% 22%, rgba(99,102,241,0.18), transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(245,158,11,0.08), transparent 45%);
+      transition: filter 0.8s var(--ease);
+    }
+    .progress-track {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(255,255,255,0.08);
+      z-index: 40;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: linear-gradient(90deg, #10b981, #6366f1, #f59e0b);
+      box-shadow: 0 0 14px rgba(16,185,129,0.75);
+      transition: width 0.55s var(--ease);
+    }
+    .top-hud {
+      position: fixed;
+      top: 16px;
+      left: 24px;
+      right: 24px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .top-hud > * { pointer-events: auto; }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color 0.25s, transform 0.25s;
+    }
+    .hud-pill:hover { border-color: rgba(16,185,129,0.65); transform: translateY(-1px); }
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+
+    .deck {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+    }
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 70px 44px 86px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      transform: translateY(22px) scale(0.985);
+      filter: blur(6px);
+      pointer-events: none;
+      transition: opacity 0.6s var(--ease), transform 0.65s var(--ease), filter 0.55s var(--ease);
+      overflow-y: auto;
+    }
+    .slide.is-active {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      filter: blur(0);
+      pointer-events: auto;
+    }
+    .slide-inner {
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+    .slide.is-active [data-stagger] {
+      animation: staggerUp 0.68s var(--ease) both;
+    }
+    .slide.is-active [data-stagger="1"] { animation-delay: 0.06s; }
+    .slide.is-active [data-stagger="2"] { animation-delay: 0.14s; }
+    .slide.is-active [data-stagger="3"] { animation-delay: 0.22s; }
+    .slide.is-active [data-stagger="4"] { animation-delay: 0.30s; }
+    .slide.is-active [data-stagger="5"] { animation-delay: 0.38s; }
+    @keyframes staggerUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(16,185,129,0.4);
+      color: #6ee7b7;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1.hero-title {
+      margin: 0 0 14px;
+      font-size: clamp(32px, 4.3vw, 52px);
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      background: linear-gradient(125deg, #ffffff 20%, #6ee7b7 72%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    h2.slide-title {
+      margin: 0 0 18px;
+      font-size: clamp(24px, 3vw, 36px);
+      font-weight: 900;
+      letter-spacing: -0.025em;
+      line-height: 1.24;
+    }
+    .lead {
+      font-size: 16px;
+      line-height: 1.65;
+      color: var(--muted);
+      margin: 0 0 22px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .grid-split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 22px; align-items: stretch; }
+    @media (max-width: 960px) {
+      .slide { padding: 66px 18px 86px; }
+      .grid-2, .grid-3, .grid-split { grid-template-columns: 1fr; }
+    }
+
+    .glass-card {
+      position: relative;
+      border-radius: 22px;
+      padding: 22px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      overflow: hidden;
+      transition: transform 0.3s var(--ease), border-color 0.3s;
+    }
+    .glass-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.08), transparent 55%);
+      pointer-events: none;
+    }
+    .glass-card:hover { transform: translateY(-3px); border-color: rgba(255,255,255,0.28); }
+    .metric-big {
+      font-size: clamp(32px, 3.6vw, 44px);
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 8px;
+    }
+    .shot-box {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #020617;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot-box img {
+      width: 100%;
+      height: auto;
+      display: block;
+      object-fit: contain;
+    }
+    .shot-caption {
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      background: rgba(15,23,42,0.92);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      text-align: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.07);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.2s, background 0.2s, border-color 0.2s;
+    }
+    .btn:hover { transform: translateY(-2px); background: rgba(255,255,255,0.14); }
+    .btn-accent {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #022c22;
+      border-color: rgba(16,185,129,0.8);
+    }
+    .btn-accent:hover { background: linear-gradient(135deg, #34d399, #10b981); }
+    .btn-danger {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #ffffff;
+      border-color: rgba(244,63,94,0.85);
+    }
+    .btn-filter.is-active {
+      background: var(--accent);
+      color: #022c22;
+      border-color: var(--accent);
+    }
+
+    /* Interactive SAPA Matrix Simulator */
+    .matrix-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 6px;
+      font-size: 12px;
+    }
+    .matrix-table th {
+      text-align: center;
+      padding: 8px 6px;
+      color: var(--muted);
+      font-weight: 800;
+      font-size: 11px;
+    }
+    .matrix-table td.site-col {
+      font-weight: 800;
+      font-size: 13px;
+      padding: 10px 12px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+    .sig-cell {
+      width: 100%;
+      padding: 10px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(15,23,42,0.85);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .sig-cell:hover { transform: scale(1.06); border-color: #ffffff; }
+    .sig-cell.is-selected { outline: 2px solid #f59e0b; box-shadow: 0 0 18px rgba(245,158,11,0.45); }
+    .sig-green { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+    .sig-purple { background: rgba(168,85,247,0.22); border-color: rgba(168,85,247,0.6); color: #e9d5ff; }
+    .sig-yellow { background: rgba(245,158,11,0.18); border-color: rgba(245,158,11,0.55); color: #fde68a; }
+    .sig-red { background: rgba(244,63,94,0.22); border-color: rgba(244,63,94,0.6); color: #fecdd3; }
+
+    /* Animated SVG Path */
+    .flow-line {
+      stroke-dasharray: 8 6;
+      animation: dashMove 1.6s linear infinite;
+    }
+    @keyframes dashMove {
+      to { stroke-dashoffset: -28; }
+    }
+
+    /* Bottom Presenter Dock */
+    .dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+    .dock button, .dock a {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    .dock button:hover, .dock a:hover { background: rgba(255,255,255,0.12); }
+    .dock-sep { width: 1px; height: 18px; background: rgba(255,255,255,0.16); }
+    .slide-counter { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 900; color: #6ee7b7; padding: 0 6px; }
+
+    /* Grid Overview & Notes Drawer */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 23, 0.86);
+      backdrop-filter: blur(12px);
+      display: none;
+      padding: 36px 28px;
+      overflow-y: auto;
+    }
+    .modal-overlay.is-open { display: block; }
+    .grid-overview {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .grid-tile {
+      border-radius: 16px;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .grid-tile:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .grid-tile.is-current { border-color: var(--accent); box-shadow: 0 0 20px rgba(16,185,129,0.3); }
+
+    .notes-drawer {
+      position: fixed;
+      right: 20px;
+      bottom: 72px;
+      width: min(440px, calc(100vw - 32px));
+      z-index: 50;
+      border-radius: 20px;
+      padding: 18px 20px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(16,185,129,0.45);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.6);
+      display: none;
+    }
+    .notes-drawer.is-open { display: block; }
+
+    /* Print mode */
+    @media print {
+      html, body { height: auto; overflow: visible; background: #070d1a !important; }
+      canvas#orion-canvas, .top-hud, .dock, .progress-track, .notes-drawer, .modal-overlay { display: none !important; }
+      .deck { position: static; height: auto; }
+      .slide {
+        position: relative !important;
+        opacity: 1 !important;
+        transform: none !important;
+        filter: none !important;
+        pointer-events: auto !important;
+        page-break-after: always;
+        min-height: 92vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="orion-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+
+  <header class="top-hud">
+    <a class="hud-pill" href="/briefing" data-local="../index.html">
+      <span class="dot-live"></span>
+      <span>PSI V4.1 · 경영진용 설명회</span>
+    </a>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="hud-pill" href="/briefing/field" data-local="../field/index.html">🦺 실무진용 전환</a>
+      <a class="hud-pill" href="/briefing/downloads/PSI_Executive_Briefing_V4.1.pptx" data-local="../downloads/PSI_Executive_Briefing_V4.1.pptx" download>📥 PPTX 저장</a>
+      <a class="hud-pill" href="/">실제 포털 ↗</a>
+    </div>
+  </header>
+
+  <main class="deck" id="deck">
+    <!-- S01 -->
+    <section class="slide is-active" data-title="오프닝 · 안전보건 거버넌스" data-note="대표이사님·임원진께 보고드립니다. PSI V4.1은 현장 기록을 1분 결재와 SHA-256 법적 봉인까지 한 번에 연결하는 경영 거버넌스 플랫폼입니다.">
+      <div class="slide-inner grid-split">
+        <div>
+          <span class="kicker" data-stagger="1">Executive Governance Briefing · V4.1</span>
+          <h1 class="hero-title" data-stagger="2">안전보건 거버넌스의<br />새로운 기준, PSI</h1>
+          <p class="lead" data-stagger="3">
+            중대재해처벌법 시행령 제4조 9대 확보의무 1분 결재부터 전 현장 3D 입체 관제, 외국인 근로자 12개국어 QR 열람 증빙까지 추가 비용 없이 하나로 통합합니다.
+          </p>
+          <div class="grid-3" data-stagger="4" style="margin-bottom:22px;">
+            <div class="glass-card" style="padding:14px;">
+              <div style="font-size:22px;font-weight:900;color:#6ee7b7;">1분 결재</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">타임스탬프 + SHA-256 봉인</div>
+            </div>
+            <div class="glass-card" style="padding:14px;">
+              <div style="font-size:22px;font-weight:900;color:#a5b4fc;">3D 관제</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">전 현장 위험 즉시 가시화</div>
+            </div>
+            <div class="glass-card" style="padding:14px;">
+              <div style="font-size:22px;font-weight:900;color:#fde68a;">0원 연동</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">추가 AI·음성 API 비용 없음</div>
+            </div>
+          </div>
+          <div data-stagger="5" style="display:flex;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-accent" onclick="goSlide(1)">브리핑 시작하기 (Space) →</button>
+            <button type="button" class="btn" onclick="goSlide(4)">⚡ 1분 결재 시뮬레이터 바로 체험</button>
+          </div>
+        </div>
+        <div class="glass-card shot-box" data-stagger="3" style="padding:10px;">
+          <img src="/briefing/assets/home-nexus.png" data-local="../assets/home-nexus.png" alt="위험관리 홈 3D 오리온 관제" />
+          <div class="shot-caption">실제 가동 화면 · 위험관리 홈 (ORION 3D 위험 관제 + 경영 BI)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S02 -->
+    <section class="slide" data-title="경영진 3대 과제" data-note="기존 현장 보고 체계의 가장 큰 공백인 법적 증빙 분산, 보고 시차, 외국인 전달 불확실성 3가지에 집중했습니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">01 · Strategic Problem</span>
+        <h2 class="slide-title" data-stagger="2">경영진이 마주한 안전보건 3대 리스크</h2>
+        <p class="lead" data-stagger="2">사고는 현장에서 발생하지만, 법적 책임 입증과 예산·조치 통제는 경영진의 손에 달려 있습니다.</p>
+        <div class="grid-3" data-stagger="3">
+          <div class="glass-card" style="border-color:rgba(244,63,94,0.45);">
+            <div class="metric-big" style="color:#fb7185;"><span data-count-to="9">9</span>대 의무</div>
+            <h3 style="margin:0 0 10px;font-size:19px;">법적 입증 자료 분산</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">월간·반기 루틴과 예산 집행 내역이 종이와 메신저에 흩어져 있어, 점검 시 한 번에 제출할 무결성 증빙 확보가 어렵습니다.</p>
+          </div>
+          <div class="glass-card" style="border-color:rgba(245,158,11,0.45);">
+            <div class="metric-big" style="color:#fbbf24;"><span data-count-to="0">0</span>초 시차</div>
+            <h3 style="margin:0 0 10px;font-size:19px;">본사 ↔ 현장 보고 지연</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">미완료 지적사항과 위험성평가 재확인 대상을 주간·월간 회의 때까지 기다리지 않고 즉시 포착해야 합니다.</p>
+          </div>
+          <div class="glass-card" style="border-color:rgba(16,185,129,0.45);">
+            <div class="metric-big" style="color:#6ee7b7;"><span data-count-to="12">12</span>개국어</div>
+            <h3 style="margin:0 0 10px;font-size:19px;">다국어 전달 사각지대</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">외국인 근로자가 안전 지시와 공지를 실제로 읽고 이해했는지 객관적 열람률 데이터로 입증해야 합니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S03 -->
+    <section class="slide" data-title="PSI 3대 혁신" data-note="현장 실무 기록이 자동으로 경영진 결재 매트릭스로 수렴되는 3대 핵심 엔진입니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">02 · Core Architecture</span>
+        <h2 class="slide-title" data-stagger="2">PSI V4.1이 제시하는 3대 경영 혁신</h2>
+        <div class="grid-3" data-stagger="3">
+          <div class="glass-card">
+            <div style="font-size:28px;margin-bottom:10px;">🛡️</div>
+            <h3 style="margin:0 0 8px;color:#6ee7b7;">시행령 제4조 1분 결재</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">전 현장 9대 의무 신호등(🟢/🟣/🟡/🔴)에서 클릭 한 번으로 확인·예산지원 지시 및 SHA-256 봉인을 완료합니다.</p>
+          </div>
+          <div class="glass-card">
+            <div style="font-size:28px;margin-bottom:10px;">🌐</div>
+            <h3 style="margin:0 0 8px;color:#a5b4fc;">3D 입체 위험 관제</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">오리온 3D 구체 위에서 취약 공종과 기한 초과 조치를 직관적으로 짚어내고 회의 시 「몰입 ⤢」 모드로 발표합니다.</p>
+          </div>
+          <div class="glass-card">
+            <div style="font-size:28px;margin-bottom:10px;">💎</div>
+            <h3 style="margin:0 0 8px;color:#fde68a;">추가 비용 0원 구조</h3>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">이미 쓰는 Gemini·ChatGPT 연동 0원 파이프라인과 Microsoft Edge 무료 자연음성으로 매월 고정 과금이 없습니다.</p>
+          </div>
+        </div>
+        <div class="glass-card" data-stagger="4" style="margin-top:20px;padding:16px 22px;">
+          <svg viewBox="0 0 1100 72" width="100%" height="56" aria-label="거버넌스 데이터 연결">
+            <rect x="8" y="10" width="220" height="52" rx="14" fill="rgba(16,185,129,0.16)" stroke="#10b981"/>
+            <text x="118" y="41" fill="#f8fafc" font-size="14" font-weight="800" text-anchor="middle">현장 OCR · 사진 · QR 입력</text>
+            <path d="M236 36 L346 36" stroke="#10b981" stroke-width="2.5" class="flow-line"/>
+            <rect x="354" y="10" width="230" height="52" rx="14" fill="rgba(99,102,241,0.18)" stroke="#6366f1"/>
+            <text x="469" y="41" fill="#f8fafc" font-size="14" font-weight="800" text-anchor="middle">3D 관제 · 9대 의무 자동 집계</text>
+            <path d="M592 36 L702 36" stroke="#6366f1" stroke-width="2.5" class="flow-line"/>
+            <rect x="710" y="10" width="180" height="52" rx="14" fill="rgba(245,158,11,0.18)" stroke="#f59e0b"/>
+            <text x="800" y="41" fill="#f8fafc" font-size="14" font-weight="800" text-anchor="middle">대표이사 1분 SHA-256 봉인</text>
+            <path d="M898 36 L964 36" stroke="#f59e0b" stroke-width="2.5" class="flow-line"/>
+            <rect x="970" y="10" width="122" height="52" rx="14" fill="rgba(16,185,129,0.22)" stroke="#34d399"/>
+            <text x="1031" y="41" fill="#6ee7b7" font-size="14" font-weight="900" text-anchor="middle">PDF · ZIP 제출</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- S04 -->
+    <section class="slide" data-title="8대 메뉴 경영진 권한 지도" data-note="좌측 역할 스위치를 본사·대표이사에 두셨을 때 경영진이 직접 활용하실 메뉴와 실무 위임 메뉴를 필터로 확인해 보세요.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">03 · 8-Menu Governance Map</span>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;" data-stagger="2">
+          <h2 class="slide-title" style="margin:0;">「본사 · 대표이사」 역할 기준 8대 메뉴 지도</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-filter is-active" onclick="filterMenuMap('all', this)">전체 보기 (8)</button>
+            <button type="button" class="btn btn-filter" onclick="filterMenuMap('exec', this)">경영진 핵심 영역</button>
+            <button type="button" class="btn btn-filter" onclick="filterMenuMap('field', this)">현장 실무 위임 (요약 수신)</button>
+          </div>
+        </div>
+        <div class="grid-2" id="menu-map-grid" data-stagger="3">
+          <div class="glass-card" data-role="exec" style="border-color:rgba(16,185,129,0.5);">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#6ee7b7;font-size:16px;">01. 위험관리 홈</strong><span style="font-size:11px;color:#6ee7b7;">경영진 핵심 · 매일 1분</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#cbd5e1;">ORION 3D 구체 · 경영 BI · 순회·감사 · 긴급 브리핑 · 회의용 「몰입 ⤢」 전체화면 발표</p>
+          </div>
+          <div class="glass-card" data-role="exec" style="border-color:rgba(16,185,129,0.5);">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#6ee7b7;font-size:16px;">02. 안전보건 이행체계</strong><span style="font-size:11px;color:#6ee7b7;">경영진 핵심 · 매일/주간</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#cbd5e1;">전 현장 제4조 9대 의무 신호등 · 대표이사 1분 결재 봉인 · D-Day 경보함 · 법정 PDF/ZIP 출력</p>
+          </div>
+          <div class="glass-card" data-role="exec" style="border-color:rgba(99,102,241,0.5);">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#a5b4fc;font-size:16px;">03. 동종재해 · 증빙리포트</strong><span style="font-size:11px;color:#a5b4fc;">경영진 핵심 · 주간/월간</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#cbd5e1;">0원 AI 사고 사례 DB · 주기별 계도 리포트 · 원청/감독관 제출용 증빙·분석 리포트 생성</p>
+          </div>
+          <div class="glass-card" data-role="exec" style="border-color:rgba(245,158,11,0.5);">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:#fde68a;font-size:16px;">공용. 🔔 현장 안전 공지센터</strong><span style="font-size:11px;color:#fde68a;">경영진 수시 지시</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#cbd5e1;">대표이사 특별 지시 전 현장 티커 송출 · 12개국어 QR 열람률 확인 · SAPA ZIP 자동 편입</p>
+          </div>
+          <div class="glass-card" data-role="field">
+            <div style="display:flex;justify-content:space-between;"><strong style="font-size:16px;">04. 위험성평가 · OCR &amp; 05. 교육 환류</strong><span style="font-size:11px;color:#94a3b8;">현장 위임 → 홈 자동 집계</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#94a3b8;">자필 기록지 다국어 해독 · A4/PPTX 제작 · 근로자 QR 서명 (경영진은 요약 신호만 수신)</p>
+          </div>
+          <div class="glass-card" data-role="field">
+            <div style="display:flex;justify-content:space-between;"><strong style="font-size:16px;">06. 사진점검 · 07. 근로자 · 08. 환경</strong><span style="font-size:11px;color:#94a3b8;">현장 위임 → 기한초과만 경보</span></div>
+            <p style="margin:8px 0 0;font-size:13.5px;color:#94a3b8;">조치 전·후 사진 검증 · 근로자 명부/스티커 · 공종/ERP 설정 (V4.1 배너 자동 슬림화)</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S05 Interactive SAPA Matrix Simulator -->
+    <section class="slide" data-title="[시연 1] 9대 의무 1분 결재 시뮬레이터" data-note="직접 🟣 결재대기 또는 🔴 미이행 셀을 클릭해 보시고, 우측 패널에서 대표이사 확인·SHA-256 봉인 버튼을 눌러 이행률이 올라가는 모습을 시연하세요.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">04 · LIVE INTERACTIVE DEMO 1</span>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;" data-stagger="2">
+          <h2 class="slide-title" style="margin:0;">안전보건 이행체계 — 1분 결재 · SHA-256 봉인 체험</h2>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="hud-pill" style="border-color:rgba(16,185,129,0.5);">전사 이행률: <strong id="sim-readiness" style="color:#6ee7b7;font-size:15px;">67%</strong></div>
+            <button type="button" class="btn" onclick="resetSapaSim()">↺ 시연 초기화</button>
+          </div>
+        </div>
+        <div class="grid-split" data-stagger="3">
+          <div class="glass-card" style="overflow-x:auto;">
+            <table class="matrix-table" aria-label="9대 의무 신호등 시뮬레이터">
+              <thead>
+                <tr>
+                  <th style="text-align:left;">골조 현장</th>
+                  <th>1호 목표</th>
+                  <th>3호 예산</th>
+                  <th>5호 평가</th>
+                  <th>7호 종사자</th>
+                  <th>9호 점검</th>
+                </tr>
+              </thead>
+              <tbody id="sapa-matrix-body"></tbody>
+            </table>
+            <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;">👆 표 안의 <strong style="color:#e9d5ff;">🟣 결재대기</strong> 또는 <strong style="color:#fecdd3;">🔴 미이행</strong> 셀을 클릭하면 우측 결재창에 연결됩니다.</p>
+          </div>
+          <div class="glass-card" id="sapa-detail-panel" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div style="font-size:11px;font-weight:900;color:#f59e0b;letter-spacing:0.1em;">1-MINUTE CEO SEAL PANEL</div>
+              <h3 id="seal-target-title" style="margin:8px 0;font-size:19px;">현장·조항 셀을 선택하세요</h3>
+              <p id="seal-target-desc" style="margin:0 0 14px;font-size:13.5px;line-height:1.6;color:#cbd5e1;"></p>
+              <div style="padding:12px;border-radius:12px;background:rgba(2,6,23,0.75);border:1px solid rgba(255,255,255,0.1);font-family:monospace;font-size:11.5px;color:#94a3b8;">
+                <div>SEAL STATUS: <strong id="seal-status-text" style="color:#e9d5ff;">PENDING</strong></div>
+                <div style="margin-top:4px;word-break:break-all;">SHA-256: <span id="seal-hash-text">-</span></div>
+              </div>
+            </div>
+            <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" id="seal-btn" class="btn btn-accent" style="flex:1;" onclick="sealSelectedCell()">✓ 대표이사 확인 · 예산지원 SHA-256 봉인</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S06 ERP 2-Stage -->
+    <section class="slide" data-title="ERP 공존 2단계 도입 전략" data-note="기존 사내 ERP를 교체하지 않고 바로 붙여서 쓸 수 있는 Stage 1과 단독 결재 Stage 2를 클릭해 비교 설명합니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">05 · Zero-Friction Adoption</span>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;" data-stagger="2">
+          <h2 class="slide-title" style="margin:0;">기존 ERP 충돌 없는 2단계 도입 전략</h2>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-filter is-active" onclick="setErpStage(1, this)">Stage 1 · ERP 공존 연계</button>
+            <button type="button" class="btn btn-filter" onclick="setErpStage(2, this)">Stage 2 · PSI 단독 안전결재</button>
+          </div>
+        </div>
+        <div class="grid-split" data-stagger="3">
+          <div class="glass-card" id="erp-stage-card" style="display:flex;flex-direction:column;justify-content:center;">
+            <span id="erp-badge" style="display:inline-block;width:fit-content;padding:6px 12px;border-radius:999px;background:rgba(99,102,241,0.2);color:#a5b4fc;font-size:12px;font-weight:800;margin-bottom:12px;">STAGE 1 · 즉시 도입 권장</span>
+            <h3 id="erp-title" style="margin:0 0 12px;font-size:24px;">기존 ERP 품의·결재 유지 + PSI 현장 자동화</h3>
+            <p id="erp-desc" style="margin:0 0 16px;font-size:14.5px;line-height:1.7;color:#cbd5e1;">
+              이미 사용 중인 ERP 결재 프로세스를 바꾸지 않고도, 현장 품의 번호를 PSI 카드에 연결해 OCR·12개국어 TBM·조치 전후 사진 증빙을 즉시 흡수합니다.
+            </p>
+            <ul id="erp-bullets" style="margin:0;padding-left:18px;font-size:14px;line-height:1.85;color:#e2e8f0;">
+              <li>ERP 품의번호/문서 링크 1:1 매핑</li>
+              <li>현업 거부감·이중 입력 없이 즉시 가동</li>
+              <li>언제든 버튼 하나로 Stage 2 전환 준비 완료</li>
+            </ul>
+          </div>
+          <div class="glass-card shot-box" style="padding:10px;">
+            <img src="/briefing/assets/sapa-center.png" data-local="../assets/sapa-center.png" alt="SAPA 이행체계 상단 Stage 1 / Stage 2 전환 바" />
+            <div class="shot-caption">실제 화면 · 상단 Stage 1 · ERP 공존 ↔ Stage 2 · PSI 단독 전환 스위치</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S07 Notice + QR + ZIP -->
+    <section class="slide" data-title="[시연 2] 공지 송출 → QR 열람 · ZIP" data-note="대표이사 특별 지시 버튼 한 번으로 현장 상단 티커 송출과 근로자 12개국어 QR 열람률이 어떻게 집계되는지 보여줍니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">06 · LIVE INTERACTIVE DEMO 2</span>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;" data-stagger="2">
+          <h2 class="slide-title" style="margin:0;">대표이사 긴급 지시 → 12개국어 QR 열람 · 증빙 ZIP</h2>
+          <button type="button" class="btn btn-danger" onclick="triggerNoticeDemo()">🔴 대표이사 특별 안전지시 송출 시연</button>
+        </div>
+        <div class="glass-card" data-stagger="3" style="margin-bottom:18px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:rgba(245,158,11,0.45);" id="demo-ticker">
+          <div style="display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:800;">
+            <span id="demo-ticker-badge" style="padding:4px 10px;border-radius:999px;background:rgba(245,158,11,0.22);color:#fde68a;">대기</span>
+            <span id="demo-ticker-text">고소작업대·비계 상부 안전대 2중 체결 및 하부 출입통제 철저</span>
+          </div>
+          <div style="font-size:13px;font-weight:900;color:#6ee7b7;white-space:nowrap;">전 현장 열람률: <span id="demo-qr-rate">4%</span> (확인 <span id="demo-qr-count">2</span>/45명)</div>
+        </div>
+        <div class="grid-2" data-stagger="4">
+          <div class="glass-card">
+            <h3 style="margin:0 0 12px;font-size:17px;color:#6ee7b7;">법정 이행 증빙 패키지 (ZIP) 자동 구성 항목</h3>
+            <ul style="margin:0;padding:0;list-style:none;display:grid;gap:9px;font-size:13.5px;color:#e2e8f0;">
+              <li>✓ <code style="color:#6ee7b7;">01_sapa_9_obligations.json</code> — 제4조 9대 의무 및 대표이사 SHA-256 봉인 이력</li>
+              <li>✓ <code style="color:#6ee7b7;">02_safety_notices_ack.csv</code> — 12개국어 안전 공지 발송 및 근로자 QR 확인 시각·국적</li>
+              <li>✓ <code style="color:#6ee7b7;">03_a4_training_records.pdf</code> — 원페이지 위험성평가 교육자료 및 서명부</li>
+              <li>✓ <code style="color:#6ee7b7;">04_inspection_before_after/</code> — 지적사항 및 조치 전·후 비교 증빙 사진</li>
+            </ul>
+          </div>
+          <div class="glass-card shot-box" style="padding:10px;">
+            <img src="/briefing/assets/tbm-console.png" data-local="../assets/tbm-console.png" alt="안전 공지 TBM 12개국어 콘솔" />
+            <div class="shot-caption">실제 화면 · 12개국어 TBM 전광판·QR 확인 이력 자동 누적</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S08 Zero Cost -->
+    <section class="slide" data-title="추가 AI 비용 0원 구조" data-note="외부 AI API 토큰 과금 없이 이미 구독 중인 Gemini/ChatGPT와 Edge 무료 음성을 활용하는 재무적 이점을 강조합니다.">
+      <div class="slide-inner grid-split">
+        <div>
+          <span class="kicker" data-stagger="1">07 · Zero Additional AI Cost</span>
+          <h2 class="slide-title" data-stagger="2">추가 토큰 · TTS 과금 ZERO 설계</h2>
+          <p class="lead" data-stagger="3">현장을 늘려도 매월 고정 API 비용이 불어나지 않도록 실용적인 0원 연동 구조를 적용했습니다.</p>
+          <div style="display:grid;gap:12px;" data-stagger="4">
+            <div class="glass-card" style="padding:16px;">
+              <strong style="color:#6ee7b7;">1. 원도급사 사고 빅데이터 DB (0원 AI 연동)</strong>
+              <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">유료 Gemini/ChatGPT에 지시문을 복사해 변환한 JSON·CSV를 붙여넣으면 개인정보 비식별 후 동종재해 경고로 즉시 연결됩니다.</p>
+            </div>
+            <div class="glass-card" style="padding:16px;">
+              <strong style="color:#a5b4fc;">2. 12개국어 TBM 자연음성 (Edge 내장 무료)</strong>
+              <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">유료 클라우드 TTS 대신 Microsoft Edge의 Microsoft Natural Voices를 무료로 활용하여 12개국어 음성을 즉시 출력합니다.</p>
+            </div>
+            <div class="glass-card" style="padding:16px;">
+              <strong style="color:#fde68a;">3. 로컬 우선 저장 + 월마감 백업</strong>
+              <p style="margin:6px 0 0;font-size:13px;color:#cbd5e1;">현장 대용량 사진과 초안은 현장 기기·브라우저 우선으로 가볍게 처리하고, 최종 마감 시 증빙 ZIP으로 안전 보관합니다.</p>
+            </div>
+          </div>
+        </div>
+        <div class="glass-card shot-box" data-stagger="3" style="padding:10px;">
+          <img src="/briefing/assets/bigdata-hub.png" data-local="../assets/bigdata-hub.png" alt="사고 빅데이터 허브 0원 AI 연동 화면" />
+          <div class="shot-caption">실제 화면 · 추가 토큰 비용 0원 · 유료 Gemini/ChatGPT 변환 사고 DB</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- S09 Closed Loop -->
+    <section class="slide" data-title="본사 ↔ 현장 완전 폐루프" data-note="현장 실무자가 업무를 수행하면 자연스럽게 경영진 증빙이 쌓이고, 경영진 지시가 즉시 현장 TBM으로 내려가는 폐루프 구조입니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">08 · Closed-Loop Synergy</span>
+        <h2 class="slide-title" data-stagger="2">현장 입력과 본사 결재가 맞물리는 완전한 선순환</h2>
+        <div class="grid-2" data-stagger="3">
+          <div class="glass-card" style="border-color:rgba(16,185,129,0.45);">
+            <h3 style="margin:0 0 12px;color:#6ee7b7;">현장 실무진 영역 (자동 수집)</h3>
+            <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.9;color:#e2e8f0;">
+              <li>아침 TBM 12개국어 방송 &amp; 근로자 QR 스캔 서명</li>
+              <li>자필 위험성평가 기록지 촬영 · OCR 다국어 해독</li>
+              <li>사진점검 &amp; 조치 전·후 드래그 슬라이더 시정 증빙</li>
+              <li>원페이지 A4/PPTX 교육자료 배포 및 서명 환류</li>
+            </ul>
+          </div>
+          <div class="glass-card" style="border-color:rgba(99,102,241,0.45);">
+            <h3 style="margin:0 0 12px;color:#a5b4fc;">경영진 영역 (1분 통제 · 법적 봉인)</h3>
+            <ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.9;color:#e2e8f0;">
+              <li>위험관리 홈 3D 구체로 전 현장 위험 우선순위 파악</li>
+              <li>안전보건 이행체계 9대 의무 🟣 결재대기 1분 봉인</li>
+              <li>필요 시 상단 🔔 안전 공지로 전 현장 특별 지시 하달</li>
+              <li>월·반기 감사 대비 PDF 요약서 + 증빙 ZIP 원클릭 출력</li>
+            </ul>
+          </div>
+        </div>
+        <div class="glass-card" data-stagger="4" style="margin-top:18px;text-align:center;border-color:rgba(245,158,11,0.45);">
+          <strong style="font-size:16px;color:#fde68a;">“실무자는 보고서를 따로 만들지 않고, 경영진은 현장을 놓치지 않습니다.”</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- S10 Closing -->
+    <section class="slide" data-title="경영진 실행 로드맵 & 클로징" data-note="매일 3분, 매주 10분, 매월 15분 루틴으로 완벽한 안전보건 거버넌스를 운영하실 수 있습니다.">
+      <div class="slide-inner">
+        <span class="kicker" data-stagger="1">09 · Executive Action Plan</span>
+        <h2 class="slide-title" data-stagger="2">경영진 3분 · 10분 · 15분 실행 루틴</h2>
+        <div class="grid-3" data-stagger="3" style="margin-bottom:24px;">
+          <div class="glass-card" style="border-color:rgba(16,185,129,0.5);">
+            <div class="metric-big" style="color:#6ee7b7;">매일 3분</div>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">위험관리 홈 위험 신호 확인 → 이행체계 🟣 결재대기·🔴 미이행 1분 결재 → 긴급 시 안전공지 하달</p>
+          </div>
+          <div class="glass-card" style="border-color:rgba(99,102,241,0.5);">
+            <div class="metric-big" style="color:#a5b4fc;">매주 10분</div>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">이행체계 「⏱️ 법정 마감 D-Day 경보함」 점검 + 동종재해 사례 브리핑 (몰입 ⤢ 회의 발표)</p>
+          </div>
+          <div class="glass-card" style="border-color:rgba(245,158,11,0.5);">
+            <div class="metric-big" style="color:#fde68a;">매월 15분</div>
+            <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">「법정 이행 요약서(PDF)」 · 「법정 이행 증빙 패키지(ZIP)」 출력 및 감사 아카이브 확정</p>
+          </div>
+        </div>
+        <div class="glass-card" data-stagger="4" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+          <div>
+            <strong style="font-size:18px;">지금 바로 실제 시스템과 배포 자료를 확인해 보세요.</strong>
+            <div style="font-size:13px;color:#94a3b8;margin-top:4px;">상단 「● 관리자 확인 기준 ▾」 버튼으로 언제든 브리핑 요약 바를 열고 닫을 수 있습니다.</div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a class="btn btn-accent" href="/">🚀 실제 PSI 운영 포털 열기</a>
+            <a class="btn" href="/briefing/downloads/PSI_Executive_Briefing_V4.1.pptx" data-local="../downloads/PSI_Executive_Briefing_V4.1.pptx" download>📥 PPTX 다운로드</a>
+            <a class="btn" href="/briefing/field" data-local="../field/index.html">🦺 실무진용 설명회 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="dock" aria-label="프레젠테이션 컨트롤">
+    <button type="button" onclick="prevSlide()" title="이전 슬라이드 (←)">◀ 이전</button>
+    <span class="slide-counter" id="slide-counter">01 / 10</span>
+    <button type="button" onclick="nextSlide()" title="다음 슬라이드 (→ / Space)">다음 ▶</button>
+    <span class="dock-sep"></span>
+    <button type="button" onclick="toggleGrid()" title="전체 보기 (G)">전체보기 (G)</button>
+    <button type="button" onclick="toggleNotes()" title="발표자 대본 (N)">대본 (N)</button>
+    <button type="button" onclick="toggleFullscreen()" title="전체화면 (F)">전체화면 (F)</button>
+    <button type="button" onclick="window.print()" title="PDF 인쇄 (P)">PDF</button>
+  </nav>
+
+  <aside class="notes-drawer" id="notes-drawer" aria-label="발표자 대본">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:13px;color:#6ee7b7;">🎤 발표자 대본 (Speaker Notes)</strong>
+      <button type="button" class="btn" style="padding:4px 10px;font-size:11px;" onclick="toggleNotes()">닫기</button>
+    </div>
+    <p id="notes-text" style="margin:0;font-size:13.5px;line-height:1.65;color:#e2e8f0;"></p>
+  </aside>
+
+  <div class="modal-overlay" id="grid-modal" role="dialog" aria-modal="true" aria-label="전체 슬라이드 미리보기">
+    <div style="max-width:1180px;margin:0 auto 20px;display:flex;justify-content:space-between;align-items:center;">
+      <strong style="font-size:18px;">📑 경영진용 설명회 전체 슬라이드 (10장)</strong>
+      <button type="button" class="btn" onclick="toggleGrid()">닫기 (ESC)</button>
+    </div>
+    <div class="grid-overview" id="grid-overview"></div>
+  </div>
+
+  <script>
+    (function () {
+      const isFile = window.location.protocol === 'file:';
+      if (isFile) {
+        document.querySelectorAll('[data-local]').forEach(el => {
+          const v = el.getAttribute('data-local');
+          if (!v) return;
+          if (el.tagName === 'IMG') el.setAttribute('src', v);
+          else el.setAttribute('href', v);
+        });
+      }
+      document.querySelectorAll('img[data-local]').forEach(img => {
+        img.addEventListener('error', () => {
+          if (!img.dataset.triedLocal) {
+            img.dataset.triedLocal = '1';
+            img.src = img.getAttribute('data-local');
+          } else {
+            img.style.display = 'none';
+          }
+        });
+      });
+
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let current = 0;
+
+      const counterEl = document.getElementById('slide-counter');
+      const fillEl = document.getElementById('progress-fill');
+      const notesEl = document.getElementById('notes-text');
+      const notesDrawer = document.getElementById('notes-drawer');
+      const gridModal = document.getElementById('grid-modal');
+      const gridOverview = document.getElementById('grid-overview');
+
+      function animateCounts(container) {
+        container.querySelectorAll('[data-count-to]').forEach(el => {
+          const target = Number(el.getAttribute('data-count-to'));
+          const start = performance.now();
+          const dur = 680;
+          function tick(now) {
+            const p = Math.min(1, (now - start) / dur);
+            el.textContent = String(Math.round(target * (1 - Math.pow(1 - p, 3))));
+            if (p < 1) requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        });
+      }
+
+      function renderGrid() {
+        gridOverview.innerHTML = slides.map((s, idx) => `
+          <button type="button" class="grid-tile ${idx === current ? 'is-current' : ''}" onclick="window.goSlide(${idx}); window.toggleGrid(false);">
+            <div style="font-size:11px;font-weight:900;color:#6ee7b7;margin-bottom:6px;">SLIDE ${String(idx + 1).padStart(2, '0')}</div>
+            <div style="font-size:14px;font-weight:800;line-height:1.4;">${s.getAttribute('data-title') || ''}</div>
+          </button>
+        `).join('');
+      }
+
+      window.goSlide = function (idx) {
+        current = Math.max(0, Math.min(total - 1, idx));
+        slides.forEach((s, i) => s.classList.toggle('is-active', i === current));
+        counterEl.textContent = `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+        fillEl.style.width = `${((current + 1) / total) * 100}%`;
+        notesEl.textContent = slides[current].getAttribute('data-note') || '';
+        animateCounts(slides[current]);
+        if (gridModal.classList.contains('is-open')) renderGrid();
+      };
+      window.nextSlide = () => window.goSlide(current + 1);
+      window.prevSlide = () => window.goSlide(current - 1);
+      window.toggleNotes = () => notesDrawer.classList.toggle('is-open');
+      window.toggleGrid = (force) => {
+        const open = typeof force === 'boolean' ? force : !gridModal.classList.contains('is-open');
+        gridModal.classList.toggle('is-open', open);
+        if (open) renderGrid();
+      };
+      window.toggleFullscreen = () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      };
+
+      // Spotlight
+      document.querySelectorAll('.glass-card').forEach(card => {
+        card.addEventListener('pointermove', e => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+          card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+        });
+      });
+
+      // Keyboard navigation
+      window.addEventListener('keydown', e => {
+        const tag = (e.target && e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        if (e.key === 'Escape') {
+          if (gridModal.classList.contains('is-open')) window.toggleGrid(false);
+          else if (notesDrawer.classList.contains('is-open')) notesDrawer.classList.remove('is-open');
+          return;
+        }
+        if (e.key === 'ArrowRight' || e.code === 'Space') { e.preventDefault(); window.nextSlide(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); window.prevSlide(); }
+        else if (e.key === 'Home') { e.preventDefault(); window.goSlide(0); }
+        else if (e.key === 'End') { e.preventDefault(); window.goSlide(total - 1); }
+        else if (e.key.toLowerCase() === 'g') { e.preventDefault(); window.toggleGrid(); }
+        else if (e.key.toLowerCase() === 'n') { e.preventDefault(); window.toggleNotes(); }
+        else if (e.key.toLowerCase() === 'f') { e.preventDefault(); window.toggleFullscreen(); }
+        else if (e.key.toLowerCase() === 'p') { e.preventDefault(); window.print(); }
+        else if (e.key >= '1' && e.key <= '9') { window.goSlide(Number(e.key) - 1); }
+        else if (e.key === '0') { window.goSlide(9); }
+      });
+
+      // Touch swipe
+      let touchX = 0;
+      window.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+      window.addEventListener('touchend', e => {
+        const dx = e.changedTouches[0].clientX - touchX;
+        if (Math.abs(dx) > 55) dx < 0 ? window.nextSlide() : window.prevSlide();
+      }, { passive: true });
+
+      // Slide 4 Menu filter
+      window.filterMenuMap = function (role, btn) {
+        document.querySelectorAll('#menu-map-grid .glass-card').forEach(c => {
+          c.style.display = (role === 'all' || c.getAttribute('data-role') === role) ? 'block' : 'none';
+        });
+        btn.parentElement.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+      };
+
+      // Slide 5 Interactive SAPA Matrix Simulator
+      const INITIAL_MATRIX = [
+        { site: '용인 원클러스터 2·3', cells: ['green', 'purple', 'green', 'yellow', 'green'] },
+        { site: '평택 반도체 P4 골조', cells: ['green', 'green', 'purple', 'green', 'red'] },
+        { site: '수원 광교 복합현장', cells: ['green', 'yellow', 'green', 'purple', 'green'] },
+      ];
+      const LABELS = ['1호 목표·방침', '3호 안전예산', '5호 위험성평가', '7호 종사자 의견', '9호 점검·개선'];
+      const STATUS_MAP = {
+        green: ['🟢 봉인', 'sig-green', '현장 증빙 검증 및 대표이사 SHA-256 봉인 완료'],
+        purple: ['🟣 결재대기', 'sig-purple', '현장 안전팀이 증빙과 예산 집행 품의를 올렸으며 대표이사 확인을 기다리고 있습니다.'],
+        yellow: ['🟡 마감임박', 'sig-yellow', '월간 법정 마감 기한이 3일 이내로 도래했습니다. 확인 후 지시를 하달할 수 있습니다.'],
+        red: ['🔴 미이행', 'sig-red', '필수 사진 증빙 또는 기한 내 점검이 누락되어 대표이사 즉시 시정 지시가 필요합니다.'],
+      };
+      let simState = JSON.parse(JSON.stringify(INITIAL_MATRIX));
+      let selectedCoord = { r: 0, c: 1 };
+
+      function renderSapaMatrix() {
+        const tbody = document.getElementById('sapa-matrix-body');
+        let greenCount = 0;
+        let totalCells = 0;
+        tbody.innerHTML = simState.map((row, r) => `
+          <tr>
+            <td class="site-col">${row.site}</td>
+            ${row.cells.map((st, c) => {
+              totalCells++;
+              if (st === 'green') greenCount++;
+              const isSel = selectedCoord.r === r && selectedCoord.c === c;
+              return `<td><button type="button" class="sig-cell ${STATUS_MAP[st][1]} ${isSel ? 'is-selected' : ''}" onclick="window.selectSapaCell(${r},${c})">${STATUS_MAP[st][0]}</button></td>`;
+            }).join('')}
+          </tr>
+        `).join('');
+        document.getElementById('sim-readiness').textContent = Math.round((greenCount / totalCells) * 100) + '%';
+        updateSealPanel();
+      }
+      function updateSealPanel() {
+        const row = simState[selectedCoord.r];
+        const st = row.cells[selectedCoord.c];
+        document.getElementById('seal-target-title').textContent = `${row.site} · ${LABELS[selectedCoord.c]}`;
+        document.getElementById('seal-target-desc').textContent = STATUS_MAP[st][2];
+        const stEl = document.getElementById('seal-status-text');
+        const hashEl = document.getElementById('seal-hash-text');
+        const btn = document.getElementById('seal-btn');
+        if (st === 'green') {
+          stEl.textContent = 'SEALED (SHA-256 VERIFIED)';
+          stEl.style.color = '#6ee7b7';
+          hashEl.textContent = `sha256:8f4e2a${selectedCoord.r}${selectedCoord.c}c91b7d4e20261208...sealed`;
+          btn.textContent = '✓ 이행 봉인 완료됨';
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+        } else {
+          stEl.textContent = 'PENDING_CEO_DIRECTIVE';
+          stEl.style.color = '#e9d5ff';
+          hashEl.textContent = '결재 클릭 즉시 타임스탬프 + 해시 생성';
+          btn.textContent = '✓ 대표이사 확인 · 예산지원 SHA-256 봉인';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+        }
+      }
+      window.selectSapaCell = function (r, c) {
+        selectedCoord = { r, c };
+        renderSapaMatrix();
+      };
+      window.sealSelectedCell = function () {
+        simState[selectedCoord.r].cells[selectedCoord.c] = 'green';
+        renderSapaMatrix();
+      };
+      window.resetSapaSim = function () {
+        simState = JSON.parse(JSON.stringify(INITIAL_MATRIX));
+        selectedCoord = { r: 0, c: 1 };
+        renderSapaMatrix();
+      };
+      renderSapaMatrix();
+
+      // Slide 6 ERP Stage switcher
+      window.setErpStage = function (stage, btn) {
+        btn.parentElement.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        const badge = document.getElementById('erp-badge');
+        const title = document.getElementById('erp-title');
+        const desc = document.getElementById('erp-desc');
+        const ul = document.getElementById('erp-bullets');
+        if (stage === 1) {
+          badge.textContent = 'STAGE 1 · 즉시 도입 권장';
+          badge.style.background = 'rgba(99,102,241,0.2)';
+          badge.style.color = '#a5b4fc';
+          title.textContent = '기존 ERP 품의·결재 유지 + PSI 현장 자동화';
+          desc.textContent = '이미 사용 중인 ERP 결재 프로세스를 바꾸지 않고도, 현장 품의 번호를 PSI 카드에 연결해 OCR·12개국어 TBM·조치 전후 사진 증빙을 즉시 흡수합니다.';
+          ul.innerHTML = '<li>ERP 품의번호/문서 링크 1:1 매핑</li><li>현업 거부감·이중 입력 없이 즉시 가동</li><li>언제든 버튼 하나로 Stage 2 전환 준비 완료</li>';
+        } else {
+          badge.textContent = 'STAGE 2 · 단독 전자결재 완결';
+          badge.style.background = 'rgba(16,185,129,0.2)';
+          badge.style.color = '#6ee7b7';
+          title.textContent = 'ERP 없이 PSI 4단계 결재라인으로 단독 완결';
+          desc.textContent = '작성 → 현장소장 → 안전관리자 → 대표이사 4단계 PSI 전자결재만으로 모든 법정 확보의무와 SHA-256 해시 봉인을 완결합니다.';
+          ul.innerHTML = '<li>별도 외부 결재 시스템 없이도 법정 요건 충족</li><li>결재 단계별 타임스탬프 및 예산 지원 이력 보관</li><li>법정 이행 증빙 패키지(ZIP) 원클릭 자동 합본</li>';
+        }
+      };
+
+      // Slide 7 Emergency Notice Demo
+      let noticeRunning = false;
+      window.triggerNoticeDemo = function () {
+        if (noticeRunning) return;
+        noticeRunning = true;
+        const badge = document.getElementById('demo-ticker-badge');
+        const txt = document.getElementById('demo-ticker-text');
+        const rateEl = document.getElementById('demo-qr-rate');
+        const cntEl = document.getElementById('demo-qr-count');
+        badge.textContent = '🔴 대표이사 특별지시';
+        badge.style.background = '#e11d48';
+        badge.style.color = '#ffffff';
+        txt.textContent = '[긴급] 강풍 예보 — 타워크레인 양중 중지 및 개구부 방호망 즉시 재점검 (12개국어 TBM 즉시 반영)';
+        let step = 0;
+        const t = setInterval(() => {
+          step++;
+          const count = Math.min(45, 2 + step * 5);
+          const pct = Math.round((count / 45) * 100);
+          cntEl.textContent = String(count);
+          rateEl.textContent = pct + '%';
+          if (count >= 45) {
+            clearInterval(t);
+            noticeRunning = false;
+          }
+        }, 120);
+      };
+
+      // 3D Orion Constellation Canvas
+      const canvas = document.getElementById('orion-canvas');
+      const ctx = canvas.getContext('2d');
+      let cw = 0, ch = 0, mx = 0.5, my = 0.5;
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cw = canvas.width = window.innerWidth * dpr;
+        ch = canvas.height = window.innerHeight * dpr;
+      }
+      window.addEventListener('resize', resize);
+      window.addEventListener('pointermove', e => {
+        mx = e.clientX / Math.max(1, window.innerWidth);
+        my = e.clientY / Math.max(1, window.innerHeight);
+      });
+      resize();
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const nodes = Array.from({ length: 42 }, (_, i) => ({
+        ang: (i / 42) * Math.PI * 2,
+        rad: 0.22 + (i % 5) * 0.08,
+        speed: 0.0005 + (i % 4) * 0.00025,
+        yOff: ((i % 7) - 3) * 0.06,
+      }));
+      let tick = 0;
+      function renderCanvas() {
+        tick += reduce ? 0 : 1;
+        ctx.clearRect(0, 0, cw, ch);
+        const cx = cw * (0.5 + (mx - 0.5) * 0.04);
+        const cy = ch * (0.48 + (my - 0.5) * 0.04);
+        const pts = nodes.map(n => {
+          const a = n.ang + tick * n.speed + current * 0.35;
+          return {
+            x: cx + Math.cos(a) * cw * n.rad,
+            y: cy + Math.sin(a * 0.9) * ch * (n.rad * 0.72) + n.yOff * ch,
+          };
+        });
+        for (let i = 0; i < pts.length; i++) {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(16,185,129,0.45)' : 'rgba(165,180,252,0.4)';
+          ctx.beginPath();
+          ctx.arc(pts[i].x, pts[i].y, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          const j = (i + 3) % pts.length;
+          ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pts[i].x, pts[i].y);
+          ctx.lineTo(pts[j].x, pts[j].y);
+          ctx.stroke();
+        }
+        if (!reduce) requestAnimationFrame(renderCanvas);
+      }
+      renderCanvas();
+      window.goSlide(0);
+    })();
+  </script>
+</body>
+</html>

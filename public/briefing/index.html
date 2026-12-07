@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PSI V4.1 · 설명회 &amp; 인터랙티브 프레젠테이션 포털</title>
+  <style>
+    :root {
+      --bg: #060b16;
+      --surface: rgba(15, 23, 42, 0.72);
+      --border: rgba(148, 163, 184, 0.18);
+      --emerald: #10b981;
+      --teal: #14b8a6;
+      --indigo: #6366f1;
+      --gold: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: radial-gradient(circle at 18% 12%, rgba(16,185,129,0.16), transparent 40%),
+                  radial-gradient(circle at 82% 18%, rgba(99,102,241,0.18), transparent 42%),
+                  var(--bg);
+      color: var(--text);
+      font-family: 'Pretendard Variable', 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+    canvas#portal-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 40px 24px 64px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 40px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(16,185,129,0.28), rgba(99,102,241,0.3));
+      border: 1px solid rgba(16,185,129,0.45);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 18px;
+      color: #6ee7b7;
+      box-shadow: 0 0 24px rgba(16,185,129,0.22);
+    }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .pill-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.78);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      backdrop-filter: blur(14px);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s;
+    }
+    .pill-link:hover { transform: translateY(-2px); border-color: rgba(16,185,129,0.65); }
+
+    .hero {
+      text-align: center;
+      max-width: 820px;
+      margin: 0 auto 44px;
+      animation: riseIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(16,185,129,0.35);
+      background: rgba(16,185,129,0.12);
+      color: #6ee7b7;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      margin: 18px 0 14px;
+      font-size: clamp(30px, 4.4vw, 48px);
+      font-weight: 900;
+      line-height: 1.18;
+      letter-spacing: -0.03em;
+      background: linear-gradient(120deg, #ffffff 15%, #a7f3d0 65%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+
+    .tracks {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+    @media (max-width: 900px) {
+      .tracks { grid-template-columns: 1fr; }
+    }
+    .card {
+      position: relative;
+      border-radius: 26px;
+      padding: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(22px);
+      overflow: hidden;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.35s, box-shadow 0.35s;
+      animation: riseIn 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .card:nth-child(2) { animation-delay: 0.1s; }
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(480px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.09), transparent 55%);
+      pointer-events: none;
+    }
+    .card:hover {
+      transform: translateY(-6px);
+      border-color: rgba(255,255,255,0.28);
+      box-shadow: 0 28px 60px rgba(0, 0, 0, 0.45);
+    }
+    .card-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .badge-exec { background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4); }
+    .badge-field { background: rgba(99,102,241,0.18); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.45); }
+    .card h2 {
+      margin: 16px 0 8px;
+      font-size: 25px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .card-desc {
+      margin: 0 0 18px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+    .thumb {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #020617;
+      margin-bottom: 18px;
+      aspect-ratio: 16 / 10;
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .card:hover .thumb img { transform: scale(1.03); }
+    .highlights {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 22px;
+      display: grid;
+      gap: 8px;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+    .highlights li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 800;
+      text-decoration: none;
+      transition: transform 0.2s, filter 0.2s;
+    }
+    .btn-exec { background: linear-gradient(135deg, #10b981, #059669); color: #022c22; flex: 1 1 200px; }
+    .btn-field { background: linear-gradient(135deg, #6366f1, #14b8a6); color: #ffffff; flex: 1 1 200px; }
+    .btn-secondary {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.16);
+      color: #f8fafc;
+      flex: 0 1 auto;
+    }
+    .btn-primary:hover, .btn-secondary:hover { transform: translateY(-2px); filter: brightness(1.06); }
+
+    .footer-note {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+    .kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(148,163,184,0.35);
+      background: rgba(15,23,42,0.9);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    @keyframes riseIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="portal-bg" aria-hidden="true"></canvas>
+  <main class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">Ψ</div>
+        <div>
+          <div class="brand-title">PSI V4.1 · Proactive Safety Intelligence</div>
+          <div class="brand-sub">경영진 · 현장 실무진 투트랙 설명회 &amp; 인터랙티브 웹 프레젠테이션</div>
+        </div>
+      </div>
+      <a class="pill-link" href="/">← 실제 PSI 운영 포털로 돌아가기</a>
+    </header>
+
+    <section class="hero">
+      <span class="hero-kicker">Interactive Web Deck + PowerPoint (.pptx)</span>
+      <h1>모션그래픽으로 한눈에 보는<br />PSI 안전보건 플랫폼 설명회</h1>
+      <p>
+        정적인 슬라이드를 넘어 발표 현장에서 직접 클릭하고 시연할 수 있는 <strong>웹 프레젠테이션(Web Deck)</strong>과
+        임원 보고·사내 배포용 <strong>PowerPoint(.pptx)</strong> 두 가지를 대상별로 완전히 분리해 제공합니다.
+      </p>
+    </section>
+
+    <section class="tracks" aria-label="설명회 트랙 선택">
+      <article class="card" data-spotlight>
+        <span class="card-badge badge-exec">🏛️ TRACK A · 경영진 · 대표이사 · CSO</span>
+        <h2>경영진용 설명회 발표덱</h2>
+        <p class="card-desc">
+          중대재해처벌법 제4조 9대 확보의무 1분 결재, SHA-256 해시 봉인, ERP 2단계 도입 전략과 추가 AI·음성 비용 0원 구조를 경영진 시선으로 브리핑합니다.
+        </p>
+        <div class="thumb">
+          <img src="/briefing/assets/sapa-center.png" data-local="assets/sapa-center.png" alt="경영진용 안전보건 이행체계 화면" />
+        </div>
+        <ul class="highlights">
+          <li><span>✨</span><span><strong>라이브 시연 1:</strong> 9대 확보의무 신호등 셀 클릭 → 대표이사 1분 SHA-256 봉인 체험</span></li>
+          <li><span>✨</span><span><strong>라이브 시연 2:</strong> Stage 1(ERP 공존) ↔ Stage 2(PSI 단독결재) 아키텍처 전환</span></li>
+          <li><span>✨</span><span><strong>라이브 시연 3:</strong> 긴급 공지 송출 → 12개국어 QR 열람률 &amp; 법정 ZIP 증빙 확인</span></li>
+        </ul>
+        <div class="actions">
+          <a class="btn-primary btn-exec" href="/briefing/executive" data-local="executive/index.html">🎬 경영진 웹 프레젠테이션 시작 →</a>
+          <a class="btn-secondary" href="/briefing/downloads/PSI_Executive_Briefing_V4.1.pptx" data-local="downloads/PSI_Executive_Briefing_V4.1.pptx" download>📥 PPTX 다운로드</a>
+        </div>
+      </article>
+
+      <article class="card" data-spotlight>
+        <span class="card-badge badge-field">🦺 TRACK B · 현장소장 · 안전관리자 · 실무진</span>
+        <h2>현장 실무진용 설명회 발표덱</h2>
+        <p class="card-desc">
+          12개국어 TBM 무료 자연음성 방송, 수기 위험성평가 OCR 자동 해독, A4/PPTX·QR 서명, 사진 전·후 드래그 비교까지 실무 절감 효과를 즉시 시연합니다.
+        </p>
+        <div class="thumb">
+          <img src="/briefing/assets/tbm-console.png" data-local="assets/tbm-console.png" alt="현장 실무진용 TBM 12개국어 콘솔 화면" />
+        </div>
+        <ul class="highlights">
+          <li><span>✨</span><span><strong>라이브 시연 1:</strong> 12개국어 TBM 릴레이 · 실제 브라우저 음성 듣기 + 2단 자막 전환</span></li>
+          <li><span>✨</span><span><strong>라이브 시연 2:</strong> 현장 조치 전·후 사진 직접 드래그 비교 슬라이더 체험</span></li>
+          <li><span>✨</span><span><strong>실전 치트시트:</strong> Edge 세팅, 단축키(Space·←→·B·ESC), CSV 드로어 &amp; 본사 자동연계표</span></li>
+        </ul>
+        <div class="actions">
+          <a class="btn-primary btn-field" href="/briefing/field" data-local="field/index.html">🎬 실무진 웹 프레젠테이션 시작 →</a>
+          <a class="btn-secondary" href="/briefing/downloads/PSI_Field_Briefing_V4.1.pptx" data-local="downloads/PSI_Field_Briefing_V4.1.pptx" download>📥 PPTX 다운로드</a>
+        </div>
+      </article>
+    </section>
+
+    <p class="footer-note">
+      발표 단축키: <span class="kbd">←</span> <span class="kbd">→</span> <span class="kbd">Space</span> 슬라이드 이동 ·
+      <span class="kbd">G</span> 전체 슬라이드 보기 · <span class="kbd">N</span> 발표자 대본 ·
+      <span class="kbd">F</span> 전체화면 · <span class="kbd">P</span> PDF 인쇄
+    </p>
+  </main>
+
+  <script>
+    (function () {
+      const isFile = window.location.protocol === 'file:';
+      if (isFile) {
+        document.querySelectorAll('[data-local]').forEach(el => {
+          const localVal = el.getAttribute('data-local');
+          if (!localVal) return;
+          if (el.tagName === 'IMG') el.setAttribute('src', localVal);
+          else el.setAttribute('href', localVal);
+        });
+      }
+      document.querySelectorAll('[data-spotlight]').forEach(card => {
+        card.addEventListener('pointermove', e => {
+          const r = card.getBoundingClientRect();
+          card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+          card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+        });
+      });
+
+      const canvas = document.getElementById('portal-bg');
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0;
+      const pts = Array.from({ length: 48 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.00025,
+        vy: (Math.random() - 0.5) * 0.00025,
+        r: 1.2 + Math.random() * 2.2,
+      }));
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = canvas.width = window.innerWidth * dpr;
+        h = canvas.height = window.innerHeight * dpr;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function frame() {
+        ctx.clearRect(0, 0, w, h);
+        for (const p of pts) {
+          if (!reduce) {
+            p.x = (p.x + p.vx + 1) % 1;
+            p.y = (p.y + p.vy + 1) % 1;
+          }
+        }
+        ctx.lineWidth = 1;
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const ax = a.x * w, ay = a.y * h;
+          ctx.fillStyle = 'rgba(110, 231, 183, 0.45)';
+          ctx.beginPath();
+          ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
+          ctx.fill();
+          for (let j = i + 1; j < pts.length; j++) {
+            const b = pts[j];
+            const bx = b.x * w, by = b.y * h;
+            const d = Math.hypot(ax - bx, ay - by);
+            if (d < w * 0.11) {
+              ctx.strokeStyle = `rgba(99, 102, 241, ${(1 - d / (w * 0.11)) * 0.16})`;
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(bx, by);
+              ctx.stroke();
+            }
+          }
+        }
+        if (!reduce) requestAnimationFrame(frame);
+      }
+      frame();
+    })();
+  </script>
+</body>
+</html>

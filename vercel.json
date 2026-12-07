@@ -37,6 +37,30 @@
       "destination": "/product/index.html"
     },
     {
+      "source": "/briefing",
+      "destination": "/briefing/index.html"
+    },
+    {
+      "source": "/briefing/",
+      "destination": "/briefing/index.html"
+    },
+    {
+      "source": "/briefing/executive",
+      "destination": "/briefing/executive/index.html"
+    },
+    {
+      "source": "/briefing/executive/",
+      "destination": "/briefing/executive/index.html"
+    },
+    {
+      "source": "/briefing/field",
+      "destination": "/briefing/field/index.html"
+    },
+    {
+      "source": "/briefing/field/",
+      "destination": "/briefing/field/index.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
