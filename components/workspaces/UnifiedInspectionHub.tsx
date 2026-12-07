@@ -91,18 +91,10 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
 
     return (
         <div className="psi-glass-hub" data-psi-hub="unified-inspection">
-            <header className="psi-glass-hub-bar no-print">
+            <header className="psi-glass-hub-bar is-compact-home-bar no-print">
                 <div className="psi-glass-hub-title">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="psi-glass-hub-kicker">현장 핵심 · 사진·지적·개선관제 일원화</span>
-                        <span className="psi-storage-scope-pill">로컬 대장 + 서버 사진조치 SLA</span>
-                    </div>
-                    <div>
-                        <h1 className="psi-glass-hub-heading">사진점검 · 지적조치 통합 허브</h1>
-                        <p className="psi-glass-hub-desc">
-                            현장 사진점검에서 발행한 조치, 본사·전현장 사진조치 SLA 관제, 원청·외부·자체 지적 대장을 단일 허브에서 일원화합니다.
-                        </p>
-                    </div>
+                    <h1 className="psi-glass-hub-heading">사진점검 · 지적조치</h1>
+                    <span className="psi-storage-scope-pill hidden 2xl:inline-flex">사진·지적·이행 통합 관제</span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -145,7 +137,7 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                         onClick={() => onNavigateToPage('sapa-defense-center')}
                         className="psi-glass-pill-link"
                     >
-                        🛡️ 이행체계 증빙 연계 →
+                        🛡️ 증빙 연계 →
                     </button>
                 </div>
             </header>
@@ -237,16 +229,6 @@ export const UnifiedInspectionHub: React.FC<UnifiedInspectionHubProps> = ({
                                 />
                             ) : (
                                 <section className="psi-glass-hq-register-shell" aria-label="본사 · 전현장 사진조치 SLA 관제">
-                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="rounded-full bg-teal-600/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-teal-800 dark:bg-teal-500/20 dark:text-teal-200">
-                                                HQ · Multi-Site Photo Action SLA
-                                            </span>
-                                            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
-                                                전현장 사진점검 미결 조치 · 기한 초과 · 재점검 대기 통합 관제
-                                            </h2>
-                                        </div>
-                                    </div>
                                     <InspectorGlobalActionRegister
                                         defaultOpen={true}
                                         blocked={false}

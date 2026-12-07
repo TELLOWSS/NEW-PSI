@@ -1053,7 +1053,7 @@ html.dark .psi-issues-subtab.is-active {
     box-shadow: var(--psi-glass-shadow);
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub {
+.psi-workspace.si-refresh.si-embedded-in-hub {
     padding-top: 0;
     padding-left: 0;
     padding-right: 0;
@@ -1067,7 +1067,7 @@ html.dark .psi-issues-subtab.is-active {
     justify-content: space-between;
     gap: 8px 12px;
     padding: 6px 12px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     border-radius: 12px;
     background: var(--psi-glass-g2-grad);
     border: 1px solid var(--psi-glass-rim-bottom);
@@ -1079,12 +1079,20 @@ html.dark .psi-issues-subtab.is-active {
 .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero .si-eyebrow,
 .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero .si-refresh-lead,
 .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero-points,
-.si-workspace.si-refresh.si-embedded-in-hub .si-hub-tabs {
+.si-workspace.si-refresh.si-embedded-in-hub .si-hub-tabs,
+.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-paths,
+.si-workspace.si-refresh.si-embedded-in-hub .si-novice-steps,
+.si-workspace.si-refresh.si-embedded-in-hub .si-product-entry,
+.si-workspace.si-refresh.si-embedded-in-hub .si-discovery-start,
+.si-workspace.si-refresh.si-embedded-in-hub .si-novice-analysis-status,
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo::after,
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo .si-scene {
     display: none !important;
 }
 
 .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero h1 {
-    font-size: clamp(15px, 1.4vw, 18px);
+    font-size: 14px;
+    font-weight: 820;
     color: var(--psi-text);
     margin: 0;
     letter-spacing: -0.02em;
@@ -1102,11 +1110,12 @@ html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero h1 {
 
 .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero .si-inspector-return-nav .si-btn {
     width: auto;
-    min-height: 34px;
-    padding: 5px 12px;
+    min-height: 32px;
+    padding: 4px 10px;
     font-size: 12px;
+    border-radius: 9px;
     border-color: var(--psi-glass-rim-bottom);
-    background: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.78);
     color: var(--psi-text);
 }
 
@@ -1115,56 +1124,202 @@ html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-refresh-hero .si-inspe
     color: #e2e8f0;
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-paths {
+/* Modern 2026 Light Frosted Glass Dropzone + Compact Right Context inside Hub */
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo:not([data-photo-ready="true"]) {
+    background: linear-gradient(155deg, rgba(17, 111, 104, 0.07), rgba(15, 39, 68, 0.03)) !important;
+    border: 1.5px dashed rgba(17, 111, 104, 0.38) !important;
+    border-radius: 16px;
+    color: #0f2744 !important;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo:not([data-photo-ready="true"]) {
+    background: linear-gradient(155deg, rgba(20, 184, 166, 0.14), rgba(15, 23, 42, 0.65)) !important;
+    border-color: rgba(94, 234, 212, 0.38) !important;
+    color: #f8fafc !important;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-capture-label {
+    background: rgba(17, 111, 104, 0.12);
+    color: #0d665f;
+    border-color: rgba(17, 111, 104, 0.28);
+    font-size: 11px;
+    padding: 4px 10px;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-capture-label {
+    background: rgba(45, 212, 191, 0.18);
+    color: #99f6e4;
+    border-color: rgba(45, 212, 191, 0.35);
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-camera-mark {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: rgba(17, 111, 104, 0.12);
+    border-color: rgba(17, 111, 104, 0.30);
+    color: #0d665f;
+    box-shadow: none;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-quick-camera-mark {
+    background: rgba(45, 212, 191, 0.16);
+    border-color: rgba(45, 212, 191, 0.35);
+    color: #5eead4;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo h2 {
+    color: #0f2744 !important;
+    font-size: 19px !important;
+    margin: 6px 0 2px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo p {
+    color: #475569 !important;
+    font-size: 12.5px !important;
+    margin: 0 0 8px;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo h2 {
+    color: #f8fafc !important;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo p {
+    color: #cbd5e1 !important;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-buttons {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
-    margin-bottom: 8px;
+    width: 100%;
+    max-width: 390px;
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-path {
-    flex: 1 1 260px;
-    padding: 5px 10px;
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-buttons .si-novice-main-camera {
+    flex: 1 1 170px;
+    background: #0e776a !important;
+    border-color: #0e776a !important;
+    color: #ffffff !important;
+    min-height: 42px;
+    box-shadow: 0 6px 16px rgba(14, 119, 106, 0.22);
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-buttons .si-novice-photo-choice {
+    flex: 1 1 160px;
+    background: #ffffff !important;
+    color: #0f2744 !important;
+    border: 1px solid #cbd5e1 !important;
+    min-height: 42px;
+}
+
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-quick-buttons .si-novice-photo-choice {
+    background: rgba(15, 23, 42, 0.85) !important;
+    color: #e2e8f0 !important;
+    border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-inspection-mode {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
     border-radius: 12px;
-    min-height: 0;
+    background: rgba(241, 245, 249, 0.85);
+    border: 1px solid rgba(203, 213, 225, 0.8);
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-path-index {
-    width: 30px;
-    height: 30px;
+html.dark .si-workspace.si-refresh.si-embedded-in-hub .si-inspection-mode {
+    background: rgba(15, 23, 42, 0.72);
+    border-color: rgba(148, 163, 184, 0.24);
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-inspection-mode .si-btn {
+    width: auto;
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 4px 12px;
     font-size: 12px;
-    border-radius: 9px;
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-path p {
-    display: none;
+.si-workspace.si-refresh.si-embedded-in-hub .si-inspection-mode span {
+    font-size: 11.5px;
+    line-height: 1.35;
 }
 
-.si-workspace.si-refresh.si-embedded-in-hub .si-refresh-path .si-btn {
+.si-workspace.si-refresh.si-embedded-in-hub .si-site-context-bar {
+    padding: 8px 10px;
+    border-radius: 12px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-site-context-grid input {
     min-height: 36px;
-    padding: 6px 12px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-consent {
+    padding: 8px 10px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    border-radius: 12px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-start {
+    min-height: 44px;
+    font-size: 13.5px;
+    border-radius: 12px;
+}
+
+.si-workspace.si-refresh.si-embedded-in-hub .si-quick-text {
+    min-height: 36px;
     font-size: 12px;
+    padding: 6px 12px;
 }
 
 @media (min-width: 1024px) {
     .si-workspace.si-refresh.si-embedded-in-hub .si-quick-input {
         display: grid;
-        grid-template-columns: minmax(320px, 42%) minmax(0, 1fr);
+        grid-template-columns: minmax(340px, 44%) minmax(0, 1fr);
         gap: 14px;
         align-items: start;
-        padding: 12px 14px;
+        padding: 14px;
         border-radius: 18px;
+        background: var(--psi-glass-g2-grad);
+        border: 1px solid var(--psi-glass-rim-bottom);
+        box-shadow: var(--psi-glass-shadow-sm);
     }
 
     .si-workspace.si-refresh.si-embedded-in-hub .si-quick-photo {
-        min-height: 260px;
-        padding: 18px 14px;
+        min-height: 310px;
+        justify-content: center;
+        padding: 20px 16px;
     }
 
     .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context {
-        padding: 12px 14px;
-        gap: 8px;
+        display: flex;
+        flex-direction: column;
+        padding: 2px 2px;
+        gap: 7px;
     }
+
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > * {
+        order: 10;
+        margin-top: 0;
+        margin-bottom: 0;
+    }
+
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-inspection-mode { order: 1; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-site-context-bar { order: 2; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-one-photo-guide { order: 3; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-quick-consent { order: 4; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-one-photo-action { order: 5; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-quick-start { order: 6; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > .si-novice-manual { order: 7; }
+    .si-workspace.si-refresh.si-embedded-in-hub .si-quick-context > #si-start-guide { order: 8; }
 
     .psi-app-shell .si-workspace.si-refresh:not(.si-embedded-in-hub) {
         max-width: 1520px;

@@ -16,6 +16,13 @@
   .si-global-register-scope{padding:8px 12px;gap:6px}
   .si-global-register-scope-grid input,.si-global-register-scope-grid select{min-height:36px;padding:5px 8px;font-size:12.5px}
   .si-global-register-scope-footer .si-btn{min-height:34px;padding:4px 10px;font-size:12px}
+  .psi-glass-hq-register-shell .si-global-register{margin:0;border:0;background:transparent;border-radius:0}
+  .psi-glass-hq-register-shell .si-global-register>summary{display:none}
+  .psi-glass-hq-register-shell .si-global-register-body{padding:0;gap:8px}
+  .psi-glass-hq-register-shell .si-global-register-toolbar .si-btn{min-height:34px;padding:5px 12px;font-size:12px}
+  .psi-glass-hq-register-shell .si-global-register-controls input,.psi-glass-hq-register-shell .si-global-register-controls select{min-height:34px;padding:4px 8px}
+  .psi-glass-hq-register-shell .si-global-register-scope{padding:6px 10px;gap:6px}
+  .psi-glass-hq-register-shell .si-global-register-scope-grid input,.psi-glass-hq-register-shell .si-global-register-scope-grid select{min-height:34px;padding:4px 8px}
 }
 .si-global-register-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr);gap:10px}
 .si-global-register-controls label{display:grid;gap:5px;font-size:12px;font-weight:700}

@@ -533,6 +533,7 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
             </div>
            </div><nav className="si-inspector-return-nav" aria-label="점검 화면 이동">
             {(local||photo||reference)&&<button type="button" className="si-btn" disabled={busy||storageBusy} onClick={()=>{setEditInput(true);setHintOpen(true);document.getElementById('si-quick-input')?.scrollIntoView({behavior:'smooth',block:'start'});}}>← 이전 단계</button>}
+            {embeddedInHub&&<button type="button" className="si-btn" disabled={busy||storageBusy} onClick={()=>{const section=document.getElementById('si-local-inspection') as HTMLDetailsElement|null;if(section){section.open=true;requestAnimationFrame(()=>section.scrollIntoView({behavior:'smooth',block:'start'}));}}}>오프라인 기기 점검 ↓</button>}
             <button type="button" className="si-btn" disabled={busy||storageBusy} onClick={()=>{if((unsavedPhoto||actionDraftDirty)&&!window.confirm('저장하지 않은 사진·설명·검토·조치 입력이 사라질 수 있습니다. 첫 화면으로 돌아갈까요?'))return;startNew(true);}}>⌂ 첫 화면</button>
             <button type="button" className="si-btn" disabled={busy||storageBusy} onClick={()=>{if(!unsavedPhoto&&!actionDraftDirty||window.confirm('상세 관리로 이동합니다. 저장 전 사진·설명·검토·작성 중인 조치는 이 화면을 닫으면 사라집니다. 이동할까요?'))onAdvanced();}}>저장 기록 · 상세 관리</button>
           </nav></header>
@@ -682,13 +683,13 @@ export default function InspectorQuickWorkspace({onAdvanced,initialEntry,onUnsav
             <p className="si-caption">정기·컨설팅점검은 담당자에게 기한을 지정하여 개선을 요청하고 개선사진 접수 뒤 현장 재점검으로 완료를 확인합니다. 기한이 남아 있어도 급박한 위험의 통제 필요성은 우선 검토합니다. 점검 유형으로 법적 위험 판단을 자동 결정하지 않습니다.</p>
             {item&&<p className="si-caption">현재 저장 유형: {inspectionKindText(item.document.inspectionKind)} · 선택 변경은 서버에 저장됩니다.</p>}
          </details>
-        <Suspense fallback={<p role="status" className="si-caption">통합 조치대장 기능 준비 중…</p>}><InspectorGlobalActionRegister
+        {!embeddedInHub&&<Suspense fallback={<p role="status" className="si-caption">통합 조치대장 기능 준비 중…</p>}><InspectorGlobalActionRegister
             blocked={busy||storageBusy||unsavedPhoto||actionDraftDirty||!!local||!!photo}
             onOpenAction={(inspectionId,actionId)=>{
                 if(busy||storageBusy||unsavedPhoto||actionDraftDirty||local||photo){setError('작성 중인 사진·조치·재점검 내용을 먼저 저장하거나 정리해 주세요. 미저장 입력은 버리지 않습니다.');return;}
                 loadSaved(inspectionId,'actions',undefined,actionId);
             }}
-        /></Suspense>
+        /></Suspense>}
         {!report&&!deletedResumeId&&(!item||!!local||!!photo)&&(!reference||!!local||!!photo)&&<InspectorNoviceSteps step={activeNoviceStep}/>}
         {!item&&!local&&!deletedResumeId&&<a className="si-product-entry" href="/product">처음이라면 결과 미리보기 · 현장 도입 안내 <span aria-hidden="true">↗</span></a>}
         {!reference&&<details className="si-quick-topics"><summary>사진 없이 관련 기준 찾아보기</summary><p>사진이 없어도 필요한 기준을 바로 볼 수 있습니다.</p><div>{LEGAL_CARDS.filter(card=>card.sourceReview?.status!=='withdrawn').map(card=><button className="si-btn" key={card.id} disabled={busy} onClick={()=>{const text=card.keywords[0];if(note.trim()&&note!==text&&note!==lookupPreset&&!window.confirm('입력한 설명을 선택한 기준의 검색어로 바꿀까요? 취소하면 입력을 유지합니다.'))return;setLookupPreset(text);setNote(text);setResultNote(text);setEditInput(false);setSelectedFinding(0);setResultKey(k=>k+1);setAnalyzedResult(false);setReference(legalForText(text));setReport(null);}}>{card.title}</button>)}</div></details>}

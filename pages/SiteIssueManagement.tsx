@@ -505,24 +505,24 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             )}
 
             {/* 슬림 1행 4-KPI 스트립 */}
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <div className="rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 flex items-center justify-between shadow-sm dark:border-slate-700 dark:bg-slate-900/75">
                     <span className="text-xs font-bold text-slate-600 dark:text-slate-300">로컬 지적 처리율</span>
-                    <strong className="text-lg font-black text-slate-900 dark:text-white">
+                    <strong className="text-base font-black text-slate-900 dark:text-white">
                         {issues.length > 0 ? Math.round((issueSummary.completedCount / issues.length) * 100) : 0}%
                     </strong>
                 </div>
-                <div className="rounded-xl border border-orange-200/80 bg-orange-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-orange-900/40 dark:bg-orange-950/30">
+                <div className="rounded-xl border border-orange-200/80 bg-orange-50/75 px-3 py-2 flex items-center justify-between shadow-sm dark:border-orange-900/40 dark:bg-orange-950/30">
                     <span className="text-xs font-bold text-orange-700 dark:text-orange-300">미검토 (검토 필요)</span>
-                    <strong className="text-lg font-black text-orange-800 dark:text-orange-200">{issueSummary.pendingCount}건</strong>
+                    <strong className="text-base font-black text-orange-800 dark:text-orange-200">{issueSummary.pendingCount}건</strong>
                 </div>
-                <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-amber-900/40 dark:bg-amber-950/30">
+                <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 px-3 py-2 flex items-center justify-between shadow-sm dark:border-amber-900/40 dark:bg-amber-950/30">
                     <span className="text-xs font-bold text-amber-700 dark:text-amber-300">처리중 (조치 진행)</span>
-                    <strong className="text-lg font-black text-amber-800 dark:text-amber-200">{issueSummary.inProgressCount}건</strong>
+                    <strong className="text-base font-black text-amber-800 dark:text-amber-200">{issueSummary.inProgressCount}건</strong>
                 </div>
-                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/75 px-3.5 py-2.5 flex items-center justify-between shadow-sm dark:border-emerald-900/40 dark:bg-emerald-950/30">
+                <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/75 px-3 py-2 flex items-center justify-between shadow-sm dark:border-emerald-900/40 dark:bg-emerald-950/30">
                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">완료 (처리 완료)</span>
-                    <strong className="text-lg font-black text-emerald-800 dark:text-emerald-200">{issueSummary.completedCount}건</strong>
+                    <strong className="text-base font-black text-emerald-800 dark:text-emerald-200">{issueSummary.completedCount}건</strong>
                 </div>
             </div>
 
@@ -535,25 +535,20 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             {/* PC 2열 글래스모피즘 워크벤치 (좌: 통합 대장 필터·목록 / 우: 빠른 등록·AI 추출 패널) */}
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.25fr)_380px] 2xl:grid-cols-[minmax(0,1.3fr)_410px] gap-4 items-start">
                 {/* 좌: 통합 대장 헤더 · 필터 · 목록 */}
-                <div ref={issueListSectionRef} className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 sm:p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 space-y-3.5">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg">
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-indigo-600 dark:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                <div ref={issueListSectionRef} className="rounded-2xl border border-slate-200/90 bg-white/95 p-4 sm:p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 space-y-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white whitespace-nowrap">통합 지적 · 개선조치 대장</h2>
+                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap">
+                                    총 {filteredIssues.length}건
+                                </span>
                             </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">통합 지적 · 개선조치 대장</h2>
-                                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                        총 {filteredIssues.length}건
-                                    </span>
-                                </div>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.
-                                </p>
-                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                자체 순회, 원청·발주처, 외부감찰(고용노동부 등), 사진점검 연계 지적사항을 단일 대장에서 일괄 추적·개선합니다.
+                            </p>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                             <button onClick={() => setFilter('all')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>전체</button>
                             <button onClick={() => setFilter('pending')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'pending' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionNeeded}</button>
                             <button onClick={() => setFilter('completed')} className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${filter === 'completed' ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}>{BRAND_STATUS_LABELS.actionCompleted}</button>
@@ -801,29 +796,26 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                 </div>
 
                 {/* 우: PC 전용 Sticky 빠른 지적사항 등록 · AI 공문 추출 패널 */}
-                <aside className="hidden xl:block xl:sticky xl:top-4 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-sm backdrop-blur space-y-3 dark:border-slate-800 dark:bg-slate-900/90" aria-label="빠른 지적사항 등록 및 AI 공문 추출">
+                <aside className="hidden xl:block xl:sticky xl:top-4 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-sm backdrop-blur space-y-1.5 dark:border-slate-800 dark:bg-slate-900/90" aria-label="빠른 지적사항 등록 및 AI 공문 추출">
                     <div className="flex items-center justify-between gap-2">
-                        <div>
-                            <h3 className="text-sm font-black text-slate-900 dark:text-white">빠른 지적사항 등록 · AI 공문 추출</h3>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">공문·사진 자동 추출 또는 수기 즉시 등록</p>
-                        </div>
+                        <h3 className="text-xs font-black text-slate-900 dark:text-white">빠른 지적사항 등록 · AI 공문 추출</h3>
                     </div>
 
                     <button
                         type="button"
                         onClick={() => externalIssueInputRef.current?.click()}
-                        className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors"
+                        className="w-full py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition-colors"
                     >
                         🤖 외부 지적사항 공문·사진 AI 자동 등록
                     </button>
 
-                    <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">지적 출처</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">지적 출처</label>
                             <select
                                 value={newIssue.source || 'general-contractor'}
                                 onChange={e => setNewIssue({ ...newIssue, source: e.target.value as UnifiedIssueSource })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             >
                                 <option value="general-contractor">원청·발주처 지적</option>
                                 <option value="external">외부감찰 (노동부·감독)</option>
@@ -832,11 +824,11 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                             </select>
                         </div>
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">위험 등급</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">위험 등급</label>
                             <select
                                 value={newIssue.riskLevel || 'Medium'}
                                 onChange={e => setNewIssue({ ...newIssue, riskLevel: e.target.value as Issue['riskLevel'] })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             >
                                 <option value="High">높음 (High)</option>
                                 <option value="Medium">보통 (Medium)</option>
@@ -845,44 +837,44 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">발견 일자</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">발견 일자</label>
                             <input
                                 type="date"
                                 value={newIssue.date}
                                 onChange={e => setNewIssue({ ...newIssue, date: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
                         </div>
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">개선 기한</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">개선 기한</label>
                             <input
                                 type="date"
                                 value={newIssue.dueDate || ''}
                                 onChange={e => setNewIssue({ ...newIssue, dueDate: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">위치 (구역/층)</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">위치 (구역/층)</label>
                             <input
                                 type="text"
                                 placeholder="예: 103동 5층 슬라브"
                                 value={newIssue.location || ''}
                                 onChange={e => setNewIssue({ ...newIssue, location: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
                         </div>
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">유형</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">유형</label>
                             <select
                                 value={newIssue.type}
                                 onChange={e => setNewIssue({ ...newIssue, type: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             >
                                 <option value="추락 위험">추락 위험</option>
                                 <option value="낙하물 위험">낙하물 위험</option>
@@ -895,50 +887,50 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                     </div>
 
                     <div>
-                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">지적 내용</label>
+                        <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">지적 내용</label>
                         <textarea
                             rows={2}
                             placeholder="현장에서 확인한 위험 요인을 입력하세요"
                             value={newIssue.description || ''}
                             onChange={e => setNewIssue({ ...newIssue, description: e.target.value })}
-                            className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"
+                            className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none"
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">조치 요구 사항</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">조치 요구 사항</label>
                             <input
                                 type="text"
                                 placeholder="예: 즉시 난간 설치"
                                 value={newIssue.actionRequired || ''}
                                 onChange={e => setNewIssue({ ...newIssue, actionRequired: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
                         </div>
                         <div>
-                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">담당자</label>
+                            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-0.5">담당자</label>
                             <input
                                 type="text"
                                 placeholder="담당자 이름"
                                 value={newIssue.responsiblePerson || ''}
                                 onChange={e => setNewIssue({ ...newIssue, responsiblePerson: e.target.value })}
-                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                className="w-full text-xs border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 dark:text-white rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
                         <button
                             type="button"
                             onClick={() => issueImageInputRef.current?.click()}
-                            className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
+                            className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
                         >
                             📷 사진 첨부
                         </button>
                         {newIssue.image && (
                             <div className="flex items-center gap-2">
-                                <img src={`data:image/jpeg;base64,${newIssue.image}`} alt="첨부 미리보기" className="w-8 h-8 object-cover rounded border border-slate-200 dark:border-slate-700" />
+                                <img src={`data:image/jpeg;base64,${newIssue.image}`} alt="첨부 미리보기" className="w-7 h-7 object-cover rounded border border-slate-200 dark:border-slate-700" />
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -956,7 +948,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                     <button
                         type="button"
                         onClick={handleAddIssue}
-                        className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition-colors"
+                        className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition-colors"
                     >
                         + 통합 대장에 즉시 등록
                     </button>

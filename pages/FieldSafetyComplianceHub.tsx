@@ -457,8 +457,8 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
         <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)] 2xl:grid-cols-[minmax(0,1.3fr)_400px] xl:gap-5 xl:items-start">
             <div className="space-y-4">
                 {/* 공종 선택 */}
-                <div className={`${PANEL_CLASS} p-4 sm:p-5`}>
-                    <div className="mb-4 flex flex-col gap-1">
+                <div className={`${PANEL_CLASS} p-3.5 sm:p-4`}>
+                    <div className="mb-2.5 flex flex-col gap-0.5">
                         <h3 className={SECTION_TITLE_CLASS}>⑴ 점검 기본 정보</h3>
                         <p className={SECTION_SUBTEXT_CLASS}>공종, 팀, 점검 정보를 먼저 정리한 뒤 체크리스트를 시작합니다.</p>
                     </div>
@@ -2093,19 +2093,7 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
                 </>
             )}
 
-            {embeddedInHub ? (
-                <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
-                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
-                        이행 판단 요약 · 기록 저장 기준 펼치기 ({hubSummaryCards.length}개 기준)
-                    </summary>
-                    <div className="mt-3 space-y-3">
-                        <InterpretationCardGrid
-                            items={hubSummaryCards}
-                            cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
-                        />
-                    </div>
-                </details>
-            ) : (
+            {!embeddedInHub && (
                 <InterpretationCardGrid
                     items={hubSummaryCards}
                     cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
@@ -2178,6 +2166,20 @@ const FieldSafetyComplianceHub: React.FC<FieldSafetyComplianceHubProps> = ({ wor
                 {activeTab === 'behavior' && <BehaviorCoachingTab assessmentMonth={assessmentMonth} workers={workerOptions} />}
                 {activeTab === 'review' && <ReviewTab assessmentMonth={assessmentMonth} workers={workerOptions} workerRecords={workerRecords} onOpenUnifiedIssues={onOpenUnifiedIssues} />}
             </div>
+
+            {embeddedInHub && (
+                <details className="rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900/75">
+                    <summary className="cursor-pointer text-xs font-black text-slate-700 dark:text-slate-200 select-none">
+                        이행 판단 요약 · 기록 저장 기준 펼치기 ({hubSummaryCards.length}개 기준)
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                        <InterpretationCardGrid
+                            items={hubSummaryCards}
+                            cardClassName="rounded-2xl border p-4 shadow-sm shadow-slate-100"
+                        />
+                    </div>
+                </details>
+            )}
         </div>
     );
 };
