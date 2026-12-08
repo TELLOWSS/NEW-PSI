@@ -828,26 +828,50 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   preserveAspectRatio="none"
                   aria-hidden="true"
                 >
-                  {/* Target 1: Top-Right Photo Queue Leader Line */}
+                  <defs>
+                    <linearGradient id="aetherGradCyan" gradientUnits="userSpaceOnUse" x1="575" y1="400" x2="728" y2="235">
+                      <stop offset="0%" stopColor="#5be2fa" stopOpacity="0.88" />
+                      <stop offset="100%" stopColor="#5be2fa" stopOpacity="0.18" />
+                    </linearGradient>
+                    <linearGradient id="aetherGradGold" gradientUnits="userSpaceOnUse" x1="425" y1="535" x2="272" y2="615">
+                      <stop offset="0%" stopColor="#f4c16d" stopOpacity="0.88" />
+                      <stop offset="100%" stopColor="#f4c16d" stopOpacity="0.18" />
+                    </linearGradient>
+                    <linearGradient id="aetherGradAlert" gradientUnits="userSpaceOnUse" x1="575" y1="543" x2="728" y2="635">
+                      <stop offset="0%" stopColor="#fb923c" stopOpacity="0.88" />
+                      <stop offset="100%" stopColor="#fb923c" stopOpacity="0.18" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Target 1: Top-Right Photo Queue Optical Leader Beam */}
                   <polyline
                     points={`575,${currentActMeta.originY - 75} 645,235 728,235`}
+                    stroke="url(#aetherGradCyan)"
+                    vectorEffect="non-scaling-stroke"
                     className="aether-leader-line is-cyan"
                   />
-                  <circle cx="575" cy={currentActMeta.originY - 75} r="4.5" className="aether-leader-anchor is-cyan" />
+                  <ellipse cx="575" cy={currentActMeta.originY - 75} rx="5.2" ry="8.4" className="aether-leader-ring is-cyan" />
+                  <ellipse cx="575" cy={currentActMeta.originY - 75} rx="2.4" ry="3.8" className="aether-leader-anchor is-cyan" />
 
-                  {/* Target 2: Lower-Left Meteo Leader Line */}
+                  {/* Target 2: Lower-Left Meteo Optical Leader Beam */}
                   <polyline
                     points={`425,${currentActMeta.originY + 60} 348,615 272,615`}
+                    stroke="url(#aetherGradGold)"
+                    vectorEffect="non-scaling-stroke"
                     className="aether-leader-line is-gold"
                   />
-                  <circle cx="425" cy={currentActMeta.originY + 60} r="4.5" className="aether-leader-anchor is-gold" />
+                  <ellipse cx="425" cy={currentActMeta.originY + 60} rx="5.2" ry="8.4" className="aether-leader-ring is-gold" />
+                  <ellipse cx="425" cy={currentActMeta.originY + 60} rx="2.4" ry="3.8" className="aether-leader-anchor is-gold" />
 
-                  {/* Target 3: Lower-Right Active Act / Alert Leader Line */}
+                  {/* Target 3: Lower-Right Active Act / Alert Optical Leader Beam */}
                   <polyline
                     points={`575,${currentActMeta.originY + 68} 652,635 728,635`}
+                    stroke="url(#aetherGradAlert)"
+                    vectorEffect="non-scaling-stroke"
                     className="aether-leader-line is-alert"
                   />
-                  <circle cx="575" cy={currentActMeta.originY + 68} r="4.5" className="aether-leader-anchor is-alert" />
+                  <ellipse cx="575" cy={currentActMeta.originY + 68} rx="5.2" ry="8.4" className="aether-leader-ring is-alert" />
+                  <ellipse cx="575" cy={currentActMeta.originY + 68} rx="2.4" ry="3.8" className="aether-leader-anchor is-alert" />
                 </svg>
 
                 <button

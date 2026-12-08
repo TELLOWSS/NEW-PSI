@@ -159,6 +159,8 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(aetherCore).toContain('createFramebuffer');
     expect(aetherCore).toContain('BLUR_FS');
     expect(aetherCore).toContain('COMPOSITE_FS');
+    expect(aetherCore).toContain('FLOOR_FS');
+    expect(aetherCore).toContain('HOLO_MESH_FS');
 
     const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
     expect(sanctuarySrc).toContain('data-aether-act={activeAct}');
