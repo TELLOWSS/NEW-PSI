@@ -149,4 +149,21 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(sanctuarySrc).toContain('acoustic_voice');
     expect(sanctuarySrc).toContain('data-aether-telemetry-drawer="true"');
   });
+
+  it('implements V6 Living Aether 5-Act autonomous morphing, FBO multi-pass bloom, and 3D callouts', () => {
+    const aetherCore = readSource('components/nexus/NexusAetherWebGLCore.tsx');
+    expect(aetherCore).toContain('u_actWeights0');
+    expect(aetherCore).toContain('u_actWeight4');
+    expect(aetherCore).toContain('u_metrics0');
+    expect(aetherCore).toContain('u_pointer');
+    expect(aetherCore).toContain('createFramebuffer');
+    expect(aetherCore).toContain('BLUR_FS');
+    expect(aetherCore).toContain('COMPOSITE_FS');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('data-aether-act={activeAct}');
+    expect(sanctuarySrc).toContain('aether-callout-layer');
+    expect(sanctuarySrc).toContain('data-act-btn=');
+    expect(sanctuarySrc).toContain('data-act-cycle-btn="true"');
+  });
 });
