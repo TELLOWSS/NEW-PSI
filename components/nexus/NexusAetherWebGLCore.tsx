@@ -24,15 +24,24 @@ export interface AetherPointerNdc {
 }
 
 export interface AetherPickHit {
-  kind: 'bar' | 'satellite';
+  kind: 'bar' | 'satellite' | 'spectrum' | 'horizon';
   index: number;
   id?: string;
   screenX: number;
   screenY: number;
 }
 
+export interface AetherProjectedAnchor {
+  index: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface AetherPickHandle {
   hitTest: (clientX: number, clientY: number) => AetherPickHit | null;
+  getProjectedBars: (indices: readonly number[]) => AetherProjectedAnchor[];
+  captureFrameDataUrl: () => string | null;
 }
 
 export interface NexusAetherWebGLCoreProps {
@@ -1745,11 +1754,103 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           }
         }
 
-        return bestSat;
+        if (bestSat) return bestSat;
+
+        // 3. Check Act 2 360-deg Cylinder Spectrum Drum ring when visible
+        if (a.curActW[2] > 0.35 && st.choreographyState === 'sovereign') {
+          const cylR = isPortrait ? 1.48 : 1.88;
+          let bestSpec: AetherPickHit | null = null;
+          let bestSpecD = 32;
+          for (let colIdx = 0; colIdx < 12; colIdx++) {
+            const ang = (colIdx / 12) * Math.PI * 2 + t * 0.26;
+            const [px, py, pz] = rotYPJs(
+              Math.cos(ang) * cylR,
+              0,
+              Math.sin(ang) * cylR,
+              a.curYaw + t * 0.26,
+              a.curPitch * 0.4 + 0.14,
+            );
+            const lens = 3.05 / (3.05 - Math.max(-2.0, Math.min(2.0, pz)) * 0.38);
+            const cssX = rect.left + (w * 0.5 + centerPxX + px * radius * lens) * scaleX;
+            const cssY = rect.top + (h * 0.5 + centerPxY + py * radius * lens) * scaleY;
+            const d = Math.hypot(clientX - cssX, clientY - cssY);
+            if (d < bestSpecD) {
+              bestSpecD = d;
+              bestSpec = { kind: 'spectrum', index: colIdx, screenX: cssX, screenY: cssY };
+            }
+          }
+          if (bestSpec) return bestSpec;
+        }
+
+        // 4. Check Act 3 Wind-Pressure Horizon Wave Plane when visible
+        if (a.curActW[3] > 0.35 && st.choreographyState === 'sovereign') {
+          const horizCssY = rect.top + (h * 0.5 + centerPxY + 1.25 * radius) * scaleY;
+          if (Math.abs(clientY - horizCssY) <= 56 && Math.abs(clientX - (rect.left + rect.width * 0.5)) <= rect.width * 0.36) {
+            return {
+              kind: 'horizon',
+              index: 0,
+              screenX: clientX,
+              screenY: horizCssY,
+            };
+          }
+        }
+
+        return null;
+      };
+
+      const getProjectedBars = (indices: readonly number[]): AetherProjectedAnchor[] => {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1 || canvas.width < 1 || canvas.height < 1) return [];
+        const st = stateRef.current;
+        const a = animRef.current;
+        if (st.choreographyState !== 'sovereign' || (st.activeAct !== 1 && a.curActW[1] < 0.15)) return [];
+        const w = canvas.width;
+        const h = canvas.height;
+        const scaleX = rect.width / w;
+        const scaleY = rect.height / h;
+        const isPortrait = h > w;
+        const baseRadius = isPortrait ? Math.min(w * 0.34, h * 0.205) : Math.min(w * 0.275, h * 0.30);
+        const radius = baseRadius * Math.max(0.32, a.curScale);
+        const centerPxX = a.curOffsetX * (w * 0.5);
+        const centerPxY = -a.curOffsetY * (h * 0.5);
+        const colR = isPortrait ? 1.44 : 1.72;
+        const t = phase;
+        const ay = a.curYaw * 0.72;
+        const ax = a.curPitch * 0.45 + 0.30;
+        const out: AetherProjectedAnchor[] = [];
+        for (const barIdx of indices) {
+          if (barIdx < 0 || barIdx > 7) continue;
+          const metric = st.liveMetrics[barIdx] ?? 0.65;
+          const barAnim = metric * (0.88 + 0.12 * Math.sin(t * 2.2 + barIdx * 0.85));
+          const barH = 0.42 + barAnim * (isPortrait ? 1.05 : 1.18);
+          const colAng = (barIdx / 8) * Math.PI * 2 + t * 0.22 + 0.32;
+          const [bxT, byT, bzT] = rotYPJs(
+            Math.cos(colAng) * colR,
+            0.62 - barH,
+            Math.sin(colAng) * colR,
+            ay,
+            ax,
+          );
+          const lens = 3.05 / (3.05 - Math.max(-2.0, Math.min(2.0, bzT)) * 0.42);
+          const cssX = rect.left + (w * 0.5 + centerPxX + bxT * radius * lens) * scaleX;
+          const cssY = rect.top + (h * 0.5 + centerPxY + byT * radius * lens) * scaleY;
+          out.push({ index: barIdx, x: cssX, y: cssY, z: bzT });
+        }
+        return out;
+      };
+
+      const captureFrameDataUrl = (): string | null => {
+        if (!gl || disposed || lost) return null;
+        try {
+          drawFrame(dpr);
+          return canvas.toDataURL('image/png');
+        } catch {
+          return null;
+        }
       };
 
       if (pickRef) {
-        pickRef.current = { hitTest };
+        pickRef.current = { hitTest, getProjectedBars, captureFrameDataUrl };
       }
 
       const tick = (now: number) => {

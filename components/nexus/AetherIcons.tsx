@@ -172,3 +172,18 @@ export const IconHistory: React.FC<IconProps> = ({ size = 14, className }) => (
     <path d="M12 7v5l3 2" />
   </svg>
 );
+
+export const IconWallScreen: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="2.5" y="4" width="19" height="13" rx="2" />
+    <path d="M8.5 20.5h7" />
+    <path d="M12 17v3.5" />
+  </svg>
+);
+
+export const IconCameraSnap: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M4 7.5h3l1.5-2.5h7L17 7.5h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z" />
+    <circle cx="12" cy="13.5" r="3.2" />
+  </svg>
+);

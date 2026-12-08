@@ -6,6 +6,17 @@ import {
   triggerAetherHaptic,
 } from '../../utils/aetherAudioHaptics';
 import {
+  buildExecutiveBriefingScript,
+  playExecutiveBriefingLine,
+  type AetherBriefingMode,
+  type AetherBriefingVoicePersona,
+} from '../../utils/aetherBriefingVoice';
+import { subscribeAetherLivePulse } from '../../utils/aetherLivePulse';
+import {
+  composeAetherExecutiveSnapshot,
+  downloadDataUrl,
+} from '../../utils/aetherSnapshotExport';
+import {
   buildAetherReplayFrames,
   computeAetherPhysicsTelemetry,
   type AetherActId,
@@ -48,6 +59,7 @@ import {
 import {
   IconBolt,
   IconBriefing,
+  IconCameraSnap,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -66,6 +78,7 @@ import {
   IconSoundOn,
   IconTelemetryDeck,
   IconVoiceWave,
+  IconWallScreen,
 } from './AetherIcons';
 import {
   NexusAetherWebGLCore,
@@ -213,6 +226,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   });
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [briefingActive, setBriefingActive] = useState(false);
+  const [briefingVoice, setBriefingVoice] = useState<AetherBriefingVoicePersona>('Charon');
+  const [briefingMode, setBriefingMode] = useState<AetherBriefingMode>('subtitle_only');
+  const [briefingEnergy, setBriefingEnergy] = useState(0);
+  const [wallMode, setWallMode] = useState(false);
+  const [wallIdle, setWallIdle] = useState(false);
+  const [simApplyConfirmOpen, setSimApplyConfirmOpen] = useState(false);
+  const [floatingAnchors, setFloatingAnchors] = useState<
+    Array<{ metaIdx: number; label: string; scorePct: number; x: number; y: number; opacity: number }>
+  >([]);
+  const [livePulseCount, setLivePulseCount] = useState(0);
   const [hoverPick, setHoverPick] = useState<{ hit: AetherPickHit; label: string; detail: string } | null>(null);
   const webglPickRef = useRef<AetherPickHandle | null>(null);
   const [pointerNdc, setPointerNdc] = useState<AetherPointerNdc>({ x: 0, y: 0, active: false });
@@ -294,7 +317,26 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (ev: KeyboardEvent) => {
+      const targetTag = (ev.target as HTMLElement | null)?.tagName;
+      if (
+        !isMobile &&
+        (ev.key === 'w' || ev.key === 'W') &&
+        targetTag !== 'INPUT' &&
+        targetTag !== 'TEXTAREA' &&
+        targetTag !== 'SELECT'
+      ) {
+        ev.preventDefault();
+        setWallMode(prev => !prev);
+        setWallIdle(false);
+        return;
+      }
       if (ev.key !== 'Escape') return;
+      if (wallMode) {
+        ev.stopPropagation();
+        setWallMode(false);
+        setWallIdle(false);
+        return;
+      }
       if (activePortal !== null) {
         ev.stopPropagation();
         setActivePortal(null);
@@ -313,7 +355,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, activePortal, telemetryOpen, onClose]);
+  }, [open, activePortal, telemetryOpen, wallMode, isMobile, onClose]);
 
   useEffect(() => {
     if (!open || managedSites.length === 0) return;
@@ -602,48 +644,94 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     return () => window.clearInterval(timer);
   }, [open, simMode]);
 
-  // V8 30s Executive 5-Act Briefing Mode + Optional Web Speech Narration (respects muted default)
+  // V9 3-Tier Neural Studio AI Briefing + Lip-Sync & Subtitle Teleprompter
+  const orbitLayerLabelForSpeech = LAYER_PILLS.find(p => p.id === orbitLayer)?.label ?? '골조';
+  const briefingScripts = useMemo(
+    () => buildExecutiveBriefingScript(displayedMath, orbitLayerLabelForSpeech),
+    [displayedMath, orbitLayerLabelForSpeech],
+  );
+
   useEffect(() => {
     if (!open || !briefingActive || activePortal !== null) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
-      }
+      setBriefingEnergy(0);
       return;
     }
-    if (audioEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(displayedMath.actReadouts[activeAct].formulaDetail);
-        utter.lang = 'ko-KR';
-        utter.rate = 1.02;
-        window.speechSynthesis.speak(utter);
-      } catch {
-        // ignore synthesis errors in headless environments
-      }
-    }
-    const stepTimer = window.setTimeout(() => {
-      if (activeAct < 4) {
-        setActiveAct((activeAct + 1) as AetherActId);
-      } else {
-        setBriefingActive(false);
-        showToast('EXECUTIVE BRIEFING · 5막 30초 브리핑 완료');
-      }
-    }, 6000);
-    return () => {
-      window.clearTimeout(stepTimer);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
+    const line = briefingScripts[activeAct];
+    const ctrl = playExecutiveBriefingLine({
+      text: line.spokenText,
+      voiceName: briefingVoice,
+      audioEnabled,
+      durationFallbackMs: 6000,
+      onMode: setBriefingMode,
+      onVoiceEnergy: setBriefingEnergy,
+      onDone: () => {
+        if (activeAct < 4) {
+          setActiveAct((activeAct + 1) as AetherActId);
+        } else {
+          setBriefingActive(false);
+          setBriefingEnergy(0);
+          showToast('EXECUTIVE BRIEFING · 5막 브리핑 완료');
         }
-      }
+      },
+    });
+    return () => {
+      ctrl.cancel();
     };
-  }, [open, briefingActive, activePortal, activeAct, audioEnabled, displayedMath.actReadouts, showToast]);
+  }, [open, briefingActive, activePortal, activeAct, audioEnabled, briefingVoice, briefingScripts, showToast]);
+
+  // V9 Act 1 Top-2 3D Projected Floating Labels
+  useEffect(() => {
+    if (!open || isMobile || activeAct !== 1 || activePortal !== null) {
+      setFloatingAnchors([]);
+      return;
+    }
+    const top2Metas = [...displayedMath.barMetas]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 2);
+    const topIndices = top2Metas.map(m => m.index);
+    const updateAnchors = () => {
+      const pts = webglPickRef.current?.getProjectedBars(topIndices) || [];
+      const next = pts.map(pt => {
+        const meta = displayedMath.barMetas[pt.index];
+        const compactLabel = (meta?.label || `채널 ${pt.index + 1}`).split('·')[0].trim();
+        return {
+          metaIdx: pt.index,
+          label: compactLabel,
+          scorePct: Math.round((meta?.score ?? 0.5) * 100),
+          x: Math.round(pt.x),
+          y: Math.round(Math.max(76, pt.y - 16)),
+          opacity: pt.z < -0.45 ? 0.72 : 1,
+        };
+      });
+      setFloatingAnchors(next);
+    };
+    updateAnchors();
+    if (paused || reducedMotion) return;
+    const id = window.setInterval(updateAnchors, 66);
+    return () => window.clearInterval(id);
+  }, [open, isMobile, activeAct, activePortal, displayedMath.barMetas, paused, reducedMotion]);
+
+  // V9 Command Wall Ambient Idle Fade (20s)
+  useEffect(() => {
+    if (!open || !wallMode || activePortal !== null) {
+      setWallIdle(false);
+      return;
+    }
+    const id = window.setTimeout(() => setWallIdle(true), 20_000);
+    return () => window.clearTimeout(id);
+  }, [open, wallMode, activePortal, pointerNdc.x, pointerNdc.y, activeAct]);
+
+  // V9 Live Pulse Real-Time Field Event Meteor Shockwave Subscription
+  useEffect(() => {
+    if (!open) return;
+    return subscribeAetherLivePulse(ev => {
+      setLivePulseCount(n => n + 1);
+      triggerVortex();
+      fireShockwave(ev.tone);
+      playAetherAudioCue('pulse', audioEnabled);
+      showToast(ev.label);
+    });
+  }, [open, audioEnabled, triggerVortex, fireShockwave, showToast]);
 
   if (!open) return null;
 
@@ -803,7 +891,72 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     };
   };
 
+  const handleCaptureSnapshot = async () => {
+    const webglDataUrl = webglPickRef.current?.captureFrameDataUrl() || null;
+    const pngUrl = await composeAetherExecutiveSnapshot({
+      webglDataUrl,
+      telemetry: displayedMath,
+      activeAct,
+      scopeTitle,
+      clockLabel,
+    });
+    if (!pngUrl) {
+      showToast('브라우저 환경에서 스냅샷 이미지를 생성할 수 없습니다.');
+      return;
+    }
+    downloadDataUrl(pngUrl, `psi-aether-snapshot-${Date.now()}.png`);
+    playAetherAudioCue('approve', audioEnabled);
+    showToast('EXECUTIVE SNAPSHOT · 브리핑 PNG 스냅샷 저장 완료');
+  };
+
+  const handleApplyWhatIfAction = () => {
+    let appliedActions = 0;
+    if (whatIf.approveAllPhotos) {
+      let currentReports = [...equipmentReports];
+      const pendingList = currentReports.filter(e => e.status === 'submitted_to_hq');
+      for (const p of pendingList) {
+        try {
+          currentReports = reviewEquipmentPhotoByHq(p.submissionId, {
+            decision: 'hq_verified_for_ceo',
+            reviewerLabel: '본사 안전총괄 (What-If 일괄 결재)',
+            reviewNote: '퓨어 오브 What-If 시뮬레이션 검증 후 일괄 승인 확정',
+          });
+          appliedActions += 1;
+        } catch {
+          // ignore locked records
+        }
+      }
+      if (appliedActions > 0) {
+        onEquipmentReportsChange(currentReports);
+      }
+    }
+    if ((whatIf.windGustDeltaMs ?? 0) >= 6) {
+      createSafetyNotice({
+        title: `[AETHER 시뮬 경보] ${scopeTitle} — 돌풍 +${(whatIf.windGustDeltaMs ?? 0).toFixed(1)}m/s 대비 사전 통제`,
+        body: '강풍 상승 시나리오 기반 타워크레인·고소작업대 사전 풍속 점검 및 인양 통제 권고',
+        priority: 'emergency',
+        scope: 'all',
+        siteName: scopeTitle,
+        authorName: '본사 안전총괄 (What-If 즉결)',
+        pinned: true,
+      });
+      appliedActions += 1;
+    }
+    setSimApplyConfirmOpen(false);
+    setSimMode('live');
+    setWhatIf({ windGustDeltaMs: 0, approveAllPhotos: false, clearStopWork: false });
+    triggerAbsorb();
+    fireShockwave('emerald');
+    playAetherAudioCue('approve', audioEnabled);
+    showToast(
+      appliedActions > 0
+        ? `WHAT-IF EXECUTE · ${appliedActions}건 실지휘 반영 완료`
+        : 'WHAT-IF EXECUTE · 반영할 가상 변경 항목이 없습니다',
+    );
+  };
+
   const handlePointerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (wallIdle) setWallIdle(false);
     if (typeof window !== 'undefined') {
       setPointerNdc({
         x: (ev.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
@@ -841,6 +994,18 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   : `풍속 ${site.windGustMs}m/s · 대기 ${site.pendingPhotoCount}건`,
               });
             }
+          } else if (hit?.kind === 'spectrum') {
+            setHoverPick({
+              hit,
+              label: `${currentLayerMeta.label} 스펙트럼 채널`,
+              detail: `${displayedMath.peakSpectrumNodeLabel} · 클릭 시 집중 점검`,
+            });
+          } else if (hit?.kind === 'horizon') {
+            setHoverPick({
+              hit,
+              label: `기상 동압 지평선 ${displayedMath.maxWindPressurePa.toFixed(1)}Pa`,
+              detail: `${displayedMath.peakWindSiteLabel} ${displayedMath.peakWindGustMs.toFixed(1)}m/s · 클릭 시 기상 경보`,
+            });
           } else if (hoverPick) {
             setHoverPick(null);
           }
@@ -897,6 +1062,20 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           return;
         }
       }
+      if (hit?.kind === 'spectrum') {
+        setActivePortal('accident');
+        fireShockwave('cyan');
+        playAetherAudioCue('pulse', audioEnabled);
+        showToast('3D PICK · 스펙트럼 피크 공종 사고·점검 포털 직결');
+        return;
+      }
+      if (hit?.kind === 'horizon') {
+        setActivePortal('weather');
+        fireShockwave('amber');
+        playAetherAudioCue('pulse', audioEnabled);
+        showToast('3D PICK · 기상 지평선 경보 포털 직결');
+        return;
+      }
     }
     // Interactive double-tap on empty stage triggers next 3D Morphing Act + radial shockwave
     if (!moved && activePortal === null) {
@@ -929,7 +1108,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   return (
     <div
-      className="safety-nexus nexus-pure-orb-sanctuary aether-sanctuary"
+      className={`safety-nexus nexus-pure-orb-sanctuary aether-sanctuary${wallMode ? ' is-wall-mode' : ''}${wallMode && wallIdle ? ' is-wall-ambient' : ''}`}
       data-nexus-theme="dark"
       data-nexus-sunlight="false"
       data-pure-orb-sanctuary="true"
@@ -937,6 +1116,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       data-aether-act={activeAct}
       data-active-portal={activePortal || 'none'}
       data-paused={paused ? 'true' : 'false'}
+      data-wall-mode={wallMode ? 'true' : 'false'}
+      data-live-pulse-count={livePulseCount}
       role="dialog"
       aria-modal="true"
       aria-label="PSI AETHER COMMAND 퓨어 오브 지휘실"
@@ -964,7 +1145,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           absorbNonce={absorbNonce}
           shockwaveNonce={localShock.nonce}
           shockwaveTone={localShock.tone}
-          voiceEnergy={voiceEnergy}
+          voiceEnergy={Math.max(voiceEnergy, briefingEnergy)}
           satellites={satellites}
           yaw={dragAngles.yaw}
           pitch={dragAngles.pitch}
@@ -977,6 +1158,71 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           physics={displayedMath.gpu}
           pickRef={webglPickRef}
         />
+
+        {/* V9 Act 1 Top-2 3D Floating Anchors (PC Sovereign Stage) */}
+        {!isMobile &&
+          activeAct === 1 &&
+          activePortal === null &&
+          floatingAnchors.map(anchor => (
+            <button
+              key={`anchor-${anchor.metaIdx}`}
+              type="button"
+              className="aether-3d-anchor"
+              data-aether-3d-anchor="true"
+              style={{ left: `${anchor.x}px`, top: `${anchor.y}px`, opacity: anchor.opacity }}
+              onClick={() => {
+                const meta = displayedMath.barMetas[anchor.metaIdx];
+                if (meta?.siteId) {
+                  const s = managedSites.find(x => x.siteId === meta.siteId);
+                  if (s) onSelectSite(s.siteId);
+                } else if (meta?.structuralNodeIndices?.length) {
+                  onSwitchOrbitLayer('structural');
+                  onFocusStructuralNode(meta.structuralNodeIndices[0]);
+                }
+                setActivePortal('photo');
+                fireShockwave('cyan');
+                showToast(`3D ANCHOR · ${anchor.label} 사진 검증 직결`);
+              }}
+            >
+              <strong>{anchor.label}</strong>
+              <em className="mono-num">{anchor.scorePct}%</em>
+            </button>
+          ))}
+
+        {/* V9 Studio Briefing Subtitle Teleprompter */}
+        {briefingActive && activePortal === null && (
+          <div className="aether-teleprompter" data-aether-teleprompter="true" role="status">
+            <div className="aether-teleprompter-head">
+              <span className="aether-teleprompter-mode">
+                {briefingMode === 'neural_studio'
+                  ? `AI STUDIO · ${briefingVoice.toUpperCase()}`
+                  : briefingMode === 'natural_browser'
+                    ? 'NATURAL VOICE'
+                    : 'SUBTITLE MODE'}
+              </span>
+              <strong>{briefingScripts[activeAct].headline}</strong>
+              <div className="aether-teleprompter-actions">
+                <button
+                  type="button"
+                  data-aether-voice-switch="true"
+                  onClick={() => setBriefingVoice(v => (v === 'Charon' ? 'Kore' : 'Charon'))}
+                >
+                  {briefingVoice === 'Charon' ? '남성 앵커' : '여성 앵커'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBriefingActive(false);
+                    setBriefingEnergy(0);
+                  }}
+                >
+                  중단
+                </button>
+              </div>
+            </div>
+            <p className="aether-teleprompter-text">{briefingScripts[activeAct].spokenText}</p>
+          </div>
+        )}
 
         {/* V8 3D Raycast Hover Micro-Tooltip (Desktop Sovereign Stage) */}
         {!isMobile && hoverPick && activePortal === null && (
@@ -1120,6 +1366,37 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     />
                     <span>작업중지 가상 해제</span>
                   </label>
+                </div>
+                <div className="aether-sim-apply-bar">
+                  {!simApplyConfirmOpen ? (
+                    <button
+                      type="button"
+                      data-aether-sim-apply="true"
+                      className="aether-sim-apply-btn"
+                      onClick={() => setSimApplyConfirmOpen(true)}
+                    >
+                      이 시나리오대로 일괄 결재·경보 실행
+                    </button>
+                  ) : (
+                    <div className="aether-sim-confirm-row">
+                      <span>실제 데이터에 반영할까요?</span>
+                      <button
+                        type="button"
+                        data-aether-sim-apply-confirm="true"
+                        className="aether-sim-apply-confirm"
+                        onClick={handleApplyWhatIfAction}
+                      >
+                        실행 확정
+                      </button>
+                      <button
+                        type="button"
+                        className="aether-sim-reset"
+                        onClick={() => setSimApplyConfirmOpen(false)}
+                      >
+                        취소
+                      </button>
+                    </div>
+                  )}
                 </div>
               </section>
             )}
@@ -1482,6 +1759,32 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
         <div className="nexus-sanctuary-top-actions aether-top-right">
           <span className="aether-clock is-desktop-only mono-num">{clockLabel}</span>
+          <button
+            type="button"
+            data-aether-wall-toggle="true"
+            className={`nexus-sanctuary-icon-btn aether-top-btn is-desktop-only${wallMode ? ' is-active-brief' : ''}`}
+            onClick={() => {
+              setWallMode(w => !w);
+              setWallIdle(false);
+            }}
+            aria-pressed={wallMode}
+            title="상황실 TV 앰비언트 월 모드 (단축키 W)"
+          >
+            <IconWallScreen size={13} />
+            <span>{wallMode ? 'WALL ON' : 'WALL'}</span>
+          </button>
+          <button
+            type="button"
+            data-aether-snapshot-btn="true"
+            className="nexus-sanctuary-icon-btn aether-top-btn is-desktop-only"
+            onClick={() => {
+              void handleCaptureSnapshot();
+            }}
+            title="경영진 보고용 고해상도 스냅샷 PNG 저장"
+          >
+            <IconCameraSnap size={13} />
+            <span>SNAP</span>
+          </button>
           <button
             type="button"
             data-aether-briefing-toggle="true"

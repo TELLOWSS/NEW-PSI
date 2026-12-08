@@ -195,4 +195,25 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(sanctuarySrc).toContain('data-aether-audio-toggle="true"');
     expect(sanctuarySrc).toContain('useState(false)');
   });
+
+  it('implements V9 Living Sovereign Neural AI Briefing proxy, 3D floating anchors, Command Wall, Live Pulse, and Snapshot/What-If apply', () => {
+    const gatewaySrc = readSource('api/gateway.ts');
+    expect(gatewaySrc).toContain("'briefing.tts'");
+    expect(gatewaySrc).toContain('gemini-2.5-flash-preview-tts');
+
+    const aetherCore = readSource('components/nexus/NexusAetherWebGLCore.tsx');
+    expect(aetherCore).toContain('getProjectedBars');
+    expect(aetherCore).toContain('captureFrameDataUrl');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('buildExecutiveBriefingScript');
+    expect(sanctuarySrc).toContain('playExecutiveBriefingLine');
+    expect(sanctuarySrc).toContain('subscribeAetherLivePulse');
+    expect(sanctuarySrc).toContain('composeAetherExecutiveSnapshot');
+    expect(sanctuarySrc).toContain('data-aether-teleprompter="true"');
+    expect(sanctuarySrc).toContain('data-aether-wall-toggle="true"');
+    expect(sanctuarySrc).toContain('data-aether-snapshot-btn="true"');
+    expect(sanctuarySrc).toContain('data-aether-sim-apply="true"');
+    expect(sanctuarySrc).toContain('data-aether-3d-anchor="true"');
+  });
 });

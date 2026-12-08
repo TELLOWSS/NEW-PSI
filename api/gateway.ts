@@ -52,6 +52,7 @@ type GatewayAction =
     | 'ocr.retry'
     | 'ocr.upsert-best-practice'
     | 'worker.authenticate'
+    | 'briefing.tts'
     | 'harness.analyze'
     | 'harness.approve'
     | 'harness.persistence-health'
@@ -2679,6 +2680,116 @@ async function handleOcrRetry(req: any, res: any) {
     });
 }
 
+const BRIEFING_TTS_VOICES = new Set(['Charon', 'Kore', 'Aoede', 'Fenrir']);
+const briefingTtsCache = new Map<string, { audioBase64: string; mimeType: string; expiresAt: number }>();
+const briefingTtsRateWindow = new Map<string, { count: number; resetAt: number }>();
+
+async function handleBriefingTts(req: any, res: any) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const rawText = String(req?.body?.text || '').trim();
+    if (!rawText || rawText.length > 420) {
+        return res.status(400).json({ ok: false, code: 'INVALID_BRIEFING_TEXT', message: '브리핑 대본 길이가 올바르지 않습니다(1~420자).' });
+    }
+    const requestedVoice = String(req?.body?.voiceName || 'Charon').trim();
+    const voiceName = BRIEFING_TTS_VOICES.has(requestedVoice) ? requestedVoice : 'Charon';
+
+    const cacheKey = createHash('sha256').update(`${voiceName}\u0000${rawText}`).digest('hex');
+    const now = Date.now();
+    const cached = briefingTtsCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+        return res.status(200).json({
+            ok: true,
+            audioBase64: cached.audioBase64,
+            mimeType: cached.mimeType,
+            voiceName,
+            cached: true,
+        });
+    }
+
+    const fp = resolveRequestFingerprint(req);
+    const rate = briefingTtsRateWindow.get(fp);
+    if (!rate || rate.resetAt <= now) {
+        briefingTtsRateWindow.set(fp, { count: 1, resetAt: now + 60_000 });
+    } else if (rate.count >= 24) {
+        res.setHeader('Retry-After', '30');
+        return res.status(429).json({ ok: false, code: 'BRIEFING_TTS_RATE_LIMITED', message: '음성 브리핑 요청이 많습니다. 잠시 후 다시 시도하세요.' });
+    } else {
+        rate.count += 1;
+    }
+
+    const apiKey = resolveFreeGeminiApiKey() || String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+        return res.status(503).json({
+            ok: false,
+            code: 'TTS_KEY_MISSING',
+            message: '서버 Gemini 무료 TTS 키가 설정되지 않았습니다.',
+        });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18_000);
+    try {
+        const promptText = `차분하고 신뢰감 있는 한국어 방송 안전총괄 아나운서 톤으로 자연스럽게 끊어 읽으세요:\n${rawText}`;
+        const upstream = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent',
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey,
+                },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts: [{ text: promptText }] }],
+                    generationConfig: {
+                        responseModalities: ['AUDIO'],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName },
+                            },
+                        },
+                    },
+                }),
+            },
+        );
+        const json: any = await upstream.json().catch(() => null);
+        const inlineData = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        const audioBase64 = typeof inlineData?.data === 'string' ? inlineData.data : '';
+        const mimeType = typeof inlineData?.mimeType === 'string' ? inlineData.mimeType : 'audio/L16;codec=pcm;rate=24000';
+        if (!upstream.ok || !audioBase64) {
+            return res.status(upstream.status >= 400 ? upstream.status : 502).json({
+                ok: false,
+                code: 'BRIEFING_TTS_UPSTREAM_FAILED',
+                message: '스튜디오 음성 생성에 실패했습니다.',
+            });
+        }
+        if (briefingTtsCache.size >= 24) {
+            const oldestKey = briefingTtsCache.keys().next().value;
+            if (oldestKey) briefingTtsCache.delete(oldestKey);
+        }
+        briefingTtsCache.set(cacheKey, {
+            audioBase64,
+            mimeType,
+            expiresAt: now + 30 * 60_000,
+        });
+        return res.status(200).json({
+            ok: true,
+            audioBase64,
+            mimeType,
+            voiceName,
+            cached: false,
+        });
+    } catch {
+        return res.status(504).json({
+            ok: false,
+            code: 'BRIEFING_TTS_TIMEOUT',
+            message: '스튜디오 음성 서버 응답 시간이 초과되었습니다.',
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function handleOcrUpsertBestPractice(req: any, res: any) {
     // Retired compatibility endpoint: old tabs may still submit complete OCR
     // text. Discard it before authentication/logging; never embed or persist it.
@@ -2760,6 +2871,8 @@ export default async function handler(req: any, res: any) {
             case 'worker.authenticate':
                 if (typeof res.setHeader === 'function') res.setHeader('Cache-Control', 'private, no-store');
                 return await handleWorkerAuthenticate(req, res);
+            case 'briefing.tts':
+                return await handleBriefingTts(req, res);
             case 'harness.analyze':
                 return await handleHarnessAnalyze(req, res);
             case 'harness.approve':
