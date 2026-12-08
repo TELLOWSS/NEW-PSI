@@ -127,58 +127,66 @@ void main() {
     gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
 
     float near = clamp((p.z + 1.0) * 0.5, 0.0, 1.0);
-    float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 2.35);
-    float sparkle = step(0.86, seed) * pow(0.5 + 0.5 * sin(t * 3.4 + seed * 119.0), 9.0);
+    float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 1.95);
+    float coreGlow = isInner ? smoothstep(0.95, 0.05, length(a_data.xyz)) : 0.0;
+    float sparkle = step(0.84, seed) * pow(0.5 + 0.5 * sin(t * 3.6 + seed * 119.0), 8.0);
     float shockTravel = (1.0 - shockVal) * PI;
     float shockAng = acos(clamp(dir.z, -0.999, 0.999));
     float shockBand = shockVal * exp(-pow(shockAng - shockTravel, 2.0) * 14.0);
 
-    vec3 deepGold = mix(vec3(0.36, 0.22, 0.11), mix(goldCol, champagneCol, 0.54 + rim * 0.46), pow(near, 0.78));
-    col = seed < 0.09 ? cyanCol : seed > 0.85 ? mix(champagneCol, u_accentColor, 0.45) : deepGold;
-    col = mix(col, u_accentColor, (isInner ? 0.36 : 0.18) + u_voiceEnergy * 0.35 + vortex * 0.4);
+    vec3 deepGold = mix(vec3(0.42, 0.24, 0.10), mix(goldCol, champagneCol, 0.58 + rim * 0.42), pow(near, 0.72));
+    col = seed < 0.09 ? cyanCol : seed > 0.84 ? mix(champagneCol, u_accentColor, 0.42) : deepGold;
+    col = mix(col, champagneCol, coreGlow * 0.68);
+    col = mix(col, u_accentColor, (isInner ? 0.28 : 0.16) + u_voiceEnergy * 0.35 + vortex * 0.4);
     col = mix(col, u_shockColor, shockBand * 0.85);
     if (absorb > 0.001) {
-      col = mix(col, emeraldCol, absorb * 0.52 * rim);
+      col = mix(col, emeraldCol, absorb * 0.55 * rim);
     }
 
-    alpha = mix(0.28, 0.98, near) * (isInner ? 0.48 : 1.0) * (0.78 + 0.22 * sin(t * 1.6 + seed * 31.0)) * (1.0 + rim * 0.48 + sparkle * 0.54 + shockBand * 0.65 + u_voiceEnergy * 0.28) * u_intensity;
-    float baseBloom = 8.4 + seed * 6.8 + (isInner ? 2.0 : 0.0);
-    float baseCore = 1.45 + seed * 1.85;
-    ptSize = u_ratio * lens * (u_bloom > 0.5 ? baseBloom : baseCore) * (1.0 + sparkle * 0.45 + shockBand * 0.48 + vortex * 0.32);
+    alpha = mix(0.32, 1.0, near) * (isInner ? (0.44 + coreGlow * 0.48) : 1.0) * (0.80 + 0.20 * sin(t * 1.7 + seed * 31.0)) * (1.0 + rim * 0.55 + sparkle * 0.58 + shockBand * 0.68 + u_voiceEnergy * 0.30) * u_intensity;
+    float baseBloom = 9.4 + seed * 7.6 + (isInner ? 3.2 : 0.0);
+    float baseCore = 1.55 + seed * 1.95 + coreGlow * 0.8;
+    ptSize = u_ratio * lens * (u_bloom > 0.5 ? baseBloom : baseCore) * (1.0 + sparkle * 0.48 + shockBand * 0.48 + vortex * 0.35);
   }
-  // Kind 1..3.9: 3D Perspective Ground Grid Rings & Astronomical Compass Ticks (Layer 1)
+  // Kind 1..3.9: 3D Perspective Ground Grid Rings, Vernier Ticks & Rotating Radar Sweep (Layer 1)
   else if (kind < 3.9) {
-    vec3 gp = rotYP(p, t * 0.045 + u_yaw * 0.22, 1.18);
-    // Perspective ground sits cleanly below orb sphere even when centered
-    float groundY = centerPx.y + radius * (u_orbScale > 0.72 ? 0.92 : 1.08);
-    float groundR = baseRadius * mix(0.95, 0.65, 1.0 - clamp(u_orbScale, 0.4, 1.0));
+    vec3 gp = rotYP(p, t * 0.038 + u_yaw * 0.24, 1.16);
+    float floorAngle = atan(p.y, p.x);
+    float sweepDelta = abs(atan(sin(floorAngle - t * 0.85), cos(floorAngle - t * 0.85)));
+    float sweepBoost = exp(-sweepDelta * sweepDelta * 3.8);
+    float groundY = centerPx.y + radius * (u_orbScale > 0.72 ? 0.96 : 1.12);
+    float groundR = baseRadius * mix(0.98, 0.62, 1.0 - clamp(u_orbScale, 0.4, 1.0));
     float lens = 3.1 / (3.1 - gp.z * 0.38);
     vec2 sc = vec2(centerPx.x + gp.x * groundR * lens, groundY + gp.y * groundR * 0.42 * lens);
     gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
-    col = kind > 2.5 ? cyanCol : goldCol;
-    alpha = (0.14 + 0.14 * clamp((gp.z + 1.0) * 0.5, 0.0, 1.0)) * (1.0 - clamp(u_beamAlpha * 0.45, 0.0, 0.5)) * u_intensity;
-    ptSize = u_ratio * (kind > 2.5 ? 2.2 : 1.4);
+    bool isTick = aux > 0.5;
+    col = mix(kind > 2.5 ? cyanCol : goldCol, champagneCol, sweepBoost * 0.72);
+    float nearFloor = clamp((gp.z + 1.0) * 0.5, 0.15, 1.0);
+    alpha = (0.34 + 0.32 * nearFloor + sweepBoost * 0.42) * (1.0 - clamp(u_beamAlpha * 0.42, 0.0, 0.5)) * u_intensity;
+    ptSize = u_ratio * (isTick ? (u_bloom > 0.5 ? 7.5 : 2.3 + sweepBoost * 1.4) : 1.7 + sweepBoost * 0.8);
   }
-  // Kind 4..6.9: Tilted Gyroscopic Orbital Filaments + Satellite Planets (Layer 3)
+  // Kind 4..6.9: Tilted Gyroscopic Orbital Filaments + Satellite Planets with Comet Trails (Layer 3)
   else if (kind < 6.9) {
     bool isSatPlanet = aux > 0.5;
     float ringIdx = floor(kind - 4.0 + 0.1);
     float tilt = ringIdx < 0.5 ? 0.48 : ringIdx < 1.5 ? -0.82 : 1.06;
     float speed = ringIdx < 0.5 ? 0.26 : ringIdx < 1.5 ? -0.19 : 0.13;
     if (isSatPlanet) {
-      float satNum = aux - 1.0;
+      float satNum = floor(aux - 1.0 + 0.01);
+      float trailFrac = fract(aux);
       vec4 satMeta = satNum < 0.5 ? u_sat0 : satNum < 1.5 ? u_sat1 : u_sat2;
-      float angle = seed * PI * 2.0 + t * speed * 1.15;
+      float angle = seed * PI * 2.0 + t * speed * 1.15 - trailFrac * 0.42 * (speed >= 0.0 ? 1.0 : -1.0);
       float orbR = length(p.xy);
       p = vec3(cos(angle) * orbR, sin(angle) * orbR, 0.0);
       p = rotYP(p, t * 0.14 + ringIdx * 0.95 + u_yaw * 0.45, tilt + u_pitch * 0.3);
       float lens = 3.05 / (3.05 - clamp(p.z, -1.8, 1.8) * 0.38);
       vec2 sc = centerPx + p.xy * radius * lens;
       gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
-      col = statusTint(satMeta.y);
+      col = mix(statusTint(satMeta.y), champagneCol, trailFrac * 0.25);
       bool isSel = satMeta.z > 0.5;
-      alpha = (satMeta.x > 0.5 ? (isSel ? 0.98 : 0.85) : 0.0) * u_intensity;
-      ptSize = u_ratio * lens * (u_bloom > 0.5 ? (isSel ? 34.0 : 22.0) : (isSel ? 6.8 : 4.8));
+      float trailFade = clamp(1.0 - trailFrac * 1.25, 0.18, 1.0);
+      alpha = (satMeta.x > 0.5 ? (isSel ? 1.0 : 0.88) * trailFade : 0.0) * u_intensity;
+      ptSize = u_ratio * lens * (u_bloom > 0.5 ? (isSel ? 38.0 : 26.0) : (isSel ? 7.4 : 5.4)) * trailFade;
     } else {
       p = rotYP(p, t * speed + ringIdx * 0.95 + u_yaw * 0.45, tilt + u_pitch * 0.3);
       float lens = 3.05 / (3.05 - clamp(p.z, -1.8, 1.8) * 0.38);
@@ -186,8 +194,8 @@ void main() {
       gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
       float spark = exp(-pow(min(fract(seed - t * 0.06), 1.0 - fract(seed - t * 0.06)), 2.0) * 320.0);
       col = mix(ringIdx > 1.5 ? cyanCol : goldCol, champagneCol, spark * 0.65);
-      alpha = clamp(mix(0.26, 0.68, clamp((p.z + 2.4) / 4.8, 0.0, 1.0)) * (0.76 + spark * 0.95) * u_intensity, 0.0, 0.92);
-      ptSize = u_ratio * lens * (u_bloom > 0.5 ? 7.8 : 1.7 + spark * 1.5);
+      alpha = clamp(mix(0.42, 0.82, clamp((p.z + 2.4) / 4.8, 0.0, 1.0)) * (0.80 + spark * 0.95) * u_intensity, 0.0, 0.96);
+      ptSize = u_ratio * lens * (u_bloom > 0.5 ? 9.2 : 1.9 + spark * 1.6);
     }
   }
   // Kind 7..7.9: Geodesic Precision Filigree on Orb Surface
@@ -198,15 +206,29 @@ void main() {
     vec2 sc = centerPx + p.xy * radius * lens;
     gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
     col = mix(goldCol, u_accentColor, seed * 0.55);
-    alpha = clamp((p.z + 1.1) * 0.42, 0.12, 0.72) * (1.0 - vortex * 0.6) * u_intensity;
-    ptSize = u_ratio * 1.3;
+    alpha = clamp((p.z + 1.1) * 0.48, 0.18, 0.82) * (1.0 - vortex * 0.6) * u_intensity;
+    ptSize = u_ratio * 1.45;
+  }
+  // Kind 8..8.9: 3D Great-Circle Energy Arc Ribbons & Flowing Arc Photons
+  else if (kind < 8.9) {
+    bool isArcPhoton = kind > 8.4;
+    p = rotYP(p, u_yaw + t * 0.20, u_pitch + sin(t * 0.32) * 0.07);
+    if (vortex > 0.01) p *= (1.0 + vortex * 0.32);
+    float lens = 3.05 / (3.05 - clamp(p.z, -1.3, 1.3) * 0.42);
+    vec2 sc = centerPx + p.xy * radius * lens;
+    gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
+    float travel = fract(seed - t * 0.28);
+    float pulse = exp(-pow(min(travel, 1.0 - travel), 2.0) * 65.0);
+    float front = clamp((p.z + 1.0) * 0.55, 0.18, 1.0);
+    col = mix(cyanCol, champagneCol, pulse * 0.82);
+    alpha = front * (isArcPhoton ? (0.48 + pulse * 0.52) : (0.28 + pulse * 0.38)) * (1.0 - vortex * 0.5) * u_intensity;
+    ptSize = u_ratio * lens * (isArcPhoton ? (u_bloom > 0.5 ? 16.0 : 3.4) : 1.5);
   }
   // Kind 10..11.9: Layer 4 Optical Projection Cone + Approval Particle Absorption Stream
   else if (kind < 11.9) {
     bool isPhoton = kind > 10.9;
-    float prog = a_data.x; // 0 = orb crown bottom, 1 = hologram top target
-    float lane = a_data.y; // -1..1 horizontal spread of cone
-    // Travel downward during projection, UPWARD during approval absorption!
+    float prog = a_data.x;
+    float lane = a_data.y;
     float dirProg = absorb > 0.01 ? fract(prog + absorb * 1.85) : fract(prog - t * 0.42);
     float startY = centerPx.y + radius * 0.55;
     float endY = centerPx.y + radius * 1.95 + (isPortrait > 0.5 ? u_size.y * 0.12 : u_size.y * 0.14);
@@ -217,8 +239,8 @@ void main() {
     col = absorb > 0.01 ? emeraldCol : mix(cyanCol, u_accentColor, 0.55);
     float envelope = sin(dirProg * PI);
     float activeGain = max(u_beamAlpha, absorb);
-    alpha = activeGain * envelope * (isPhoton ? 0.92 : 0.34) * u_intensity;
-    ptSize = u_ratio * (isPhoton ? (u_bloom > 0.5 ? 14.0 : 3.2) : 1.4);
+    alpha = activeGain * envelope * (isPhoton ? 1.0 : 0.48) * u_intensity;
+    ptSize = u_ratio * (isPhoton ? (u_bloom > 0.5 ? 17.0 : 3.8) : 1.6);
   }
   // Kind 15..15.9: Deep Space Starfield
   else {
@@ -501,33 +523,37 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       for (let i = 0; i < innerCount; i++) {
         const y = 1 - ((i + 0.5) * 2) / innerCount;
         const rShell = Math.sqrt(Math.max(0, 1 - y * y));
-        const rad = Math.pow(((i * 137 + 71) % 1009) / 1009, 1.35) * 0.88;
+        const rad = Math.pow(((i * 137 + 71) % 1009) / 1009, 0.85) * 0.78;
         const a = i * goldenAngle * 1.43;
         const seed = ((i * 73 + 251) % 997) / 997;
         pushVert(Math.cos(a) * rShell * rad, y * rad, Math.sin(a) * rShell * rad, seed, 0.35, 0);
       }
 
-      // Layer 1: Perspective Ground Rings + Radial Axis Spokes
-      const groundRingRadii = [1.62, 2.15, 2.72];
+      // Layer 1: 4 Perspective Ground Rings + 16 Radial Axis Spokes + 72 Outer Vernier Ticks
+      const groundRingRadii = [1.45, 1.95, 2.5, 3.05];
       const groundLineRanges: { start: number; count: number; mode: 'loop' | 'lines' }[] = [];
       for (let rIdx = 0; rIdx < groundRingRadii.length; rIdx++) {
         const gR = groundRingRadii[rIdx];
         const start = raw.length / 6;
         for (let s = 0; s < groundSegs; s++) {
           const ang = (s / groundSegs) * Math.PI * 2;
-          pushVert(Math.cos(ang) * gR, Math.sin(ang) * gR, 0, s / groundSegs, rIdx === 1 ? 3 : 2, 0);
+          pushVert(Math.cos(ang) * gR, Math.sin(ang) * gR, 0, s / groundSegs, rIdx % 2 === 1 ? 3 : 2, 0);
         }
         groundLineRanges.push({ start, count: groundSegs, mode: 'loop' });
       }
       const spokeStart = raw.length / 6;
-      for (let sp = 0; sp < 12; sp++) {
-        const ang = (sp / 12) * Math.PI * 2;
-        pushVert(Math.cos(ang) * 1.48, Math.sin(ang) * 1.48, 0, sp / 12, 2, 0);
-        pushVert(Math.cos(ang) * 2.86, Math.sin(ang) * 2.86, 0, sp / 12, 2, 0);
+      for (let sp = 0; sp < 16; sp++) {
+        const ang = (sp / 16) * Math.PI * 2;
+        pushVert(Math.cos(ang) * 1.38, Math.sin(ang) * 1.38, 0, sp / 16, sp % 4 === 0 ? 3 : 2, 0);
+        pushVert(Math.cos(ang) * 3.12, Math.sin(ang) * 3.12, 0, sp / 16, sp % 4 === 0 ? 3 : 2, 0);
       }
-      groundLineRanges.push({ start: spokeStart, count: 24, mode: 'lines' });
+      groundLineRanges.push({ start: spokeStart, count: 32, mode: 'lines' });
+      for (let tk = 0; tk < 72; tk++) {
+        const ang = (tk / 72) * Math.PI * 2;
+        pushVert(Math.cos(ang) * 3.18, Math.sin(ang) * 3.18, 0, tk / 72, tk % 6 === 0 ? 3.2 : 2.2, 1);
+      }
 
-      // Layer 3: Tilted Gyroscopic Orbital Rings + Up to 3 Satellite Site Planets
+      // Layer 3: Tilted Gyroscopic Orbital Rings + 3 Satellite Site Planets & 5-Segment Comet Trails
       const gyroRadii = [1.46, 1.78, 2.12];
       const gyroLoopStarts: number[] = [];
       for (let gIdx = 0; gIdx < gyroRadii.length; gIdx++) {
@@ -537,8 +563,10 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const ang = (s / gyroSegs) * Math.PI * 2;
           pushVert(Math.cos(ang) * orbR, Math.sin(ang) * orbR, 0, s / gyroSegs, 4 + gIdx, 0);
         }
-        // 1 Site Satellite Planet per orbital plane
-        pushVert(orbR, 0, 0, 0.14 + gIdx * 0.31, 4 + gIdx, 1 + gIdx);
+        // Head Satellite Planet + 5 Comet Tail Trail Particles per orbital plane
+        for (let tIdx = 0; tIdx < 6; tIdx++) {
+          pushVert(orbR, 0, 0, 0.14 + gIdx * 0.31, 4 + gIdx, 1 + gIdx + tIdx * 0.12);
+        }
       }
 
       // Layer 3b: Surface Geodesic Precision Rings
@@ -551,6 +579,39 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const ang = (s / geoSegs) * Math.PI * 2;
           pushVert(Math.cos(ang) * r, y, Math.sin(ang) * r, lat === 0 ? 0.8 : 0.3, 7, 0);
         }
+      }
+
+      // Layer 2b: 6 Curved 3D Great-Circle Energy Arc Ribbons + Flowing Data Photons
+      const arcAnchors: [number, number, number][] = [
+        [-0.74, -0.42, 0.52],
+        [0.68, -0.48, 0.55],
+        [0.92, 0.08, 0.38],
+        [0.52, 0.58, 0.62],
+        [-0.64, 0.52, 0.56],
+        [-0.12, -0.82, 0.56],
+      ];
+      const arcSegs = isLow ? 18 : 30;
+      const energyArcStarts: number[] = [];
+      for (let aIdx = 0; aIdx < arcAnchors.length; aIdx++) {
+        const va = arcAnchors[aIdx];
+        const vb = arcAnchors[(aIdx + 2) % arcAnchors.length];
+        energyArcStarts.push(raw.length / 6);
+        for (let s = 0; s < arcSegs; s++) {
+          const u = s / (arcSegs - 1);
+          const mx = va[0] + (vb[0] - va[0]) * u;
+          const my = va[1] + (vb[1] - va[1]) * u;
+          const mz = va[2] + (vb[2] - va[2]) * u;
+          const l = Math.hypot(mx, my, mz) || 1;
+          const elev = 1.05 + 0.28 * Math.sin(Math.PI * u);
+          pushVert((mx / l) * elev, (my / l) * elev, (mz / l) * elev, u, 8.2, 0);
+        }
+        // Flowing data photon at u=0.55 on each ribbon
+        const um = 0.55;
+        const px = va[0] + (vb[0] - va[0]) * um;
+        const py = va[1] + (vb[1] - va[1]) * um;
+        const pz = va[2] + (vb[2] - va[2]) * um;
+        const pl = Math.hypot(px, py, pz) || 1;
+        pushVert((px / pl) * 1.32, (py / pl) * 1.32, (pz / pl) * 1.32, um + aIdx * 0.17, 8.6, 0);
       }
 
       // Layer 4: Optical Projection Cone (6 Rays + Traveling Photon Packets)
@@ -636,9 +697,9 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         // Determine target choreography coordinates (NDC -1..1)
         const isCrown = st.choreographyState !== 'sovereign';
         const targetOffsetX = 0;
-        const targetOffsetY = isCrown ? (st.isMobile ? 0.64 : 0.54) : (st.isMobile ? 0.08 : 0.04);
+        const targetOffsetY = isCrown ? (st.isMobile ? 0.64 : 0.54) : (st.isMobile ? 0.16 : 0.06);
         const targetScale = isCrown ? (st.isMobile ? 0.42 : 0.46) : 1.0;
-        const targetBeam = isCrown ? 0.92 : 0.0;
+        const targetBeam = isCrown ? 0.96 : 0.0;
 
         if (isStatic) {
           a.curYaw = st.yaw;
@@ -715,6 +776,9 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         }
         for (const geoSt of geoStarts) {
           gl.drawArrays(gl.LINE_LOOP, geoSt, geoSegs);
+        }
+        for (const eaStart of energyArcStarts) {
+          gl.drawArrays(gl.LINE_STRIP, eaStart, arcSegs);
         }
         if (a.curBeam > 0.02 || absorbVal > 0.02) {
           gl.drawArrays(gl.LINES, beamRayStart, beamRayCount * 2);

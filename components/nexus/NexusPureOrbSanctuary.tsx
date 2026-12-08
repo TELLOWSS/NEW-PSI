@@ -611,6 +611,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   const scopeTitle = selectedSiteId && activeSiteMeta ? activeSiteMeta.siteName : '전사 통합 궤도';
   const shortScope = selectedSiteId && activeSiteMeta ? activeSiteMeta.shortLabel || activeSiteMeta.siteName : '전사 궤도';
+  const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
+  const azDeg = ((Math.round((dragAngles.yaw * 180) / Math.PI) % 360) + 360) % 360;
+  const elDeg = Math.round((dragAngles.pitch * 180) / Math.PI);
 
   return (
     <div
@@ -620,6 +623,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       data-pure-orb-sanctuary="true"
       data-aether-state={choreographyState}
       data-active-portal={activePortal || 'none'}
+      data-paused={paused ? 'true' : 'false'}
       role="dialog"
       aria-modal="true"
       aria-label="PSI AETHER COMMAND 퓨어 오브 지휘실"
@@ -655,63 +659,163 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           isMobile={isMobile}
         />
 
-        {/* Sovereign Interactive Constellation/Orbit Nodes Ring (Zero clutter when portal open) */}
+        {/* Sovereign Interactive HUD: PC Left/Right Tactical Wings + Unobstructed Mobile Orbit Bar */}
         {activePortal === null && (
-          <div className="aether-sovereign-hud" aria-label="활성 궤도 및 현장 위성 좌표">
-            <div className="aether-constellation-readout">
-              <span className="mono-code">{orbitLayer.toUpperCase()} // {selectedNode.index}</span>
-              <strong>{selectedNode.title}</strong>
-              <em className="is-desktop-only">{constellationName} ({constellationLatin})</em>
-            </div>
-
-            <div className="aether-orbit-node-strip" role="group" aria-label="현재 궤도 핵심 노드">
-              {layerNodes.map((node, idx) => {
-                const isSel = node.index === selectedNode.index;
-                return (
-                  <button
-                    key={`${orbitLayer}-${node.index}`}
-                    type="button"
-                    className={`aether-node-chip${isSel ? ' is-selected' : ''}`}
-                    onClick={() => {
-                      onFocusStructuralNode(
-                        orbitLayer === 'structural' ? node.index : String(idx + 1),
-                      );
-                      fireShockwave('cyan');
-                    }}
-                  >
-                    <span className="mono-idx">{node.index}</span>
-                    <span>{node.orbitLabel ?? node.title}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isMobile && (
-              <div className="aether-mobile-orbit-switcher" role="group" aria-label="모바일 궤도 전환">
-                <button type="button" onClick={() => cycleOrbitStep(-1)} aria-label="이전 궤도">
-                  <IconChevronLeft size={14} />
-                </button>
-                <div className="aether-mobile-orbit-pills">
-                  {LAYER_PILLS.map(p => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={orbitLayer === p.id ? 'is-active' : ''}
-                      onClick={() => {
-                        onSwitchOrbitLayer(p.id);
-                        fireShockwave('cyan');
-                      }}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+          <>
+            {/* PC (>= 1080px) Left Orbital Satellite Telemetry Wing */}
+            {!isMobile && (
+              <aside className="aether-wing-left" aria-label="전사 위성 궤도 현황">
+                <div className="aether-wing-head">
+                  <span className="mono-tag">SYS // ORBITAL TELEMETRY</span>
+                  <span className="mono-num">{managedSites.length} SITES</span>
                 </div>
-                <button type="button" onClick={() => cycleOrbitStep(1)} aria-label="다음 궤도">
-                  <IconChevronRight size={14} />
-                </button>
+                <div className="aether-wing-site-list">
+                  {managedSites.slice(0, 3).map(site => {
+                    const w = weatherBySiteId[site.siteId];
+                    const sat = satellites.find(s => s.id === site.siteId);
+                    const statusClass = sat?.status ?? 'calm';
+                    const isSel = selectedSiteId === site.siteId;
+                    return (
+                      <button
+                        key={site.siteId}
+                        type="button"
+                        className={`aether-wing-site-btn${isSel ? ' is-selected' : ''}`}
+                        onClick={() => handleSelectSatelliteSite(isSel ? null : site)}
+                      >
+                        <div className="aether-wing-site-row">
+                          <span className={`aether-mini-dot status-${statusClass}`} aria-hidden="true" />
+                          <strong>{site.shortLabel || site.siteName}</strong>
+                          <em className="mono-num">#{site.focusNodeIndex}</em>
+                        </div>
+                        <span className="aether-wing-site-sub mono-num">
+                          {w ? `${w.temperatureC.toFixed(1)}℃ · ${w.windSpeedMs.toFixed(1)}m/s` : 'SYNC'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="aether-wing-kpi-row">
+                  <span>사진 대기 <strong className="mono-num">{pendingPhotoCount}</strong></span>
+                  <span>기상 경보 <strong className="mono-num">{weatherAlertCount}</strong></span>
+                  <span>사고 <strong className="mono-num">{accidentAlertCount}</strong></span>
+                </div>
+              </aside>
+            )}
+
+            {/* PC (>= 1080px) Right Radar Scope & Active Constellation Telemetry Wing */}
+            {!isMobile && (
+              <aside className="aether-wing-right" aria-label="방위 레이더 및 활성 노드 좌표">
+                <div className="aether-wing-head">
+                  <span className="mono-tag">RADAR // AZ {String(azDeg).padStart(3, '0')}°</span>
+                  <span className="mono-num">EL {elDeg >= 0 ? `+${elDeg}` : elDeg}°</span>
+                </div>
+                <div className="aether-radar-box">
+                  <svg className="aether-radar-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <circle cx="50" cy="50" r="44" className="radar-ring" />
+                    <circle cx="50" cy="50" r="28" className="radar-ring" />
+                    <circle cx="50" cy="50" r="12" className="radar-ring" />
+                    <line x1="50" y1="4" x2="50" y2="96" className="radar-axis" />
+                    <line x1="4" y1="50" x2="96" y2="50" className="radar-axis" />
+                    <g className="aether-radar-sweep">
+                      <path d="M50,50 L50,6 A44,44 0 0,1 88,28 Z" className="radar-wedge" />
+                      <line x1="50" y1="50" x2="50" y2="6" className="radar-needle" />
+                    </g>
+                    <circle cx="50" cy="50" r="3" className="radar-center" />
+                  </svg>
+                  <div className="aether-radar-meta">
+                    <span className="mono-tag">MAX WIND</span>
+                    <strong className="mono-num">
+                      {activeWeather ? `${activeWeather.windGustMs.toFixed(1)} m/s` : '-- m/s'}
+                    </strong>
+                    <small>{activeWeather?.risk.badgeText || '기상 정상 감시'}</small>
+                  </div>
+                </div>
+                <div className="aether-wing-node-brief">
+                  <span className="mono-tag">{constellationName} · {selectedNode.categoryBadge}</span>
+                  <p>{selectedNode.checkpoints[0] || selectedNode.detail}</p>
+                </div>
+              </aside>
+            )}
+
+            {/* Mobile Top Corner Micro-Telemetry (Zero center overlap) */}
+            {isMobile && (
+              <div className="aether-mob-corners" aria-hidden="true">
+                <div className="aether-mob-corner-left">
+                  <span className="mono-tag">ORBIT // {managedSites.length} SITES</span>
+                  <div className="aether-mob-dot-row">
+                    {satellites.map(s => (
+                      <span key={s.id} className={`aether-mini-dot status-${s.status}`} />
+                    ))}
+                  </div>
+                </div>
+                <div className="aether-mob-corner-right">
+                  <svg className="aether-radar-svg is-mini" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="42" className="radar-ring" />
+                    <circle cx="50" cy="50" r="20" className="radar-ring" />
+                    <g className="aether-radar-sweep">
+                      <line x1="50" y1="50" x2="50" y2="8" className="radar-needle" />
+                    </g>
+                  </svg>
+                  <span className="mono-num">
+                    {activeWeather ? `${activeWeather.windSpeedMs.toFixed(1)}m/s` : 'SYNC'}
+                  </span>
+                </div>
               </div>
             )}
-          </div>
+
+            <div className="aether-sovereign-hud" aria-label="활성 궤도 및 현장 위성 좌표">
+              {!isMobile ? (
+                <>
+                  <div className="aether-constellation-readout">
+                    <span className="mono-code">{orbitLayer.toUpperCase()} // {selectedNode.index}</span>
+                    <strong>{selectedNode.title}</strong>
+                    <em className="is-desktop-only">{constellationName} ({constellationLatin})</em>
+                  </div>
+
+                  <div className="aether-orbit-node-strip" role="group" aria-label="현재 궤도 핵심 노드">
+                    {layerNodes.map((node, idx) => {
+                      const isSel = node.index === selectedNode.index;
+                      return (
+                        <button
+                          key={`${orbitLayer}-${node.index}`}
+                          type="button"
+                          className={`aether-node-chip${isSel ? ' is-selected' : ''}`}
+                          onClick={() => {
+                            onFocusStructuralNode(
+                              orbitLayer === 'structural' ? node.index : String(idx + 1),
+                            );
+                            fireShockwave('cyan');
+                          }}
+                        >
+                          <span className="mono-idx">{node.index}</span>
+                          <span>{node.orbitLabel ?? node.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <div className="aether-mob-orbit-bar" role="group" aria-label="모바일 궤도 전환">
+                  <button type="button" onClick={() => cycleOrbitStep(-1)} aria-label="이전 궤도">
+                    <IconChevronLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="aether-mob-orbit-center"
+                    onClick={() => cycleOrbitStep(1)}
+                    aria-label="다음 궤도로 순환"
+                  >
+                    <span className="mono-code">{currentLayerMeta.code}</span>
+                    <strong>{currentLayerMeta.label}</strong>
+                    <em>· {selectedNode.orbitLabel ?? selectedNode.title}</em>
+                  </button>
+                  <button type="button" onClick={() => cycleOrbitStep(1)} aria-label="다음 궤도">
+                    <IconChevronRight size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </div>
 

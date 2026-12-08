@@ -173,6 +173,232 @@
 }
 
 /* ==========================================================================
+   PC Sovereign Left & Right Tactical Telemetry Wings (>= 1080px)
+   ========================================================================== */
+.aether-sanctuary .aether-wing-left,
+.aether-sanctuary .aether-wing-right {
+  position: fixed;
+  top: 76px;
+  z-index: 12;
+  width: 248px;
+  padding: 11px 12px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(5, 11, 20, 0.82);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52);
+  display: grid;
+  gap: 10px;
+}
+
+.aether-sanctuary .aether-wing-left { left: 16px; }
+.aether-sanctuary .aether-wing-right { right: 16px; }
+
+.aether-sanctuary .aether-wing-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 197, 255, 0.16);
+}
+
+.aether-sanctuary .aether-wing-head .mono-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-wing-head .mono-num {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--aether-gold);
+}
+
+.aether-sanctuary .aether-wing-site-list {
+  display: grid;
+  gap: 6px;
+}
+
+.aether-sanctuary .aether-wing-site-btn {
+  padding: 7px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.18);
+  background: rgba(9, 20, 36, 0.86);
+  color: var(--aether-ink);
+  text-align: left;
+  display: grid;
+  gap: 2px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.aether-sanctuary .aether-wing-site-btn:hover,
+.aether-sanctuary .aether-wing-site-btn.is-selected {
+  border-color: var(--aether-cyan);
+  background: rgba(9, 36, 56, 0.92);
+}
+
+.aether-sanctuary .aether-wing-site-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.aether-sanctuary .aether-wing-site-row strong {
+  flex: 1 1 auto;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-wing-site-row em {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-wing-site-sub {
+  padding-left: 13px;
+  font-size: 10.5px;
+  color: var(--aether-muted);
+}
+
+.aether-sanctuary .aether-mini-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--aether-gold);
+  box-shadow: 0 0 8px var(--aether-gold);
+}
+
+.aether-sanctuary .aether-mini-dot.status-caution {
+  background: #fbbf24;
+  box-shadow: 0 0 8px #fbbf24;
+}
+
+.aether-sanctuary .aether-mini-dot.status-alert {
+  background: var(--aether-crimson);
+  box-shadow: 0 0 9px var(--aether-crimson);
+}
+
+.aether-sanctuary .aether-wing-kpi-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 197, 255, 0.14);
+  font-size: 11px;
+  color: var(--aether-muted);
+}
+
+.aether-sanctuary .aether-wing-kpi-row strong {
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-radar-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.aether-sanctuary .aether-radar-svg {
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+}
+
+.aether-sanctuary .aether-radar-svg.is-mini {
+  width: 30px;
+  height: 30px;
+}
+
+.aether-sanctuary .aether-radar-svg .radar-ring {
+  fill: rgba(7, 17, 31, 0.72);
+  stroke: rgba(91, 226, 250, 0.34);
+  stroke-width: 1;
+}
+
+.aether-sanctuary .aether-radar-svg .radar-axis {
+  stroke: rgba(148, 197, 255, 0.22);
+  stroke-width: 0.8;
+}
+
+.aether-sanctuary .aether-radar-svg .radar-wedge {
+  fill: rgba(91, 226, 250, 0.22);
+}
+
+.aether-sanctuary .aether-radar-svg .radar-needle {
+  stroke: var(--aether-cyan);
+  stroke-width: 1.8;
+}
+
+.aether-sanctuary .aether-radar-svg .radar-center {
+  fill: var(--aether-gold);
+}
+
+@keyframes aetherRadarSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.aether-sanctuary .aether-radar-sweep {
+  transform-origin: 50px 50px;
+  animation: aetherRadarSpin 4.8s linear infinite;
+}
+
+.aether-sanctuary[data-paused="true"] .aether-radar-sweep {
+  animation: none;
+}
+
+.aether-sanctuary .aether-radar-meta {
+  display: grid;
+  gap: 2px;
+}
+
+.aether-sanctuary .aether-radar-meta .mono-tag {
+  font-size: 9.5px;
+  color: var(--aether-muted);
+}
+
+.aether-sanctuary .aether-radar-meta strong {
+  font-size: 16px;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-radar-meta small {
+  font-size: 11px;
+  color: var(--aether-gold);
+}
+
+.aether-sanctuary .aether-wing-node-brief {
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 197, 255, 0.14);
+  display: grid;
+  gap: 4px;
+}
+
+.aether-sanctuary .aether-wing-node-brief .mono-tag {
+  font-size: 10px;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-wing-node-brief p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #e2ecf8;
+}
+
+@media (max-width: 1120px) {
+  .aether-sanctuary .aether-wing-left,
+  .aether-sanctuary .aether-wing-right {
+    display: none;
+  }
+}
+
+/* ==========================================================================
    PC & Mobile Ultra-Thin Top Telemetry Rail (<= 40px)
    ========================================================================== */
 .aether-sanctuary .aether-topbar {
@@ -856,78 +1082,91 @@
     gap: 3px;
   }
 
-  .aether-sanctuary .aether-sovereign-hud {
-    bottom: calc(74px + env(safe-area-inset-bottom));
-    width: calc(100vw - 20px);
-    gap: 7px;
+  .aether-sanctuary .aether-mob-corners {
+    position: fixed;
+    top: calc(48px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    z-index: 12;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
   }
 
-  .aether-sanctuary .aether-constellation-readout {
-    padding: 4px 10px;
-    gap: 7px;
+  .aether-sanctuary .aether-mob-corner-left,
+  .aether-sanctuary .aether-mob-corner-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    border: 1px solid rgba(148, 197, 255, 0.2);
+    background: rgba(5, 11, 20, 0.78);
+    backdrop-filter: blur(10px);
+    font-size: 10px;
+    color: var(--aether-ink);
   }
 
-  .aether-sanctuary .aether-constellation-readout strong {
-    font-size: 12px;
+  .aether-sanctuary .aether-mob-corner-left .mono-tag {
+    color: var(--aether-cyan);
+    font-weight: 800;
   }
 
-  .aether-sanctuary .aether-orbit-node-strip {
-    max-height: 62px;
-    overflow: hidden;
-    gap: 5px;
-  }
-
-  .aether-sanctuary .aether-node-chip {
-    min-height: 25px;
-    padding: 2px 8px;
-    font-size: 10.5px;
-  }
-
-  .aether-sanctuary .aether-mobile-orbit-switcher {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) 28px;
+  .aether-sanctuary .aether-mob-dot-row {
+    display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 3px;
-    border-radius: 4px;
-    border: 1px solid rgba(148, 197, 255, 0.22);
-    background: rgba(6, 13, 24, 0.88);
   }
 
-  .aether-sanctuary .aether-mobile-orbit-switcher > button {
-    height: 26px;
+  .aether-sanctuary .aether-sovereign-hud {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    width: calc(100vw - 20px);
+    gap: 0;
+  }
+
+  .aether-sanctuary .aether-mob-orbit-bar {
+    width: 100%;
+    height: 32px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    align-items: center;
+    border-radius: 4px;
+    border: 1px solid rgba(148, 197, 255, 0.24);
+    background: rgba(5, 11, 20, 0.86);
+    backdrop-filter: blur(14px);
+  }
+
+  .aether-sanctuary .aether-mob-orbit-bar > button {
+    height: 30px;
     border: 0;
     background: transparent;
-    color: var(--aether-muted);
+    color: var(--aether-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     cursor: pointer;
-  }
-
-  .aether-sanctuary .aether-mobile-orbit-pills {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
-  }
-
-  .aether-sanctuary .aether-mobile-orbit-pills button {
-    height: 26px;
-    border-radius: 3px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--aether-muted);
-    font-size: 10.5px;
-    font-weight: 750;
     white-space: nowrap;
-    cursor: pointer;
   }
 
-  .aether-sanctuary .aether-mobile-orbit-pills button.is-active {
-    background: rgba(10, 62, 86, 0.92);
-    border-color: var(--aether-cyan);
+  .aether-sanctuary .aether-mob-orbit-center .mono-code {
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--aether-cyan);
+  }
+
+  .aether-sanctuary .aether-mob-orbit-center strong {
+    font-size: 11.5px;
+    font-weight: 800;
     color: #ffffff;
+  }
+
+  .aether-sanctuary .aether-mob-orbit-center em {
+    font-style: normal;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--aether-gold);
   }
 
   .aether-sanctuary .aether-dock {
@@ -1019,7 +1258,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .aether-sanctuary .aether-scanline,
-  .aether-sanctuary .aether-meteo-bar-card {
+  .aether-sanctuary .aether-meteo-bar-card,
+  .aether-sanctuary .aether-radar-sweep {
     animation: none !important;
   }
 }
