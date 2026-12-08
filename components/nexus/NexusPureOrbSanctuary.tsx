@@ -452,14 +452,15 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       <header className="nexus-sanctuary-topbar">
         <div className="nexus-sanctuary-brand">
           <span className="nexus-sanctuary-dot" aria-hidden="true" />
-          <strong>PSI PURE ORB</strong>
+          <strong className="is-desktop-only">PSI PURE ORB</strong>
           <button
             type="button"
             className="nexus-sanctuary-scope-chip"
             onClick={() => handleTogglePortal('sites')}
             title="현장 위성 궤도 전환"
           >
-            🛰️ {scopeTitle}
+            <span aria-hidden="true">🛰️</span>
+            <span className="chip-text">{scopeTitle}</span>
           </button>
           {activeWeather && (
             <button
@@ -468,13 +469,19 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               onClick={() => handleTogglePortal('weather')}
               title="현장 골조 기상 경보 열기"
             >
-              {activeWeather.weatherIcon} {activeWeather.regionShortLabel}{' '}
+              <span aria-hidden="true">{activeWeather.weatherIcon}</span>
+              <span className="is-desktop-only"> {activeWeather.regionShortLabel}</span>{' '}
               {activeWeather.source !== 'offline_fallback'
-                ? `${activeWeather.temperatureC.toFixed(1)}℃ · 💨 ${activeWeather.windSpeedMs.toFixed(1)}m/s`
-                : '기상 연결 중'}
+                ? `${activeWeather.temperatureC.toFixed(1)}℃`
+                : '연결'}
+              <span className="is-desktop-only">
+                {activeWeather.source !== 'offline_fallback'
+                  ? ` · 💨 ${activeWeather.windSpeedMs.toFixed(1)}m/s`
+                  : ''}
+              </span>
             </button>
           )}
-          <span className="nexus-sanctuary-constellation-tag">
+          <span className="nexus-sanctuary-constellation-tag is-desktop-only">
             ✦ {selectedNode.index} {selectedNode.title} · {constellationName} ({constellationLatin})
           </span>
         </div>
@@ -486,23 +493,28 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               checked={defaultLaunchEnabled}
               onChange={(e) => onToggleDefaultLaunch(e.target.checked)}
             />
-            <span>시작 화면 고정</span>
+            <span className="is-desktop-only">시작 화면 고정</span>
+            <span className="is-mobile-only">고정</span>
           </label>
           <button
             type="button"
             className="nexus-sanctuary-icon-btn"
             onClick={onTogglePaused}
             aria-pressed={paused}
+            aria-label={paused ? '모션 재개' : '모션 정지'}
           >
-            {paused ? '▶ 모션 재개' : '⏸ 정지'}
+            <span>{paused ? '▶' : '⏸'}</span>
+            <span className="is-desktop-only">{paused ? ' 모션 재개' : ' 정지'}</span>
           </button>
           <button
             type="button"
             data-pure-orb-exit="true"
             className="nexus-sanctuary-exit-btn"
             onClick={onClose}
+            aria-label="상세 작업실로 돌아가기"
           >
-            ← 상세 작업실 (Esc)
+            <span className="is-desktop-only">← 상세 작업실 (Esc)</span>
+            <span className="is-mobile-only">✕ 닫기</span>
           </button>
         </div>
       </header>
@@ -546,7 +558,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               onClick={() => setActivePortal(null)}
               aria-label="홀로그램 패널 접기 (구체만 보기)"
             >
-              ✕ 구체만 보기
+              <span className="is-desktop-only">✕ 구체만 보기</span>
+              <span className="is-mobile-only">✕ 접기</span>
             </button>
           </div>
 
@@ -941,7 +954,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'photo' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('photo')}
           >
-            📸 사진 승인
+            <span className="portal-ico" aria-hidden="true">📸</span>
+            <span className="is-desktop-only">사진 승인</span>
+            <span className="is-mobile-only">사진</span>
             {pendingPhotoCount > 0 && <em>{pendingPhotoCount}</em>}
           </button>
           <button
@@ -951,7 +966,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'weather' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('weather')}
           >
-            🌦️ 기상 경보
+            <span className="portal-ico" aria-hidden="true">🌦️</span>
+            <span className="is-desktop-only">기상 경보</span>
+            <span className="is-mobile-only">기상</span>
             {weatherAlertCount > 0 && <em>{weatherAlertCount}</em>}
           </button>
           <button
@@ -961,7 +978,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'sites' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('sites')}
           >
-            🛰️ 현장 위성
+            <span className="portal-ico" aria-hidden="true">🛰️</span>
+            <span className="is-desktop-only">현장 위성</span>
+            <span className="is-mobile-only">위성</span>
           </button>
           <button
             type="button"
@@ -970,7 +989,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'accident' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('accident')}
           >
-            🚨 사고 확인
+            <span className="portal-ico" aria-hidden="true">🚨</span>
+            <span className="is-desktop-only">사고 확인</span>
+            <span className="is-mobile-only">사고</span>
             {accidentAlertCount > 0 && <em className="is-red">{accidentAlertCount}</em>}
           </button>
           <button
@@ -980,7 +1001,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={`is-voice-pill${activePortal === 'voice' ? ' is-active' : ''}`}
             onClick={() => handleTogglePortal('voice')}
           >
-            🎙️ {voiceAccess.canUseVoice ? '음성 지휘' : '음성 결재'}
+            <span className="portal-ico" aria-hidden="true">🎙️</span>
+            <span className="is-desktop-only">{voiceAccess.canUseVoice ? '음성 지휘' : '음성 결재'}</span>
+            <span className="is-mobile-only">음성</span>
           </button>
         </div>
       </nav>

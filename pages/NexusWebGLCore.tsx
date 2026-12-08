@@ -117,7 +117,9 @@ void main() {
   }
   float lens = 2.95/(2.95-p.z*.43);
   float breathing = 1.0 + (.034 + kinetic * .022)*sin(t*(.22 + kinetic * .38)) + .016*sin(t*.45);
-  float baseRadius = u_sanctuary > 0.5 ? min(u_size.x*.365,u_size.y*.415) : min(u_size.x*.31,u_size.y*.365);
+  float baseRadius = u_sanctuary > 0.5
+    ? (u_size.x < u_size.y ? min(u_size.x * .37, u_size.y * .235) : min(u_size.x * .315, u_size.y * .335))
+    : min(u_size.x * .31, u_size.y * .365);
   float radius = baseRadius*breathing*clamp(u_zoom, 0.78, 1.38);
   if(u_story>=0.0) {
     float sweep=smoothstep(0.0,12.0,u_story);
@@ -138,7 +140,7 @@ void main() {
   vec3 layerAccent = u_tone > 1.5 ? violetBase : u_tone > 0.5 ? cyanBase : goldBase;
   if(kind < .5) {
     float near = clamp((p.z+1.)*.5,0.,1.);
-    float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 2.15);
+    float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 2.35);
     float resDot = clamp(dot(normalize(a_data.xyz), u_activeVec), -0.9999, 0.9999);
     float activeAngle = acos(resDot);
     float resWave = smoothstep(0.48, 0.995, resDot) * (0.5 + 0.5 * sin(activeAngle * 18.0 - t * 3.4));
@@ -162,11 +164,11 @@ void main() {
     float alertDot = clamp(dot(normalize(a_data.xyz), u_alertVec), -0.9999, 0.9999);
     float alertWave = clamp(u_alertLevel, 0.0, 1.0) * smoothstep(0.32, 0.99, alertDot) * (0.55 + 0.45 * sin(acos(alertDot) * 14.0 - t * 5.2));
     vec3 alertCrimson = vec3(1.0, 0.34, 0.38);
-    vec3 deepBronze = vec3(0.38, 0.23, 0.11);
+    vec3 deepBronze = vec3(0.30, 0.19, 0.10);
     vec3 richAmber = vec3(1.0, 0.77, 0.42);
-    vec3 hotChampagne = vec3(1.0, 0.92, 0.72);
-    vec3 frontGold = mix(richAmber, hotChampagne, 0.48 + rim * 0.62);
-    vec3 depthGold = mix(deepBronze, frontGold, pow(near, 0.82));
+    vec3 hotChampagne = vec3(1.0, 0.93, 0.76);
+    vec3 frontGold = mix(richAmber, hotChampagne, 0.46 + rim * 0.64);
+    vec3 depthGold = mix(deepBronze, frontGold, pow(near, 0.86));
     float sparkle = step(0.88, seed) * pow(0.5 + 0.5 * sin(t * 3.2 + seed * 113.0), 10.0);
     float aurora = kind > .1 ? (0.35 + 0.35 * sin(t * 1.1 + a_data.y * 5.0 + seed * 6.283)) : 0.0;
     vec3 baseCol = seed < .08 ? cyanBase : seed > .86 ? mix(hotChampagne, layerAccent, 0.36) : depthGold;
@@ -176,14 +178,16 @@ void main() {
     litCol = mix(litCol, vec3(1.0, 0.96, 0.84), clickRipple * 0.68 + sparkle * 0.72);
     litCol = mix(litCol, alertCrimson, alertWave * 0.68);
     v_color = mix(litCol, u_shockColor, shockBand * 0.85);
-    v_alpha = mix(.22,.88,near)*(0.70 + .30*sin(t*1.6+seed*31.0)*sin(t*1.6+seed*31.0)) * (kind > .1 ? .38 : 0.94) * (1.0 + rim * 0.28 + sparkle * 0.45 + resWave * 0.18 + modeShimmer * 0.22 + clickRipple * 0.32 + alertWave * 0.12 + shockBand * 0.62) * u_intensity;
-    gl_PointSize = u_ratio*lens*(u_bloom > .5 ? 13.5+seed*11.5 : 1.5+seed*2.3)*(1.0 + sparkle * 0.55 + resWave * 0.24 + modeShimmer * 0.20 + clickRipple * 0.45 + alertWave * 0.18 + shockBand * 0.55);
+    v_alpha = mix(.22,.92,near)*(0.72 + .28*sin(t*1.6+seed*31.0)*sin(t*1.6+seed*31.0)) * (kind > .1 ? .42 : 0.96) * (1.0 + rim * 0.42 + sparkle * 0.52 + resWave * 0.22 + modeShimmer * 0.24 + clickRipple * 0.34 + alertWave * 0.14 + shockBand * 0.62) * u_intensity;
+    float bloomSize = mix(12.0 + seed * 9.0, 7.6 + seed * 6.2, u_sanctuary);
+    float coreSize = mix(1.5 + seed * 2.1, 1.4 + seed * 1.9, u_sanctuary);
+    gl_PointSize = u_ratio*lens*(u_bloom > .5 ? bloomSize : coreSize)*(1.0 + sparkle * 0.52 + resWave * 0.22 + modeShimmer * 0.18 + clickRipple * 0.42 + alertWave * 0.18 + shockBand * 0.52);
   } else if(isGeodesic) {
     float near = clamp((p.z+1.2)*.45,0.16,1.0);
     float geoPulse = 0.78 + 0.22 * sin(t * 2.2 + seed * 18.84);
     vec3 geoBase = mix(seed > 0.5 ? layerAccent : champagneGold, vec3(1.0, 0.38, 0.42), clamp(u_alertLevel, 0.0, 1.0) * 0.42);
     v_color = mix(geoBase, u_shockColor, shockBand * 0.75);
-    v_alpha = near * (0.50 + shockBand * 0.36) * geoPulse * u_intensity;
+    v_alpha = near * (0.64 + shockBand * 0.34) * geoPulse * u_intensity;
     gl_PointSize = u_ratio * (1.6 + shockBand * 0.9);
   } else if(isSurfaceNode) {
     float front = clamp((p.z+1.1)*.5, 0.18, 1.0);
@@ -237,8 +241,8 @@ void main() {
       : clamp(mix(.30,.68,clamp((p.z+2.8)/5.6,0.,1.))
         * (.76+spark*.92)*reveal*u_intensity,0.0,.92);
     gl_PointSize=u_ratio*lens*(isAnchor
-      ? (u_bloom>.5 ? 48.0 : 7.0)
-      : (u_bloom>.5 ? 11.5+spark*5.5 : 2.0+spark*2.1));
+      ? (u_bloom>.5 ? mix(44.0, 28.0, u_sanctuary) : mix(6.8, 5.2, u_sanctuary))
+      : (u_bloom>.5 ? mix(10.5+spark*5.0, 7.2+spark*3.4, u_sanctuary) : mix(1.8+spark*1.9, 1.65+spark*1.75, u_sanctuary)));
   }
   v_kind = kind;
 }`;
@@ -247,6 +251,7 @@ precision mediump float;
 uniform float u_bloom;
 uniform float u_line;
 uniform float u_intensity;
+uniform float u_sanctuary;
 varying vec3 v_color;
 varying float v_alpha;
 varying float v_kind;
@@ -260,8 +265,11 @@ void main() {
   float r2=dot(p,p);
   if(r2>1.0) discard;
   if(u_bloom > .5) {
-    float glow=exp(-r2*5.4)*.32;
-    gl_FragColor=vec4(v_color*glow, v_alpha*.36);
+    float bloomTight = u_sanctuary > 0.5 ? 6.0 : 5.4;
+    float bloomGain = u_sanctuary > 0.5 ? 0.34 : 0.32;
+    float bloomAlpha = u_sanctuary > 0.5 ? 0.38 : 0.36;
+    float glow=exp(-r2*bloomTight)*bloomGain;
+    gl_FragColor=vec4(v_color*glow, v_alpha*bloomAlpha);
   } else {
     if(v_kind >= 12.5 && v_kind < 14.5) {
       float crystal = abs(p.x) * 1.18 + abs(p.y);
@@ -431,12 +439,12 @@ const WebGLNexusCore: React.FC<Props> = ({
     try {
       gl = canvas.getContext('webgl', {
         alpha: true,
-        antialias: false,
+        antialias: true,
         depth: false,
         stencil: false,
         premultipliedAlpha: false,
         preserveDrawingBuffer: false,
-        powerPreference: 'low-power',
+        powerPreference: 'high-performance',
       });
       if (!gl) throw new Error('WebGL unavailable');
       canvas.addEventListener('webglcontextlost', contextLost);
@@ -459,10 +467,18 @@ const WebGLNexusCore: React.FC<Props> = ({
       const lowBudget =
         mobile &&
         ((typeof memory === 'number' && memory <= 3) || (typeof cores === 'number' && cores <= 4));
-      const shellCount = lowBudget ? 1350 : mobile ? 2400 : 6500;
-      const ringCount = lowBudget ? 170 : mobile ? 230 : 480;
-      const geoSegments = lowBudget ? 72 : mobile ? 96 : 160;
-      canvas.dataset.lod = lowBudget ? 'mobile-conservative' : mobile ? 'mobile-standard' : 'desktop';
+      const shellCount = sanctuaryMode
+        ? (lowBudget ? 2400 : mobile ? 4200 : 11500)
+        : (lowBudget ? 1350 : mobile ? 2400 : 6500);
+      const ringCount = sanctuaryMode
+        ? (lowBudget ? 240 : mobile ? 360 : 720)
+        : (lowBudget ? 170 : mobile ? 230 : 480);
+      const geoSegments = sanctuaryMode
+        ? (lowBudget ? 96 : mobile ? 120 : 220)
+        : (lowBudget ? 72 : mobile ? 96 : 160);
+      canvas.dataset.lod = sanctuaryMode
+        ? (lowBudget ? 'sanctuary-mobile-lite' : mobile ? 'sanctuary-mobile-hd' : 'sanctuary-desktop-ultra')
+        : (lowBudget ? 'mobile-conservative' : mobile ? 'mobile-standard' : 'desktop');
       const raw: number[] = [];
       const phi = Math.PI * (3 - Math.sqrt(5));
       for (let i = 0; i < shellCount; i++) {
@@ -472,7 +488,9 @@ const WebGLNexusCore: React.FC<Props> = ({
         const seed = ((i * 67) % 997) / 997;
         raw.push(Math.cos(angle) * r, y, Math.sin(angle) * r, seed, 0);
       }
-      const interiorCount = lowBudget ? 520 : mobile ? 950 : 3400;
+      const interiorCount = sanctuaryMode
+        ? (lowBudget ? 900 : mobile ? 1600 : 4800)
+        : (lowBudget ? 520 : mobile ? 950 : 3400);
       for (let i = 0; i < interiorCount; i++) {
         const y = 1 - ((i + 0.5) * 2) / interiorCount;
         const t = i * phi * 1.43;
@@ -567,7 +585,9 @@ const WebGLNexusCore: React.FC<Props> = ({
       }
 
       // Distant deep-space celestial starfield with gentle parallax
-      const bgStarCount = lowBudget ? 55 : mobile ? 80 : 160;
+      const bgStarCount = sanctuaryMode
+        ? (lowBudget ? 90 : mobile ? 140 : 280)
+        : (lowBudget ? 55 : mobile ? 80 : 160);
       for (let bIdx = 0; bIdx < bgStarCount; bIdx++) {
         const sA = ((bIdx * 97 + 19) % 1009) / 1009;
         const sB = ((bIdx * 193 + 53) % 1013) / 1013;
@@ -706,7 +726,7 @@ const WebGLNexusCore: React.FC<Props> = ({
 
       const resize = () => {
         const rect = canvas.getBoundingClientRect();
-        const ratio = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6);
+        const ratio = Math.min(window.devicePixelRatio || 1, mobile ? 2.0 : 2.5);
         canvas.width = Math.max(1, Math.round(rect.width * ratio));
         canvas.height = Math.max(1, Math.round(rect.height * ratio));
         gl!.viewport(0, 0, canvas.width, canvas.height);
@@ -767,7 +787,8 @@ const WebGLNexusCore: React.FC<Props> = ({
         gl.uniform1f(locStory, storyTime);
         const displayWidth = canvas.width / ratio;
         const widthFactor = Math.max(0.43, Math.pow(Math.min(1, displayWidth / 720), 0.72));
-        gl.uniform1f(locIntensity, Math.min(1, widthFactor * (mobile ? 1.38 : 1)));
+        const sanctuaryGain = mobile ? (sanctuaryMode ? 1.24 : 1.38) : (sanctuaryMode ? 1.08 : 1);
+        gl.uniform1f(locIntensity, Math.min(1, widthFactor * sanctuaryGain));
         gl.uniform1f(locLine, 0);
         gl.uniform1f(locBloom, 1);
         gl.drawArrays(gl.POINTS, 0, data.length / 5);
@@ -790,7 +811,7 @@ const WebGLNexusCore: React.FC<Props> = ({
         }
         gl.uniform1f(locLine, 0);
       };
-      let dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6);
+      let dpr = Math.min(window.devicePixelRatio || 1, mobile ? 2.0 : 2.5);
       repaint.current = () => draw(dpr);
       const tick = (now: number) => {
         if (disposed || lost || !visible || paused || reduced) return;
@@ -811,7 +832,7 @@ const WebGLNexusCore: React.FC<Props> = ({
         if (visible && !paused && !reduced) raf = requestAnimationFrame(tick);
       };
       observer = new ResizeObserver(() => {
-        dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6);
+        dpr = Math.min(window.devicePixelRatio || 1, mobile ? 2.0 : 2.5);
         resize();
       });
       observer.observe(canvas);
@@ -828,7 +849,7 @@ const WebGLNexusCore: React.FC<Props> = ({
       reset();
       setUnavailable(true);
     }
-  }, [paused, reduced, unavailable, nodeVecs, active, constellationStars, constellationEdges]);
+  }, [paused, reduced, unavailable, nodeVecs, active, constellationStars, constellationEdges, sanctuaryMode]);
   if (unavailable) return <>{fallback}</>;
   return <canvas ref={ref} className="nexus-core-canvas nexus-webgl-core" data-renderer="webgl" aria-hidden="true" />;
 };

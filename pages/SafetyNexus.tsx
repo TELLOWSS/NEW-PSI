@@ -2355,8 +2355,12 @@ const SafetyNexus: React.FC<Props> = ({
             <circle cx="500" cy="350" r="256" className="nexus-astrolabe-vernier" />
             <circle cx="500" cy="350" r="244" className="nexus-astrolabe-outer" />
             <circle cx="500" cy="350" r="232" className="nexus-astrolabe-ticks" />
-            <circle cx="500" cy="350" r="172" fill="url(#nexusCrownHalo)" className="nexus-geodesic-ring" />
-            <circle cx="500" cy="350" r="96" className="nexus-core-shield-ring" />
+            {!sanctuaryMode && (
+              <>
+                <circle cx="500" cy="350" r="172" fill="url(#nexusCrownHalo)" className="nexus-geodesic-ring" />
+                <circle cx="500" cy="350" r="96" className="nexus-core-shield-ring" />
+              </>
+            )}
             <g className="nexus-astrolabe-cardinals">
               <text x="500" y="84" textAnchor="middle">000° N</text>
               <text x="772" y="353" textAnchor="start">090° E</text>
@@ -2468,7 +2472,7 @@ const SafetyNexus: React.FC<Props> = ({
               </g>
             </svg>
           )}
-          {!flat && (
+          {!flat && !sanctuaryMode && (
             <div className={'nexus-constellation-engrave tone-' + selected.tone} aria-hidden="true">
               <span className="constellation-engrave-star">✦</span>
               <span>{activeConstellation.koName}</span>
@@ -2478,81 +2482,133 @@ const SafetyNexus: React.FC<Props> = ({
               <small className="engrave-motion">{activeConstellation.animationLabel}</small>
             </div>
           )}
-          {!flat && <svg className="nexus-focus-link" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="nexusTetherGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#ffe5bc" stopOpacity="0.95" />
-                <stop offset="55%" stopColor="#f3b667" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="#7de9f2" stopOpacity="0.92" />
-              </linearGradient>
-              <linearGradient id="nexusBridgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#ffd79c" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#7ce8f2" stopOpacity="0.08" />
-              </linearGradient>
-            </defs>
-            {constellationArcPaths.map(arc => (
-              <path
-                key={arc.key}
-                d={arc.d}
-                className={'nexus-constellation-arc' + (arc.front ? ' is-front' : '')}
-              />
-            ))}
-            {projectedNodes.map((proj, idx) => {
-              const topic = layerNodes[idx];
-              if (!topic || !proj) return null;
-              const isSelected = safeActive === idx;
-              const isHovered = hoveredNodeIdx === idx;
-              const dx = proj.svgX - proj.surfaceSvgX;
-              const dy = proj.svgY - proj.surfaceSvgY;
-              const elbowX = Math.round(proj.surfaceSvgX + dx * 0.58);
-              const elbowY = Math.round(proj.surfaceSvgY + dy * 0.58);
-              return (
-                <g
-                  key={`hud-leader-${orbitLayer}-${topic.index}`}
-                  className={
-                    'nexus-hud-leader' +
-                    (isSelected ? ' is-selected' : '') +
-                    (isHovered ? ' is-hovered' : '') +
-                    (proj.isFront ? ' is-front' : ' is-back')
-                  }
-                  data-tone={topic.tone}
-                >
+          {!flat && (() => {
+            const stageW = Math.max(320, Math.round(stageSize.width));
+            const stageH = Math.max(320, Math.round(stageSize.height));
+            const sphereR = sanctuaryMode
+              ? (stageW < stageH
+                  ? Math.min(stageW * 0.37, stageH * 0.235)
+                  : Math.min(stageW * 0.315, stageH * 0.335))
+              : Math.min(stageW * 0.31, stageH * 0.365);
+            const mapPoint = (proj: typeof projectedNodes[number]) => {
+              const clampedTopPct =
+                sanctuaryMode && isMobileViewport
+                  ? Math.max(19, Math.min(72, proj.topPct))
+                  : proj.topPct;
+              const x = Math.round((proj.leftPct / 100) * stageW);
+              const y = Math.round((clampedTopPct / 100) * stageH);
+              const nx = (proj.surfaceSvgX - 500) / 175;
+              const ny = (proj.surfaceSvgY - 350) / 175;
+              const sx = Math.round(stageW * 0.5 + nx * sphereR * 0.92);
+              const sy = Math.round(stageH * 0.5 + ny * sphereR * 0.92);
+              return { x, y, sx, sy, clampedTopPct };
+            };
+            const mappedNodes = projectedNodes.map(mapPoint);
+            const activeMapped = mappedNodes[safeActive] ?? mappedNodes[0];
+            const hoverMapped =
+              hoveredNodeIdx !== null && hoveredNodeIdx !== safeActive
+                ? mappedNodes[hoveredNodeIdx] ?? null
+                : null;
+            const localFocusPath = activeMapped
+              ? `M${activeMapped.sx} ${activeMapped.sy} Q${Math.round(activeMapped.sx + (activeMapped.x - activeMapped.sx) * 0.52)} ${Math.round(activeMapped.sy + (activeMapped.y - activeMapped.sy) * 0.36 - 24)} ${activeMapped.x} ${activeMapped.y}`
+              : dynamicFocusPath;
+            const localBridgePath = activeMapped
+              ? `M${activeMapped.x} ${activeMapped.y} C${Math.round(activeMapped.x + (stageW - activeMapped.x) * 0.44)} ${activeMapped.y} ${Math.round(activeMapped.x + (stageW - activeMapped.x) * 0.78)} ${Math.round(stageH * 0.48)} ${stageW + 4} ${Math.round(stageH * 0.48)}`
+              : detailBridgePath;
+            const localArcPaths =
+              orbitLayer === 'structural' || mappedNodes.length < 3
+                ? []
+                : mappedNodes.map((from, idx) => {
+                    const to = mappedNodes[(idx + 1) % mappedNodes.length];
+                    const mx = Math.round((from.x + to.x) * 0.5);
+                    const my = Math.round((from.y + to.y) * 0.5);
+                    const pullX = Math.round(mx + (stageW * 0.5 - mx) * 0.16);
+                    const pullY = Math.round(my + (stageH * 0.5 - my) * 0.16);
+                    const fromProj = projectedNodes[idx];
+                    const toProj = projectedNodes[(idx + 1) % projectedNodes.length];
+                    return {
+                      key: `arc-${orbitLayer}-${idx}`,
+                      d: `M${from.x} ${from.y} Q${pullX} ${pullY} ${to.x} ${to.y}`,
+                      front: Boolean(fromProj?.isFront && toProj?.isFront),
+                    };
+                  });
+            return (
+              <svg className="nexus-focus-link" viewBox={`0 0 ${stageW} ${stageH}`} preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="nexusTetherGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#ffe5bc" stopOpacity="0.95" />
+                    <stop offset="55%" stopColor="#f3b667" stopOpacity="0.82" />
+                    <stop offset="100%" stopColor="#7de9f2" stopOpacity="0.92" />
+                  </linearGradient>
+                  <linearGradient id="nexusBridgeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#ffd79c" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="#7ce8f2" stopOpacity="0.08" />
+                  </linearGradient>
+                </defs>
+                {localArcPaths.map(arc => (
                   <path
-                    d={`M${proj.surfaceSvgX} ${proj.surfaceSvgY} L${elbowX} ${elbowY} L${proj.svgX} ${proj.svgY}`}
+                    key={arc.key}
+                    d={arc.d}
+                    className={'nexus-constellation-arc' + (arc.front ? ' is-front' : '')}
                   />
-                  <circle
-                    cx={proj.surfaceSvgX}
-                    cy={proj.surfaceSvgY}
-                    r={isSelected ? 4.2 : proj.isFront ? 3 : 2.1}
-                    className="nexus-hud-anchor-dot"
-                  />
-                </g>
-              );
-            })}
-            <path className="nexus-tether-glow" d={dynamicFocusPath} />
-            <path key={`${orbitLayer}-${selected.index}`} className={'nexus-tether-core tone-' + selected.tone} d={dynamicFocusPath} />
-            {detailBridgePath && !isMobileViewport && (
-              <path className={'nexus-detail-bridge tone-' + selected.tone} d={detailBridgePath} />
-            )}
-            {hoverProjection && (
-              <g className="nexus-hover-reticle" transform={`translate(${hoverProjection.svgX} ${hoverProjection.svgY})`}>
-                <circle r="24" />
-              </g>
-            )}
-            {activeProjection && (
-              <>
-                <g className="nexus-surface-pin" transform={`translate(${activeProjection.surfaceSvgX} ${activeProjection.surfaceSvgY})`}>
-                  <circle r="17" className="pin-pulse" />
-                  <circle r="11" className="pin-halo" />
-                  <circle r="4.5" className="pin-core" />
-                </g>
-                <g className="nexus-target-reticle" transform={`translate(${activeProjection.svgX} ${activeProjection.svgY})`}>
-                  <circle r="34" className="reticle-outer" />
-                  <circle r="20" className="reticle-inner" />
-                </g>
-              </>
-            )}
-          </svg>}
+                ))}
+                {projectedNodes.map((proj, idx) => {
+                  const topic = layerNodes[idx];
+                  const m = mappedNodes[idx];
+                  if (!topic || !proj || !m) return null;
+                  const isSelected = safeActive === idx;
+                  const isHovered = hoveredNodeIdx === idx;
+                  const dx = m.x - m.sx;
+                  const dy = m.y - m.sy;
+                  const elbowX = Math.round(m.sx + dx * 0.58);
+                  const elbowY = Math.round(m.sy + dy * 0.58);
+                  return (
+                    <g
+                      key={`hud-leader-${orbitLayer}-${topic.index}`}
+                      className={
+                        'nexus-hud-leader' +
+                        (isSelected ? ' is-selected' : '') +
+                        (isHovered ? ' is-hovered' : '') +
+                        (proj.isFront ? ' is-front' : ' is-back')
+                      }
+                      data-tone={topic.tone}
+                    >
+                      <path d={`M${m.sx} ${m.sy} L${elbowX} ${elbowY} L${m.x} ${m.y}`} />
+                      <circle
+                        cx={m.sx}
+                        cy={m.sy}
+                        r={isSelected ? 4.2 : proj.isFront ? 3 : 2.1}
+                        className="nexus-hud-anchor-dot"
+                      />
+                    </g>
+                  );
+                })}
+                <path className="nexus-tether-glow" d={localFocusPath} />
+                <path key={`${orbitLayer}-${selected.index}`} className={'nexus-tether-core tone-' + selected.tone} d={localFocusPath} />
+                {localBridgePath && !isMobileViewport && !sanctuaryMode && (
+                  <path className={'nexus-detail-bridge tone-' + selected.tone} d={localBridgePath} />
+                )}
+                {hoverMapped && (
+                  <g className="nexus-hover-reticle" transform={`translate(${hoverMapped.x} ${hoverMapped.y})`}>
+                    <circle r="22" />
+                  </g>
+                )}
+                {activeMapped && (
+                  <>
+                    <g className="nexus-surface-pin" transform={`translate(${activeMapped.sx} ${activeMapped.sy})`}>
+                      <circle r="15" className="pin-pulse" />
+                      <circle r="10" className="pin-halo" />
+                      <circle r="4" className="pin-core" />
+                    </g>
+                    <g className="nexus-target-reticle" transform={`translate(${activeMapped.x} ${activeMapped.y})`}>
+                      <circle r={isMobileViewport ? 24 : 32} className="reticle-outer" />
+                      <circle r={isMobileViewport ? 14 : 19} className="reticle-inner" />
+                    </g>
+                  </>
+                )}
+              </svg>
+            );
+          })()}
           {voiceOrbState !== 'idle' && (
             <div className={`nexus-stage-voice-pill is-${voiceOrbState}`} role="status" aria-live="polite">
               <span className="voice-pill-dot" aria-hidden="true" />
@@ -2570,9 +2626,13 @@ const SafetyNexus: React.FC<Props> = ({
               (nodeHq?.pendingHqApprovals ?? 0) +
               (nodeHq?.pendingBriefingVisits ?? 0);
             const dimmedByAxis = nodeSig && !nodeSig.matchesAxisFilter;
+            const clampedTopPct =
+              sanctuaryMode && isMobileViewport
+                ? Math.max(19, Math.min(72, proj.topPct))
+                : proj.topPct;
             const style: React.CSSProperties | undefined = flat ? undefined : {
               left: `${proj.leftPct}%`,
-              top: `${proj.topPct}%`,
+              top: `${clampedTopPct}%`,
               opacity: safeActive === i ? 1 : dimmedByAxis ? .74 : proj.isFront ? 1 : .9,
               zIndex: safeActive === i ? 6 : proj.isFront ? 4 : 2,
             };

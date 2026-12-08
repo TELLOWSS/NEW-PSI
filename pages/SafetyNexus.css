@@ -1699,9 +1699,9 @@
 .nexus-stage::after {
   content: "";
   position: absolute;
-  inset: 6% 6% 6%;
+  inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 42%, #0b142022 68%, #060d1785 100%)
+  background: radial-gradient(ellipse at center, transparent 48%, #0b14201f 74%, #060d1778 100%)
 }
 
 .nexus-core-canvas {
@@ -10394,18 +10394,19 @@
 
 @keyframes nexusNucleusBreathe {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(.96);
-    opacity: .72
+    transform: scale(.96);
+    opacity: .68
   }
   50% {
-    transform: translate(-50%, -50%) scale(1.06);
-    opacity: .96
+    transform: scale(1.06);
+    opacity: .94
   }
 }
 
 .safety-nexus .nexus-nucleus {
-  background: radial-gradient(circle, rgba(255, 232, 182, .34) 0%, rgba(235, 168, 78, .14) 44%, rgba(224, 152, 62, 0) 74%);
-  box-shadow: 0 0 84px rgba(244, 192, 108, .22), inset 0 0 42px rgba(255, 235, 194, .18);
+  background: radial-gradient(circle, rgba(255, 232, 182, .26) 0%, rgba(235, 168, 78, .10) 40%, rgba(224, 152, 62, 0) 68%);
+  box-shadow: none;
+  transform-origin: center;
   animation: nexusNucleusBreathe 5.4s ease-in-out infinite
 }
 
@@ -11886,8 +11887,8 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   inset: -15%;
   pointer-events: none;
   background:
-    radial-gradient(circle at 50% 46%, rgba(56, 189, 248, 0.14) 0%, transparent 52%),
-    radial-gradient(circle at 72% 28%, rgba(245, 180, 92, 0.10) 0%, transparent 45%);
+    radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.12) 0%, transparent 48%),
+    radial-gradient(circle at 50% 48%, rgba(245, 180, 92, 0.07) 0%, transparent 32%);
   transition: background 0.6s ease;
 }
 
@@ -11917,6 +11918,18 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+.nexus-pure-orb-sanctuary .nexus-stage.is-sanctuary-stage::after {
+  display: none;
+}
+
+.nexus-pure-orb-sanctuary .nexus-stage.is-sanctuary-stage .nexus-hud-orbits {
+  opacity: 0.42;
+}
+
+.nexus-pure-orb-sanctuary .is-mobile-only {
+  display: none;
 }
 
 .nexus-sanctuary-shock-ring {
@@ -12080,24 +12093,25 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
+  width: max-content;
   max-width: calc(100vw - 24px);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 14px;
-  padding: 8px 14px;
+  gap: 8px 12px;
+  padding: 6px 12px;
   border-radius: 999px;
   background: rgba(7, 17, 31, 0.84);
   border: 1px solid rgba(148, 197, 255, 0.28);
-  backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px) saturate(135%);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 .nexus-sanctuary-orbit-pills,
 .nexus-sanctuary-portal-pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
 }
@@ -12109,7 +12123,7 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 
 .nexus-sanctuary-dock button {
   min-height: 36px;
-  padding: 6px 13px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.25);
   background: rgba(15, 32, 54, 0.82);
@@ -12118,6 +12132,7 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
   font-weight: 800;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
@@ -12162,16 +12177,17 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 .nexus-sanctuary-hologram {
   position: fixed;
   left: 50%;
-  bottom: 136px;
+  bottom: 80px;
   transform: translateX(-50%);
   z-index: 30;
-  width: min(820px, calc(100vw - 24px));
-  max-height: min(60dvh, 520px);
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(62dvh, 520px);
   overflow-y: auto;
+  word-break: keep-all;
   border-radius: 20px;
   border: 1px solid rgba(125, 211, 252, 0.36);
   background: rgba(8, 19, 34, 0.92);
-  backdrop-filter: blur(26px);
+  backdrop-filter: blur(28px) saturate(140%);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   padding: 16px 18px;
   display: grid;
@@ -12181,7 +12197,7 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 
 .nexus-sanctuary-holo-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
@@ -12204,6 +12220,8 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 }
 
 .nexus-sanctuary-holo-close {
+  flex-shrink: 0;
+  white-space: nowrap;
   min-height: 34px;
   padding: 5px 12px;
   border-radius: 9px;
@@ -12533,27 +12551,193 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 }
 
 @media (max-width: 780px) {
-  .nexus-sanctuary-constellation-tag {
-    display: none;
+  .nexus-pure-orb-sanctuary .is-desktop-only {
+    display: none !important;
   }
 
-  .nexus-sanctuary-orbit-pills {
-    padding-right: 0;
-    border-right: 0;
+  .nexus-pure-orb-sanctuary .is-mobile-only {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .nexus-sanctuary-topbar {
+    top: calc(10px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .nexus-sanctuary-brand,
+  .nexus-sanctuary-top-actions {
+    flex-wrap: nowrap;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .nexus-sanctuary-brand {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .nexus-sanctuary-top-actions {
+    flex: 0 0 auto;
+  }
+
+  .nexus-sanctuary-scope-chip,
+  .nexus-sanctuary-weather-chip,
+  .nexus-sanctuary-icon-btn,
+  .nexus-sanctuary-exit-btn {
+    min-height: 28px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .nexus-sanctuary-scope-chip {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 98px;
+  }
+
+  .nexus-sanctuary-weather-chip {
+    flex: 0 0 auto;
+  }
+
+  .nexus-sanctuary-scope-chip .chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nexus-sanctuary-default-toggle {
+    font-size: 10.5px;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .nexus-sanctuary-toast {
+    top: calc(56px + env(safe-area-inset-top));
+    max-width: calc(100vw - 24px);
+    padding: 7px 12px;
+    font-size: 11.5px;
+    text-align: center;
   }
 
   .nexus-sanctuary-dock {
-    border-radius: 18px;
-    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    transform: none;
+    border-radius: 20px;
+    padding: 6px 8px;
+    display: grid;
+    gap: 6px;
+  }
+
+  .nexus-sanctuary-orbit-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border-right: 0;
+  }
+
+  .nexus-sanctuary-orbit-pills button {
+    min-height: 30px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    font-size: 11px;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .nexus-sanctuary-orbit-pills button.is-active {
+    border-color: rgba(125, 211, 252, 0.72);
+  }
+
+  .nexus-sanctuary-portal-pills {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .nexus-sanctuary-portal-pills button {
+    position: relative;
+    flex-direction: column;
+    min-height: 44px;
+    padding: 5px 2px;
+    border-radius: 12px;
+    gap: 2px;
+    font-size: 10.5px;
+  }
+
+  .nexus-sanctuary-portal-pills button .portal-ico {
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  .nexus-sanctuary-portal-pills button em {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    padding: 0 5px;
+    min-width: 15px;
+    height: 15px;
+    font-size: 9.5px;
+    line-height: 15px;
   }
 
   .nexus-sanctuary-hologram {
-    bottom: 132px;
-    max-height: 54dvh;
+    left: 10px;
+    right: 10px;
+    bottom: calc(112px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    transform: none;
+    max-height: calc(100dvh - 178px);
+    border-radius: 20px;
+    padding: 13px 14px;
   }
 
-  .nexus-sanctuary-photo-card,
-  .nexus-sanctuary-weather-verdicts {
+  .nexus-sanctuary-holo-head h3 {
+    font-size: 14.5px;
+  }
+
+  .nexus-sanctuary-holo-close {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  .nexus-sanctuary-photo-card {
     grid-template-columns: 1fr;
+  }
+
+  .nexus-sanctuary-photo-card img {
+    max-height: 165px;
+  }
+
+  .nexus-sanctuary-weather-verdicts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .nexus-sanctuary-weather-verdicts .is-verdict {
+    padding: 7px 8px;
+  }
+
+  .nexus-sanctuary-site-weather-grid,
+  .nexus-sanctuary-sat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 }
