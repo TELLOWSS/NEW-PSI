@@ -164,32 +164,37 @@ void main() {
     float voiceWave = u_voiceEnergy * 0.065 * sin(dir.y * 14.0 - t * 9.0 + seed * 12.56);
     float disp = (isInner ? 0.026 : 0.018) * flow1 * turbScale + heartBeat + voiceWave;
     vec3 pAct0 = p + dir * disp + vec3(flow2 * 0.012, flow1 * 0.010, -flow2 * 0.012) * turbScale;
+    vec3 pAct0R = rotYP(pAct0, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
 
-    // Act 1: 3D Hologram Bar Chart Shimmer Particles integrated into Solid Glass Columns (+Y down)
-    vec3 pAct1 = pAct0;
+    // Act 1: Aligned Spine Motes & Crown Peak Sparkles synced 1:1 with SDF Light Pillars (+Y down)
+    vec3 pAct1R = pAct0R;
     float barFlash = 0.0;
-    if (w1 > 0.002 && seed < 0.42) {
-      float uNorm = seed / 0.42;
+    if (w1 > 0.002 && seed < 0.38) {
+      float uNorm = seed / 0.38;
       int barIdx = int(min(7.0, floor(uNorm * 8.0)));
       float localFrac = fract(uNorm * 8.0);
       float barMetric = getMetric(barIdx);
       float barAnim = barMetric * (0.86 + 0.14 * sin(t * 2.2 + float(barIdx) * 0.8));
       float bxSpread = isPortrait > 0.5 ? 1.48 : 2.15;
-      float bx = ((float(barIdx) - 3.5) / 3.5) * bxSpread;
-      float barW = isPortrait > 0.5 ? 0.12 : 0.18;
-      float barX = bx + (hash1(seed * 71.0) - 0.5) * barW;
-      float barZ = (hash1(seed * 113.0) - 0.5) * 0.34 + 0.10 * cos(float(barIdx) * 0.45);
-      float barH = 0.62 + barAnim * (isPortrait > 0.5 ? 1.55 : 1.72);
-      float barY = 2.48 - localFrac * barH;
-      pAct1 = vec3(barX, barY, barZ);
-      barFlash = smoothstep(0.86, 1.0, localFrac);
+      float normX = (float(barIdx) - 3.5) / 3.5;
+      float bx = normX * bxSpread;
+      float bz = -0.32 * normX * normX;
+      float barH = 0.58 + barAnim * (isPortrait > 0.5 ? 1.48 : 1.64);
+      bool isPeakJewel = localFrac > 0.78;
+      float spineX = (hash1(seed * 71.0) - 0.5) * (isPeakJewel ? 0.025 : 0.045);
+      float barY = isPeakJewel
+        ? (2.38 - barH - 0.03 * sin(t * 3.0 + float(barIdx)))
+        : (2.38 - (localFrac / 0.78) * barH);
+      vec3 pBar = vec3(bx + spineX, barY, bz);
+      pAct1R = rotYP(pBar, u_yaw * 0.38 + sin(t * 0.24) * 0.10, u_pitch * 0.28);
+      barFlash = isPeakJewel ? 1.0 : smoothstep(0.55, 0.78, localFrac) * 0.45;
     }
 
-    // Act 2: M-Channel Cylindrical Data Drum Energy Nodes modulated by Layer Harmonics
-    vec3 pAct2 = pAct0;
+    // Act 2: Aligned Crown Tip Stars synced 1:1 with 360-deg SDF Light Needles
+    vec3 pAct2R = pAct0R;
     float drumScan = 0.0;
-    if (w2 > 0.002 && seed < 0.52) {
-      float uNorm = seed / 0.52;
+    if (w2 > 0.002 && seed < 0.42) {
+      float uNorm = seed / 0.42;
       int colIdx = int(min(35.0, floor(uNorm * 36.0)));
       float colV = fract(uNorm * 36.0);
       float ang = (float(colIdx) / 36.0) * PI * 2.0 + t * 0.26;
@@ -198,14 +203,15 @@ void main() {
       float staveH = 0.38 + getMetric(mIdx) * harmonic * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
       float cylR = isPortrait > 0.5 ? 1.48 : 1.88;
       float ySign = hash1(seed * 97.0) > 0.5 ? 1.0 : -1.0;
-      float cylY = ySign * (colV * staveH);
-      pAct2 = vec3(cos(ang) * cylR, cylY, sin(ang) * cylR);
+      float cylY = ySign * staveH * (0.82 + 0.18 * colV);
+      vec3 pCyl = vec3(cos(ang) * cylR, cylY, sin(ang) * cylR);
+      pAct2R = rotYP(pCyl, u_yaw + t * 0.26, u_pitch * 0.4 + 0.14);
       float scanDelta = abs(atan(sin(ang - t * 1.45), cos(ang - t * 1.45)));
       drumScan = exp(-scanDelta * scanDelta * 12.0);
     }
 
     // Act 3: Wind-Pressure Topographic Point-Cloud Horizon (+Y below elevated Core)
-    vec3 pAct3 = pAct0;
+    vec3 pAct3R = pAct0R;
     float terrainWave = 0.0;
     if (w3 > 0.002 && seed < 0.56) {
       float uNorm = seed / 0.56;
@@ -214,13 +220,14 @@ void main() {
       float gx = ((gxCell / 23.0) - 0.5) * (isPortrait > 0.5 ? 3.2 : 4.8);
       float gz = ((gzCell / 13.0) - 0.5) * 2.8;
       float ripple = sin(gx * 1.6 + t * (1.2 + horizonAmp * 2.4)) * cos(gz * 1.8 - t * 1.1) * horizonAmp;
-      pAct3 = vec3(gx, 1.32 + ripple, gz);
+      vec3 pTerr = vec3(gx, 1.32 + ripple, gz);
+      pAct3R = rotYP(pTerr, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
       float scanZ = sin(t * 1.25) * 1.4;
       terrainWave = exp(-pow(gz - scanZ, 2.0) * 6.5);
     }
 
     // Act 4: Closure-Rate Twin-Arm Galactic Spiral Vortex
-    vec3 pAct4 = pAct0;
+    vec3 pAct4R = pAct0R;
     float spiralGlow = 0.0;
     if (w4 > 0.002 && seed < 0.88) {
       float arm = mod(floor(seed * 100.0), 2.0);
@@ -228,11 +235,12 @@ void main() {
       float rSp = (0.24 + pow(uNorm, 0.72) * (isPortrait > 0.5 ? 1.78 : 2.55)) * vortexSpread;
       float twist = rSp * 2.5 - t * (0.55 + entropy * 0.45) + arm * PI + (hash1(seed * 173.0) - 0.5) * 0.62;
       float tiltY = (hash1(seed * 211.0) - 0.5) * 0.34 + sin(twist * 0.5) * 0.18;
-      pAct4 = vec3(cos(twist) * rSp, tiltY, sin(twist) * rSp);
+      vec3 pSp = vec3(cos(twist) * rSp, tiltY, sin(twist) * rSp);
+      pAct4R = rotYP(pSp, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
       spiralGlow = smoothstep(0.4, 2.2, rSp);
     }
 
-    p = pAct0 * w0 + pAct1 * w1 + pAct2 * w2 + pAct3 * w3 + pAct4 * w4;
+    p = pAct0R * w0 + pAct1R * w1 + pAct2R * w2 + pAct3R * w3 + pAct4R * w4;
 
     if (vortex > 0.001) {
       float radXZ = length(p.xz) + 0.08;
@@ -242,7 +250,6 @@ void main() {
       p = vec3(cos(theta + twist) * expR, p.y * (1.0 - 0.78 * vortex) + 0.08 * sin(twist) * vortex, sin(theta + twist) * expR);
     }
 
-    p = rotYP(p, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
     float lens = 3.05 / (3.05 - clamp(p.z, -2.0, 2.0) * 0.42);
     vec2 sc = centerPx + p.xy * radius * lens;
 
@@ -566,46 +573,49 @@ void main() {
   vec3 p = a_pos3;
   vec3 col = vec3(1.0, 0.78, 0.34);
   float alpha = 0.0;
+  vec2 sc = vec2(0.0);
 
   if (kind < 1.5) {
-    // Act 1 Solid Translucent 3D Hologram Bar Monolith (+Y is screen-down, grows upward from 2.48)
+    // Act 1 Screen-Aligned Cylindrical Light Pillar Billboard (0% jagged edges, +Y screen-down)
     int barIdx = int(min(7.0, max(0.0, floor(idxF + 0.1))));
     float barMetric = getMetric(barIdx);
     float barAnim = barMetric * (0.86 + 0.14 * sin(t * 2.2 + float(barIdx) * 0.8));
-    float barH = 0.62 + barAnim * (isPortrait > 0.5 ? 1.55 : 1.72);
+    float barH = 0.58 + barAnim * (isPortrait > 0.5 ? 1.48 : 1.64);
     float bxSpread = isPortrait > 0.5 ? 1.48 : 2.15;
-    float bx = ((float(barIdx) - 3.5) / 3.5) * bxSpread;
-    float halfW = isPortrait > 0.5 ? 0.085 : 0.118;
-    p = vec3(bx + a_pos3.x * halfW, 2.48 - a_pos3.y * barH, a_pos3.z * halfW);
-    p = rotYP(p, u_yaw * 0.42 + sin(t * 0.24) * 0.12, u_pitch * 0.3);
-    vec3 heatLow = vec3(0.32, 0.88, 0.68);
+    float normX = (float(barIdx) - 3.5) / 3.5;
+    float bx = normX * bxSpread;
+    float bz = -0.32 * normX * normX;
+    vec3 center3 = rotYP(vec3(bx, 2.38 - a_pos3.y * barH, bz), u_yaw * 0.38 + sin(t * 0.24) * 0.10, u_pitch * 0.28);
+    float lens = 3.05 / (3.05 - clamp(center3.z, -2.0, 2.0) * 0.38);
+    vec2 scCenter = centerPx + center3.xy * radius * lens;
+    float halfW = (isPortrait > 0.5 ? 0.155 : 0.205) * radius * lens;
+    sc = scCenter + vec2(a_pos3.x * halfW, 0.0);
+    vec3 heatLow = vec3(0.30, 0.90, 0.72);
     vec3 heatMid = vec3(1.0, 0.78, 0.34);
-    vec3 heatHigh = vec3(1.0, 0.36, 0.22);
+    vec3 heatHigh = vec3(1.0, 0.38, 0.22);
     vec3 baseHeat = barMetric < 0.45
       ? mix(heatLow, heatMid, smoothstep(0.18, 0.45, barMetric))
       : mix(heatMid, heatHigh, smoothstep(0.60, 0.95, barMetric));
-    col = mix(baseHeat, vec3(1.0, 0.94, 0.76), a_uv.y * 0.58);
-    alpha = w1 * 0.54;
+    col = mix(baseHeat, vec3(1.0, 0.95, 0.80), a_uv.y * 0.52);
+    alpha = w1 * 0.68;
   } else {
-    // Act 2 M-Channel 360-degree Cylindrical Glowing Hologram Stave Ribbon
+    // Act 2 Screen-Aligned M-Channel 360-degree Optical Light Needle Billboard
     int colIdx = int(min(35.0, max(0.0, floor(idxF + 0.1))));
     float ang = (float(colIdx) / 36.0) * PI * 2.0 + t * 0.26;
     float harmonic = 0.78 + 0.22 * cos(ang * max(3.0, u_layerChannels) - t * 0.9);
     float staveH = 0.38 + getMetric(int(mod(float(colIdx), 8.0))) * harmonic * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
     float cylR = isPortrait > 0.5 ? 1.48 : 1.88;
-    float tangW = isPortrait > 0.5 ? 0.045 : 0.056;
-    vec3 centerPos = vec3(cos(ang) * cylR, a_pos3.y * staveH, sin(ang) * cylR);
-    vec3 tangent = vec3(-sin(ang), 0.0, cos(ang));
-    p = centerPos + tangent * (a_pos3.x * tangW);
-    p = rotYP(p, u_yaw + t * 0.26, u_pitch * 0.4 + 0.14);
-    float scanAng = atan(p.z, p.x);
+    vec3 center3 = rotYP(vec3(cos(ang) * cylR, a_pos3.y * staveH, sin(ang) * cylR), u_yaw + t * 0.26, u_pitch * 0.4 + 0.14);
+    float lens = 3.05 / (3.05 - clamp(center3.z, -2.0, 2.0) * 0.38);
+    vec2 scCenter = centerPx + center3.xy * radius * lens;
+    float needleW = (isPortrait > 0.5 ? 0.068 : 0.088) * radius * lens;
+    sc = scCenter + vec2(a_pos3.x * needleW, 0.0);
+    float scanAng = atan(center3.z, center3.x);
     float scanGlow = exp(-pow(atan(sin(scanAng - t * 1.45), cos(scanAng - t * 1.45)), 2.0) * 9.0);
-    col = mix(vec3(1.0, 0.72, 0.26), vec3(0.28, 0.92, 1.0), scanGlow * 0.88);
-    alpha = w2 * (0.28 + scanGlow * 0.42);
+    col = mix(vec3(1.0, 0.74, 0.28), vec3(0.30, 0.92, 1.0), scanGlow * 0.86);
+    alpha = w2 * (0.36 + scanGlow * 0.46);
   }
 
-  float lens = 3.05 / (3.05 - clamp(p.z, -2.0, 2.0) * 0.38);
-  vec2 sc = centerPx + p.xy * radius * lens;
   gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
   v_uv = a_uv;
   v_col = col;
@@ -623,16 +633,35 @@ varying float v_kind;
 
 void main() {
   if (v_alpha <= 0.004) discard;
-  float edgeGlow = pow(clamp(abs(v_uv.x - 0.5) * 2.0, 0.0, 1.0), 2.4);
-  float isCyl = step(1.5, v_kind);
-  float topCap = isCyl > 0.5
-    ? smoothstep(0.72, 1.0, abs(v_uv.y - 0.5) * 2.0)
-    : smoothstep(0.86, 1.0, v_uv.y);
-  float fadeBottom = isCyl > 0.5 ? 1.0 : smoothstep(0.0, 0.16, v_uv.y);
-  float scanLines = 0.82 + 0.18 * sin(v_uv.y * 46.0 - u_time * 4.2);
-  vec3 c = mix(v_col, vec3(0.35, 0.94, 1.0), topCap * 0.52 + edgeGlow * 0.30);
-  float a = v_alpha * fadeBottom * scanLines * (0.40 + edgeGlow * 0.58 + topCap * 0.65);
-  gl_FragColor = vec4(c * (0.85 + topCap * 0.65), clamp(a, 0.0, 0.92));
+  float nx = (v_uv.x - 0.5) * 2.0;
+
+  if (v_kind < 1.5) {
+    // Act 1 SDF Feathered Cylindrical Frosted-Glass Light Pillar + Optical Segments
+    float outerHalo = exp(-nx * nx * 4.4) * 0.30;
+    float bodyMask = smoothstep(0.56, 0.40, abs(nx)) * smoothstep(1.0, 0.92, v_uv.y) * smoothstep(0.0, 0.06, v_uv.y);
+    float cylShade = 0.42 + 0.58 * sqrt(max(0.0, 1.0 - pow(min(1.0, abs(nx) / 0.50), 2.0)));
+    float segPhase = fract(v_uv.y * 16.0);
+    float segMask = 0.38 + 0.62 * smoothstep(0.08, 0.22, segPhase) * smoothstep(0.95, 0.78, segPhase);
+    float energyFlow = 0.86 + 0.14 * sin(v_uv.y * 10.0 - u_time * 3.2);
+    float peakRing = exp(-pow((v_uv.y - 0.92) / 0.032, 2.0)) * smoothstep(0.62, 0.35, abs(nx));
+    float basePool = exp(-pow(v_uv.y / 0.14, 2.0)) * exp(-nx * nx * 2.2) * 0.55;
+    float coreLine = exp(-nx * nx * 22.0) * 0.28 * bodyMask;
+
+    vec3 c = mix(v_col, vec3(0.36, 0.95, 1.0), peakRing * 0.72 + coreLine * 0.45);
+    c = mix(c, vec3(1.0, 0.96, 0.84), peakRing * 0.48);
+    float a = v_alpha * ((bodyMask * cylShade * segMask * energyFlow) + outerHalo + peakRing * 0.82 + basePool + coreLine);
+    gl_FragColor = vec4(c * (0.95 + peakRing * 0.65), clamp(a, 0.0, 0.94));
+  } else {
+    // Act 2 Silky SDF Plasma Light Needle + Symmetrical Crown Tips (No Flat Chopped Ends)
+    float core = exp(-nx * nx * 16.0);
+    float halo = exp(-nx * nx * 3.4) * 0.26;
+    float vFade = smoothstep(0.0, 0.15, v_uv.y) * smoothstep(1.0, 0.85, v_uv.y);
+    float tick = 0.68 + 0.32 * smoothstep(0.14, 0.36, fract(v_uv.y * 14.0));
+    float tipNode = exp(-pow((abs(v_uv.y - 0.5) - 0.39) / 0.042, 2.0)) * exp(-nx * nx * 8.0);
+    vec3 c = mix(v_col, vec3(1.0, 0.95, 0.82), tipNode * 0.62 + core * 0.25);
+    float a = v_alpha * vFade * ((core * tick + halo) * 0.95 + tipNode * 0.90);
+    gl_FragColor = vec4(c * (0.92 + tipNode * 0.55), clamp(a, 0.0, 0.92));
+  }
 }`;
 
 const BLUR_FS = `
@@ -1097,12 +1126,11 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         }
       };
 
-      // Act 1: 8 Solid Translucent Cross-Plane 3D Glass Monolith Bars
+      // Act 1: 8 Screen-Aligned Cylindrical Light Pillar Quads (48 verts total)
       for (let b = 0; b < 8; b++) {
         pushHoloQuad([-1, 0, 0, 0, 0], [1, 0, 0, 1, 0], [1, 1, 0, 1, 1], [-1, 1, 0, 0, 1], 1, b);
-        pushHoloQuad([0, 0, -1, 0, 0], [0, 0, 1, 1, 0], [0, 1, 1, 1, 1], [0, 1, -1, 0, 1], 1, b);
       }
-      // Act 2: 36 360-degree Glowing Cylindrical Stave Ribbons
+      // Act 2: 36 360-degree Optical Light Needle Quads (216 verts total)
       for (let colIdx = 0; colIdx < 36; colIdx++) {
         pushHoloQuad([-1, -1, 0, 0, 0], [1, -1, 0, 1, 0], [1, 1, 0, 1, 1], [-1, 1, 0, 0, 1], 2, colIdx);
       }
@@ -1426,8 +1454,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           gl.uniform4f(hMet0Loc, m[0] ?? 0.7, m[1] ?? 0.8, m[2] ?? 0.6, m[3] ?? 0.9);
           gl.uniform4f(hMet1Loc, m[4] ?? 0.65, m[5] ?? 0.75, m[6] ?? 0.5, m[7] ?? 0.85);
           if (hLayerLoc) gl.uniform1f(hLayerLoc, pChannels);
-          if (w1 > 0.01) gl.drawArrays(gl.TRIANGLES, 0, 96);
-          if (w2 > 0.01) gl.drawArrays(gl.TRIANGLES, 96, 216);
+          if (w1 > 0.01) gl.drawArrays(gl.TRIANGLES, 0, 48);
+          if (w2 > 0.01) gl.drawArrays(gl.TRIANGLES, 48, 216);
         }
 
         // Pass 1: Glowing Solar Particle Cloud, Orbital Streams & Starlight Nodes
