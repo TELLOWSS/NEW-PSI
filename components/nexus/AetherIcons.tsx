@@ -132,3 +132,43 @@ export const IconBolt: React.FC<IconProps> = ({ size = 14, className }) => (
     <polygon points="13 2 4 14 11.5 14 10.5 22 20 10 12.5 10 13 2" />
   </svg>
 );
+
+export const IconSoundOn: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+    <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+  </svg>
+);
+
+export const IconSoundOff: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M21 9l-5 6" />
+    <path d="M16 9l5 6" />
+  </svg>
+);
+
+export const IconBriefing: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="12" cy="12" r="9" />
+    <polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconSliders: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M4 7h16" />
+    <path d="M4 17h16" />
+    <circle cx="9" cy="7" r="2" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="17" r="2" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconHistory: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);

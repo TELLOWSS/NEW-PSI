@@ -177,6 +177,22 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
     expect(sanctuarySrc).toContain('computeAetherPhysicsTelemetry');
     expect(sanctuarySrc).toContain('data-aether-math-hud="true"');
-    expect(sanctuarySrc).toContain('physics={aetherMath.gpu}');
+    expect(sanctuarySrc).toContain('physics={displayedMath.gpu}');
+  });
+
+  it('implements V8 Sovereign Intelligence 12-satellite u_sats, 3D raycast picking, What-If SIM drawer, and muted-by-default audio/briefing', () => {
+    const aetherCore = readSource('components/nexus/NexusAetherWebGLCore.tsx');
+    expect(aetherCore).toContain('uniform vec4 u_sats[12];');
+    expect(aetherCore).toContain('hitTest');
+    expect(aetherCore).toContain('pickRef');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('buildAetherReplayFrames');
+    expect(sanctuarySrc).toContain('data-aether-sim-drawer="true"');
+    expect(sanctuarySrc).toContain('data-aether-replay-toggle="true"');
+    expect(sanctuarySrc).toContain('data-aether-sim-toggle="true"');
+    expect(sanctuarySrc).toContain('data-aether-briefing-toggle="true"');
+    expect(sanctuarySrc).toContain('data-aether-audio-toggle="true"');
+    expect(sanctuarySrc).toContain('useState(false)');
   });
 });

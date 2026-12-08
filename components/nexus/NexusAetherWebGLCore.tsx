@@ -23,6 +23,18 @@ export interface AetherPointerNdc {
   active: boolean;
 }
 
+export interface AetherPickHit {
+  kind: 'bar' | 'satellite';
+  index: number;
+  id?: string;
+  screenX: number;
+  screenY: number;
+}
+
+export interface AetherPickHandle {
+  hitTest: (clientX: number, clientY: number) => AetherPickHit | null;
+}
+
 export interface NexusAetherWebGLCoreProps {
   choreographyState: AetherChoreographyState;
   orbitLayer: NexusOrbitLayer;
@@ -42,6 +54,7 @@ export interface NexusAetherWebGLCoreProps {
   liveMetrics?: readonly number[];
   pointerNdc?: AetherPointerNdc;
   physics?: AetherGpuPhysics;
+  pickRef?: React.MutableRefObject<AetherPickHandle | null>;
 }
 
 const DEFAULT_METRICS: readonly number[] = [0.68, 0.84, 0.56, 0.92, 0.64, 0.78, 0.50, 0.88];
@@ -74,9 +87,7 @@ uniform vec3 u_accentColor;
 uniform float u_voiceEnergy;
 uniform float u_bloom;
 uniform float u_intensity;
-uniform vec4 u_sat0;
-uniform vec4 u_sat1;
-uniform vec4 u_sat2;
+uniform vec4 u_sats[12];
 uniform vec4 u_actWeights0;
 uniform float u_actWeight4;
 uniform vec4 u_metrics0;
@@ -100,6 +111,21 @@ vec3 statusTint(float st) {
   if (st > 1.5) return vec3(1.0, 0.28, 0.38);
   if (st > 0.5) return vec3(1.0, 0.80, 0.26);
   return vec3(1.0, 0.82, 0.40);
+}
+
+vec4 getSat(int idx) {
+  if (idx <= 0) return u_sats[0];
+  if (idx == 1) return u_sats[1];
+  if (idx == 2) return u_sats[2];
+  if (idx == 3) return u_sats[3];
+  if (idx == 4) return u_sats[4];
+  if (idx == 5) return u_sats[5];
+  if (idx == 6) return u_sats[6];
+  if (idx == 7) return u_sats[7];
+  if (idx == 8) return u_sats[8];
+  if (idx == 9) return u_sats[9];
+  if (idx == 10) return u_sats[10];
+  return u_sats[11];
 }
 
 float getMetric(int idx) {
@@ -303,9 +329,9 @@ void main() {
     float speed = ringIdx < 0.5 ? 0.26 : ringIdx < 1.5 ? -0.19 : 0.13;
     float satBoost = 1.0 + w3 * 0.38;
     if (isSatPlanet) {
-      float satNum = floor(aux - 1.0 + 0.01);
+      int satNum = int(clamp(floor(aux - 1.0 + 0.005), 0.0, 11.0));
       float trailFrac = fract(aux);
-      vec4 satMeta = satNum < 0.5 ? u_sat0 : satNum < 1.5 ? u_sat1 : u_sat2;
+      vec4 satMeta = getSat(satNum);
       float angle = seed * PI * 2.0 + t * speed * 1.15 - trailFrac * 0.58 * (speed >= 0.0 ? 1.0 : -1.0);
       float orbR = length(p.xy);
       p = vec3(cos(angle) * orbR, sin(angle) * orbR, 0.0);
@@ -316,7 +342,7 @@ void main() {
       col = mix(statusTint(satMeta.y), champagneCol, trailFrac * 0.22);
       bool isSel = satMeta.z > 0.5;
       float trailFade = clamp(1.0 - trailFrac * 1.15, 0.14, 1.0);
-      alpha = (satMeta.x > 0.5 ? (isSel ? 1.0 : 0.92) * trailFade : 0.0) * (1.0 - w1 * 0.30) * u_intensity;
+      alpha = (satMeta.x > 0.5 ? (isSel ? 1.0 : 0.94) * trailFade : 0.0) * (1.0 - w1 * 0.30) * u_intensity;
       ptSize = u_ratio * lens * (u_bloom > 0.5 ? (isSel ? 44.0 : 32.0) : (isSel ? 8.6 : 6.2)) * trailFade * satBoost;
     } else {
       p = rotYP(p, t * speed + ringIdx * 0.95 + u_yaw * 0.45, tilt + u_pitch * 0.3);
@@ -812,6 +838,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
   liveMetrics = DEFAULT_METRICS,
   pointerNdc,
   physics = DEFAULT_PHYSICS,
+  pickRef,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -1030,7 +1057,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         pushVert(Math.cos(a) * rShell * rad, y * rad, Math.sin(a) * rShell * rad, seed, 0.35, 0);
       }
 
-      // Layer 3: Starlight Gyroscopic Orbital Filament Streams + 3 Satellite Planets with 8-Segment Comet Trails
+      // Layer 3: Starlight Gyroscopic Orbital Filament Streams + Up to 12 Satellite Planets (4 per ring x 3 tilted rings)
       const gyroRadii = [1.46, 1.78, 2.12];
       for (let gIdx = 0; gIdx < gyroRadii.length; gIdx++) {
         const orbR = gyroRadii[gIdx];
@@ -1038,8 +1065,12 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const ang = (s / gyroSegs) * Math.PI * 2;
           pushVert(Math.cos(ang) * orbR, Math.sin(ang) * orbR, 0, s / gyroSegs, 4 + gIdx, 0);
         }
-        for (let tIdx = 0; tIdx < 8; tIdx++) {
-          pushVert(orbR, 0, 0, 0.14 + gIdx * 0.31, 4 + gIdx, 1 + gIdx + tIdx * 0.10);
+        for (let slot = 0; slot < 4; slot++) {
+          const satIdx = slot * 3 + gIdx;
+          const satSeed = 0.08 + slot * 0.25 + gIdx * 0.11;
+          for (let tIdx = 0; tIdx < 6; tIdx++) {
+            pushVert(orbR, 0, 0, satSeed, 4 + gIdx, 1 + satIdx + tIdx * 0.12);
+          }
         }
       }
 
@@ -1212,9 +1243,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const uVoiceEnergy = gl.getUniformLocation(program, 'u_voiceEnergy');
       const uBloom = gl.getUniformLocation(program, 'u_bloom');
       const uIntensity = gl.getUniformLocation(program, 'u_intensity');
-      const uSat0 = gl.getUniformLocation(program, 'u_sat0');
-      const uSat1 = gl.getUniformLocation(program, 'u_sat1');
-      const uSat2 = gl.getUniformLocation(program, 'u_sat2');
+      const uSats = gl.getUniformLocation(program, 'u_sats');
       const uActWeights0 = gl.getUniformLocation(program, 'u_actWeights0');
       const uActWeight4 = gl.getUniformLocation(program, 'u_actWeight4');
       const uMetrics0 = gl.getUniformLocation(program, 'u_metrics0');
@@ -1285,11 +1314,25 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
 
       const getDpr = () => Math.min(window.devicePixelRatio || 1, isLow ? 1.5 : isMob ? 2.0 : 2.5);
 
-      const packSat = (idx: number): [number, number, number, number] => {
-        const sat = stateRef.current.satellites[idx];
-        if (!sat) return [0, 0, 0, 0];
-        const statusNum = sat.status === 'alert' ? 2 : sat.status === 'caution' ? 1 : 0;
-        return [1, statusNum, sat.selected ? 1 : 0, 0];
+      const satFlat = new Float32Array(48);
+      const packSatsFlat = () => {
+        const list = stateRef.current.satellites;
+        for (let idx = 0; idx < 12; idx++) {
+          const sat = list[idx];
+          const base = idx * 4;
+          if (!sat) {
+            satFlat[base] = 0;
+            satFlat[base + 1] = 0;
+            satFlat[base + 2] = 0;
+            satFlat[base + 3] = 0;
+          } else {
+            const statusNum = sat.status === 'alert' ? 2 : sat.status === 'caution' ? 1 : 0;
+            satFlat[base] = 1;
+            satFlat[base + 1] = statusNum;
+            satFlat[base + 2] = sat.selected ? 1 : 0;
+            satFlat[base + 3] = 0;
+          }
+        }
       };
 
       const disableAllAttribs = () => {
@@ -1475,12 +1518,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         gl.uniform3f(uShockColor, a.shockRgb[0], a.shockRgb[1], a.shockRgb[2]);
         gl.uniform3f(uAccentColor, acc[0], acc[1], acc[2]);
         gl.uniform1f(uVoiceEnergy, isStatic ? 0 : Math.max(0, Math.min(1, st.voiceEnergy)));
-        const s0 = packSat(0);
-        const s1 = packSat(1);
-        const s2 = packSat(2);
-        gl.uniform4f(uSat0, s0[0], s0[1], s0[2], s0[3]);
-        gl.uniform4f(uSat1, s1[0], s1[1], s1[2], s1[3]);
-        gl.uniform4f(uSat2, s2[0], s2[1], s2[2], s2[3]);
+        packSatsFlat();
+        if (uSats) gl.uniform4fv(uSats, satFlat);
         gl.uniform4f(uActWeights0, w0, w1, w2, w3);
         gl.uniform1f(uActWeight4, w4);
         gl.uniform4f(uMetrics0, m[0] ?? 0.7, m[1] ?? 0.8, m[2] ?? 0.6, m[3] ?? 0.9);
@@ -1569,6 +1608,119 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       let dpr = getDpr();
       animRef.current.repaint = () => drawFrame(dpr);
 
+      const rotYPJs = (px: number, py: number, pz: number, ay: number, ax: number): [number, number, number] => {
+        const cy = Math.cos(ay);
+        const sy = Math.sin(ay);
+        const yx = px * cy + pz * sy;
+        const yy = py;
+        const yz = pz * cy - px * sy;
+        const cx = Math.cos(ax);
+        const sx = Math.sin(ax);
+        return [yx, yy * cx - yz * sx, yy * sx + yz * cx];
+      };
+
+      const hitTest = (clientX: number, clientY: number): AetherPickHit | null => {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1 || canvas.width < 1 || canvas.height < 1) return null;
+        const st = stateRef.current;
+        const a = animRef.current;
+        const w = canvas.width;
+        const h = canvas.height;
+        const scaleX = rect.width / w;
+        const scaleY = rect.height / h;
+        const isPortrait = h > w;
+        const baseRadius = isPortrait ? Math.min(w * 0.34, h * 0.205) : Math.min(w * 0.275, h * 0.30);
+        const radius = baseRadius * Math.max(0.32, a.curScale);
+        const centerPxX = a.curOffsetX * (w * 0.5);
+        const centerPxY = -a.curOffsetY * (h * 0.5);
+        const t = phase;
+
+        // 1. Check Act 1 SDF Light Pillars when visible
+        if (a.curActW[1] > 0.35 && st.choreographyState === 'sovereign') {
+          const bxSpread = isPortrait ? 1.48 : 2.15;
+          const m = st.liveMetrics;
+          for (let barIdx = 0; barIdx < 8; barIdx++) {
+            const metric = m[barIdx] ?? 0.65;
+            const barAnim = metric * (0.86 + 0.14 * Math.sin(t * 2.2 + barIdx * 0.8));
+            const barH = 0.58 + barAnim * (isPortrait ? 1.48 : 1.64);
+            const normX = (barIdx - 3.5) / 3.5;
+            const bx = normX * bxSpread;
+            const bz = -0.32 * normX * normX;
+            const ay = a.curYaw * 0.38 + Math.sin(t * 0.24) * 0.10;
+            const ax = a.curPitch * 0.28;
+            const [bxT, byT, bzT] = rotYPJs(bx, 2.38 - barH, bz, ay, ax);
+            const [bxB, byB] = rotYPJs(bx, 2.38, bz, ay, ax);
+            const lens = 3.05 / (3.05 - Math.max(-2.0, Math.min(2.0, bzT)) * 0.38);
+            const scTopX = centerPxX + bxT * radius * lens;
+            const scTopY = centerPxY + byT * radius * lens;
+            const scBotY = centerPxY + byB * radius * lens;
+            const halfW = (isPortrait ? 0.155 : 0.205) * radius * lens;
+
+            const cssCenterX = rect.left + (w * 0.5 + scTopX) * scaleX;
+            const cssTopY = rect.top + (h * 0.5 + Math.min(scTopY, scBotY)) * scaleY;
+            const cssBotY = rect.top + (h * 0.5 + Math.max(scTopY, scBotY)) * scaleY;
+            const cssHalfW = Math.max(18, halfW * scaleX * 1.15);
+
+            if (
+              Math.abs(clientX - cssCenterX) <= cssHalfW &&
+              clientY >= cssTopY - 14 &&
+              clientY <= cssBotY + 14
+            ) {
+              return {
+                kind: 'bar',
+                index: barIdx,
+                screenX: cssCenterX,
+                screenY: cssTopY,
+              };
+            }
+          }
+        }
+
+        // 2. Check up to 12 orbiting site satellites
+        const gyroRadii = [1.46, 1.78, 2.12];
+        const satCount = Math.min(12, st.satellites.length);
+        let bestSat: AetherPickHit | null = null;
+        let bestDist = 30;
+        for (let satIdx = 0; satIdx < satCount; satIdx++) {
+          const ringIdx = satIdx % 3;
+          const slot = Math.floor(satIdx / 3);
+          const orbR = gyroRadii[ringIdx];
+          const satSeed = 0.08 + slot * 0.25 + ringIdx * 0.11;
+          const tilt = ringIdx === 0 ? 0.48 : ringIdx === 1 ? -0.82 : 1.06;
+          const speed = ringIdx === 0 ? 0.26 : ringIdx === 1 ? -0.19 : 0.13;
+          const angle = satSeed * Math.PI * 2 + t * speed * 1.15;
+          const [px, py, pz] = rotYPJs(
+            Math.cos(angle) * orbR,
+            Math.sin(angle) * orbR,
+            0,
+            t * 0.14 + ringIdx * 0.95 + a.curYaw * 0.45,
+            tilt + a.curPitch * 0.3,
+          );
+          const lens = 3.05 / (3.05 - Math.max(-1.8, Math.min(1.8, pz)) * 0.38);
+          const scX = centerPxX + px * radius * lens;
+          const scY = centerPxY + py * radius * lens;
+          const cssX = rect.left + (w * 0.5 + scX) * scaleX;
+          const cssY = rect.top + (h * 0.5 + scY) * scaleY;
+          const d = Math.hypot(clientX - cssX, clientY - cssY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestSat = {
+              kind: 'satellite',
+              index: satIdx,
+              id: st.satellites[satIdx]?.id,
+              screenX: cssX,
+              screenY: cssY,
+            };
+          }
+        }
+
+        return bestSat;
+      };
+
+      if (pickRef) {
+        pickRef.current = { hitTest };
+      }
+
       const tick = (now: number) => {
         if (disposed || lost || !visible || stateRef.current.paused || stateRef.current.reduced) return;
         if (now - lastDraw >= 28) {
@@ -1604,11 +1756,15 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
 
       return () => {
         disposed = true;
+        if (pickRef) pickRef.current = null;
         document.removeEventListener('visibilitychange', onVis);
         animRef.current.repaint = () => {};
         cleanup();
       };
-    } catch {
+    } catch (err) {
+      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn('[AETHER WebGL init failed -> SVG fallback]', err);
+      }
       cleanup();
       setUnavailable(true);
     }

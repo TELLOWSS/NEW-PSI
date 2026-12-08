@@ -2,8 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './NexusAetherSanctuary.css';
 import { setActiveBackdropSiteId } from '../../utils/backdropSkinUtils';
 import {
+  playAetherAudioCue,
+  triggerAetherHaptic,
+} from '../../utils/aetherAudioHaptics';
+import {
+  buildAetherReplayFrames,
   computeAetherPhysicsTelemetry,
   type AetherActId,
+  type AetherWhatIfOverride,
 } from '../../utils/aetherSafetyMath';
 import {
   reviewEquipmentPhotoByHq,
@@ -41,11 +47,13 @@ import {
 } from '../../utils/siteWeatherService';
 import {
   IconBolt,
+  IconBriefing,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
   IconClose,
   IconCrisisDiamond,
+  IconHistory,
   IconMeteoVane,
   IconOrbitSatellite,
   IconPause,
@@ -53,12 +61,17 @@ import {
   IconPin,
   IconPlay,
   IconRefresh,
+  IconSliders,
+  IconSoundOff,
+  IconSoundOn,
   IconTelemetryDeck,
   IconVoiceWave,
 } from './AetherIcons';
 import {
   NexusAetherWebGLCore,
   type AetherChoreographyState,
+  type AetherPickHandle,
+  type AetherPickHit,
   type AetherPointerNdc,
   type AetherSatelliteNode,
 } from './NexusAetherWebGLCore';
@@ -190,6 +203,18 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   // Dynamic WebGL VFX nonces, 5-Act autonomous morphing & interactive drag/magnetic pointer
   const [activeAct, setActiveAct] = useState<AetherActId>(0);
   const [autoActCycle, setAutoActCycle] = useState(true);
+  const [manualActLocked, setManualActLocked] = useState(false);
+  const [simMode, setSimMode] = useState<'live' | 'replay' | 'sim'>('live');
+  const [replayStep, setReplayStep] = useState(0);
+  const [whatIf, setWhatIf] = useState<AetherWhatIfOverride>({
+    windGustDeltaMs: 0,
+    approveAllPhotos: false,
+    clearStopWork: false,
+  });
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [briefingActive, setBriefingActive] = useState(false);
+  const [hoverPick, setHoverPick] = useState<{ hit: AetherPickHit; label: string; detail: string } | null>(null);
+  const webglPickRef = useRef<AetherPickHandle | null>(null);
   const [pointerNdc, setPointerNdc] = useState<AetherPointerNdc>({ x: 0, y: 0, active: false });
   const [vortexNonce, setVortexNonce] = useState(0);
   const [absorbNonce, setAbsorbNonce] = useState(0);
@@ -414,7 +439,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const layerNodes = useMemo(() => NEXUS_SPHERE_NODES_BY_LAYER[orbitLayer] ?? [], [orbitLayer]);
 
   const satellites = useMemo<AetherSatelliteNode[]>(() => {
-    return managedSites.slice(0, 3).map(site => {
+    return managedSites.slice(0, 12).map(site => {
       const w = weatherBySiteId[site.siteId];
       const hasInv = investigations.some(
         i =>
@@ -461,15 +486,6 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   const voiceEnergy = voiceOrbState === 'speaking' ? 0.85 : voiceOrbState === 'listening' ? 0.62 : 0;
 
-  // V6 Autonomous 5-Act Morphing Sequencer (fresh 7.5s dwell window after any manual Act change)
-  useEffect(() => {
-    if (!open || paused || reducedMotion || activePortal !== null || !autoActCycle) return;
-    const id = window.setTimeout(() => {
-      setActiveAct(prev => ((prev + 1) % 5) as AetherActId);
-    }, 7500);
-    return () => window.clearTimeout(id);
-  }, [open, paused, reducedMotion, activePortal, autoActCycle, activeAct]);
-
   const aetherMath = useMemo(
     () =>
       computeAetherPhysicsTelemetry({
@@ -480,6 +496,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         investigations,
         pipelineCases,
         orbitLayer,
+        whatIf: simMode === 'sim' ? whatIf : null,
       }),
     [
       managedSites,
@@ -489,8 +506,144 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       investigations,
       pipelineCases,
       orbitLayer,
+      simMode,
+      whatIf,
     ],
   );
+
+  const replayFrames = useMemo(
+    () =>
+      simMode === 'replay'
+        ? buildAetherReplayFrames({
+            managedSites,
+            selectedSiteId,
+            weatherBySiteId,
+            equipmentReports,
+            investigations,
+            pipelineCases,
+            orbitLayer,
+          })
+        : [],
+    [
+      simMode,
+      managedSites,
+      selectedSiteId,
+      weatherBySiteId,
+      equipmentReports,
+      investigations,
+      pipelineCases,
+      orbitLayer,
+    ],
+  );
+
+  const displayedMath =
+    simMode === 'replay' && replayFrames[replayStep]
+      ? replayFrames[replayStep].telemetry
+      : aetherMath;
+
+  // V6/V8 Autonomous 5-Act Morphing Sequencer (halts cleanly when manual/urgent lock or briefing active)
+  useEffect(() => {
+    if (
+      !open ||
+      paused ||
+      reducedMotion ||
+      activePortal !== null ||
+      !autoActCycle ||
+      briefingActive ||
+      (displayedMath.urgentLock.active && !manualActLocked && simMode === 'live')
+    ) {
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setActiveAct(prev => ((prev + 1) % 5) as AetherActId);
+    }, 7500);
+    return () => window.clearTimeout(id);
+  }, [
+    open,
+    paused,
+    reducedMotion,
+    activePortal,
+    autoActCycle,
+    activeAct,
+    briefingActive,
+    displayedMath.urgentLock.active,
+    manualActLocked,
+    simMode,
+  ]);
+
+  // V8 Risk-First Auto-Lock: snaps orb onto urgent root-cause act until user manually overrides
+  useEffect(() => {
+    if (!open || simMode !== 'live' || briefingActive || manualActLocked || activePortal !== null) {
+      return;
+    }
+    if (displayedMath.urgentLock.active && activeAct !== displayedMath.urgentLock.recommendedAct) {
+      setActiveAct(displayedMath.urgentLock.recommendedAct);
+    }
+  }, [
+    open,
+    simMode,
+    briefingActive,
+    manualActLocked,
+    activePortal,
+    displayedMath.urgentLock.active,
+    displayedMath.urgentLock.recommendedAct,
+    activeAct,
+  ]);
+
+  // V8 24H Non-Destructive Replay Stepper (6s full trajectory across 6 frames)
+  useEffect(() => {
+    if (!open || simMode !== 'replay') {
+      setReplayStep(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setReplayStep(prev => (prev + 1) % 6);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, simMode]);
+
+  // V8 30s Executive 5-Act Briefing Mode + Optional Web Speech Narration (respects muted default)
+  useEffect(() => {
+    if (!open || !briefingActive || activePortal !== null) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+    if (audioEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(displayedMath.actReadouts[activeAct].formulaDetail);
+        utter.lang = 'ko-KR';
+        utter.rate = 1.02;
+        window.speechSynthesis.speak(utter);
+      } catch {
+        // ignore synthesis errors in headless environments
+      }
+    }
+    const stepTimer = window.setTimeout(() => {
+      if (activeAct < 4) {
+        setActiveAct((activeAct + 1) as AetherActId);
+      } else {
+        setBriefingActive(false);
+        showToast('EXECUTIVE BRIEFING · 5막 30초 브리핑 완료');
+      }
+    }, 6000);
+    return () => {
+      window.clearTimeout(stepTimer);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [open, briefingActive, activePortal, activeAct, audioEnabled, displayedMath.actReadouts, showToast]);
 
   if (!open) return null;
 
@@ -524,9 +677,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         triggerAbsorb();
         triggerVortex();
         fireShockwave('emerald');
+        playAetherAudioCue('approve', audioEnabled);
+        triggerAetherHaptic([14, 24, 18], !reducedMotion);
         showToast(`${currentPhoto.siteName} · ${currentPhoto.equipmentLabel} 적합 승인 → 코어 흡수 완료`);
       } else {
         fireShockwave('amber');
+        playAetherAudioCue('pulse', audioEnabled);
+        triggerAetherHaptic(14, !reducedMotion);
         showToast(`${currentPhoto.siteName} · ${currentPhoto.equipmentLabel} 보완 재전송 요청 완료`);
       }
       setActivePhotoIndex(prev => (scopedPhotos.length > 1 ? (prev + 1) % scopedPhotos.length : 0));
@@ -554,6 +711,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       pinned: true,
     });
     fireShockwave(w?.risk.level === 'stop_work' ? 'crimson' : 'amber');
+    playAetherAudioCue('alert', audioEnabled);
+    triggerAetherHaptic([24, 30, 24], !reducedMotion);
     showToast(`${siteLabel} 실시간 기상 경보 공지를 전 현장에 전파했습니다.`);
   };
 
@@ -566,9 +725,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       onSwitchOrbitLayer('structural');
       onFocusStructuralNode(site.focusNodeIndex);
       fireShockwave('cyan');
+      playAetherAudioCue('pulse', audioEnabled);
+      triggerAetherHaptic(12, !reducedMotion);
       showToast(`ORBIT JUMP · ${site.siteName} (#${site.focusNodeIndex}) 궤도 동기화`);
     } else {
       fireShockwave('cyan');
+      playAetherAudioCue('pulse', audioEnabled);
       showToast('ORBIT JUMP · 전사 통합 궤도로 복귀했습니다.');
     }
   };
@@ -589,6 +751,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       triggerAbsorb();
       triggerVortex();
       fireShockwave('emerald');
+      playAetherAudioCue('approve', audioEnabled);
+      triggerAetherHaptic([14, 24, 18], !reducedMotion);
       showToast(`"${inv.incidentTitle}" 정화 승인 · 전 현장 안전조치 전파 완료`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '사고조사 승인 처리 중 오류가 발생했습니다.');
@@ -622,6 +786,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     onPipelineCasesChange(updated);
     setAccidentNote('');
     fireShockwave('crimson');
+    playAetherAudioCue('alert', audioEnabled);
+    triggerAetherHaptic([28, 30, 28], !reducedMotion);
     showToast(`${c.locationLabel} "${c.actionTitle || c.matchedCaseTitle}" 본사 긴급 통제 지시 발령`);
   };
 
@@ -645,7 +811,43 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         active: true,
       });
     }
-    if (!dragRef.current.active) return;
+    if (!dragRef.current.active) {
+      if (!isMobile && activePortal === null && webglPickRef.current) {
+        const overButton = (ev.target as HTMLElement).closest('button, input, section, nav, header, aside');
+        if (overButton) {
+          if (hoverPick) setHoverPick(null);
+        } else {
+          const hit = webglPickRef.current.hitTest(ev.clientX, ev.clientY);
+          if (hit?.kind === 'bar') {
+            const meta = displayedMath.barMetas[hit.index];
+            if (meta) {
+              setHoverPick({
+                hit,
+                label: meta.label,
+                detail:
+                  meta.kind === 'site'
+                    ? `미결 ${meta.pendingCount}건 · SLA ${meta.slaWaitHours}h · 오픈 ${meta.openCaseCount}건`
+                    : `사진 대기 ${meta.pendingCount}건 · 점검/사고 ${meta.openCaseCount + meta.openInvCount}건`,
+              });
+            }
+          } else if (hit?.kind === 'satellite' && hit.id) {
+            const site = displayedMath.rankedSites.find(s => s.siteId === hit.id);
+            if (site) {
+              setHoverPick({
+                hit,
+                label: `${site.shortLabel} (${Math.round(site.riskScore * 100)}%)`,
+                detail: site.vetoReason
+                  ? `${site.vetoReason} · 대기 ${site.pendingPhotoCount}건`
+                  : `풍속 ${site.windGustMs}m/s · 대기 ${site.pendingPhotoCount}건`,
+              });
+            }
+          } else if (hoverPick) {
+            setHoverPick(null);
+          }
+        }
+      }
+      return;
+    }
     const dx = ev.clientX - dragRef.current.startX;
     const dy = ev.clientY - dragRef.current.startY;
     if (Math.hypot(dx, dy) > 8) dragRef.current.moved = true;
@@ -665,12 +867,44 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       cycleOrbitStep(dx < 0 ? 1 : -1);
       return;
     }
+    // V8 Direct 3D Raycast Pick on Act 1 Pillars -> Photo Portal, or Orbit Satellites -> Site Jump
+    if (!moved && activePortal === null && webglPickRef.current) {
+      const hit = webglPickRef.current.hitTest(ev.clientX, ev.clientY);
+      if (hit?.kind === 'bar') {
+        const meta = displayedMath.barMetas[hit.index];
+        if (meta?.siteId) {
+          const site = managedSites.find(s => s.siteId === meta.siteId);
+          if (site) onSelectSite(site.siteId);
+        } else if (meta?.structuralNodeIndices?.length) {
+          onSwitchOrbitLayer('structural');
+          onFocusStructuralNode(meta.structuralNodeIndices[0]);
+          const idx = scopedPhotos.findIndex(p =>
+            meta.structuralNodeIndices?.includes(p.structuralNodeIndex),
+          );
+          if (idx >= 0) setActivePhotoIndex(idx);
+        }
+        setActivePortal('photo');
+        fireShockwave('cyan');
+        playAetherAudioCue('pulse', audioEnabled);
+        triggerAetherHaptic(14, !reducedMotion);
+        showToast(`3D PICK · ${meta?.label || '채널'} 사진 검증 포털 직결`);
+        return;
+      }
+      if (hit?.kind === 'satellite' && hit.id) {
+        const targetSite = managedSites.find(s => s.siteId === hit.id) ?? null;
+        if (targetSite) {
+          handleSelectSatelliteSite(selectedSiteId === targetSite.siteId ? null : targetSite);
+          return;
+        }
+      }
+    }
     // Interactive double-tap on empty stage triggers next 3D Morphing Act + radial shockwave
     if (!moved && activePortal === null) {
       const now = performance.now();
       if (now - lastTapTimeRef.current < 340) {
         lastTapTimeRef.current = 0;
         const nextAct = ((activeAct + 1) % 5) as AetherActId;
+        setManualActLocked(true);
         setActiveAct(nextAct);
         fireShockwave('cyan');
         showToast(`SCENE MORPH · ${AETHER_ACTS[nextAct].short}`);
@@ -688,8 +922,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const shortScope = selectedSiteId && activeSiteMeta ? activeSiteMeta.shortLabel || activeSiteMeta.siteName : '전사 궤도';
   const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
   const currentActMeta = AETHER_ACTS[activeAct];
-  const currentMathReadout = aetherMath.actReadouts[activeAct];
-  const activeGpuMetrics = activeAct === 2 ? aetherMath.spectrum8 : aetherMath.barLoads;
+  const currentMathReadout = displayedMath.actReadouts[activeAct];
+  const activeGpuMetrics = activeAct === 2 ? displayedMath.spectrum8 : displayedMath.barLoads;
   const azDeg = ((Math.round((dragAngles.yaw * 180) / Math.PI) % 360) + 360) % 360;
   const elDeg = Math.round((dragAngles.pitch * 180) / Math.PI);
 
@@ -740,8 +974,24 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           activeAct={activeAct}
           liveMetrics={activeGpuMetrics}
           pointerNdc={pointerNdc}
-          physics={aetherMath.gpu}
+          physics={displayedMath.gpu}
+          pickRef={webglPickRef}
         />
+
+        {/* V8 3D Raycast Hover Micro-Tooltip (Desktop Sovereign Stage) */}
+        {!isMobile && hoverPick && activePortal === null && (
+          <div
+            className="aether-3d-tooltip"
+            data-aether-3d-tooltip="true"
+            style={{
+              left: `${Math.round(hoverPick.hit.screenX)}px`,
+              top: `${Math.round(Math.max(66, hoverPick.hit.screenY - 12))}px`,
+            }}
+          >
+            <strong>{hoverPick.label}</strong>
+            <span>{hoverPick.detail}</span>
+          </div>
+        )}
 
         {/* Sovereign Interactive HUD: PC Left/Right Tactical Wings + Math Telemetry + Mobile Open Orbit Bar */}
         {activePortal === null && (
@@ -753,43 +1003,162 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 title={currentMathReadout.formulaDetail}
               >
                 <span className="aether-math-score mono-num">
-                  PSI {aetherMath.safetyIndex.toFixed(1)}
+                  PSI {displayedMath.safetyIndex.toFixed(1)}
                 </span>
+                {displayedMath.vetoTriggered && (
+                  <span className="aether-veto-badge" data-aether-veto="true">
+                    VETO
+                  </span>
+                )}
+                {displayedMath.urgentLock.active && !manualActLocked && simMode === 'live' && (
+                  <span className="aether-lock-badge" data-aether-urgent-lock="true">
+                    {displayedMath.urgentLock.reasonLabel}
+                  </span>
+                )}
                 <span className="aether-math-tag mono-tag">
-                  {currentMathReadout.formulaTag}
+                  {simMode === 'replay' && replayFrames[replayStep]
+                    ? replayFrames[replayStep].label
+                    : currentMathReadout.formulaTag}
                 </span>
                 <span className="aether-math-summary mono-num">
                   {currentMathReadout.summary}
                 </span>
+                <div className="aether-mode-pills" role="group" aria-label="실시간·리플레이·시뮬레이션 모드">
+                  <button
+                    type="button"
+                    data-aether-live-toggle="true"
+                    className={`aether-mode-pill${simMode === 'live' ? ' is-selected' : ''}`}
+                    onClick={() => setSimMode('live')}
+                  >
+                    LIVE
+                  </button>
+                  <button
+                    type="button"
+                    data-aether-replay-toggle="true"
+                    className={`aether-mode-pill${simMode === 'replay' ? ' is-selected' : ''}`}
+                    onClick={() => setSimMode(m => (m === 'replay' ? 'live' : 'replay'))}
+                    title="24시간 엔트로피 궤적 타임랩스 재생"
+                  >
+                    <IconHistory size={11} />
+                    <span>24H</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-aether-sim-toggle="true"
+                    className={`aether-mode-pill${simMode === 'sim' ? ' is-selected' : ''}`}
+                    onClick={() => setSimMode(m => (m === 'sim' ? 'live' : 'sim'))}
+                    title="원본 데이터 무변경 What-If 물리 시뮬레이터"
+                  >
+                    <IconSliders size={11} />
+                    <span>SIM</span>
+                  </button>
+                </div>
               </div>
             )}
-            {/* PC (>= 1080px) Left Orbital Satellite Telemetry Wing */}
+
+            {/* V8 What-If Executive Non-Destructive Simulator Drawer */}
+            {simMode === 'sim' && (
+              <section
+                className="aether-sim-drawer"
+                data-aether-sim-drawer="true"
+                aria-label="What-If 비파괴 물리 시뮬레이터"
+              >
+                <div className="aether-sim-head">
+                  <span className="mono-tag">WHAT-IF SIMULATOR · NON-DESTRUCTIVE</span>
+                  <button
+                    type="button"
+                    className="aether-sim-reset"
+                    onClick={() =>
+                      setWhatIf({
+                        windGustDeltaMs: 0,
+                        approveAllPhotos: false,
+                        clearStopWork: false,
+                      })
+                    }
+                  >
+                    초기화
+                  </button>
+                </div>
+                <label className="aether-sim-row">
+                  <span>돌풍 풍속 가상 증감</span>
+                  <input
+                    type="range"
+                    data-aether-sim-wind="true"
+                    min={-6}
+                    max={15}
+                    step={0.5}
+                    value={whatIf.windGustDeltaMs ?? 0}
+                    onChange={e =>
+                      setWhatIf(prev => ({ ...prev, windGustDeltaMs: Number(e.target.value) }))
+                    }
+                  />
+                  <em className="mono-num">
+                    {(whatIf.windGustDeltaMs ?? 0) >= 0 ? '+' : ''}
+                    {(whatIf.windGustDeltaMs ?? 0).toFixed(1)} m/s
+                  </em>
+                </label>
+                <div className="aether-sim-checks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-aether-sim-approve="true"
+                      checked={Boolean(whatIf.approveAllPhotos)}
+                      onChange={e =>
+                        setWhatIf(prev => ({ ...prev, approveAllPhotos: e.target.checked }))
+                      }
+                    />
+                    <span>미결 사진 가상 일괄 승인</span>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      data-aether-sim-clear-stop="true"
+                      checked={Boolean(whatIf.clearStopWork)}
+                      onChange={e =>
+                        setWhatIf(prev => ({ ...prev, clearStopWork: e.target.checked }))
+                      }
+                    />
+                    <span>작업중지 가상 해제</span>
+                  </label>
+                </div>
+              </section>
+            )}
+
+            {/* PC (>= 1080px) Left Orbital Satellite Telemetry Wing — All Sites Ranked by Risk */}
             {!isMobile && (
               <aside className="aether-wing-left" aria-label="전사 위성 궤도 현황">
                 <div className="aether-wing-head">
-                  <span className="mono-tag">SYS // ORBITAL TELEMETRY</span>
-                  <span className="mono-num">{managedSites.length} SITES</span>
+                  <span className="mono-tag">SYS // RISK RANKED ORBIT</span>
+                  <span className="mono-num">{displayedMath.rankedSites.length} SITES</span>
                 </div>
                 <div className="aether-wing-site-list">
-                  {managedSites.slice(0, 3).map(site => {
-                    const w = weatherBySiteId[site.siteId];
+                  {displayedMath.rankedSites.map(ranked => {
+                    const site = managedSites.find(s => s.siteId === ranked.siteId);
+                    if (!site) return null;
                     const sat = satellites.find(s => s.id === site.siteId);
-                    const statusClass = sat?.status ?? 'calm';
+                    const statusClass = sat?.status ?? (ranked.vetoReason ? 'alert' : 'calm');
                     const isSel = selectedSiteId === site.siteId;
                     return (
                       <button
                         key={site.siteId}
                         type="button"
+                        data-ranked-site-btn={site.siteId}
                         className={`aether-wing-site-btn${isSel ? ' is-selected' : ''}`}
                         onClick={() => handleSelectSatelliteSite(isSel ? null : site)}
                       >
                         <div className="aether-wing-site-row">
                           <span className={`aether-mini-dot status-${statusClass}`} aria-hidden="true" />
-                          <strong>{site.shortLabel || site.siteName}</strong>
-                          <em className="mono-num">#{site.focusNodeIndex}</em>
+                          <strong>{ranked.shortLabel}</strong>
+                          {ranked.photoUnreported ? (
+                            <em className="aether-unreported-tag">UNREPORTED</em>
+                          ) : (
+                            <em className="mono-num">R {Math.round(ranked.riskScore * 100)}</em>
+                          )}
                         </div>
                         <span className="aether-wing-site-sub mono-num">
-                          {w ? `${w.temperatureC.toFixed(1)}℃ · ${w.windSpeedMs.toFixed(1)}m/s` : 'SYNC'}
+                          {ranked.vetoReason
+                            ? `${ranked.vetoReason} · ${ranked.windGustMs.toFixed(1)}m/s`
+                            : `대기 ${ranked.pendingPhotoCount}건 · ${ranked.windGustMs.toFixed(1)}m/s`}
                         </span>
                       </button>
                     );
@@ -829,7 +1198,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                       {activeWeather ? `${activeWeather.windGustMs.toFixed(1)} m/s` : '-- m/s'}
                     </strong>
                     <small>
-                      {activeWeather?.risk.badgeText || '기상 정상 감시'} · {aetherMath.maxWindPressurePa.toFixed(1)}Pa
+                      {activeWeather?.risk.badgeText || '기상 정상 감시'} · {displayedMath.maxWindPressurePa.toFixed(1)}Pa
                     </small>
                   </div>
                 </div>
@@ -963,14 +1332,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   data-act-cycle-btn="true"
                   onClick={() => {
                     const nextAct = ((activeAct + 1) % 5) as AetherActId;
+                    setManualActLocked(true);
                     setActiveAct(nextAct);
                     fireShockwave('cyan');
+                    playAetherAudioCue('pulse', audioEnabled);
                   }}
                 >
                   <span className="mono-code">ACT {currentActMeta.code}/05</span>
                   <strong>{currentActMeta.short}</strong>
                   <span className="mono-score" data-aether-math-hud="true">
-                    S {aetherMath.safetyIndex.toFixed(0)}
+                    S {displayedMath.safetyIndex.toFixed(0)}
                   </span>
                   <em aria-hidden="true">▸</em>
                 </button>
@@ -995,8 +1366,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                             data-act-btn={act.id}
                             className={`aether-act-pill${isCur ? ' is-selected' : ''}`}
                             onClick={() => {
+                              setManualActLocked(true);
                               setActiveAct(act.id);
                               fireShockwave('cyan');
+                              playAetherAudioCue('pulse', audioEnabled);
                             }}
                           >
                             <span className="mono-idx">{act.code}</span>
@@ -1006,11 +1379,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                       })}
                       <button
                         type="button"
-                        className={`aether-act-pill is-auto${autoActCycle ? ' is-selected' : ''}`}
-                        onClick={() => setAutoActCycle(v => !v)}
-                        title="7.5초 자율 변신 순환"
+                        className={`aether-act-pill is-auto${autoActCycle && !manualActLocked ? ' is-selected' : ''}`}
+                        onClick={() => {
+                          setManualActLocked(false);
+                          setAutoActCycle(v => !v);
+                        }}
+                        title="7.5초 자율 변신 순환 및 긴급 자동 락온"
                       >
-                        {autoActCycle ? 'AUTO' : 'LOCK'}
+                        {autoActCycle && !manualActLocked ? 'AUTO' : 'LOCK'}
                       </button>
                     </div>
                   </div>
@@ -1106,6 +1482,46 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
         <div className="nexus-sanctuary-top-actions aether-top-right">
           <span className="aether-clock is-desktop-only mono-num">{clockLabel}</span>
+          <button
+            type="button"
+            data-aether-briefing-toggle="true"
+            className={`nexus-sanctuary-icon-btn aether-top-btn${briefingActive ? ' is-active-brief' : ''}`}
+            onClick={() => {
+              setBriefingActive(prev => {
+                const next = !prev;
+                if (next) {
+                  setActivePortal(null);
+                  setActiveAct(0);
+                  setManualActLocked(true);
+                  showToast('EXECUTIVE BRIEFING · 30초 5막 자동 브리핑 시작');
+                }
+                return next;
+              });
+            }}
+            aria-pressed={briefingActive}
+            title="경영진 30초 5막 자동 브리핑"
+          >
+            <IconBriefing size={13} />
+            <span className="is-desktop-only">{briefingActive ? 'BRIEF ON' : '30s 브리핑'}</span>
+          </button>
+          <button
+            type="button"
+            data-aether-audio-toggle="true"
+            className="nexus-sanctuary-icon-btn aether-top-btn"
+            onClick={() =>
+              setAudioEnabled(prev => {
+                const next = !prev;
+                if (next) playAetherAudioCue('approve', true);
+                return next;
+              })
+            }
+            aria-pressed={audioEnabled}
+            aria-label={audioEnabled ? '사운드 끄기' : '사운드 켜기'}
+            title={audioEnabled ? '에테르 사운드 켜짐' : '에테르 사운드 꺼짐 (기본 무음)'}
+          >
+            {audioEnabled ? <IconSoundOn size={13} /> : <IconSoundOff size={13} />}
+            <span className="is-desktop-only">{audioEnabled ? 'SFX ON' : 'MUTE'}</span>
+          </button>
           <label className="nexus-sanctuary-default-toggle aether-pin-toggle" title="앱 진입 시 바로 퓨어 오브로 시작">
             <input
               type="checkbox"

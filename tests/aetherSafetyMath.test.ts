@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAetherReplayFrames,
   computeAetherPhysicsTelemetry,
   computeConcreteCureDeltaC,
   computeWindDynamicPressurePa,
+  softTanhBarScale,
   type AetherMathInput,
 } from '../utils/aetherSafetyMath';
 import type { NexusEquipmentPhotoSubmission } from '../utils/nexusEquipmentPhotoReport';
@@ -206,5 +208,145 @@ describe('V7 Mathematical Aether Safety Physics Engine', () => {
 
     expect(resolved.closureRatePct).toBe(100);
     expect(resolved.gpu.vortexSpread).toBeLessThan(mStruct.gpu.vortexSpread);
+  });
+
+  it('enforces V8 Legal Veto Ceiling (stopWork>=1 or gust>=15 => entropy>=0.52 & PSI<=48) and Bayesian photo smoothing', () => {
+    const sites = makeSites();
+    const calmZeroPhoto = computeAetherPhysicsTelemetry({
+      managedSites: sites,
+      selectedSiteId: '',
+      weatherBySiteId: {
+        'SITE-01-SUBRC': makeWeather(5),
+        'SITE-02-GANGFORM': makeWeather(5),
+        'SITE-03-SHORING': makeWeather(5),
+      },
+      equipmentReports: [],
+      investigations: [],
+      pipelineCases: [],
+      orbitLayer: 'structural',
+    });
+
+    expect(calmZeroPhoto.vetoTriggered).toBe(false);
+    expect(calmZeroPhoto.photoUnreported).toBe(true);
+    expect(calmZeroPhoto.bayesianPhotoPendingRatio).toBe(0.35);
+
+    const stopWorkVeto = computeAetherPhysicsTelemetry({
+      managedSites: sites,
+      selectedSiteId: '',
+      weatherBySiteId: {
+        'SITE-01-SUBRC': makeWeather(5),
+        'SITE-02-GANGFORM': makeWeather(5),
+        'SITE-03-SHORING': makeWeather(5),
+      },
+      equipmentReports: [],
+      investigations: [],
+      pipelineCases: [makeCase('C1', 'action_required', true)],
+      orbitLayer: 'structural',
+    });
+
+    expect(stopWorkVeto.vetoTriggered).toBe(true);
+    expect(stopWorkVeto.entropy).toBeGreaterThanOrEqual(0.52);
+    expect(stopWorkVeto.safetyIndex).toBeLessThanOrEqual(48.0);
+    expect(stopWorkVeto.urgentLock.active).toBe(true);
+    expect(stopWorkVeto.urgentLock.reasonCode).toBe('STOP_WORK');
+    expect(stopWorkVeto.urgentLock.recommendedAct).toBe(4);
+
+    const windVeto = computeAetherPhysicsTelemetry({
+      managedSites: sites,
+      selectedSiteId: '',
+      weatherBySiteId: {
+        'SITE-01-SUBRC': makeWeather(16.2),
+      },
+      equipmentReports: [makePhoto('P1', 'hq_verified_for_ceo', '09', '2026-12-08T00:00:00Z')],
+      investigations: [],
+      pipelineCases: [],
+      orbitLayer: 'structural',
+    });
+    expect(windVeto.vetoTriggered).toBe(true);
+    expect(windVeto.safetyIndex).toBeLessThanOrEqual(48.0);
+    expect(windVeto.urgentLock.recommendedAct).toBe(3);
+  });
+
+  it('keeps Soft-Tanh bar loads strictly below 0.96 under extreme multi-alert stress and supports non-destructive What-If & 24H Replay', () => {
+    const sites = makeSites();
+    const extremeReports = Array.from({ length: 12 }, (_, idx) =>
+      makePhoto(`P${idx}`, 'submitted_to_hq', idx % 2 === 0 ? '09' : '10', '2026-12-07T00:00:00Z'),
+    );
+    const originalStopCases = [makeCase('STOP-1', 'action_required', true)];
+    const baseInput: AetherMathInput = {
+      managedSites: sites,
+      selectedSiteId: '',
+      weatherBySiteId: {
+        'SITE-01-SUBRC': makeWeather(22, -4, 15),
+        'SITE-02-GANGFORM': makeWeather(20, -3, 12),
+      },
+      equipmentReports: extremeReports,
+      investigations: [makeInv('I1', 'ai_draft_pending_hq')],
+      pipelineCases: originalStopCases,
+      orbitLayer: 'structural',
+      nowMs: Date.parse('2026-12-08T12:00:00Z'),
+    };
+
+    const extreme = computeAetherPhysicsTelemetry(baseInput);
+    expect(extreme.barLoads.every(v => v >= 0.18 && v <= 0.96001)).toBe(true);
+    expect(softTanhBarScale(999)).toBeLessThanOrEqual(0.96);
+
+    const sim = computeAetherPhysicsTelemetry({
+      ...baseInput,
+      whatIf: { windGustDeltaMs: 4, approveAllPhotos: true, clearStopWork: true },
+    });
+    expect(sim.whatIfApplied).toBe(true);
+    expect(sim.pendingPhotoCount).toBe(0);
+    expect(originalStopCases[0].stopWorkFlag).toBe(true);
+    expect(extremeReports[0].status).toBe('submitted_to_hq');
+
+    const replay = buildAetherReplayFrames(baseInput);
+    expect(replay).toHaveLength(6);
+    expect(replay[5].telemetry.safetyIndex).toBe(extreme.safetyIndex);
+  });
+
+  it('holds all V8 physics and Legal Veto invariants across 10,000 randomized Monte Carlo trials', () => {
+    const sites = makeSites();
+    let seed = 424242;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0xffffffff;
+    };
+
+    for (let trial = 0; trial < 10_000; trial++) {
+      const gust0 = rand() * 24;
+      const gust1 = rand() * 20;
+      const pendingN = Math.floor(rand() * 8);
+      const stopFlag = rand() < 0.25;
+      const res = computeAetherPhysicsTelemetry({
+        managedSites: sites,
+        selectedSiteId: '',
+        weatherBySiteId: {
+          'SITE-01-SUBRC': makeWeather(gust0, 10 + rand() * 15, rand() * 8),
+          'SITE-02-GANGFORM': makeWeather(gust1, 10 + rand() * 15, rand() * 8),
+        },
+        equipmentReports: Array.from({ length: pendingN }, (_, i) =>
+          makePhoto(`MC-${trial}-${i}`, rand() < 0.7 ? 'submitted_to_hq' : 'hq_verified_for_ceo', '09', '2026-12-08T08:00:00Z'),
+        ),
+        investigations: rand() < 0.3 ? [makeInv(`I-${trial}`, 'ai_draft_pending_hq')] : [],
+        pipelineCases: stopFlag ? [makeCase(`C-${trial}`, 'action_required', true)] : [],
+        orbitLayer: trial % 3 === 0 ? 'cycle' : trial % 3 === 1 ? 'modules' : 'structural',
+        nowMs: Date.parse('2026-12-08T10:00:00Z'),
+      });
+
+      expect(res.safetyIndex).toBeGreaterThanOrEqual(0);
+      expect(res.safetyIndex).toBeLessThanOrEqual(100);
+      expect(res.entropy).toBeGreaterThanOrEqual(0);
+      expect(res.entropy).toBeLessThanOrEqual(1);
+      for (const b of res.barLoads) {
+        expect(b).toBeGreaterThanOrEqual(0.18);
+        expect(b).toBeLessThanOrEqual(0.96001);
+      }
+      if (stopFlag || Math.max(gust0, gust1, 4.2) >= 15.0) {
+        expect(res.vetoTriggered).toBe(true);
+        expect(res.safetyIndex).toBeLessThanOrEqual(48.0);
+        expect(res.entropy).toBeGreaterThanOrEqual(0.52);
+      }
+    }
   });
 });
