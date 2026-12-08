@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './NexusAetherSanctuary.css';
 import { setActiveBackdropSiteId } from '../../utils/backdropSkinUtils';
 import {
+  computeAetherPhysicsTelemetry,
+  type AetherActId,
+} from '../../utils/aetherSafetyMath';
+import {
   reviewEquipmentPhotoByHq,
   type NexusEquipmentPhotoSubmission,
 } from '../../utils/nexusEquipmentPhotoReport';
@@ -103,8 +107,6 @@ const LAYER_PILLS: readonly { id: NexusOrbitLayer; code: string; label: string }
   { id: 'modules', code: '02', label: '6대 핵심' },
   { id: 'structural', code: '03', label: '10대 골조' },
 ];
-
-type AetherActId = 0 | 1 | 2 | 3 | 4;
 
 const AETHER_ACTS: readonly {
   id: AetherActId;
@@ -468,30 +470,27 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     return () => window.clearTimeout(id);
   }, [open, paused, reducedMotion, activePortal, autoActCycle, activeAct]);
 
-  const liveMetrics = useMemo<number[]>(() => {
-    const clampM = (v: number) => Math.max(0.24, Math.min(1.0, v));
-    const s0w = weatherBySiteId[managedSites[0]?.siteId || '']?.windGustMs ?? 5.1;
-    const s1w = weatherBySiteId[managedSites[1]?.siteId || '']?.windGustMs ?? 12.8;
-    const s2w = weatherBySiteId[managedSites[2]?.siteId || '']?.windGustMs ?? 6.2;
-    return [
-      clampM(0.32 + pendingPhotoCount * 0.16),
-      clampM(s0w / 15),
-      clampM(s1w / 15),
-      clampM(s2w / 15),
-      clampM(0.38 + weatherAlertCount * 0.22),
-      clampM(0.34 + accidentAlertCount * 0.24),
-      clampM(0.55 + Math.min(0.4, layerNodes.length * 0.04)),
-      clampM(0.45 + Math.min(0.48, totalAlertCount * 0.1)),
-    ];
-  }, [
-    managedSites,
-    weatherBySiteId,
-    pendingPhotoCount,
-    weatherAlertCount,
-    accidentAlertCount,
-    layerNodes.length,
-    totalAlertCount,
-  ]);
+  const aetherMath = useMemo(
+    () =>
+      computeAetherPhysicsTelemetry({
+        managedSites,
+        selectedSiteId,
+        weatherBySiteId,
+        equipmentReports,
+        investigations,
+        pipelineCases,
+        orbitLayer,
+      }),
+    [
+      managedSites,
+      selectedSiteId,
+      weatherBySiteId,
+      equipmentReports,
+      investigations,
+      pipelineCases,
+      orbitLayer,
+    ],
+  );
 
   if (!open) return null;
 
@@ -689,6 +688,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const shortScope = selectedSiteId && activeSiteMeta ? activeSiteMeta.shortLabel || activeSiteMeta.siteName : '전사 궤도';
   const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
   const currentActMeta = AETHER_ACTS[activeAct];
+  const currentMathReadout = aetherMath.actReadouts[activeAct];
+  const activeGpuMetrics = activeAct === 2 ? aetherMath.spectrum8 : aetherMath.barLoads;
   const azDeg = ((Math.round((dragAngles.yaw * 180) / Math.PI) % 360) + 360) % 360;
   const elDeg = Math.round((dragAngles.pitch * 180) / Math.PI);
 
@@ -737,13 +738,31 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           reduced={reducedMotion}
           isMobile={isMobile}
           activeAct={activeAct}
-          liveMetrics={liveMetrics}
+          liveMetrics={activeGpuMetrics}
           pointerNdc={pointerNdc}
+          physics={aetherMath.gpu}
         />
 
-        {/* Sovereign Interactive HUD: PC Left/Right Tactical Wings + Unobstructed Mobile Orbit Bar */}
+        {/* Sovereign Interactive HUD: PC Left/Right Tactical Wings + Math Telemetry + Mobile Open Orbit Bar */}
         {activePortal === null && (
           <>
+            {!isMobile && (
+              <div
+                className="aether-math-hud"
+                data-aether-math-hud="true"
+                title={currentMathReadout.formulaDetail}
+              >
+                <span className="aether-math-score mono-num">
+                  PSI {aetherMath.safetyIndex.toFixed(1)}
+                </span>
+                <span className="aether-math-tag mono-tag">
+                  {currentMathReadout.formulaTag}
+                </span>
+                <span className="aether-math-summary mono-num">
+                  {currentMathReadout.summary}
+                </span>
+              </div>
+            )}
             {/* PC (>= 1080px) Left Orbital Satellite Telemetry Wing */}
             {!isMobile && (
               <aside className="aether-wing-left" aria-label="전사 위성 궤도 현황">
@@ -809,7 +828,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     <strong className="mono-num">
                       {activeWeather ? `${activeWeather.windGustMs.toFixed(1)} m/s` : '-- m/s'}
                     </strong>
-                    <small>{activeWeather?.risk.badgeText || '기상 정상 감시'}</small>
+                    <small>
+                      {activeWeather?.risk.badgeText || '기상 정상 감시'} · {aetherMath.maxWindPressurePa.toFixed(1)}Pa
+                    </small>
                   </div>
                 </div>
                 <div className="aether-wing-node-brief">
@@ -948,6 +969,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 >
                   <span className="mono-code">ACT {currentActMeta.code}/05</span>
                   <strong>{currentActMeta.short}</strong>
+                  <span className="mono-score" data-aether-math-hud="true">
+                    S {aetherMath.safetyIndex.toFixed(0)}
+                  </span>
                   <em aria-hidden="true">▸</em>
                 </button>
               </>

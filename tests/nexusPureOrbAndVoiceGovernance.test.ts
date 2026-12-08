@@ -168,4 +168,15 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(sanctuarySrc).toContain('data-act-btn=');
     expect(sanctuarySrc).toContain('data-act-cycle-btn="true"');
   });
+
+  it('connects V7 Mathematical Aether safety physics engine directly to GPU uniforms and live formula telemetry HUD', () => {
+    const aetherCore = readSource('components/nexus/NexusAetherWebGLCore.tsx');
+    expect(aetherCore).toContain('uniform vec4 u_physics;');
+    expect(aetherCore).toContain('uniform float u_layerChannels;');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('computeAetherPhysicsTelemetry');
+    expect(sanctuarySrc).toContain('data-aether-math-hud="true"');
+    expect(sanctuarySrc).toContain('physics={aetherMath.gpu}');
+  });
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AetherGpuPhysics } from '../../utils/aetherSafetyMath';
 import type { NexusOrbitLayer } from '../../utils/nexusSphereProjection';
 
 export type AetherChoreographyState =
@@ -40,9 +41,17 @@ export interface NexusAetherWebGLCoreProps {
   activeAct?: 0 | 1 | 2 | 3 | 4;
   liveMetrics?: readonly number[];
   pointerNdc?: AetherPointerNdc;
+  physics?: AetherGpuPhysics;
 }
 
 const DEFAULT_METRICS: readonly number[] = [0.68, 0.84, 0.56, 0.92, 0.64, 0.78, 0.50, 0.88];
+const DEFAULT_PHYSICS: AetherGpuPhysics = {
+  entropy: 0.25,
+  spinSpeed: 0.24,
+  horizonAmp: 0.16,
+  vortexSpread: 1.0,
+  layerChannels: 5,
+};
 
 const VERTEX_SHADER = `
 precision mediump float;
@@ -73,6 +82,8 @@ uniform float u_actWeight4;
 uniform vec4 u_metrics0;
 uniform vec4 u_metrics1;
 uniform vec3 u_pointer;
+uniform vec4 u_physics;
+uniform float u_layerChannels;
 varying vec3 v_color;
 varying float v_alpha;
 
@@ -138,15 +149,21 @@ void main() {
   float alpha = 0.0;
   float ptSize = 1.8;
 
-  // Kind 0..0.9: 5-Act Autonomous Morphing Solar Particle Cloud
+  // Kind 0..0.9: 5-Act Autonomous Morphing Solar Particle Cloud driven by Real PSI Physics
   if (kind < 0.9) {
     bool isInner = kind > 0.2;
     vec3 dir = normalize(p + vec3(0.0001));
-    float flow1 = sin(dir.y * 5.6 + t * 1.25 + seed * 6.2831) * cos(dir.z * 4.8 - t * 0.9);
+    float entropy = u_physics.x;
+    float spinRate = u_physics.y;
+    float horizonAmp = u_physics.z;
+    float vortexSpread = u_physics.w;
+    float turbScale = 0.72 + entropy * 1.65;
+    float flow1 = sin(dir.y * 5.6 + t * (1.1 + entropy * 1.4) + seed * 6.2831) * cos(dir.z * 4.8 - t * 0.9);
     float flow2 = cos(dir.x * 5.4 - t * 1.1 + seed * 9.1) * sin(dir.y * 4.5 + t * 0.75);
+    float heartBeat = entropy * 0.022 * sin(t * (2.6 + entropy * 4.8));
     float voiceWave = u_voiceEnergy * 0.065 * sin(dir.y * 14.0 - t * 9.0 + seed * 12.56);
-    float disp = (isInner ? 0.026 : 0.018) * flow1 + voiceWave;
-    vec3 pAct0 = p + dir * disp + vec3(flow2 * 0.012, flow1 * 0.010, -flow2 * 0.012);
+    float disp = (isInner ? 0.026 : 0.018) * flow1 * turbScale + heartBeat + voiceWave;
+    vec3 pAct0 = p + dir * disp + vec3(flow2 * 0.012, flow1 * 0.010, -flow2 * 0.012) * turbScale;
 
     // Act 1: 3D Hologram Bar Chart Shimmer Particles integrated into Solid Glass Columns (+Y down)
     vec3 pAct1 = pAct0;
@@ -168,7 +185,7 @@ void main() {
       barFlash = smoothstep(0.86, 1.0, localFrac);
     }
 
-    // Act 2: 360-degree Cylindrical Data Drum Energy Nodes orbiting around Sun Core
+    // Act 2: M-Channel Cylindrical Data Drum Energy Nodes modulated by Layer Harmonics
     vec3 pAct2 = pAct0;
     float drumScan = 0.0;
     if (w2 > 0.002 && seed < 0.52) {
@@ -177,7 +194,8 @@ void main() {
       float colV = fract(uNorm * 36.0);
       float ang = (float(colIdx) / 36.0) * PI * 2.0 + t * 0.26;
       int mIdx = int(mod(float(colIdx), 8.0));
-      float staveH = 0.38 + getMetric(mIdx) * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
+      float harmonic = 0.78 + 0.22 * cos(ang * max(3.0, u_layerChannels) - t * 0.9);
+      float staveH = 0.38 + getMetric(mIdx) * harmonic * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
       float cylR = isPortrait > 0.5 ? 1.48 : 1.88;
       float ySign = hash1(seed * 97.0) > 0.5 ? 1.0 : -1.0;
       float cylY = ySign * (colV * staveH);
@@ -186,7 +204,7 @@ void main() {
       drumScan = exp(-scanDelta * scanDelta * 12.0);
     }
 
-    // Act 3: Wide 3D Perspective Topographic Point-Cloud Horizon (+Y below elevated Core)
+    // Act 3: Wind-Pressure Topographic Point-Cloud Horizon (+Y below elevated Core)
     vec3 pAct3 = pAct0;
     float terrainWave = 0.0;
     if (w3 > 0.002 && seed < 0.56) {
@@ -195,20 +213,20 @@ void main() {
       float gzCell = floor(fract(uNorm * 24.0) * 14.0);
       float gx = ((gxCell / 23.0) - 0.5) * (isPortrait > 0.5 ? 3.2 : 4.8);
       float gz = ((gzCell / 13.0) - 0.5) * 2.8;
-      float ripple = sin(gx * 1.6 + t * 1.6) * cos(gz * 1.8 - t * 1.1) * 0.16;
+      float ripple = sin(gx * 1.6 + t * (1.2 + horizonAmp * 2.4)) * cos(gz * 1.8 - t * 1.1) * horizonAmp;
       pAct3 = vec3(gx, 1.32 + ripple, gz);
       float scanZ = sin(t * 1.25) * 1.4;
       terrainWave = exp(-pow(gz - scanZ, 2.0) * 6.5);
     }
 
-    // Act 4: Twin-Arm Galactic Spiral Vortex
+    // Act 4: Closure-Rate Twin-Arm Galactic Spiral Vortex
     vec3 pAct4 = pAct0;
     float spiralGlow = 0.0;
     if (w4 > 0.002 && seed < 0.88) {
       float arm = mod(floor(seed * 100.0), 2.0);
       float uNorm = seed / 0.88;
-      float rSp = 0.24 + pow(uNorm, 0.72) * (isPortrait > 0.5 ? 1.78 : 2.55);
-      float twist = rSp * 2.5 - t * 0.72 + arm * PI + (hash1(seed * 173.0) - 0.5) * 0.62;
+      float rSp = (0.24 + pow(uNorm, 0.72) * (isPortrait > 0.5 ? 1.78 : 2.55)) * vortexSpread;
+      float twist = rSp * 2.5 - t * (0.55 + entropy * 0.45) + arm * PI + (hash1(seed * 173.0) - 0.5) * 0.62;
       float tiltY = (hash1(seed * 211.0) - 0.5) * 0.34 + sin(twist * 0.5) * 0.18;
       pAct4 = vec3(cos(twist) * rSp, tiltY, sin(twist) * rSp);
       spiralGlow = smoothstep(0.4, 2.2, rSp);
@@ -224,7 +242,7 @@ void main() {
       p = vec3(cos(theta + twist) * expR, p.y * (1.0 - 0.78 * vortex) + 0.08 * sin(twist) * vortex, sin(theta + twist) * expR);
     }
 
-    p = rotYP(p, u_yaw + t * (0.22 + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
+    p = rotYP(p, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
     float lens = 3.05 / (3.05 - clamp(p.z, -2.0, 2.0) * 0.42);
     vec2 sc = centerPx + p.xy * radius * lens;
 
@@ -252,6 +270,11 @@ void main() {
     vec3 deepSolar = mix(solarAmber, mix(goldCol, champagneCol, 0.62 + rim * 0.38), pow(near, 0.65));
     col = seed < 0.11 ? cyanCol : seed > 0.86 ? mix(champagneCol, flareRed, 0.35) : deepSolar;
     col = mix(col, champagneCol, coreGlow * 0.78);
+    // Physical Entropy Color Temperature: Low entropy -> serene emerald sheen, High entropy -> amber-crimson flare
+    float calmTint = smoothstep(0.24, 0.04, entropy) * 0.22;
+    float stressTint = smoothstep(0.36, 0.85, entropy) * 0.38;
+    col = mix(col, emeraldCol, calmTint * rim);
+    col = mix(col, flareRed, stressTint * (0.45 + 0.55 * rim));
     col = mix(col, cyanCol, clamp(barFlash * 0.75 + drumScan * 0.85 + terrainWave * 0.78, 0.0, 0.9));
     col = mix(col, mix(solarAmber, cyanCol, spiralGlow * 0.55), w4 * spiralGlow * 0.65);
     col = mix(col, u_accentColor, (isInner ? 0.22 : 0.12) + u_voiceEnergy * 0.32 + vortex * 0.35);
@@ -409,6 +432,7 @@ uniform float u_orbScale;
 uniform float u_beamAlpha;
 uniform vec3 u_accentColor;
 uniform vec4 u_actWeights0;
+uniform vec4 u_physics;
 varying vec2 v_uv;
 
 const float PI = 3.14159265;
@@ -438,9 +462,9 @@ void main() {
     return;
   }
 
-  // Layer 1: Warm Solar Orb Reflection Pool on Tactical Floor
-  float causticRipple = 0.88 + 0.12 * sin(r * 6.5 - u_time * 2.2);
-  float orbPool = exp(-r * r * 0.52) * 0.20 * causticRipple;
+  // Layer 1: Warm Solar Orb Reflection Pool on Tactical Floor modulated by Horizon Wind Amp
+  float causticRipple = 0.88 + 0.12 * sin(r * 6.5 - u_time * (1.8 + u_physics.z * 3.5));
+  float orbPool = exp(-r * r * 0.52) * (0.18 + u_physics.z * 0.22) * causticRipple;
 
   // Layer 2: Soft-Edged Optical Concentric Telemetry Rings
   float rings = 0.0;
@@ -457,7 +481,7 @@ void main() {
   float polarDots = smoothstep(aa * 1.45, aa * 0.20, length(vec2(dotRadial, dotAng))) * 0.46;
 
   // Layer 4: Sweeping Volumetric Radar Light Wedge
-  float sweepAng = u_time * 0.65;
+  float sweepAng = u_time * (0.55 + u_physics.y * 0.85);
   float angDelta = abs(atan(sin(ang - sweepAng), cos(ang - sweepAng)));
   float radarWedge = exp(-angDelta * angDelta * 7.5) * 0.48;
   float radarEdge = exp(-angDelta * angDelta * 55.0) * 0.42;
@@ -500,6 +524,7 @@ uniform float u_orbScale;
 uniform vec4 u_actWeights0;
 uniform vec4 u_metrics0;
 uniform vec4 u_metrics1;
+uniform float u_layerChannels;
 varying vec2 v_uv;
 varying vec3 v_col;
 varying float v_alpha;
@@ -553,13 +578,20 @@ void main() {
     float halfW = isPortrait > 0.5 ? 0.085 : 0.118;
     p = vec3(bx + a_pos3.x * halfW, 2.48 - a_pos3.y * barH, a_pos3.z * halfW);
     p = rotYP(p, u_yaw * 0.42 + sin(t * 0.24) * 0.12, u_pitch * 0.3);
-    col = mix(vec3(1.0, 0.50, 0.12), vec3(1.0, 0.88, 0.52), a_uv.y);
-    alpha = w1 * 0.52;
+    vec3 heatLow = vec3(0.32, 0.88, 0.68);
+    vec3 heatMid = vec3(1.0, 0.78, 0.34);
+    vec3 heatHigh = vec3(1.0, 0.36, 0.22);
+    vec3 baseHeat = barMetric < 0.45
+      ? mix(heatLow, heatMid, smoothstep(0.18, 0.45, barMetric))
+      : mix(heatMid, heatHigh, smoothstep(0.60, 0.95, barMetric));
+    col = mix(baseHeat, vec3(1.0, 0.94, 0.76), a_uv.y * 0.58);
+    alpha = w1 * 0.54;
   } else {
-    // Act 2 360-degree Cylindrical Glowing Hologram Stave Ribbon
+    // Act 2 M-Channel 360-degree Cylindrical Glowing Hologram Stave Ribbon
     int colIdx = int(min(35.0, max(0.0, floor(idxF + 0.1))));
     float ang = (float(colIdx) / 36.0) * PI * 2.0 + t * 0.26;
-    float staveH = 0.38 + getMetric(int(mod(float(colIdx), 8.0))) * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
+    float harmonic = 0.78 + 0.22 * cos(ang * max(3.0, u_layerChannels) - t * 0.9);
+    float staveH = 0.38 + getMetric(int(mod(float(colIdx), 8.0))) * harmonic * (0.58 + 0.24 * sin(t * 2.3 + float(colIdx) * 0.55));
     float cylR = isPortrait > 0.5 ? 1.48 : 1.88;
     float tangW = isPortrait > 0.5 ? 0.045 : 0.056;
     vec3 centerPos = vec3(cos(ang) * cylR, a_pos3.y * staveH, sin(ang) * cylR);
@@ -750,6 +782,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
   activeAct = 0,
   liveMetrics = DEFAULT_METRICS,
   pointerNdc,
+  physics = DEFAULT_PHYSICS,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [unavailable, setUnavailable] = useState(false);
@@ -767,6 +800,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     activeAct,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
+    physics,
   });
   stateRef.current = {
     choreographyState,
@@ -781,6 +815,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     activeAct,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
+    physics,
   };
 
   const animRef = useRef({
@@ -795,6 +830,12 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     curScale: 1,
     curBeam: 0,
     curActW: [1, 0, 0, 0, 0] as [number, number, number, number, number],
+    curPhysics: [physics.entropy, physics.spinSpeed, physics.horizonAmp, physics.vortexSpread] as [
+      number,
+      number,
+      number,
+      number,
+    ],
     pointerStrength: 0,
     repaint: () => {},
   });
@@ -823,7 +864,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
 
   useEffect(() => {
     animRef.current.repaint();
-  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, isMobile, activeAct, liveMetrics]);
+  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, isMobile, activeAct, liveMetrics, physics]);
 
   const lodProfile = useMemo(() => {
     if (typeof navigator === 'undefined') return 'sanctuary-desktop-ultra';
@@ -1100,6 +1141,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const hActW0Loc = gl.getUniformLocation(holoMeshProgram, 'u_actWeights0');
       const hMet0Loc = gl.getUniformLocation(holoMeshProgram, 'u_metrics0');
       const hMet1Loc = gl.getUniformLocation(holoMeshProgram, 'u_metrics1');
+      const hLayerLoc = gl.getUniformLocation(holoMeshProgram, 'u_layerChannels');
 
       const floorPosLoc = gl.getAttribLocation(floorProgram, 'a_pos');
       const fTimeLoc = gl.getUniformLocation(floorProgram, 'u_time');
@@ -1110,6 +1152,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const fBeamLoc = gl.getUniformLocation(floorProgram, 'u_beamAlpha');
       const fAccentLoc = gl.getUniformLocation(floorProgram, 'u_accentColor');
       const fActW0Loc = gl.getUniformLocation(floorProgram, 'u_actWeights0');
+      const fPhysicsLoc = gl.getUniformLocation(floorProgram, 'u_physics');
 
       const blurPosLoc = gl.getAttribLocation(blurProgram, 'a_pos');
       const blurTexLoc = gl.getUniformLocation(blurProgram, 'u_tex');
@@ -1149,6 +1192,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const uMetrics0 = gl.getUniformLocation(program, 'u_metrics0');
       const uMetrics1 = gl.getUniformLocation(program, 'u_metrics1');
       const uPointer = gl.getUniformLocation(program, 'u_pointer');
+      const uPhysics = gl.getUniformLocation(program, 'u_physics');
+      const uLayerChannels = gl.getUniformLocation(program, 'u_layerChannels');
 
       const createFboTarget = (w: number, h: number): { fbo: WebGLFramebuffer; tex: WebGLTexture } | null => {
         if (!gl) return null;
@@ -1279,6 +1324,19 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         }
         const [w0, w1, w2, w3, w4] = a.curActW;
 
+        const targetPhys = st.physics;
+        const tp: [number, number, number, number] = [
+          targetPhys.entropy,
+          targetPhys.spinSpeed,
+          targetPhys.horizonAmp,
+          targetPhys.vortexSpread,
+        ];
+        for (let k = 0; k < 4; k++) {
+          a.curPhysics[k] = isStatic ? tp[k] : a.curPhysics[k] + (tp[k] - a.curPhysics[k]) * 0.09;
+        }
+        const [pEntropy, pSpin, pHoriz, pSpread] = a.curPhysics;
+        const pChannels = targetPhys.layerChannels || 5;
+
         const ptrTarget = !isStatic && st.pointerNdc.active ? 1 : 0;
         a.pointerStrength = isStatic ? 0 : a.pointerStrength + (ptrTarget - a.pointerStrength) * 0.14;
 
@@ -1350,6 +1408,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           gl.uniform1f(fBeamLoc, a.curBeam);
           gl.uniform3f(fAccentLoc, acc[0], acc[1], acc[2]);
           gl.uniform4f(fActW0Loc, w0, w1, w2, w3);
+          if (fPhysicsLoc) gl.uniform4f(fPhysicsLoc, pEntropy, pSpin, pHoriz, pSpread);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
 
@@ -1366,6 +1425,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           gl.uniform4f(hActW0Loc, w0, w1, w2, w3);
           gl.uniform4f(hMet0Loc, m[0] ?? 0.7, m[1] ?? 0.8, m[2] ?? 0.6, m[3] ?? 0.9);
           gl.uniform4f(hMet1Loc, m[4] ?? 0.65, m[5] ?? 0.75, m[6] ?? 0.5, m[7] ?? 0.85);
+          if (hLayerLoc) gl.uniform1f(hLayerLoc, pChannels);
           if (w1 > 0.01) gl.drawArrays(gl.TRIANGLES, 0, 96);
           if (w2 > 0.01) gl.drawArrays(gl.TRIANGLES, 96, 216);
         }
@@ -1398,6 +1458,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         gl.uniform4f(uMetrics0, m[0] ?? 0.7, m[1] ?? 0.8, m[2] ?? 0.6, m[3] ?? 0.9);
         gl.uniform4f(uMetrics1, m[4] ?? 0.65, m[5] ?? 0.75, m[6] ?? 0.5, m[7] ?? 0.85);
         gl.uniform3f(uPointer, st.pointerNdc.x, st.pointerNdc.y, a.pointerStrength);
+        if (uPhysics) gl.uniform4f(uPhysics, pEntropy, pSpin, pHoriz, pSpread);
+        if (uLayerChannels) gl.uniform1f(uLayerChannels, pChannels);
 
         const displayW = canvas.width / ratio;
         const widthFactor = Math.max(0.5, Math.pow(Math.min(1, displayW / 720), 0.72));

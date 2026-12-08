@@ -189,6 +189,55 @@
 }
 
 /* ==========================================================================
+   V7 Explainable Math Telemetry 1-Line HUD (PC)
+   ========================================================================== */
+.aether-sanctuary .aether-math-hud {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  max-width: calc(100vw - 540px);
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 4px;
+  border: 1px solid rgba(91, 226, 250, 0.30);
+  background: rgba(5, 11, 20, 0.86);
+  backdrop-filter: blur(12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.aether-sanctuary .aether-math-score {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: rgba(244, 193, 109, 0.20);
+  border: 1px solid rgba(244, 193, 109, 0.45);
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.aether-sanctuary .aether-math-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-math-summary {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f1f5f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
    PC 3D-Synced SVG Leader-Line Callout Overlay (>= 1260px)
    ========================================================================== */
 .aether-sanctuary .aether-callout-layer {
@@ -1371,6 +1420,15 @@
     font-style: normal;
     font-size: 10px;
     color: var(--aether-gold);
+  }
+
+  .aether-sanctuary .aether-mob-act-pill .mono-score {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #fde68a;
+    padding-left: 4px;
+    border-left: 1px solid rgba(148, 197, 255, 0.25);
   }
 
   .aether-sanctuary .aether-sovereign-hud {
