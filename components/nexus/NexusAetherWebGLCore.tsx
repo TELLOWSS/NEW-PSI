@@ -192,28 +192,51 @@ void main() {
     vec3 pAct0 = p + dir * disp + vec3(flow2 * 0.012, flow1 * 0.010, -flow2 * 0.012) * turbScale;
     vec3 pAct0R = rotYP(pAct0, u_yaw + t * (spinRate + u_voiceEnergy * 0.25), u_pitch + sin(t * 0.34) * 0.08);
 
-    // Act 1: Aligned Spine Motes & Crown Peak Sparkles synced 1:1 with SDF Light Pillars (+Y down)
+    // Act 1: Orbital Colosseum + Hemisphere-Parted Central Orb (V8.1 A+B Hybrid)
     vec3 pAct1R = pAct0R;
     float barFlash = 0.0;
-    if (w1 > 0.002 && seed < 0.38) {
-      float uNorm = seed / 0.38;
-      int barIdx = int(min(7.0, floor(uNorm * 8.0)));
-      float localFrac = fract(uNorm * 8.0);
-      float barMetric = getMetric(barIdx);
-      float barAnim = barMetric * (0.86 + 0.14 * sin(t * 2.2 + float(barIdx) * 0.8));
-      float bxSpread = isPortrait > 0.5 ? 1.48 : 2.15;
-      float normX = (float(barIdx) - 3.5) / 3.5;
-      float bx = normX * bxSpread;
-      float bz = -0.32 * normX * normX;
-      float barH = 0.58 + barAnim * (isPortrait > 0.5 ? 1.48 : 1.64);
-      bool isPeakJewel = localFrac > 0.78;
-      float spineX = (hash1(seed * 71.0) - 0.5) * (isPeakJewel ? 0.025 : 0.045);
-      float barY = isPeakJewel
-        ? (2.38 - barH - 0.03 * sin(t * 3.0 + float(barIdx)))
-        : (2.38 - (localFrac / 0.78) * barH);
-      vec3 pBar = vec3(bx + spineX, barY, bz);
-      pAct1R = rotYP(pBar, u_yaw * 0.38 + sin(t * 0.24) * 0.10, u_pitch * 0.28);
-      barFlash = isPeakJewel ? 1.0 : smoothstep(0.55, 0.78, localFrac) * 0.45;
+    if (w1 > 0.002) {
+      float colR = isPortrait > 0.5 ? 1.44 : 1.72;
+      if (seed < 0.34) {
+        // 8 Orbiting SDF Pillar Spines & Crown Jewels with Helical Unfurl
+        float uNorm = seed / 0.34;
+        int barIdx = int(min(7.0, floor(uNorm * 8.0)));
+        float localFrac = fract(uNorm * 8.0);
+        float barMetric = getMetric(barIdx);
+        float barAnim = barMetric * (0.88 + 0.12 * sin(t * 2.2 + float(barIdx) * 0.85));
+        float swirlLag = (1.0 - w1) * 1.65;
+        float colAng = (float(barIdx) / 8.0) * PI * 2.0 + t * 0.22 + 0.32 - swirlLag;
+        float baseY = 0.62;
+        float barH = 0.42 + barAnim * (isPortrait > 0.5 ? 1.05 : 1.18);
+        bool isPeakJewel = localFrac > 0.78;
+        float jitter = (hash1(seed * 71.0) - 0.5) * (isPeakJewel ? 0.024 : 0.042);
+        float barY = isPeakJewel
+          ? (baseY - barH - 0.03 * sin(t * 3.0 + float(barIdx)))
+          : (baseY - (localFrac / 0.78) * barH);
+        vec3 pBar = vec3(cos(colAng) * colR + jitter, barY, sin(colAng) * colR + jitter);
+        pAct1R = rotYP(pBar, u_yaw * 0.72, u_pitch * 0.45 + 0.30);
+        barFlash = isPeakJewel ? 1.0 : smoothstep(0.55, 0.78, localFrac) * 0.48;
+      } else if (seed < 0.42) {
+        // 8 Radial Equatorial Energy Tethers linking Hero Orb Core -> Orbiting Pillar Bases
+        float tNorm = (seed - 0.34) / 0.08;
+        int barIdx = int(min(7.0, floor(tNorm * 8.0)));
+        float radFrac = fract(tNorm * 8.0);
+        float colAng = (float(barIdx) / 8.0) * PI * 2.0 + t * 0.22 + 0.32;
+        float rTether = mix(0.68, colR, radFrac);
+        float yTether = mix(0.06, 0.62, pow(radFrac, 1.35));
+        vec3 pTether = vec3(cos(colAng) * rTether, yTether, sin(colAng) * rTether);
+        pAct1R = rotYP(pTether, u_yaw * 0.72, u_pitch * 0.45 + 0.30);
+        barFlash = 0.65 * (0.5 + 0.5 * sin(radFrac * 14.0 - t * 4.5));
+      } else {
+        // Remaining 58% Central Hero Orb Gently Parting along Equator revealing Plasma Core
+        float hemiSign = pAct0.y >= 0.0 ? 1.0 : -1.0;
+        float eqPart = 0.19 * smoothstep(0.05, 0.72, abs(pAct0.y));
+        vec3 pCore = isInner
+          ? vec3(pAct0.x * 1.14, pAct0.y * 0.46, pAct0.z * 1.14)
+          : vec3(pAct0.x, pAct0.y + hemiSign * eqPart, pAct0.z);
+        pAct1R = rotYP(pCore, u_yaw + t * (spinRate + 0.12), u_pitch + 0.22);
+        barFlash = exp(-abs(pAct0.y) * 7.5) * 0.55;
+      }
     }
 
     // Act 2: Aligned Crown Tip Stars synced 1:1 with 360-deg SDF Light Needles
@@ -602,19 +625,21 @@ void main() {
   vec2 sc = vec2(0.0);
 
   if (kind < 1.5) {
-    // Act 1 Screen-Aligned Cylindrical Light Pillar Billboard (0% jagged edges, +Y screen-down)
+    // Act 1 360-deg Orbiting Cylindrical Light Pillar Colosseum around Parted Hero Orb
     int barIdx = int(min(7.0, max(0.0, floor(idxF + 0.1))));
     float barMetric = getMetric(barIdx);
-    float barAnim = barMetric * (0.86 + 0.14 * sin(t * 2.2 + float(barIdx) * 0.8));
-    float barH = 0.58 + barAnim * (isPortrait > 0.5 ? 1.48 : 1.64);
-    float bxSpread = isPortrait > 0.5 ? 1.48 : 2.15;
-    float normX = (float(barIdx) - 3.5) / 3.5;
-    float bx = normX * bxSpread;
-    float bz = -0.32 * normX * normX;
-    vec3 center3 = rotYP(vec3(bx, 2.38 - a_pos3.y * barH, bz), u_yaw * 0.38 + sin(t * 0.24) * 0.10, u_pitch * 0.28);
-    float lens = 3.05 / (3.05 - clamp(center3.z, -2.0, 2.0) * 0.38);
+    float barAnim = barMetric * (0.88 + 0.12 * sin(t * 2.2 + float(barIdx) * 0.85));
+    float barH = 0.42 + barAnim * (isPortrait > 0.5 ? 1.05 : 1.18);
+    float colR = isPortrait > 0.5 ? 1.44 : 1.72;
+    float colAng = (float(barIdx) / 8.0) * PI * 2.0 + t * 0.22 + 0.32;
+    vec3 center3 = rotYP(
+      vec3(cos(colAng) * colR, 0.62 - a_pos3.y * barH, sin(colAng) * colR),
+      u_yaw * 0.72,
+      u_pitch * 0.45 + 0.30
+    );
+    float lens = 3.05 / (3.05 - clamp(center3.z, -2.0, 2.0) * 0.42);
     vec2 scCenter = centerPx + center3.xy * radius * lens;
-    float halfW = (isPortrait > 0.5 ? 0.155 : 0.205) * radius * lens;
+    float halfW = (isPortrait > 0.5 ? 0.115 : 0.142) * radius * lens;
     sc = scCenter + vec2(a_pos3.x * halfW, 0.0);
     vec3 heatLow = vec3(0.30, 0.90, 0.72);
     vec3 heatMid = vec3(1.0, 0.78, 0.34);
@@ -623,7 +648,8 @@ void main() {
       ? mix(heatLow, heatMid, smoothstep(0.18, 0.45, barMetric))
       : mix(heatMid, heatHigh, smoothstep(0.60, 0.95, barMetric));
     col = mix(baseHeat, vec3(1.0, 0.95, 0.80), a_uv.y * 0.52);
-    alpha = w1 * 0.68;
+    float depthFade = mix(0.42, 1.0, smoothstep(-1.6, 1.4, center3.z));
+    alpha = w1 * 0.74 * depthFade;
   } else {
     // Act 2 Screen-Aligned M-Channel 360-degree Optical Light Needle Billboard
     int colIdx = int(min(35.0, max(0.0, floor(idxF + 0.1))));
@@ -1414,13 +1440,13 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         const isCrown = st.choreographyState !== 'sovereign';
         const sovOffY =
           (st.isMobile ? 0.14 : 0.04) * w0 +
-          (st.isMobile ? 0.44 : 0.36) * w1 +
+          (st.isMobile ? 0.14 : 0.05) * w1 +
           (st.isMobile ? 0.14 : 0.04) * w2 +
           (st.isMobile ? 0.28 : 0.20) * w3 +
           (st.isMobile ? 0.14 : 0.04) * w4;
         const sovScale =
           1.0 * w0 +
-          (st.isMobile ? 0.54 : 0.54) * w1 +
+          (st.isMobile ? 0.84 : 0.88) * w1 +
           0.90 * w2 +
           0.76 * w3 +
           0.92 * w4;
@@ -1635,26 +1661,28 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         const centerPxY = -a.curOffsetY * (h * 0.5);
         const t = phase;
 
-        // 1. Check Act 1 SDF Light Pillars when visible
+        // 1. Check Act 1 360-deg Orbiting Colosseum SDF Light Pillars when visible (front-most Z wins)
         if (a.curActW[1] > 0.35 && st.choreographyState === 'sovereign') {
-          const bxSpread = isPortrait ? 1.48 : 2.15;
+          const colR = isPortrait ? 1.44 : 1.72;
           const m = st.liveMetrics;
+          let bestBar: AetherPickHit | null = null;
+          let bestBarZ = -Infinity;
           for (let barIdx = 0; barIdx < 8; barIdx++) {
             const metric = m[barIdx] ?? 0.65;
-            const barAnim = metric * (0.86 + 0.14 * Math.sin(t * 2.2 + barIdx * 0.8));
-            const barH = 0.58 + barAnim * (isPortrait ? 1.48 : 1.64);
-            const normX = (barIdx - 3.5) / 3.5;
-            const bx = normX * bxSpread;
-            const bz = -0.32 * normX * normX;
-            const ay = a.curYaw * 0.38 + Math.sin(t * 0.24) * 0.10;
-            const ax = a.curPitch * 0.28;
-            const [bxT, byT, bzT] = rotYPJs(bx, 2.38 - barH, bz, ay, ax);
-            const [bxB, byB] = rotYPJs(bx, 2.38, bz, ay, ax);
-            const lens = 3.05 / (3.05 - Math.max(-2.0, Math.min(2.0, bzT)) * 0.38);
+            const barAnim = metric * (0.88 + 0.12 * Math.sin(t * 2.2 + barIdx * 0.85));
+            const barH = 0.42 + barAnim * (isPortrait ? 1.05 : 1.18);
+            const colAng = (barIdx / 8) * Math.PI * 2 + t * 0.22 + 0.32;
+            const bx = Math.cos(colAng) * colR;
+            const bz = Math.sin(colAng) * colR;
+            const ay = a.curYaw * 0.72;
+            const ax = a.curPitch * 0.45 + 0.30;
+            const [bxT, byT, bzT] = rotYPJs(bx, 0.62 - barH, bz, ay, ax);
+            const [, byB] = rotYPJs(bx, 0.62, bz, ay, ax);
+            const lens = 3.05 / (3.05 - Math.max(-2.0, Math.min(2.0, bzT)) * 0.42);
             const scTopX = centerPxX + bxT * radius * lens;
             const scTopY = centerPxY + byT * radius * lens;
             const scBotY = centerPxY + byB * radius * lens;
-            const halfW = (isPortrait ? 0.155 : 0.205) * radius * lens;
+            const halfW = (isPortrait ? 0.115 : 0.142) * radius * lens;
 
             const cssCenterX = rect.left + (w * 0.5 + scTopX) * scaleX;
             const cssTopY = rect.top + (h * 0.5 + Math.min(scTopY, scBotY)) * scaleY;
@@ -1662,11 +1690,13 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
             const cssHalfW = Math.max(18, halfW * scaleX * 1.15);
 
             if (
+              bzT > bestBarZ &&
               Math.abs(clientX - cssCenterX) <= cssHalfW &&
               clientY >= cssTopY - 14 &&
               clientY <= cssBotY + 14
             ) {
-              return {
+              bestBarZ = bzT;
+              bestBar = {
                 kind: 'bar',
                 index: barIdx,
                 screenX: cssCenterX,
@@ -1674,6 +1704,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
               };
             }
           }
+          if (bestBar) return bestBar;
         }
 
         // 2. Check up to 12 orbiting site satellites
