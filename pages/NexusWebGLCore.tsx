@@ -17,6 +17,10 @@ type Props = {
   animationMode?: number;
   constellationStars?: readonly { x: number; y: number; mag: 1 | 2 | 3 }[];
   constellationEdges?: readonly [number, number][];
+  kineticEnergy?: number;
+  shockwaveNonce?: number;
+  shockwaveTone?: 'emerald' | 'amber' | 'crimson' | 'cyan';
+  sanctuaryMode?: boolean;
 };
 
 /**
@@ -46,6 +50,10 @@ uniform float u_animMode;
 uniform float u_alertLevel;
 uniform vec3 u_alertVec;
 uniform float u_zoom;
+uniform float u_kinetic;
+uniform float u_shock;
+uniform vec3 u_shockColor;
+uniform float u_sanctuary;
 varying vec3 v_color;
 varying float v_alpha;
 varying float v_kind;
@@ -72,10 +80,15 @@ void main() {
   bool isConstDust = kind >= 15.5;
   vec3 p = a_data.xyz;
   float t = u_time;
+  float kinetic = clamp(u_kinetic, 0.0, 1.0);
   float reveal = 1.0;
+  float shockVal = clamp(u_shock, 0.0, 1.0);
+  float shockTravel = (1.0 - shockVal) * 3.14159;
+  float shockAngle = acos(clamp(normalize(a_data.xyz).z, -0.999, 0.999));
+  float shockBand = shockVal * exp(-pow(shockAngle - shockTravel, 2.0) * 14.0);
   if(kind < 0.5 || isGeodesic || isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
-    float depthYaw = u_yaw + t*0.24 + u_focus*0.04;
-    float depthPitch = u_pitch + sin(t*.35)*.08;
+    float depthYaw = u_yaw + t*(0.24 + kinetic * 0.28) + u_focus*0.04;
+    float depthPitch = u_pitch + sin(t*(0.35 + kinetic * 0.22))*(0.08 + kinetic * 0.05);
     if(isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
       depthYaw = u_yaw;
       depthPitch = u_pitch;
@@ -87,15 +100,15 @@ void main() {
       p *= mix(.82,1.0,smoothstep(0.0,2.4,u_story));
     }
     p = yawPitch(p, depthYaw, depthPitch);
-    float pulseScale = (isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) ? (isActiveNode ? 1.04 : 1.0) : .83*(1.0 + .022*sin(t*2.0+seed*24.0));
+    float pulseScale = (isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) ? (isActiveNode ? 1.04 : 1.0) : .83*(1.0 + (.022 + kinetic * .018)*sin(t*2.0+seed*24.0) + shockBand * .065);
     p *= pulseScale;
   } else if(isBgStar) {
     p = yawPitch(p, u_yaw * 0.14 + t * 0.018, u_pitch * 0.12);
   } else {
     float azimuth = ring < .5 ? .55 : ring < 1.5 ? -.91 : 1.18;
-    float speed = ring < .5 ? .37 : ring < 1.5 ? -.25 : .16;
+    float speed = (ring < .5 ? .37 : ring < 1.5 ? -.25 : .16) * (1.0 + kinetic * 0.65);
     if(isAnchor) {
-      float phase=seed*PI*2.0 + t*(ring < .5 ? .52 : ring < 1.5 ? -.47 : .33);
+      float phase=seed*PI*2.0 + t*((ring < .5 ? .52 : ring < 1.5 ? -.47 : .33) * (1.0 + kinetic * 0.55));
       float orbitRadius=length(p.xy);
       p=vec3(cos(phase)*orbitRadius,sin(phase)*orbitRadius,0.0);
     }
@@ -103,8 +116,9 @@ void main() {
     reveal=u_story < 0.0 ? 1.0 : mix(.22,1.0,smoothstep(1.3+ring*.44,5.4+ring*.32,u_story));
   }
   float lens = 2.95/(2.95-p.z*.43);
-  float breathing = 1.0 + .034*sin(t*.22) + .016*sin(t*.45);
-  float radius = min(u_size.x*.31,u_size.y*.365)*breathing*clamp(u_zoom, 0.78, 1.38);
+  float breathing = 1.0 + (.034 + kinetic * .022)*sin(t*(.22 + kinetic * .38)) + .016*sin(t*.45);
+  float baseRadius = u_sanctuary > 0.5 ? min(u_size.x*.365,u_size.y*.415) : min(u_size.x*.31,u_size.y*.365);
+  float radius = baseRadius*breathing*clamp(u_zoom, 0.78, 1.38);
   if(u_story>=0.0) {
     float sweep=smoothstep(0.0,12.0,u_story);
     radius *= 1.0 + .11*sin(sweep*3.14159265);
@@ -160,15 +174,17 @@ void main() {
     vec3 litCol = mix(baseCol, mix(hotChampagne, layerAccent, 0.35), resWave * 0.54);
     litCol = mix(litCol, mix(hotChampagne, layerAccent, 0.44), modeShimmer * 0.46);
     litCol = mix(litCol, vec3(1.0, 0.96, 0.84), clickRipple * 0.68 + sparkle * 0.72);
-    v_color = mix(litCol, alertCrimson, alertWave * 0.68);
-    v_alpha = mix(.22,.88,near)*(0.70 + .30*sin(t*1.6+seed*31.0)*sin(t*1.6+seed*31.0)) * (kind > .1 ? .38 : 0.94) * (1.0 + rim * 0.28 + sparkle * 0.45 + resWave * 0.18 + modeShimmer * 0.22 + clickRipple * 0.32 + alertWave * 0.12) * u_intensity;
-    gl_PointSize = u_ratio*lens*(u_bloom > .5 ? 13.5+seed*11.5 : 1.5+seed*2.3)*(1.0 + sparkle * 0.55 + resWave * 0.24 + modeShimmer * 0.20 + clickRipple * 0.45 + alertWave * 0.18);
+    litCol = mix(litCol, alertCrimson, alertWave * 0.68);
+    v_color = mix(litCol, u_shockColor, shockBand * 0.85);
+    v_alpha = mix(.22,.88,near)*(0.70 + .30*sin(t*1.6+seed*31.0)*sin(t*1.6+seed*31.0)) * (kind > .1 ? .38 : 0.94) * (1.0 + rim * 0.28 + sparkle * 0.45 + resWave * 0.18 + modeShimmer * 0.22 + clickRipple * 0.32 + alertWave * 0.12 + shockBand * 0.62) * u_intensity;
+    gl_PointSize = u_ratio*lens*(u_bloom > .5 ? 13.5+seed*11.5 : 1.5+seed*2.3)*(1.0 + sparkle * 0.55 + resWave * 0.24 + modeShimmer * 0.20 + clickRipple * 0.45 + alertWave * 0.18 + shockBand * 0.55);
   } else if(isGeodesic) {
     float near = clamp((p.z+1.2)*.45,0.16,1.0);
     float geoPulse = 0.78 + 0.22 * sin(t * 2.2 + seed * 18.84);
-    v_color = mix(seed > 0.5 ? layerAccent : champagneGold, vec3(1.0, 0.38, 0.42), clamp(u_alertLevel, 0.0, 1.0) * 0.42);
-    v_alpha = near * 0.50 * geoPulse * u_intensity;
-    gl_PointSize = u_ratio * 1.6;
+    vec3 geoBase = mix(seed > 0.5 ? layerAccent : champagneGold, vec3(1.0, 0.38, 0.42), clamp(u_alertLevel, 0.0, 1.0) * 0.42);
+    v_color = mix(geoBase, u_shockColor, shockBand * 0.75);
+    v_alpha = near * (0.50 + shockBand * 0.36) * geoPulse * u_intensity;
+    gl_PointSize = u_ratio * (1.6 + shockBand * 0.9);
   } else if(isSurfaceNode) {
     float front = clamp((p.z+1.1)*.5, 0.18, 1.0);
     v_color = isActiveNode ? vec3(1.0, 0.86, 0.55) : layerAccent;
@@ -305,6 +321,10 @@ const WebGLNexusCore: React.FC<Props> = ({
   animationMode = 0,
   constellationStars = [],
   constellationEdges = [],
+  kineticEnergy = 0,
+  shockwaveNonce = 0,
+  shockwaveTone = 'emerald',
+  sanctuaryMode = false,
 }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const focus = useRef(active);
@@ -315,9 +335,31 @@ const WebGLNexusCore: React.FC<Props> = ({
   const alertVecRef = useRef(alertVec);
   const zoomRef = useRef(zoomScale);
   const animModeRef = useRef(animationMode);
+  const kineticRef = useRef(kineticEnergy);
+  const sanctuaryRef = useRef(sanctuaryMode ? 1 : 0);
   const repaint = useRef<() => void>(() => {});
   const story = useRef<{ active: boolean; started: number }>({ active: false, started: 0 });
   const pulseRef = useRef<{ started: number }>({ started: 0 });
+  const shockRef = useRef<{ started: number; color: [number, number, number] }>({
+    started: 0,
+    color: [0.32, 0.92, 0.68],
+  });
+
+  useEffect(() => {
+    if (shockwaveNonce > 0 && !paused && !reduced) {
+      const toneColors: Record<'emerald' | 'amber' | 'crimson' | 'cyan', [number, number, number]> = {
+        emerald: [0.24, 0.95, 0.68],
+        amber: [1.0, 0.74, 0.28],
+        crimson: [1.0, 0.34, 0.42],
+        cyan: [0.34, 0.88, 1.0],
+      };
+      shockRef.current = {
+        started: performance.now(),
+        color: toneColors[shockwaveTone] ?? toneColors.emerald,
+      };
+      repaint.current();
+    }
+  }, [shockwaveNonce, shockwaveTone, paused, reduced]);
 
   useEffect(() => {
     story.current.active = cinematicActive && !reduced;
@@ -345,8 +387,10 @@ const WebGLNexusCore: React.FC<Props> = ({
     alertVecRef.current = alertVec;
     zoomRef.current = zoomScale;
     animModeRef.current = animationMode;
+    kineticRef.current = Math.max(0, Math.min(1, kineticEnergy));
+    sanctuaryRef.current = sanctuaryMode ? 1 : 0;
     repaint.current();
-  }, [yaw, pitch, layerTone, alertLevel, alertVec, zoomScale, animationMode]);
+  }, [yaw, pitch, layerTone, alertLevel, alertVec, zoomScale, animationMode, kineticEnergy, sanctuaryMode]);
 
   useEffect(() => {
     if (unavailable) return;
@@ -649,6 +693,10 @@ const WebGLNexusCore: React.FC<Props> = ({
       const locAlertLevel = gl.getUniformLocation(program, 'u_alertLevel');
       const locAlertVec = gl.getUniformLocation(program, 'u_alertVec');
       const locZoom = gl.getUniformLocation(program, 'u_zoom');
+      const locKinetic = gl.getUniformLocation(program, 'u_kinetic');
+      const locShock = gl.getUniformLocation(program, 'u_shock');
+      const locShockColor = gl.getUniformLocation(program, 'u_shockColor');
+      const locSanctuary = gl.getUniformLocation(program, 'u_sanctuary');
 
       const shortestDelta = (from: number, to: number) => {
         let d = ((to - from + Math.PI) % (Math.PI * 2));
@@ -699,6 +747,20 @@ const WebGLNexusCore: React.FC<Props> = ({
         const aVec = alertVecRef.current ?? DEFAULT_NODE_VECS[0];
         gl.uniform3f(locAlertVec, aVec[0], aVec[1], aVec[2]);
         gl.uniform1f(locZoom, Math.max(0.78, Math.min(1.38, zoomRef.current)));
+        gl.uniform1f(locKinetic, paused || reduced ? 0 : Math.max(0, Math.min(1, kineticRef.current)));
+        gl.uniform1f(locSanctuary, sanctuaryRef.current);
+        const shockElapsed =
+          !paused && !reduced && shockRef.current.started > 0
+            ? (performance.now() - shockRef.current.started) / 1400
+            : 1;
+        const shockVal = shockElapsed >= 0 && shockElapsed < 1 ? 1 - shockElapsed : 0;
+        gl.uniform1f(locShock, shockVal);
+        gl.uniform3f(
+          locShockColor,
+          shockRef.current.color[0],
+          shockRef.current.color[1],
+          shockRef.current.color[2],
+        );
         const storyTime = story.current.active
           ? Math.min(12, Math.max(0, (performance.now() - story.current.started) / 1000))
           : -1;
@@ -733,7 +795,8 @@ const WebGLNexusCore: React.FC<Props> = ({
       const tick = (now: number) => {
         if (disposed || lost || !visible || paused || reduced) return;
         if (now - lastFrame >= 33) {
-          phase += Math.min(60, Math.max(0, now - last || 33)) * 0.00036;
+          const kBoost = 1 + kineticRef.current * 0.6;
+          phase += Math.min(60, Math.max(0, now - last || 33)) * 0.00036 * kBoost;
           last = now;
           lastFrame = now;
           draw(dpr);

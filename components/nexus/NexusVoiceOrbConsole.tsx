@@ -7,6 +7,17 @@ import {
     type NexusVoiceIntent,
     type NexusVoiceSnapshot,
 } from '../../utils/nexusVoiceCommander';
+import {
+    NEXUS_VOICE_GOVERNANCE_STORAGE_KEY,
+    NEXUS_VOICE_GOVERNANCE_UPDATED_EVENT,
+    approveVoiceGovernancePolicy,
+    describeVoiceIntentForConfirmation,
+    evaluateVoiceOrbAccess,
+    readVoiceGovernancePolicy,
+    revokeVoiceGovernancePolicy,
+    toggleVoiceTwoStepConfirm,
+    type NexusVoiceGovernancePolicy,
+} from '../../utils/nexusVoiceGovernance';
 
 type SpeechRecognitionCtor = new () => {
     lang: string;
@@ -28,6 +39,7 @@ interface NexusVoiceOrbConsoleProps {
     snapshot: NexusVoiceSnapshot;
     onExecuteIntent: (intent: NexusVoiceIntent) => { handledMessage?: string } | void;
     onVoiceStateChange?: (state: 'idle' | 'listening' | 'speaking') => void;
+    compactSanctuary?: boolean;
 }
 
 const copyTextSafely = async (text: string): Promise<boolean> => {
@@ -62,7 +74,19 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
     snapshot,
     onExecuteIntent,
     onVoiceStateChange,
+    compactSanctuary = false,
 }) => {
+    const [policy, setPolicy] = useState<NexusVoiceGovernancePolicy>(() =>
+        readVoiceGovernancePolicy(),
+    );
+    const [approverInput, setApproverInput] = useState<string>(
+        () => readVoiceGovernancePolicy().approverLabel || '대표이사 · CSO 경영진',
+    );
+    const [pendingIntent, setPendingIntent] = useState<{
+        intent: NexusVoiceIntent;
+        summary: string;
+    } | null>(null);
+
     const [listening, setListening] = useState(false);
     const [speaking, setSpeaking] = useState(false);
     const [continuousListen, setContinuousListen] = useState(false);
@@ -82,9 +106,37 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
     const continuousRef = useRef(continuousListen);
     continuousRef.current = continuousListen;
 
+    const access = useMemo(
+        () => evaluateVoiceOrbAccess(snapshot.workspaceRole, policy),
+        [snapshot.workspaceRole, policy],
+    );
+
     useEffect(() => {
-        onVoiceStateChange?.(listening ? 'listening' : speaking ? 'speaking' : 'idle');
-    }, [listening, speaking, onVoiceStateChange]);
+        const syncPolicy = () => setPolicy(readVoiceGovernancePolicy());
+        const onStorage = (ev: StorageEvent) => {
+            if (!ev.key || ev.key === NEXUS_VOICE_GOVERNANCE_STORAGE_KEY) {
+                syncPolicy();
+            }
+        };
+        window.addEventListener(NEXUS_VOICE_GOVERNANCE_UPDATED_EVENT, syncPolicy);
+        window.addEventListener('storage', onStorage);
+        return () => {
+            window.removeEventListener(NEXUS_VOICE_GOVERNANCE_UPDATED_EVENT, syncPolicy);
+            window.removeEventListener('storage', onStorage);
+        };
+    }, []);
+
+    useEffect(() => {
+        onVoiceStateChange?.(
+            access.canUseVoice
+                ? listening
+                    ? 'listening'
+                    : speaking
+                      ? 'speaking'
+                      : 'idle'
+                : 'idle',
+        );
+    }, [access.canUseVoice, listening, speaking, onVoiceStateChange]);
 
     const stopSpeaking = useCallback(() => {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -132,6 +184,12 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
     }, []);
 
     useEffect(() => {
+        if (!access.canUseVoice && listening) {
+            stopListening();
+        }
+    }, [access.canUseVoice, listening, stopListening]);
+
+    useEffect(() => {
         return () => {
             try {
                 recognitionRef.current?.abort?.();
@@ -163,19 +221,36 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
         [snapshot],
     );
 
+    const executeConfirmedIntent = useCallback(
+        (intent: NexusVoiceIntent, rawLabel: string) => {
+            const result = onExecuteIntent(intent);
+            const reply = result?.handledMessage || `"${rawLabel}" 명령을 구체에 반영했습니다.`;
+            setStatusMessage(reply);
+            setPendingIntent(null);
+            if (ttsEnabled) speakMessage(reply);
+        },
+        [onExecuteIntent, speakMessage, ttsEnabled],
+    );
+
     const runTextCommand = useCallback(
         (raw: string) => {
+            if (!access.canUseVoice) {
+                setStatusMessage(access.reason);
+                return;
+            }
             const cleaned = raw.trim();
             if (!cleaned) return;
             const intent = parseNexusVoiceCommand(cleaned, snapshot.managedSites);
 
             if (intent.kind === 'stop_speaking') {
+                setPendingIntent(null);
                 stopSpeaking();
                 setStatusMessage('음성 브리핑 재생을 중지했습니다.');
                 return;
             }
 
             if (intent.kind === 'read_briefing') {
+                setPendingIntent(null);
                 const briefingText = buildNexusVoiceBriefingSpeech(snapshot);
                 setStatusMessage(`브리핑 안내: ${briefingText}`);
                 speakMessage(briefingText, true);
@@ -183,6 +258,7 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
             }
 
             if (intent.kind === 'copy_ai_prompt') {
+                setPendingIntent(null);
                 void handleCopyExternalPrompt(intent.target, cleaned);
                 if (ttsEnabled) {
                     speakMessage(
@@ -193,23 +269,43 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
             }
 
             if (intent.kind === 'unknown') {
+                setPendingIntent(null);
                 const msg = `"${cleaned}" 명령을 구체 기본 제어에서 찾지 못했습니다. '10대 골조 보기', '타워크레인', '오늘 브리핑 읽어줘'처럼 말하거나 아래 Gemini·ChatGPT 지시문 복사로 질의하세요.`;
                 setStatusMessage(msg);
                 return;
             }
 
-            const result = onExecuteIntent(intent);
-            const reply = result?.handledMessage || `"${cleaned}" 명령을 구체에 반영했습니다.`;
-            setStatusMessage(reply);
-            if (ttsEnabled) speakMessage(reply);
+            if (policy.requireTwoStepConfirm) {
+                const summary = describeVoiceIntentForConfirmation(intent);
+                setPendingIntent({ intent, summary });
+                const confirmMsg = `복합 명령 인식 확인 대기: "${summary}" — [즉시 실행]을 누르거나 취소하세요.`;
+                setStatusMessage(confirmMsg);
+                return;
+            }
+
+            executeConfirmedIntent(intent, cleaned);
         },
-        [handleCopyExternalPrompt, onExecuteIntent, snapshot, speakMessage, stopSpeaking, ttsEnabled],
+        [
+            access.canUseVoice,
+            access.reason,
+            executeConfirmedIntent,
+            handleCopyExternalPrompt,
+            policy.requireTwoStepConfirm,
+            snapshot,
+            speakMessage,
+            stopSpeaking,
+            ttsEnabled,
+        ],
     );
 
     const runTextCommandRef = useRef(runTextCommand);
     runTextCommandRef.current = runTextCommand;
 
     const startListening = useCallback(() => {
+        if (!access.canUseVoice) {
+            setStatusMessage(access.reason);
+            return;
+        }
         if (typeof window === 'undefined') return;
         const win = window as unknown as {
             SpeechRecognition?: SpeechRecognitionCtor;
@@ -278,7 +374,7 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
             setListening(false);
             setStatusMessage('음성 인식을 시작하지 못했습니다. HTTPS 연결과 마이크 권한을 확인해 주세요.');
         }
-    }, [stopSpeaking]);
+    }, [access.canUseVoice, access.reason, stopSpeaking]);
 
     const promptPreviewData = useMemo(
         () =>
@@ -287,12 +383,119 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
         [commandInput, lastPromptPreview, snapshot],
     );
 
+    const handleApproveGovernance = () => {
+        const next = approveVoiceGovernancePolicy(approverInput);
+        setPolicy(next);
+        setStatusMessage(
+            `${next.approverLabel} 결재 승인 완료 — 경영진 및 본사 관리자 전용 음성 지휘 엔진이 활성화되었습니다.`,
+        );
+    };
+
+    const handleRevokeGovernance = () => {
+        stopListening();
+        stopSpeaking();
+        setPendingIntent(null);
+        const next = revokeVoiceGovernancePolicy();
+        setPolicy(next);
+        setStatusMessage('음성 지휘 엔진 결재를 철회해 경영진 결재 대기(초안) 상태로 전환했습니다.');
+    };
+
+    const handleToggleTwoStep = () => {
+        const next = toggleVoiceTwoStepConfirm(!policy.requireTwoStepConfirm);
+        setPolicy(next);
+        setPendingIntent(null);
+    };
+
+    if (snapshot.workspaceRole !== 'hq') {
+        return (
+            <section
+                data-nexus-voice-console="true"
+                data-nexus-voice-gate="field-locked"
+                className={`nexus-voice-console nexus-voice-gov-card no-print${compactSanctuary ? ' is-sanctuary' : ''}`}
+                aria-label="음성 구체 지휘 본사 전용 정책 안내"
+            >
+                <div className="nexus-voice-gov-head">
+                    <span className="nexus-voice-gov-pill is-locked">
+                        🔒 {access.badgeLabel}
+                    </span>
+                    <span className="nexus-voice-cost-badge">경영진 승인 후 본사만 사용</span>
+                </div>
+                <p className="nexus-voice-status">
+                    {access.reason}
+                </p>
+            </section>
+        );
+    }
+
+    if (!access.canUseVoice) {
+        return (
+            <section
+                data-nexus-voice-console="true"
+                data-nexus-voice-gate="pending-approval"
+                className={`nexus-voice-console nexus-voice-gov-card no-print${compactSanctuary ? ' is-sanctuary' : ''}`}
+                aria-label="경영진 결재 대기 중인 음성 구체 지휘 초안"
+            >
+                <div className="nexus-voice-gov-head">
+                    <span className="nexus-voice-gov-pill is-draft">
+                        📋 {access.badgeLabel}
+                    </span>
+                    <span className="nexus-voice-cost-badge">대상: 경영진 · 본사 관리자 전용</span>
+                </div>
+                <p className="nexus-voice-status">{policy.draftNote}</p>
+                <div className="nexus-voice-gov-approve-row">
+                    <input
+                        type="text"
+                        value={approverInput}
+                        onChange={(e) => setApproverInput(e.target.value)}
+                        aria-label="음성 기능 결재 승인자 직책"
+                        placeholder="결재자 직책 (예: 대표이사 · CSO)"
+                    />
+                    <button
+                        type="button"
+                        data-nexus-voice-approve-btn="true"
+                        className="nexus-voice-gov-approve-btn"
+                        onClick={handleApproveGovernance}
+                    >
+                        ✅ 경영진 결재 승인 · 본사 전용 활성화
+                    </button>
+                </div>
+            </section>
+        );
+    }
+
     return (
         <section
             data-nexus-voice-console="true"
-            className="nexus-voice-console no-print"
+            data-nexus-voice-gate="approved-hq"
+            className={`nexus-voice-console no-print${compactSanctuary ? ' is-sanctuary' : ''}`}
             aria-label="원형 구체 음성 지휘 및 0원 유료 AI 연동 콘솔"
         >
+            <div className="nexus-voice-gov-bar">
+                <span className="nexus-voice-gov-pill is-approved">
+                    ✅ {access.badgeLabel}
+                </span>
+                <div className="nexus-voice-gov-actions">
+                    <button
+                        type="button"
+                        data-nexus-voice-twostep-toggle="true"
+                        aria-pressed={policy.requireTwoStepConfirm}
+                        className={`nexus-voice-mini-btn ${policy.requireTwoStepConfirm ? 'is-active' : ''}`}
+                        onClick={handleToggleTwoStep}
+                        title="복합 용어 오작동 방지를 위해 명령 실행 전 1회 확인을 거칩니다"
+                    >
+                        {policy.requireTwoStepConfirm ? '🛡️ 복합명령 2단계 확인 ON' : '⚡ 즉시 실행'}
+                    </button>
+                    <button
+                        type="button"
+                        data-nexus-voice-revoke-btn="true"
+                        className="nexus-voice-mini-btn"
+                        onClick={handleRevokeGovernance}
+                    >
+                        결재 잠금(초안 복귀)
+                    </button>
+                </div>
+            </div>
+
             <div className="nexus-voice-head">
                 <div className="nexus-voice-controls-main">
                     <button
@@ -303,7 +506,7 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
                         onClick={() => (listening ? stopListening() : startListening())}
                     >
                         <span className="nexus-voice-mic-dot" aria-hidden="true" />
-                        <span>{listening ? '음성 듣기 중지' : '🎙️ 음성 구체 지휘'}</span>
+                        <span>{listening ? '음성 듣기 중지' : '🎙️ 본사·경영진 음성 지휘'}</span>
                     </button>
 
                     <div className={`nexus-voice-wave ${listening ? 'is-listening' : speaking ? 'is-speaking' : ''}`} aria-hidden="true">
@@ -340,12 +543,50 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
                     )}
                 </div>
 
-                <span className="nexus-voice-cost-badge">API 비용 0원 · 브라우저 로컬 제어</span>
+                <span className="nexus-voice-cost-badge">{access.reason}</span>
             </div>
 
             <p className="nexus-voice-status" role="status" aria-live="polite">
                 {interimText ? `인식 중: "${interimText}"` : statusMessage}
             </p>
+
+            {pendingIntent && (
+                <div
+                    data-nexus-voice-confirm-bar="true"
+                    className="nexus-voice-confirm-bar"
+                    role="alertdialog"
+                    aria-label="복합 음성 명령 실행 전 확인"
+                >
+                    <span>
+                        🛡️ 복합 명령 확인: <strong>{pendingIntent.summary}</strong>
+                    </span>
+                    <div className="nexus-voice-confirm-actions">
+                        <button
+                            type="button"
+                            data-nexus-voice-confirm-exec="true"
+                            className="is-confirm-exec"
+                            onClick={() =>
+                                executeConfirmedIntent(
+                                    pendingIntent.intent,
+                                    pendingIntent.intent.rawText,
+                                )
+                            }
+                        >
+                            ✅ 즉시 실행
+                        </button>
+                        <button
+                            type="button"
+                            data-nexus-voice-confirm-cancel="true"
+                            onClick={() => {
+                                setPendingIntent(null);
+                                setStatusMessage('복합 명령 실행을 취소했습니다.');
+                            }}
+                        >
+                            취소
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <form
                 className="nexus-voice-input-row"
@@ -384,48 +625,50 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
                 ))}
             </div>
 
-            <div className="nexus-voice-ai-bridge">
-                <div className="nexus-voice-ai-buttons">
-                    <span className="nexus-voice-ai-label">보유 유료 구독 AI 연동 (API 키 불필요):</span>
-                    <button
-                        type="button"
-                        data-nexus-copy-prompt="gemini"
-                        className="nexus-voice-ai-btn is-gemini"
-                        onClick={() => void handleCopyExternalPrompt('gemini', commandInput)}
-                    >
-                        ✨ Gemini 지시문 복사
-                    </button>
-                    <a
-                        href="https://gemini.google.com/app"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="nexus-voice-ai-link"
-                    >
-                        Gemini 열기 ↗
-                    </a>
-                    <button
-                        type="button"
-                        data-nexus-copy-prompt="chatgpt"
-                        className="nexus-voice-ai-btn is-gpt"
-                        onClick={() => void handleCopyExternalPrompt('chatgpt', commandInput)}
-                    >
-                        💬 ChatGPT 지시문 복사
-                    </button>
-                    <a
-                        href="https://chatgpt.com/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="nexus-voice-ai-link"
-                    >
-                        ChatGPT 열기 ↗
-                    </a>
-                </div>
+            {!compactSanctuary && (
+                <div className="nexus-voice-ai-bridge">
+                    <div className="nexus-voice-ai-buttons">
+                        <span className="nexus-voice-ai-label">보유 유료 구독 AI 연동 (API 키 불필요):</span>
+                        <button
+                            type="button"
+                            data-nexus-copy-prompt="gemini"
+                            className="nexus-voice-ai-btn is-gemini"
+                            onClick={() => void handleCopyExternalPrompt('gemini', commandInput)}
+                        >
+                            ✨ Gemini 지시문 복사
+                        </button>
+                        <a
+                            href="https://gemini.google.com/app"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="nexus-voice-ai-link"
+                        >
+                            Gemini 열기 ↗
+                        </a>
+                        <button
+                            type="button"
+                            data-nexus-copy-prompt="chatgpt"
+                            className="nexus-voice-ai-btn is-gpt"
+                            onClick={() => void handleCopyExternalPrompt('chatgpt', commandInput)}
+                        >
+                            💬 ChatGPT 지시문 복사
+                        </button>
+                        <a
+                            href="https://chatgpt.com/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="nexus-voice-ai-link"
+                        >
+                            ChatGPT 열기 ↗
+                        </a>
+                    </div>
 
-                <details className="nexus-voice-prompt-details">
-                    <summary>생성된 비식별 브리핑 지시문 미리보기 (개인 성명·연락처 제외)</summary>
-                    <pre className="nexus-voice-prompt-preview">{promptPreviewData.promptText}</pre>
-                </details>
-            </div>
+                    <details className="nexus-voice-prompt-details">
+                        <summary>생성된 비식별 브리핑 지시문 미리보기 (개인 성명·연락처 제외)</summary>
+                        <pre className="nexus-voice-prompt-preview">{promptPreviewData.promptText}</pre>
+                    </details>
+                </div>
+            )}
         </section>
     );
 };

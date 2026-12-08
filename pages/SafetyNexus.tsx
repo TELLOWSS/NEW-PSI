@@ -1,6 +1,7 @@
 import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { NexusPureOrbSanctuary, type OrbShockwaveTone } from '../components/nexus/NexusPureOrbSanctuary';
 import type { WorkerRecord } from '../types';
 import type { FieldFlowNavigate } from '../config/psiFieldFlow';
 import { nexusNodeDestination, nexusWorkbenchView } from '../utils/nexusNavigation';
@@ -449,6 +450,39 @@ const SafetyNexus: React.FC<Props> = ({
     return () => mq.removeEventListener('change', update);
   }, []);
 
+  const PURE_ORB_DEFAULT_KEY = 'psi_nexus_pure_orb_default_v1';
+  const [pureOrbDefault, setPureOrbDefault] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage?.getItem(PURE_ORB_DEFAULT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [pureOrbOpen, setPureOrbOpen] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage?.getItem(PURE_ORB_DEFAULT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [orbShockwave, setOrbShockwave] = useState<{ nonce: number; tone: OrbShockwaveTone }>({
+    nonce: 0,
+    tone: 'emerald',
+  });
+  const triggerOrbShockwave = (tone: OrbShockwaveTone) => {
+    setOrbShockwave(prev => ({ nonce: prev.nonce + 1, tone }));
+  };
+  const handleTogglePureOrbDefault = (nextVal: boolean) => {
+    setPureOrbDefault(nextVal);
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(PURE_ORB_DEFAULT_KEY, nextVal ? 'true' : 'false');
+      }
+    } catch {
+      // Ignore storage access restriction
+    }
+    triggerToast(nextVal ? '✨ 다음 접속부터 퓨어 오브 지휘실로 바로 시작합니다.' : '일반 지휘 화면 시작 모드로 복귀했습니다.');
+  };
   const [immersive, setImmersive] = useState(false);
   const [recordNotice, setRecordNotice] = useState('');
   const [pendingRecord, setPendingRecord] = useState<WorkerRecord | null>(null);
@@ -731,9 +765,10 @@ const SafetyNexus: React.FC<Props> = ({
   const [workbenchTrail, setWorkbenchTrail] = useState<NexusWorkFrame[]>(restoredWorkspace?.workbenchTrail ?? []);
   const [handoff, setHandoff] = useState<{ id: string } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const sanctuaryStageRef = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState({ width: 320, height: 350 });
   useLayoutEffect(() => {
-    const stage = stageRef.current;
+    const stage = pureOrbOpen ? sanctuaryStageRef.current : stageRef.current;
     if (!stage || flat) return;
     const updateSize = () => {
       const width = stage.clientWidth;
@@ -744,7 +779,7 @@ const SafetyNexus: React.FC<Props> = ({
     const observer = new ResizeObserver(updateSize);
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [activeView, flat, loadState, immersive]);
+  }, [activeView, flat, loadState, immersive, pureOrbOpen]);
   useLayoutEffect(() => {
     if (!handoff) return;
     const destination = document.getElementById(handoff.id);
@@ -1384,9 +1419,14 @@ const SafetyNexus: React.FC<Props> = ({
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement)
+        !(
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement ||
+          (e.target instanceof HTMLElement && e.target.isContentEditable)
+        )
       ) {
-        setImmersive(v => !v);
+        setPureOrbOpen(v => !v);
       }
     };
     document.addEventListener('keydown', onGlobalKey);
@@ -1665,6 +1705,16 @@ const SafetyNexus: React.FC<Props> = ({
             <button type="button" className="nexus-cmd-trigger" onClick={() => setCmdPaletteOpen(true)} aria-label="빠른 기능 찾기 열기">🔍 Ctrl+K</button>
           </>
         )}
+        <button
+          type="button"
+          className="nexus-pure-orb-trigger"
+          data-nexus-pure-orb-trigger="true"
+          aria-pressed={pureOrbOpen}
+          onClick={() => setPureOrbOpen(true)}
+          title="구체 온전 집중 모드 (단축키 F)"
+        >
+          ✨ 퓨어 오브
+        </button>
         <button ref={immersiveToggleRef} type="button" className="nexus-immersive-toggle" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}>{immersive ? '몰입 종료 ↙' : '몰입 ⤢'}</button>
         <button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>관제센터 ↗</button></div>
     </header>
@@ -2213,46 +2263,78 @@ const SafetyNexus: React.FC<Props> = ({
             </button>
           )}
         </div>}
-        <div
-          ref={stageRef}
-          className={
-            'nexus-stage' +
-            (flat ? ' is-flat' : '') +
-            (cinematicPlaying ? ' is-cinematic' : '') +
-            (isDraggingSphere ? ' is-dragging' : '') +
-            (voiceOrbState === 'listening'
-              ? ' is-voice-listening'
-              : voiceOrbState === 'speaking'
-                ? ' is-voice-speaking'
-                : '')
-          }
-          data-cinematic={cinematicPlaying ? 'playing' : 'idle'}
-          data-orbit-layer={orbitLayer}
-          data-voice-state={voiceOrbState}
-          onPointerDown={handleStagePointerDown}
-          onPointerMove={handleStagePointerMove}
-          onPointerUp={handleStagePointerUp}
-          onPointerCancel={handleStagePointerUp}
-          onPointerLeave={handleStagePointerUp}
-        >
-          {!flat && <WebGLNexusCore
-            active={safeActive}
-            paused={paused}
-            reduced={reduced}
-            sequenceNonce={cinematicNonce}
-            cinematicActive={cinematicPlaying}
-            yaw={sphereAngles.yaw}
-            pitch={sphereAngles.pitch}
-            layerTone={currentLayerMeta.tone}
-            nodeVecs={nodeUnitVecs}
-            alertLevel={liveAlertLevel}
-            alertVec={liveAlertVec}
-            zoomScale={zoomScale}
-            animationMode={activeConstellation.animModeIndex}
-            constellationStars={activeConstellation.stars}
-            constellationEdges={activeConstellation.edges}
-            fallback={<CoreArt active={safeActive} paused={paused} reduced={reduced} sequenceNonce={cinematicNonce} cinematicActive={cinematicPlaying} yaw={sphereAngles.yaw} pitch={sphereAngles.pitch} />}
-          />}
+        {(() => {
+          const renderOrbStageElement = ({
+            sanctuaryMode,
+            kineticEnergy,
+          }: {
+            sanctuaryMode: boolean;
+            kineticEnergy: number;
+          }) => (
+            <div
+              ref={sanctuaryMode ? sanctuaryStageRef : stageRef}
+              className={
+                'nexus-stage' +
+                (sanctuaryMode ? ' is-sanctuary-stage' : '') +
+                (flat ? ' is-flat' : '') +
+                (cinematicPlaying ? ' is-cinematic' : '') +
+                (isDraggingSphere ? ' is-dragging' : '') +
+                (voiceOrbState === 'listening'
+                  ? ' is-voice-listening'
+                  : voiceOrbState === 'speaking'
+                    ? ' is-voice-speaking'
+                    : '')
+              }
+              data-cinematic={cinematicPlaying ? 'playing' : 'idle'}
+              data-orbit-layer={orbitLayer}
+              data-voice-state={voiceOrbState}
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleStagePointerMove}
+              onPointerUp={handleStagePointerUp}
+              onPointerCancel={handleStagePointerUp}
+              onPointerLeave={handleStagePointerUp}
+            >
+              {!flat && (
+                <WebGLNexusCore
+                  active={safeActive}
+                  paused={paused}
+                  reduced={reduced}
+                  sequenceNonce={cinematicNonce}
+                  cinematicActive={cinematicPlaying}
+                  yaw={sphereAngles.yaw}
+                  pitch={sphereAngles.pitch}
+                  layerTone={currentLayerMeta.tone}
+                  nodeVecs={nodeUnitVecs}
+                  alertLevel={liveAlertLevel}
+                  alertVec={liveAlertVec}
+                  zoomScale={zoomScale}
+                  animationMode={activeConstellation.animModeIndex}
+                  constellationStars={activeConstellation.stars}
+                  constellationEdges={activeConstellation.edges}
+                  kineticEnergy={kineticEnergy}
+                  shockwaveNonce={orbShockwave.nonce}
+                  shockwaveTone={orbShockwave.tone}
+                  sanctuaryMode={sanctuaryMode}
+                  fallback={
+                    <CoreArt
+                      active={safeActive}
+                      paused={paused}
+                      reduced={reduced}
+                      sequenceNonce={cinematicNonce}
+                      cinematicActive={cinematicPlaying}
+                      yaw={sphereAngles.yaw}
+                      pitch={sphereAngles.pitch}
+                    />
+                  }
+                />
+              )}
+              {!flat && orbShockwave.nonce > 0 && !paused && !reduced && (
+                <div
+                  key={`shock-${orbShockwave.nonce}`}
+                  className={`nexus-sanctuary-shock-ring tone-${orbShockwave.tone}`}
+                  aria-hidden="true"
+                />
+              )}
           {!flat && <div className="nexus-nucleus" aria-hidden="true" />}
           {!flat && <svg className="nexus-hud-orbits" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             <defs>
@@ -2512,7 +2594,15 @@ const SafetyNexus: React.FC<Props> = ({
                 onMouseLeave={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
                 onFocus={() => setHoveredNodeIdx(i)}
                 onBlur={() => setHoveredNodeIdx(prev => (prev === i ? null : prev))}
-                onClick={() => openSphereNode(i)}
+                onClick={() => {
+                  if (sanctuaryMode) {
+                    setSelectedSeedIdx(0);
+                    lockOntoNode(i, orbitLayer);
+                    triggerOrbShockwave('cyan');
+                    return;
+                  }
+                  openSphereNode(i);
+                }}
               >
                 {flat ? <>
                   <span className="nexus-node-glyph" aria-hidden="true">{renderNexusNodeGlyph(orbitLayer, topic.index)}</span>
@@ -2524,6 +2614,71 @@ const SafetyNexus: React.FC<Props> = ({
             );
           })}
         </div>
+          );
+
+          return (
+            <>
+              {renderOrbStageElement({
+                sanctuaryMode: false,
+                kineticEnergy: voiceOrbState !== 'idle' ? 0.58 : 0.16,
+              })}
+              {pureOrbOpen &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <NexusPureOrbSanctuary
+                    open={pureOrbOpen}
+                    onClose={() => setPureOrbOpen(false)}
+                    defaultLaunchEnabled={pureOrbDefault}
+                    onToggleDefaultLaunch={handleTogglePureOrbDefault}
+                    effectiveRole={effectiveRole}
+                    managedSites={managedSites}
+                    selectedSiteId={effectiveRole === 'hq' ? hqSelectedSiteId : effectiveFieldSiteId}
+                    onSelectSite={(siteId) => {
+                      if (effectiveRole === 'hq') setHqSelectedSiteId(siteId);
+                      else if (siteId) setAssignedFieldSiteId(siteId);
+                    }}
+                    equipmentReports={equipmentReports}
+                    onEquipmentReportsChange={(next) => setEquipmentReports([...next])}
+                    investigations={investigations}
+                    onInvestigationsChange={(next) => setInvestigations([...next])}
+                    pipelineCases={pipelineCases}
+                    onPipelineCasesChange={(next) => setPipelineCases([...next])}
+                    onLoadSimulationData={handleLoadMultiSiteSimulation}
+                    orbitLayer={orbitLayer}
+                    onSwitchOrbitLayer={(layer) => {
+                      if (flat) setFlat(false);
+                      setSelectedSeedIdx(0);
+                      handleLayerSwitch(layer);
+                    }}
+                    selectedNode={selected}
+                    constellationName={activeConstellation.koName}
+                    constellationLatin={activeConstellation.latinName}
+                    paused={paused}
+                    onTogglePaused={() => {
+                      const next = !paused;
+                      setPaused(next);
+                      persistGlobalMotionPaused(next);
+                    }}
+                    voiceSnapshot={voiceSnapshot}
+                    onExecuteVoiceIntent={handleExecuteVoiceIntent}
+                    voiceOrbState={voiceOrbState}
+                    onVoiceStateChange={setVoiceOrbState}
+                    onShockwave={triggerOrbShockwave}
+                    onFocusStructuralNode={(nodeIdxStr) => {
+                      if (flat) setFlat(false);
+                      const numeric = Math.max(0, Number(nodeIdxStr || '1') - 1);
+                      setOrbitLayer('structural');
+                      lockOntoNode(numeric, 'structural');
+                    }}
+                    renderOrbStage={({ kineticEnergy: ke, sanctuaryMode }) =>
+                      renderOrbStageElement({ sanctuaryMode, kineticEnergy: ke })
+                    }
+                  />,
+                  document.body,
+                )}
+            </>
+          );
+        })()}
         <div className="nexus-sphere-help">
           <span>{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</span>
           {!flat && <small>그래픽 시연 / 실시간 위험 경보 아님</small>}
