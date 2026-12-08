@@ -124,4 +124,29 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(voiceSrc).toContain('data-nexus-voice-approve-btn="true"');
     expect(voiceSrc).toContain('data-nexus-voice-confirm-bar="true"');
   });
+
+  it('implements V5 Aether Command 5-Layer WebGL core, zero-emoji SVG icons, 5-state choreography, and 4-column telemetry drawer', () => {
+    const aetherCore = readSource('components/nexus/NexusAetherWebGLCore.tsx');
+    expect(aetherCore).toContain('uniform vec2 u_orbOffset;');
+    expect(aetherCore).toContain('uniform float u_orbScale;');
+    expect(aetherCore).toContain('uniform float u_vortex;');
+    expect(aetherCore).toContain('uniform float u_beamAlpha;');
+    expect(aetherCore).toContain('antialias: true');
+
+    const iconsSrc = readSource('components/nexus/AetherIcons.tsx');
+    expect(iconsSrc).toContain('IconPhotoAperture');
+    expect(iconsSrc).toContain('IconMeteoVane');
+    expect(iconsSrc).toContain('IconOrbitSatellite');
+    expect(iconsSrc).toContain('IconCrisisDiamond');
+    expect(iconsSrc).toContain('IconVoiceWave');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('NexusAetherWebGLCore');
+    expect(sanctuarySrc).toContain('crown_photo');
+    expect(sanctuarySrc).toContain('meteo_topo');
+    expect(sanctuarySrc).toContain('vortex_jump');
+    expect(sanctuarySrc).toContain('crisis_lockon');
+    expect(sanctuarySrc).toContain('acoustic_voice');
+    expect(sanctuarySrc).toContain('data-aether-telemetry-drawer="true"');
+  });
 });

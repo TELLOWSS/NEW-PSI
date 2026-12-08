@@ -1,0 +1,1025 @@
+/* ==========================================================================
+   PSI PURE ORB V5 — 「AETHER COMMAND (에테르 지휘 성역)」
+   Zero-Emoji Aerospace × Structural Telemetry Spatial OS Stylesheet
+   ========================================================================== */
+
+.safety-nexus.aether-sanctuary {
+  --aether-void: #030509;
+  --aether-panel: rgba(6, 12, 22, 0.88);
+  --aether-panel-strong: rgba(5, 11, 20, 0.94);
+  --aether-line: rgba(148, 197, 255, 0.22);
+  --aether-line-strong: rgba(56, 217, 245, 0.48);
+  --aether-gold: #f4c16d;
+  --aether-cyan: #5be2fa;
+  --aether-emerald: #34d399;
+  --aether-crimson: #ff4d6d;
+  --aether-ink: #f4f7fb;
+  --aether-muted: #b8c7dc;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  overflow: hidden;
+  background-color: var(--aether-void);
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(16, 36, 62, 0.45) 0%, rgba(5, 10, 19, 0.92) 55%, #030509 100%);
+  color: var(--aether-ink);
+  font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  user-select: none;
+  touch-action: none;
+}
+
+.aether-sanctuary .mono-brand,
+.aether-sanctuary .mono-code,
+.aether-sanctuary .mono-tag,
+.aether-sanctuary .mono-num,
+.aether-sanctuary .mono-idx {
+  font-family: "JetBrains Mono", "Consolas", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.aether-sanctuary .is-mobile-only {
+  display: none;
+}
+
+/* Precision Tactical Coordinate Grid & 4-Corner Crosshairs */
+.aether-sanctuary .aether-tactical-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    linear-gradient(rgba(148, 197, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 197, 255, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0.85) 18%, rgba(0, 0, 0, 0.25) 75%, transparent 100%);
+}
+
+.aether-sanctuary .aether-crosshair {
+  position: absolute;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  color: rgba(148, 197, 255, 0.32);
+}
+
+.aether-sanctuary .aether-crosshair.tl { top: 54px; left: 16px; }
+.aether-sanctuary .aether-crosshair.tr { top: 54px; right: 16px; }
+.aether-sanctuary .aether-crosshair.bl { bottom: 68px; left: 16px; }
+.aether-sanctuary .aether-crosshair.br { bottom: 68px; right: 16px; }
+
+/* Full-Viewport WebGL Stage */
+.aether-sanctuary .aether-stage-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  cursor: grab;
+}
+
+.aether-sanctuary .aether-stage-wrap:active {
+  cursor: grabbing;
+}
+
+.aether-sanctuary .nexus-aether-webgl,
+.aether-sanctuary .nexus-aether-svg-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Sovereign Mode Floating Orbit Readout & Node Chips */
+.aether-sanctuary .aether-sovereign-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 12;
+  width: min(860px, calc(100vw - 32px));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.aether-sanctuary .aether-sovereign-hud > * {
+  pointer-events: auto;
+}
+
+.aether-sanctuary .aether-constellation-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(244, 193, 109, 0.28);
+  background: rgba(5, 11, 20, 0.84);
+  backdrop-filter: blur(12px);
+}
+
+.aether-sanctuary .aether-constellation-readout .mono-code {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-constellation-readout strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--aether-ink);
+}
+
+.aether-sanctuary .aether-constellation-readout em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--aether-gold);
+}
+
+.aether-sanctuary .aether-orbit-node-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.aether-sanctuary .aether-node-chip {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(7, 15, 28, 0.86);
+  color: var(--aether-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.aether-sanctuary .aether-node-chip .mono-idx {
+  font-size: 10px;
+  color: var(--aether-gold);
+}
+
+.aether-sanctuary .aether-node-chip:hover,
+.aether-sanctuary .aether-node-chip.is-selected {
+  border-color: var(--aether-cyan);
+  background: rgba(8, 34, 54, 0.94);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   PC & Mobile Ultra-Thin Top Telemetry Rail (<= 40px)
+   ========================================================================== */
+.aether-sanctuary .aether-topbar {
+  position: fixed;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.aether-sanctuary .aether-top-left,
+.aether-sanctuary .aether-top-right {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  min-height: 36px;
+  border-radius: 4px;
+  border: 1px solid var(--aether-line);
+  background: var(--aether-panel);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.aether-sanctuary .aether-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--aether-gold);
+  box-shadow: 0 0 10px var(--aether-gold);
+}
+
+.aether-sanctuary .aether-status-dot.tone-cyan {
+  background: var(--aether-cyan);
+  box-shadow: 0 0 10px var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-status-dot.tone-emerald {
+  background: var(--aether-emerald);
+  box-shadow: 0 0 10px var(--aether-emerald);
+}
+
+.aether-sanctuary .aether-status-dot.tone-crimson {
+  background: var(--aether-crimson);
+  box-shadow: 0 0 12px var(--aether-crimson);
+}
+
+.aether-sanctuary .mono-brand {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--aether-ink);
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-chip,
+.aether-sanctuary .aether-top-btn {
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.25);
+  background: rgba(11, 24, 42, 0.9);
+  color: var(--aether-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-chip:hover,
+.aether-sanctuary .aether-top-btn:hover {
+  border-color: var(--aether-cyan);
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-chip.level-caution {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: rgba(66, 38, 6, 0.9);
+  color: #fef3c7;
+}
+
+.aether-sanctuary .aether-chip.level-stop_work {
+  border-color: rgba(255, 77, 109, 0.72);
+  background: rgba(74, 12, 26, 0.92);
+  color: #ffe4e6;
+}
+
+.aether-sanctuary .aether-top-btn.is-exit {
+  border-color: rgba(244, 193, 109, 0.45);
+  background: rgba(28, 22, 12, 0.9);
+  color: #fef3c7;
+}
+
+.aether-sanctuary .aether-health-pill {
+  padding: 2px 7px;
+  border-radius: 2px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-health-pill.all-clear {
+  background: rgba(6, 78, 59, 0.85);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #d1fae5;
+}
+
+.aether-sanctuary .aether-health-pill.has-alerts {
+  background: rgba(136, 19, 55, 0.88);
+  border: 1px solid rgba(255, 77, 109, 0.6);
+  color: #ffe4e6;
+}
+
+.aether-sanctuary .aether-clock {
+  font-size: 11px;
+  color: var(--aether-muted);
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-pin-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--aether-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-pin-toggle input {
+  accent-color: var(--aether-cyan);
+  margin: 0;
+}
+
+/* Telemetry Toast */
+.aether-sanctuary .aether-toast {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: rgba(4, 30, 26, 0.94);
+  color: #ecfdf5;
+  font-size: 12px;
+  font-weight: 750;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+}
+
+.aether-sanctuary .aether-toast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--aether-emerald);
+  box-shadow: 0 0 8px var(--aether-emerald);
+}
+
+/* ==========================================================================
+   Corner-Bracketed Holographic Portal Workspace (Zero Overlap with Crown Orb)
+   ========================================================================== */
+.aether-sanctuary .aether-hologram {
+  position: fixed;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  z-index: 32;
+  width: min(820px, calc(100vw - 32px));
+  max-height: min(50dvh, 425px);
+  overflow-y: auto;
+  word-break: keep-all;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 197, 255, 0.24);
+  background: var(--aether-panel-strong);
+  backdrop-filter: blur(26px) saturate(135%);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  padding: 15px 18px;
+  display: grid;
+  gap: 12px;
+  color: var(--aether-ink);
+}
+
+.aether-sanctuary .aether-bracket {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-color: var(--aether-cyan);
+  border-style: solid;
+}
+
+.aether-sanctuary .aether-bracket.tl { top: 4px; left: 4px; border-width: 1.5px 0 0 1.5px; }
+.aether-sanctuary .aether-bracket.tr { top: 4px; right: 4px; border-width: 1.5px 1.5px 0 0; }
+.aether-sanctuary .aether-bracket.bl { bottom: 4px; left: 4px; border-width: 0 0 1.5px 1.5px; }
+.aether-sanctuary .aether-bracket.br { bottom: 4px; right: 4px; border-width: 0 1.5px 1.5px 0; }
+
+.aether-sanctuary .aether-holo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(148, 197, 255, 0.18);
+  padding-bottom: 10px;
+}
+
+.aether-sanctuary .aether-holo-head .mono-tag {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-holo-head h3 {
+  margin: 3px 0 0;
+  font-size: 15.5px;
+  font-weight: 850;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-close-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.35);
+  background: rgba(12, 26, 46, 0.92);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.aether-sanctuary .aether-close-chip:hover {
+  border-color: var(--aether-gold);
+}
+
+/* 01 // PHOTO 3D PERSPECTIVE CAROUSEL */
+.aether-sanctuary .aether-photo-carousel-stage {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  perspective: 1100px;
+}
+
+.aether-sanctuary .aether-carousel-ghost {
+  flex: 0 0 92px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 197, 255, 0.22);
+  background: rgba(8, 18, 32, 0.86);
+  padding: 6px;
+  display: grid;
+  gap: 6px;
+  align-content: center;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.18s ease, transform 0.2s ease, border-color 0.18s ease;
+}
+
+.aether-sanctuary .aether-carousel-ghost.is-left {
+  transform: rotateY(16deg) scale(0.94);
+}
+
+.aether-sanctuary .aether-carousel-ghost.is-right {
+  transform: rotateY(-16deg) scale(0.94);
+}
+
+.aether-sanctuary .aether-carousel-ghost:hover {
+  opacity: 0.98;
+  border-color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-carousel-ghost img {
+  width: 100%;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 2px;
+}
+
+.aether-sanctuary .aether-carousel-ghost span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--aether-ink);
+  text-align: center;
+}
+
+.aether-sanctuary .aether-photo-active {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(210px, 270px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.aether-sanctuary .aether-photo-frame {
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 217, 245, 0.35);
+  background: #06101e;
+}
+
+.aether-sanctuary .aether-photo-frame img {
+  width: 100%;
+  max-height: 205px;
+  object-fit: cover;
+  display: block;
+}
+
+.aether-sanctuary .aether-scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(56, 217, 245, 0.12) 50%, transparent 100%);
+  height: 36%;
+  animation: aetherScanSweep 3.4s linear infinite;
+}
+
+@keyframes aetherScanSweep {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(340%); }
+}
+
+/* 02 // METEO SELF-ASSEMBLING 3D TELEMETRY BARS */
+.aether-sanctuary .aether-meteo-dial {
+  min-width: 78px;
+  padding: 10px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(56, 217, 245, 0.32);
+  background: rgba(6, 17, 32, 0.9);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-meteo-dial strong {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-meteo-bars {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 197, 255, 0.2);
+  background: rgba(7, 15, 27, 0.85);
+}
+
+.aether-sanctuary .aether-meteo-bars-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.aether-sanctuary .aether-meteo-bars-head .mono-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--aether-muted);
+}
+
+.aether-sanctuary .aether-meteo-bar-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+@keyframes aetherBarRise {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.aether-sanctuary .aether-meteo-bar-card {
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 197, 255, 0.24);
+  background: rgba(11, 24, 42, 0.88);
+  color: var(--aether-ink);
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  animation: aetherBarRise 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.aether-sanctuary .aether-meteo-bar-card.is-selected {
+  border-color: var(--aether-cyan);
+  background: rgba(8, 38, 60, 0.94);
+}
+
+.aether-sanctuary .aether-bar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.aether-sanctuary .aether-bar-top strong {
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-bar-top .mono-num {
+  color: var(--aether-gold);
+  font-size: 10.5px;
+}
+
+.aether-sanctuary .aether-bar-track {
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(148, 197, 255, 0.16);
+  overflow: hidden;
+}
+
+.aether-sanctuary .aether-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--aether-cyan), var(--aether-gold));
+  transition: width 0.5s ease;
+}
+
+.aether-sanctuary .aether-meteo-bar-card.level-caution .aether-bar-fill {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.aether-sanctuary .aether-meteo-bar-card.level-stop_work .aether-bar-fill {
+  background: linear-gradient(90deg, #e11d48, #ff4d6d);
+}
+
+.aether-sanctuary .nexus-sanctuary-btn-row button,
+.aether-sanctuary .nexus-sanctuary-toolbar button,
+.aether-sanctuary .nexus-sanctuary-nav-pair button,
+.aether-sanctuary .nexus-sanctuary-empty button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   PC Collapsible 4-Column Live Tactical Telemetry Strip
+   ========================================================================== */
+.aether-sanctuary .aether-telemetry-drawer {
+  position: fixed;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  z-index: 26;
+  width: min(1040px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 197, 255, 0.24);
+  background: rgba(5, 11, 20, 0.92);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+}
+
+.aether-sanctuary .aether-telemetry-col {
+  padding: 8px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.14);
+  background: rgba(9, 19, 34, 0.86);
+  display: grid;
+  gap: 3px;
+}
+
+.aether-sanctuary .aether-telemetry-col .mono-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--aether-cyan);
+}
+
+.aether-sanctuary .aether-telemetry-col strong {
+  font-size: 12.5px;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-telemetry-col span {
+  font-size: 11px;
+  color: var(--aether-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   PC Bottom Precision Single-Row Dock (<= 48px)
+   ========================================================================== */
+.aether-sanctuary .aether-dock {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: var(--aether-panel);
+  border: 1px solid var(--aether-line);
+  backdrop-filter: blur(22px) saturate(135%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+}
+
+.aether-sanctuary .aether-orbit-group,
+.aether-sanctuary .aether-portal-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.aether-sanctuary .aether-orbit-group {
+  padding-right: 9px;
+  border-right: 1px solid rgba(148, 197, 255, 0.22);
+}
+
+.aether-sanctuary .aether-dock button {
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.2);
+  background: rgba(10, 22, 38, 0.88);
+  color: #e6eef8;
+  font-size: 12px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.aether-sanctuary .aether-dock button .mono-code {
+  font-size: 10px;
+  color: var(--aether-gold);
+}
+
+.aether-sanctuary .aether-dock button:hover {
+  border-color: var(--aether-cyan);
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-dock button.is-active {
+  background: linear-gradient(125deg, #0b4f73, #0d625e);
+  border-color: var(--aether-cyan);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 217, 245, 0.28);
+}
+
+.aether-sanctuary .aether-dock button.is-voice-pill {
+  border-color: rgba(244, 193, 109, 0.48);
+  background: rgba(26, 22, 14, 0.9);
+  color: #fef3c7;
+}
+
+.aether-sanctuary .aether-dock button em {
+  font-style: normal;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: #b45309;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.aether-sanctuary .aether-dock button em.is-red {
+  background: #be123c;
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-telemetry-toggle {
+  margin-left: 2px;
+  border-left: 1px solid rgba(148, 197, 255, 0.22);
+  padding-left: 10px;
+}
+
+/* ==========================================================================
+   MOBILE (< 780px) — 「Thumb-First Holographic Cockpit」
+   Top 36px · Upper Crown Orb 28% · Lower Hologram 54% · Bottom 54px Single Dock
+   ========================================================================== */
+@media (max-width: 780px) {
+  .aether-sanctuary .is-desktop-only {
+    display: none !important;
+  }
+
+  .aether-sanctuary .is-mobile-only {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .aether-sanctuary .aether-crosshair.tl { top: 50px; left: 10px; }
+  .aether-sanctuary .aether-crosshair.tr { top: 50px; right: 10px; }
+  .aether-sanctuary .aether-crosshair.bl { bottom: 68px; left: 10px; }
+  .aether-sanctuary .aether-crosshair.br { bottom: 68px; right: 10px; }
+
+  .aether-sanctuary .aether-topbar {
+    top: calc(8px + env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+
+  .aether-sanctuary .aether-top-left,
+  .aether-sanctuary .aether-top-right {
+    min-height: 34px;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .aether-sanctuary .aether-top-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .aether-sanctuary .aether-top-right {
+    flex: 0 0 auto;
+  }
+
+  .aether-sanctuary .aether-chip,
+  .aether-sanctuary .aether-top-btn {
+    min-height: 26px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    gap: 4px;
+  }
+
+  .aether-sanctuary .aether-top-left .nexus-sanctuary-scope-chip {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 96px;
+  }
+
+  .aether-sanctuary .aether-top-left .nexus-sanctuary-scope-chip .chip-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .aether-sanctuary .aether-pin-toggle {
+    font-size: 10.5px;
+    gap: 3px;
+  }
+
+  .aether-sanctuary .aether-sovereign-hud {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    width: calc(100vw - 20px);
+    gap: 7px;
+  }
+
+  .aether-sanctuary .aether-constellation-readout {
+    padding: 4px 10px;
+    gap: 7px;
+  }
+
+  .aether-sanctuary .aether-constellation-readout strong {
+    font-size: 12px;
+  }
+
+  .aether-sanctuary .aether-orbit-node-strip {
+    max-height: 62px;
+    overflow: hidden;
+    gap: 5px;
+  }
+
+  .aether-sanctuary .aether-node-chip {
+    min-height: 25px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+  }
+
+  .aether-sanctuary .aether-mobile-orbit-switcher {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 4px;
+    border: 1px solid rgba(148, 197, 255, 0.22);
+    background: rgba(6, 13, 24, 0.88);
+  }
+
+  .aether-sanctuary .aether-mobile-orbit-switcher > button {
+    height: 26px;
+    border: 0;
+    background: transparent;
+    color: var(--aether-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .aether-sanctuary .aether-mobile-orbit-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .aether-sanctuary .aether-mobile-orbit-pills button {
+    height: 26px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--aether-muted);
+    font-size: 10.5px;
+    font-weight: 750;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .aether-sanctuary .aether-mobile-orbit-pills button.is-active {
+    background: rgba(10, 62, 86, 0.92);
+    border-color: var(--aether-cyan);
+    color: #ffffff;
+  }
+
+  .aether-sanctuary .aether-dock {
+    left: 10px;
+    right: 10px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    transform: none;
+    border-radius: 6px;
+    padding: 5px 6px;
+    display: block;
+  }
+
+  .aether-sanctuary .aether-portal-group {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .aether-sanctuary .aether-portal-group button {
+    position: relative;
+    flex-direction: column;
+    min-height: 44px;
+    padding: 4px 2px;
+    gap: 2px;
+    font-size: 10.5px;
+    border-radius: 4px;
+  }
+
+  .aether-sanctuary .aether-portal-group button em {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 4px;
+    font-size: 9px;
+    line-height: 14px;
+  }
+
+  .aether-sanctuary .aether-hologram {
+    left: 10px;
+    right: 10px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    transform: none;
+    max-height: calc(100dvh - 325px);
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .aether-sanctuary .aether-holo-head {
+    padding-bottom: 7px;
+  }
+
+  .aether-sanctuary .aether-holo-head h3 {
+    font-size: 13.5px;
+  }
+
+  .aether-sanctuary .nexus-sanctuary-holo-body {
+    gap: 7px;
+  }
+
+  .aether-sanctuary .aether-photo-active {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .aether-sanctuary .aether-photo-frame img {
+    max-height: 112px;
+  }
+
+  .aether-sanctuary .aether-meteo-bar-list {
+    grid-template-columns: 1fr;
+  }
+
+  .aether-sanctuary .nexus-sanctuary-weather-verdicts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .aether-sanctuary .nexus-sanctuary-sat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aether-sanctuary .aether-scanline,
+  .aether-sanctuary .aether-meteo-bar-card {
+    animation: none !important;
+  }
+}
