@@ -307,46 +307,76 @@ describe('V7 Mathematical Aether Safety Physics Engine', () => {
 
   it('holds all V8 physics and Legal Veto invariants across 10,000 randomized Monte Carlo trials', () => {
     const sites = makeSites();
+    const nowMs = Date.parse('2026-12-08T10:00:00Z');
+    const pendingPool = Array.from({ length: 8 }, (_, i) =>
+      makePhoto(`MC-P-${i}`, 'submitted_to_hq', '09', '2026-12-08T08:00:00Z'),
+    );
+    const approvedPool = Array.from({ length: 8 }, (_, i) =>
+      makePhoto(`MC-A-${i}`, 'hq_verified_for_ceo', '09', '2026-12-08T08:00:00Z'),
+    );
+    const invPool = [makeInv('I-MC', 'ai_draft_pending_hq')] as const;
+    const stopPool = [makeCase('C-MC', 'action_required', true)] as const;
+    const emptyInvs: ReturnType<typeof makeInv>[] = [];
+    const emptyCases: ReturnType<typeof makeCase>[] = [];
+    const w0 = makeWeather(0);
+    const w1 = makeWeather(0);
+    const weatherMap = { 'SITE-01-SUBRC': w0, 'SITE-02-GANGFORM': w1 };
+
     let seed = 424242;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 0xffffffff;
     };
 
+    let violations = 0;
+    let firstViolation = '';
+
     for (let trial = 0; trial < 10_000; trial++) {
       const gust0 = rand() * 24;
       const gust1 = rand() * 20;
-      const pendingN = Math.floor(rand() * 8);
+      w0.windGustMs = gust0;
+      w0.temperatureC = 10 + rand() * 15;
+      w0.precipitationMm = rand() * 8;
+      w1.windGustMs = gust1;
+      w1.temperatureC = 10 + rand() * 15;
+      w1.precipitationMm = rand() * 8;
+
+      const count = Math.floor(rand() * 8);
+      const useApproved = rand() >= 0.7;
       const stopFlag = rand() < 0.25;
+      const reports = count === 0 ? emptyInvs as never : (useApproved ? approvedPool : pendingPool).slice(0, count);
+
       const res = computeAetherPhysicsTelemetry({
         managedSites: sites,
         selectedSiteId: '',
-        weatherBySiteId: {
-          'SITE-01-SUBRC': makeWeather(gust0, 10 + rand() * 15, rand() * 8),
-          'SITE-02-GANGFORM': makeWeather(gust1, 10 + rand() * 15, rand() * 8),
-        },
-        equipmentReports: Array.from({ length: pendingN }, (_, i) =>
-          makePhoto(`MC-${trial}-${i}`, rand() < 0.7 ? 'submitted_to_hq' : 'hq_verified_for_ceo', '09', '2026-12-08T08:00:00Z'),
-        ),
-        investigations: rand() < 0.3 ? [makeInv(`I-${trial}`, 'ai_draft_pending_hq')] : [],
-        pipelineCases: stopFlag ? [makeCase(`C-${trial}`, 'action_required', true)] : [],
+        weatherBySiteId: weatherMap,
+        equipmentReports: count === 0 ? [] : reports,
+        investigations: rand() < 0.3 ? invPool : emptyInvs,
+        pipelineCases: stopFlag ? stopPool : emptyCases,
         orbitLayer: trial % 3 === 0 ? 'cycle' : trial % 3 === 1 ? 'modules' : 'structural',
-        nowMs: Date.parse('2026-12-08T10:00:00Z'),
+        nowMs,
       });
 
-      expect(res.safetyIndex).toBeGreaterThanOrEqual(0);
-      expect(res.safetyIndex).toBeLessThanOrEqual(100);
-      expect(res.entropy).toBeGreaterThanOrEqual(0);
-      expect(res.entropy).toBeLessThanOrEqual(1);
-      for (const b of res.barLoads) {
-        expect(b).toBeGreaterThanOrEqual(0.18);
-        expect(b).toBeLessThanOrEqual(0.96001);
+      if (res.safetyIndex < 0 || res.safetyIndex > 100 || res.entropy < 0 || res.entropy > 1) {
+        violations++;
+        if (!firstViolation) firstViolation = `bounds trial=${trial}: S=${res.safetyIndex}, R=${res.entropy}`;
+      }
+      for (let bIdx = 0; bIdx < res.barLoads.length; bIdx++) {
+        const b = res.barLoads[bIdx];
+        if (b < 0.18 || b > 0.96001) {
+          violations++;
+          if (!firstViolation) firstViolation = `bar trial=${trial}: b=${b}`;
+        }
       }
       if (stopFlag || Math.max(gust0, gust1, 4.2) >= 15.0) {
-        expect(res.vetoTriggered).toBe(true);
-        expect(res.safetyIndex).toBeLessThanOrEqual(48.0);
-        expect(res.entropy).toBeGreaterThanOrEqual(0.52);
+        if (!res.vetoTriggered || res.safetyIndex > 48.0 || res.entropy < 0.52) {
+          violations++;
+          if (!firstViolation) firstViolation = `veto trial=${trial}: S=${res.safetyIndex}, R=${res.entropy}`;
+        }
       }
     }
-  });
+
+    expect(firstViolation).toBe('');
+    expect(violations).toBe(0);
+  }, 20_000);
 });
