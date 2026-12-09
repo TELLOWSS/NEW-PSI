@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AETHER_NB3_HOLO_MATERIAL_PRESETS,
   buildLocalToBeGuideOverlay,
+  hexToRgb01,
+  normalizeImageForNb3Payload,
   sanitizeAndTranslateLayeredSvg,
   synthesizeLocalSpatialMaps,
 } from '../utils/aetherSpatialHologram';
@@ -31,16 +33,30 @@ describe('V10 Nano Banana 3 Spatial Hologram & Layered SVG Engine', () => {
     expect(localized).toContain('Verify guardrail installation');
   });
 
+  it('converts #rrggbb material accents cleanly to WebGL 0..1 RGB triplets', () => {
+    const [r, g, b] = hexToRgb01('#38d9f5');
+    expect(r).toBeCloseTo(0x38 / 255, 3);
+    expect(g).toBeCloseTo(0xd9 / 255, 3);
+    expect(b).toBeCloseTo(0xf5 / 255, 3);
+    expect(hexToRgb01('invalid')).toEqual([0.22, 0.85, 0.98]);
+  });
+
   it('returns null gracefully for offscreen canvas helpers in non-DOM test runtime', async () => {
     expect(await synthesizeLocalSpatialMaps('data:image/png;base64,iVBOR')).toBeNull();
     expect(await buildLocalToBeGuideOverlay('data:image/png;base64,iVBOR', '타워크레인')).toBeNull();
+    expect(await normalizeImageForNb3Payload('https://example.com/site.jpg')).toBeNull();
+    expect(await normalizeImageForNb3Payload('data:image/png;base64,iVBOR')).toBe('data:image/png;base64,iVBOR');
   });
 
-  it('wires gemini-nano-banana-3 spatial & SVG actions cleanly inside api/gateway.ts using free-tier key resolution', () => {
+  it('wires multi-model NB3 fallback and gemini-2.5-flash SVG generation cleanly inside api/gateway.ts', () => {
     const gatewaySrc = readRepoFile('api/gateway.ts');
     expect(gatewaySrc).toContain("'vision.nb3-spatial'");
     expect(gatewaySrc).toContain("'education.nb3-svg'");
     expect(gatewaySrc).toContain('gemini-nano-banana-3');
+    expect(gatewaySrc).toContain('gemini-nano-banana-2.1');
+    expect(gatewaySrc).toContain('gemini-2.5-flash');
+    expect(gatewaySrc).toContain('NB3_QUOTA_EXCEEDED');
+    expect(gatewaySrc).toContain('local_sobel_gpu');
     expect(gatewaySrc).toContain('nb3_ai_simulation_not_evidence');
     expect(gatewaySrc).toContain('resolveFreeGeminiApiKey');
   });

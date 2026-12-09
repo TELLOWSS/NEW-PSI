@@ -217,14 +217,27 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(sanctuarySrc).toContain('data-aether-3d-anchor="true"');
   });
 
-  it('integrates V10 Nano Banana 3 Spatial Photo Hologram Viewer into Pure Orb Photo Portal', () => {
+  it('integrates V10.5 Spatial Photo Viewer cover UVs, To-Be split handle, Lightbox, Voice prefetch & unified studio TTS', () => {
     const viewerSrc = readSource('components/nexus/NexusSpatialPhotoViewer.tsx');
     expect(viewerSrc).toContain('data-spatial-viewer="true"');
     expect(viewerSrc).toContain('data-spatial-mode-btn=');
     expect(viewerSrc).toContain('data-nb3-tobe-slider="true"');
+    expect(viewerSrc).toContain('u_uvScale');
+    expect(viewerSrc).toContain('u_accentCol');
+    expect(viewerSrc).toContain('aether-tobe-divider');
+    expect(viewerSrc).toContain('data-spatial-expand-btn="true"');
+    expect(viewerSrc).toContain('data-spatial-lightbox="true"');
     expect(viewerSrc).toContain('AI 개선 예시');
+
+    const voiceSrc = readSource('utils/aetherBriefingVoice.ts');
+    expect(voiceSrc).toContain('prefetchExecutiveBriefingLine');
+
+    const voiceConsoleSrc = readSource('components/nexus/NexusVoiceOrbConsole.tsx');
+    expect(voiceConsoleSrc).toContain('playExecutiveBriefingLine');
+    expect(voiceConsoleSrc).not.toContain('new SpeechSynthesisUtterance');
 
     const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
     expect(sanctuarySrc).toContain('NexusSpatialPhotoViewer');
+    expect(sanctuarySrc).toContain('prefetchExecutiveBriefingLine');
   });
 });

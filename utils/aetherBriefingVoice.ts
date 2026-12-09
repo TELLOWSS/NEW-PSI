@@ -12,7 +12,71 @@ export interface AetherBriefingLine {
 }
 
 const sessionTtsCache = new Map<string, { audioBase64: string; mimeType: string }>();
+const inFlightTtsRequests = new Map<string, Promise<{ audioBase64: string; mimeType: string } | null>>();
 let briefingAudioCtx: AudioContext | null = null;
+
+const fetchStudioTts = async (
+  text: string,
+  voiceName: AetherBriefingVoicePersona,
+  signal?: AbortSignal,
+): Promise<{ audioBase64: string; mimeType: string } | null> => {
+  const cleanText = text.trim().slice(0, 410);
+  if (!cleanText) return null;
+  const cacheKey = `${voiceName}\u0000${cleanText}`;
+  const cached = sessionTtsCache.get(cacheKey);
+  if (cached) return cached;
+
+  const existingInFlight = inFlightTtsRequests.get(cacheKey);
+  if (existingInFlight && !signal) {
+    return existingInFlight;
+  }
+
+  const reqPromise = (async (): Promise<{ audioBase64: string; mimeType: string } | null> => {
+    try {
+      const res = await fetch('/api/gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify({
+          action: 'briefing.tts',
+          text: cleanText,
+          voiceName,
+        }),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { ok?: boolean; audioBase64?: string; mimeType?: string };
+      if (!json?.ok || !json.audioBase64) return null;
+      const payload = {
+        audioBase64: json.audioBase64,
+        mimeType: json.mimeType || 'audio/L16;codec=pcm;rate=24000',
+      };
+      if (sessionTtsCache.size >= 30) {
+        const oldest = sessionTtsCache.keys().next().value;
+        if (oldest) sessionTtsCache.delete(oldest);
+      }
+      sessionTtsCache.set(cacheKey, payload);
+      return payload;
+    } catch {
+      return null;
+    } finally {
+      inFlightTtsRequests.delete(cacheKey);
+    }
+  })();
+
+  if (!signal) {
+    inFlightTtsRequests.set(cacheKey, reqPromise);
+  }
+  return reqPromise;
+};
+
+/** Pre-warms Gemini Studio Neural TTS for upcoming Act N+1 so scene transitions play smoothly without 4s gaps. */
+export const prefetchExecutiveBriefingLine = (
+  text: string,
+  voiceName: AetherBriefingVoicePersona,
+): void => {
+  if (typeof fetch === 'undefined' || !text.trim()) return;
+  void fetchStudioTts(text, voiceName);
+};
 
 const getBriefingAudioContext = (): AudioContext | null => {
   if (typeof window === 'undefined') return null;
@@ -160,6 +224,7 @@ export interface PlayBriefingLineOptions {
   audioEnabled: boolean;
   durationFallbackMs?: number;
   onMode: (mode: AetherBriefingMode) => void;
+  onLoading?: (loading: boolean) => void;
   onVoiceEnergy: (energy: number) => void;
   onDone: () => void;
 }
@@ -190,6 +255,7 @@ export const playExecutiveBriefingLine = (opts: PlayBriefingLineOptions): { canc
 
   const cleanup = () => {
     cancelled = true;
+    opts.onLoading?.(false);
     if (stepTimer !== null) globalThis.clearTimeout(stepTimer);
     if (energyRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(energyRaf);
     abortCtrl?.abort();
@@ -208,6 +274,7 @@ export const playExecutiveBriefingLine = (opts: PlayBriefingLineOptions): { canc
   };
 
   if (!opts.audioEnabled) {
+    opts.onLoading?.(false);
     opts.onMode('subtitle_only');
     opts.onVoiceEnergy(0);
     stepTimer = globalThis.setTimeout(() => {
@@ -217,6 +284,7 @@ export const playExecutiveBriefingLine = (opts: PlayBriefingLineOptions): { canc
   }
 
   const runTier2OrTier3 = () => {
+    opts.onLoading?.(false);
     if (cancelled) return;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -329,37 +397,17 @@ export const playExecutiveBriefingLine = (opts: PlayBriefingLineOptions): { canc
         runTier2OrTier3();
         return;
       }
-      const cacheKey = `${opts.voiceName}\u0000${opts.text}`;
-      let payload = sessionTtsCache.get(cacheKey);
+      const cleanText = opts.text.trim().slice(0, 410);
+      const cacheKey = `${opts.voiceName}\u0000${cleanText}`;
+      const cached = sessionTtsCache.get(cacheKey);
+      if (!cached) {
+        opts.onLoading?.(true);
+      }
+      const payload = cached || (await fetchStudioTts(cleanText, opts.voiceName, abortCtrl?.signal));
+      opts.onLoading?.(false);
       if (!payload) {
-        const res = await fetch('/api/gateway', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: abortCtrl?.signal,
-          body: JSON.stringify({
-            action: 'briefing.tts',
-            text: opts.text,
-            voiceName: opts.voiceName,
-          }),
-        });
-        if (!res.ok) {
-          runTier2OrTier3();
-          return;
-        }
-        const json = (await res.json()) as { ok?: boolean; audioBase64?: string; mimeType?: string };
-        if (!json?.ok || !json.audioBase64) {
-          runTier2OrTier3();
-          return;
-        }
-        payload = {
-          audioBase64: json.audioBase64,
-          mimeType: json.mimeType || 'audio/L16;codec=pcm;rate=24000',
-        };
-        if (sessionTtsCache.size >= 30) {
-          const oldest = sessionTtsCache.keys().next().value;
-          if (oldest) sessionTtsCache.delete(oldest);
-        }
-        sessionTtsCache.set(cacheKey, payload);
+        runTier2OrTier3();
+        return;
       }
       if (cancelled) return;
       const decoded = await decodePcm16ToAudioBuffer(ctx, payload.audioBase64, payload.mimeType);
@@ -367,6 +415,7 @@ export const playExecutiveBriefingLine = (opts: PlayBriefingLineOptions): { canc
         playBuffer(ctx, decoded);
       }
     } catch {
+      opts.onLoading?.(false);
       if (!cancelled) runTier2OrTier3();
     }
   })();

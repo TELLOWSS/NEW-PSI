@@ -8,6 +8,7 @@ import {
 import {
   buildExecutiveBriefingScript,
   playExecutiveBriefingLine,
+  prefetchExecutiveBriefingLine,
   type AetherBriefingMode,
   type AetherBriefingVoicePersona,
 } from '../../utils/aetherBriefingVoice';
@@ -229,6 +230,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const [briefingActive, setBriefingActive] = useState(false);
   const [briefingVoice, setBriefingVoice] = useState<AetherBriefingVoicePersona>('Charon');
   const [briefingMode, setBriefingMode] = useState<AetherBriefingMode>('subtitle_only');
+  const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingEnergy, setBriefingEnergy] = useState(0);
   const [wallMode, setWallMode] = useState(false);
   const [wallIdle, setWallIdle] = useState(false);
@@ -332,6 +334,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         return;
       }
       if (ev.key !== 'Escape') return;
+      if (document.querySelector('[data-spatial-lightbox="true"]')) {
+        return;
+      }
       if (wallMode) {
         ev.stopPropagation();
         setWallMode(false);
@@ -655,7 +660,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   useEffect(() => {
     if (!open || !briefingActive || activePortal !== null) {
       setBriefingEnergy(0);
+      setBriefingLoading(false);
       return;
+    }
+    if (audioEnabled && activeAct < 4) {
+      const nextActId = (activeAct + 1) as AetherActId;
+      prefetchExecutiveBriefingLine(briefingScripts[nextActId].spokenText, briefingVoice);
     }
     const line = briefingScripts[activeAct];
     const ctrl = playExecutiveBriefingLine({
@@ -664,12 +674,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       audioEnabled,
       durationFallbackMs: 6000,
       onMode: setBriefingMode,
+      onLoading: setBriefingLoading,
       onVoiceEnergy: setBriefingEnergy,
       onDone: () => {
         if (activeAct < 4) {
           setActiveAct((activeAct + 1) as AetherActId);
         } else {
           setBriefingActive(false);
+          setBriefingLoading(false);
           setBriefingEnergy(0);
           showToast('EXECUTIVE BRIEFING · 5막 브리핑 완료');
         }
@@ -680,7 +692,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     };
   }, [open, briefingActive, activePortal, activeAct, audioEnabled, briefingVoice, briefingScripts, showToast]);
 
-  // V9 Act 1 Top-2 3D Projected Floating Labels
+  // V9 Act 1 Top-2 3D Projected Floating Labels (rAF synchronized at ~50ms cadence)
   useEffect(() => {
     if (!open || isMobile || activeAct !== 1 || activePortal !== null) {
       setFloatingAnchors([]);
@@ -708,8 +720,17 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     };
     updateAnchors();
     if (paused || reducedMotion) return;
-    const id = window.setInterval(updateAnchors, 66);
-    return () => window.clearInterval(id);
+    let rafId = 0;
+    let lastTick = 0;
+    const step = (now: number) => {
+      if (now - lastTick >= 50) {
+        lastTick = now;
+        updateAnchors();
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
   }, [open, isMobile, activeAct, activePortal, displayedMath.barMetas, paused, reducedMotion]);
 
   // V9 Command Wall Ambient Idle Fade (20s)
@@ -1195,14 +1216,25 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           <div className="aether-teleprompter" data-aether-teleprompter="true" role="status">
             <div className="aether-teleprompter-head">
               <span className="aether-teleprompter-mode">
-                {briefingMode === 'neural_studio'
-                  ? `AI STUDIO · ${briefingVoice.toUpperCase()}`
-                  : briefingMode === 'natural_browser'
-                    ? 'NATURAL VOICE'
-                    : 'SUBTITLE MODE'}
+                {briefingLoading && audioEnabled
+                  ? 'AI 앵커 음성 생성중…'
+                  : briefingMode === 'neural_studio'
+                    ? `AI STUDIO · ${briefingVoice.toUpperCase()}`
+                    : briefingMode === 'natural_browser'
+                      ? 'NATURAL VOICE'
+                      : 'SUBTITLE MODE'}
               </span>
               <strong>{briefingScripts[activeAct].headline}</strong>
               <div className="aether-teleprompter-actions">
+                {!audioEnabled && (
+                  <button
+                    type="button"
+                    data-aether-teleprompter-unmute="true"
+                    onClick={() => setAudioEnabled(true)}
+                  >
+                    음성 켜기
+                  </button>
+                )}
                 <button
                   type="button"
                   data-aether-voice-switch="true"
@@ -1365,7 +1397,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                         setWhatIf(prev => ({ ...prev, clearStopWork: e.target.checked }))
                       }
                     />
-                    <span>작업중지 가상 해제</span>
+                    <span>작업중지 가상 해제 (시뮬 전용)</span>
                   </label>
                 </div>
                 <div className="aether-sim-apply-bar">
@@ -1380,7 +1412,17 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     </button>
                   ) : (
                     <div className="aether-sim-confirm-row">
-                      <span>실제 데이터에 반영할까요?</span>
+                      <span>
+                        {[
+                          whatIf.approveAllPhotos && pendingPhotoCount > 0
+                            ? `사진 일괄승인 ${pendingPhotoCount}건`
+                            : null,
+                          (whatIf.windGustDeltaMs ?? 0) >= 6 ? '강풍 사전경보 1건' : null,
+                          whatIf.clearStopWork ? '작업중지 해제는 사고 포털 개별 증빙 필수(미반영)' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || '반영할 결재·경보 항목 없음'}
+                      </span>
                       <button
                         type="button"
                         data-aether-sim-apply-confirm="true"

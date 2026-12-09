@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { playExecutiveBriefingLine } from '../../utils/aetherBriefingVoice';
 import {
     NEXUS_VOICE_QUICK_CHIPS,
     buildNexusExternalAiBriefingPrompt,
@@ -103,6 +104,7 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
     } | null>(null);
 
     const recognitionRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
+    const speechCtrlRef = useRef<{ cancel: () => void } | null>(null);
     const continuousRef = useRef(continuousListen);
     continuousRef.current = continuousListen;
 
@@ -139,35 +141,30 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
     }, [access.canUseVoice, listening, speaking, onVoiceStateChange]);
 
     const stopSpeaking = useCallback(() => {
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-            try {
-                window.speechSynthesis.cancel();
-            } catch {
-                // Ignore synthesis cancel errors
-            }
-        }
+        speechCtrlRef.current?.cancel();
+        speechCtrlRef.current = null;
         setSpeaking(false);
     }, []);
 
     const speakMessage = useCallback(
         (text: string, force = false) => {
             if (!force && !ttsEnabled) return;
-            if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-            const trimmed = text.trim();
+            const trimmed = text.trim().slice(0, 400);
             if (!trimmed) return;
-            try {
-                window.speechSynthesis.cancel();
-                const utterance = new SpeechSynthesisUtterance(trimmed);
-                utterance.lang = 'ko-KR';
-                utterance.rate = 1.02;
-                utterance.onstart = () => setSpeaking(true);
-                utterance.onend = () => setSpeaking(false);
-                utterance.onerror = () => setSpeaking(false);
-                setSpeaking(true);
-                window.speechSynthesis.speak(utterance);
-            } catch {
-                setSpeaking(false);
-            }
+            speechCtrlRef.current?.cancel();
+            setSpeaking(true);
+            speechCtrlRef.current = playExecutiveBriefingLine({
+                text: trimmed,
+                voiceName: 'Charon',
+                audioEnabled: true,
+                durationFallbackMs: 3200,
+                onMode: () => {},
+                onVoiceEnergy: () => {},
+                onDone: () => {
+                    speechCtrlRef.current = null;
+                    setSpeaking(false);
+                },
+            });
         },
         [ttsEnabled],
     );
@@ -197,13 +194,8 @@ export const NexusVoiceOrbConsole: React.FC<NexusVoiceOrbConsoleProps> = ({
                 // Ignore abort errors
             }
             recognitionRef.current = null;
-            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                try {
-                    window.speechSynthesis.cancel();
-                } catch {
-                    // Ignore cleanup errors
-                }
-            }
+            speechCtrlRef.current?.cancel();
+            speechCtrlRef.current = null;
         };
     }, []);
 

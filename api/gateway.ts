@@ -2793,7 +2793,9 @@ async function handleBriefingTts(req: any, res: any) {
 }
 
 const NB3_ALLOWED_MODES = new Set(['depth', 'normal', 'tobe']);
-const nb3SpatialCache = new Map<string, { imageDataUrl: string; expiresAt: number }>();
+const NB3_SPATIAL_MODELS = ['gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-2.5-flash-image'] as const;
+const NB3_SVG_MODELS = ['gemini-2.5-flash', 'gemini-nano-banana-3'] as const;
+const nb3SpatialCache = new Map<string, { imageDataUrl: string; model: string; expiresAt: number }>();
 const nb3RateWindow = new Map<string, { count: number; resetAt: number }>();
 
 async function handleVisionNb3Spatial(req: any, res: any) {
@@ -2819,7 +2821,7 @@ async function handleVisionNb3Spatial(req: any, res: any) {
     if (cached && cached.expiresAt > now) {
         return res.status(200).json({
             ok: true,
-            model: 'gemini-nano-banana-3',
+            model: cached.model,
             mode,
             imageDataUrl: cached.imageDataUrl,
             aiSimulationOnly: mode === 'tobe',
@@ -2853,57 +2855,80 @@ async function handleVisionNb3Spatial(req: any, res: any) {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25_000);
+    const attemptedModels: string[] = [];
+    let sawQuotaError = false;
+    let lastStatus = 502;
     try {
-        const upstream = await fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent',
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': apiKey,
-                },
-                signal: controller.signal,
-                body: JSON.stringify({
-                    contents: [
-                        {
-                            role: 'user',
-                            parts: [
-                                { text: promptByMode },
-                                { inlineData: { mimeType, data: base64Data } },
-                            ],
-                        },
-                    ],
-                    generationConfig: {
-                        responseModalities: ['IMAGE'],
+        for (const modelName of NB3_SPATIAL_MODELS) {
+            attemptedModels.push(modelName);
+            const upstream = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-goog-api-key': apiKey,
                     },
-                }),
-            },
-        );
-        const json: any = await upstream.json().catch(() => null);
-        const inlineData = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData;
-        const outBase64 = typeof inlineData?.data === 'string' ? inlineData.data : '';
-        const outMime = typeof inlineData?.mimeType === 'string' ? inlineData.mimeType : 'image/png';
-        if (!upstream.ok || !outBase64) {
-            return res.status(upstream.status >= 400 ? upstream.status : 502).json({
+                    signal: controller.signal,
+                    body: JSON.stringify({
+                        contents: [
+                            {
+                                role: 'user',
+                                parts: [
+                                    { text: promptByMode },
+                                    { inlineData: { mimeType, data: base64Data } },
+                                ],
+                            },
+                        ],
+                        generationConfig: {
+                            responseModalities: ['IMAGE'],
+                        },
+                    }),
+                },
+            );
+            const json: any = await upstream.json().catch(() => null);
+            lastStatus = upstream.status || 502;
+            const upstreamErrStatus = String(json?.error?.status || '').toUpperCase();
+            if (upstream.status === 429 || upstreamErrStatus === 'RESOURCE_EXHAUSTED') {
+                sawQuotaError = true;
+                continue;
+            }
+            const inlineData = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData;
+            const outBase64 = typeof inlineData?.data === 'string' ? inlineData.data : '';
+            const outMime = typeof inlineData?.mimeType === 'string' ? inlineData.mimeType : 'image/png';
+            if (upstream.ok && outBase64) {
+                const resultDataUrl = `data:${outMime};base64,${outBase64}`;
+                if (nb3SpatialCache.size >= 16) {
+                    const oldest = nb3SpatialCache.keys().next().value;
+                    if (oldest) nb3SpatialCache.delete(oldest);
+                }
+                nb3SpatialCache.set(cacheKey, { imageDataUrl: resultDataUrl, model: modelName, expiresAt: now + 30 * 60_000 });
+                return res.status(200).json({
+                    ok: true,
+                    model: modelName,
+                    mode,
+                    imageDataUrl: resultDataUrl,
+                    aiSimulationOnly: mode === 'tobe',
+                    provenance: mode === 'tobe' ? 'nb3_ai_simulation_not_evidence' : 'nb3_spatial_visual_aid',
+                    cached: false,
+                });
+            }
+        }
+        if (sawQuotaError) {
+            return res.status(429).json({
                 ok: false,
-                code: 'NB3_UPSTREAM_FAILED',
-                message: 'Nano Banana 3 공간 이미지 생성에 실패했습니다.',
+                code: 'NB3_QUOTA_EXCEEDED',
+                fallbackRecommended: 'local_sobel_gpu',
+                attemptedModels,
+                message: 'Nano Banana 3 서버 할당량이 소진되어 로컬 GPU 3D 엔진으로 전환합니다.',
             });
         }
-        const resultDataUrl = `data:${outMime};base64,${outBase64}`;
-        if (nb3SpatialCache.size >= 16) {
-            const oldest = nb3SpatialCache.keys().next().value;
-            if (oldest) nb3SpatialCache.delete(oldest);
-        }
-        nb3SpatialCache.set(cacheKey, { imageDataUrl: resultDataUrl, expiresAt: now + 30 * 60_000 });
-        return res.status(200).json({
-            ok: true,
-            model: 'gemini-nano-banana-3',
-            mode,
-            imageDataUrl: resultDataUrl,
-            aiSimulationOnly: mode === 'tobe',
-            provenance: mode === 'tobe' ? 'nb3_ai_simulation_not_evidence' : 'nb3_spatial_visual_aid',
-            cached: false,
+        return res.status(lastStatus >= 400 ? lastStatus : 502).json({
+            ok: false,
+            code: 'NB3_UPSTREAM_FAILED',
+            fallbackRecommended: 'local_sobel_gpu',
+            attemptedModels,
+            message: 'Nano Banana 3 공간 이미지 생성에 실패하여 로컬 GPU 엔진을 사용합니다.',
         });
     } catch {
         return res.status(504).json({ ok: false, code: 'NB3_TIMEOUT', message: 'Nano Banana 3 응답 시간이 초과되었습니다.' });
@@ -2928,26 +2953,31 @@ async function handleEducationNb3Svg(req: any, res: any) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);
     try {
-        const prompt = `Output ONLY valid layered <svg viewBox="0 0 800 500"> with isometric dark aerospace styling illustrating construction safety for "${topic}". Use editable <text data-i18n-key="title"> and <text data-i18n-key="point1..4"> nodes for: ${checkpoints.join(' / ')}. Never include script tags.`;
-        const upstream = await fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent',
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-                signal: controller.signal,
-                body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
-            },
-        );
-        const json: any = await upstream.json().catch(() => null);
-        const rawText = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '');
-        const svgMatch = rawText.match(/<svg[\s\S]*<\/svg>/i);
-        if (!upstream.ok || !svgMatch) {
-            return res.status(502).json({ ok: false, code: 'NB3_SVG_FAILED', message: '레이어드 SVG 도해 생성에 실패했습니다.' });
+        const prompt = `Output ONLY valid layered <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"> markup (no markdown fences, no explanation) with isometric dark aerospace styling (#06101e background, cyan #38d9f5 and amber #f4c16d strokes) illustrating construction safety for "${topic}". Include editable <text data-i18n-key="title">${topic}</text> and <text data-i18n-key="point1">..point4</text> nodes for: ${checkpoints.join(' / ') || '안전대 체결 / 작업반경 통제'}. Never include script tags.`;
+        for (const modelName of NB3_SVG_MODELS) {
+            const upstream = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                    signal: controller.signal,
+                    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
+                },
+            );
+            const json: any = await upstream.json().catch(() => null);
+            const rawText = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+                .replace(/```(?:svg|xml)?/gi, '')
+                .replace(/```/g, '');
+            const svgMatch = rawText.match(/<svg[\s\S]*<\/svg>/i);
+            if (upstream.ok && svgMatch) {
+                const safeSvg = svgMatch[0]
+                    .replace(/<script[\s\S]*?<\/script>/gi, '')
+                    .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
+                    .replace(/href\s*=\s*(['"])\s*javascript:[^'"]*\1/gi, 'href="#"');
+                return res.status(200).json({ ok: true, model: modelName, svgMarkup: safeSvg });
+            }
         }
-        const safeSvg = svgMatch[0]
-            .replace(/<script[\s\S]*?<\/script>/gi, '')
-            .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '');
-        return res.status(200).json({ ok: true, model: 'gemini-nano-banana-3', svgMarkup: safeSvg });
+        return res.status(502).json({ ok: false, code: 'NB3_SVG_FAILED', message: '레이어드 SVG 도해 생성에 실패했습니다.' });
     } catch {
         return res.status(504).json({ ok: false, code: 'NB3_SVG_TIMEOUT', message: 'SVG 생성 시간이 초과되었습니다.' });
     } finally {
