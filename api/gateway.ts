@@ -2794,7 +2794,7 @@ async function handleBriefingTts(req: any, res: any) {
 
 const NB3_ALLOWED_MODES = new Set(['depth', 'normal', 'tobe']);
 const NB3_SPATIAL_MODELS = ['gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-2.5-flash-image'] as const;
-const NB3_SVG_MODELS = ['gemini-2.5-flash', 'gemini-nano-banana-3'] as const;
+const NB3_SVG_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-nano-banana-3'] as const;
 const nb3SpatialCache = new Map<string, { imageDataUrl: string; model: string; expiresAt: number }>();
 const nb3RateWindow = new Map<string, { count: number; resetAt: number }>();
 
@@ -2937,6 +2937,23 @@ async function handleVisionNb3Spatial(req: any, res: any) {
     }
 }
 
+function buildDeterministicAerospaceSvg(topic: string, checkpoints: string[]): string {
+    const esc = (v: string) =>
+        String(v || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    const items = checkpoints.length > 0 ? checkpoints.slice(0, 4) : ['안전대 상부 체결 확인', '아웃트리거·지반 보강 확인', '신호수 배치 및 작업반경 통제', '위험요인 제거 후 작업 개시'];
+    const rows = items
+        .map((pt, i) => {
+            const y = 165 + i * 74;
+            return `<g data-layer="checkpoint-${i + 1}"><rect x="48" y="${y}" width="704" height="54" rx="6" fill="#0b182c" stroke="#38d9f5" stroke-opacity="0.45"/><circle cx="78" cy="${y + 27}" r="14" fill="#0e3a5c" stroke="#f4c16d"/><text x="78" y="${y + 32}" text-anchor="middle" fill="#f4c16d" font-size="14" font-weight="800">0${i + 1}</text><text data-i18n-key="point${i + 1}" x="108" y="${y + 32}" fill="#f1f5f9" font-size="16" font-weight="700">${esc(pt)}</text></g>`;
+        })
+        .join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#06101e"/><rect x="18" y="18" width="764" height="464" rx="8" fill="none" stroke="#38d9f5" stroke-opacity="0.4"/><text x="48" y="64" fill="#38d9f5" font-size="12" font-weight="800" letter-spacing="2">PSI AETHER // TBM LAYERED DIAGRAM</text><text data-i18n-key="title" x="48" y="106" fill="#f4c16d" font-size="24" font-weight="800">${esc(topic)}</text><line x1="48" y1="128" x2="752" y2="128" stroke="#f4c16d" stroke-opacity="0.35"/>${rows}</svg>`;
+}
+
 async function handleEducationNb3Svg(req: any, res: any) {
     res.setHeader('Cache-Control', 'private, no-store');
     const topic = String(req?.body?.topic || '').trim().slice(0, 120);
@@ -2948,13 +2965,21 @@ async function handleEducationNb3Svg(req: any, res: any) {
         : [];
     const apiKey = resolveFreeGeminiApiKey() || String(process.env.GEMINI_API_KEY || '').trim();
     if (!apiKey) {
-        return res.status(503).json({ ok: false, code: 'NB3_KEY_MISSING', message: '서버 Gemini API 키가 설정되지 않았습니다.' });
+        return res.status(200).json({
+            ok: true,
+            model: 'local_aerospace_svg',
+            fallback: true,
+            attemptedModels: [],
+            svgMarkup: buildDeterministicAerospaceSvg(topic, checkpoints),
+        });
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);
+    const attemptedModels: string[] = [];
     try {
         const prompt = `Output ONLY valid layered <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"> markup (no markdown fences, no explanation) with isometric dark aerospace styling (#06101e background, cyan #38d9f5 and amber #f4c16d strokes) illustrating construction safety for "${topic}". Include editable <text data-i18n-key="title">${topic}</text> and <text data-i18n-key="point1">..point4</text> nodes for: ${checkpoints.join(' / ') || '안전대 체결 / 작업반경 통제'}. Never include script tags.`;
         for (const modelName of NB3_SVG_MODELS) {
+            attemptedModels.push(modelName);
             const upstream = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
                 {
@@ -2965,7 +2990,9 @@ async function handleEducationNb3Svg(req: any, res: any) {
                 },
             );
             const json: any = await upstream.json().catch(() => null);
-            const rawText = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+            const rawText = ((json?.candidates?.[0]?.content?.parts || []) as any[])
+                .map((p: any) => String(p?.text || ''))
+                .join('\n')
                 .replace(/```(?:svg|xml)?/gi, '')
                 .replace(/```/g, '');
             const svgMatch = rawText.match(/<svg[\s\S]*<\/svg>/i);
@@ -2974,12 +3001,24 @@ async function handleEducationNb3Svg(req: any, res: any) {
                     .replace(/<script[\s\S]*?<\/script>/gi, '')
                     .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '')
                     .replace(/href\s*=\s*(['"])\s*javascript:[^'"]*\1/gi, 'href="#"');
-                return res.status(200).json({ ok: true, model: modelName, svgMarkup: safeSvg });
+                return res.status(200).json({ ok: true, model: modelName, fallback: false, attemptedModels, svgMarkup: safeSvg });
             }
         }
-        return res.status(502).json({ ok: false, code: 'NB3_SVG_FAILED', message: '레이어드 SVG 도해 생성에 실패했습니다.' });
+        return res.status(200).json({
+            ok: true,
+            model: 'local_aerospace_svg',
+            fallback: true,
+            attemptedModels,
+            svgMarkup: buildDeterministicAerospaceSvg(topic, checkpoints),
+        });
     } catch {
-        return res.status(504).json({ ok: false, code: 'NB3_SVG_TIMEOUT', message: 'SVG 생성 시간이 초과되었습니다.' });
+        return res.status(200).json({
+            ok: true,
+            model: 'local_aerospace_svg',
+            fallback: true,
+            attemptedModels,
+            svgMarkup: buildDeterministicAerospaceSvg(topic, checkpoints),
+        });
     } finally {
         clearTimeout(timer);
     }

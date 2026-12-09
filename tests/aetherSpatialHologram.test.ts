@@ -54,7 +54,9 @@ describe('V10 Nano Banana 3 Spatial Hologram & Layered SVG Engine', () => {
     expect(gatewaySrc).toContain("'education.nb3-svg'");
     expect(gatewaySrc).toContain('gemini-nano-banana-3');
     expect(gatewaySrc).toContain('gemini-nano-banana-2.1');
+    expect(gatewaySrc).toContain('gemini-3.5-flash-lite');
     expect(gatewaySrc).toContain('gemini-2.5-flash');
+    expect(gatewaySrc).toContain('local_aerospace_svg');
     expect(gatewaySrc).toContain('NB3_QUOTA_EXCEEDED');
     expect(gatewaySrc).toContain('local_sobel_gpu');
     expect(gatewaySrc).toContain('nb3_ai_simulation_not_evidence');
