@@ -53,6 +53,8 @@ type GatewayAction =
     | 'ocr.upsert-best-practice'
     | 'worker.authenticate'
     | 'briefing.tts'
+    | 'vision.nb3-spatial'
+    | 'education.nb3-svg'
     | 'harness.analyze'
     | 'harness.approve'
     | 'harness.persistence-health'
@@ -2790,6 +2792,169 @@ async function handleBriefingTts(req: any, res: any) {
     }
 }
 
+const NB3_ALLOWED_MODES = new Set(['depth', 'normal', 'tobe']);
+const nb3SpatialCache = new Map<string, { imageDataUrl: string; expiresAt: number }>();
+const nb3RateWindow = new Map<string, { count: number; resetAt: number }>();
+
+async function handleVisionNb3Spatial(req: any, res: any) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const mode = String(req?.body?.mode || 'depth').trim();
+    if (!NB3_ALLOWED_MODES.has(mode)) {
+        return res.status(400).json({ ok: false, code: 'INVALID_NB3_MODE', message: '유효하지 않은 Nano Banana 3 공간 분석 모드입니다.' });
+    }
+    const imageDataUrl = String(req?.body?.imageDataUrl || '').trim();
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match || match[2].length > 4_200_000) {
+        return res.status(400).json({ ok: false, code: 'INVALID_NB3_IMAGE', message: '유효한 3MB 이하 이미지 Data URL이 필요합니다.' });
+    }
+    const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+    const base64Data = match[2];
+    const promptHint = String(req?.body?.promptHint || '').trim().slice(0, 180);
+
+    const now = Date.now();
+    const cacheKey = createHash('sha256')
+        .update(`${mode}\u0000${promptHint}\u0000${base64Data.slice(0, 256)}\u0000${base64Data.length}`)
+        .digest('hex');
+    const cached = nb3SpatialCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+        return res.status(200).json({
+            ok: true,
+            model: 'gemini-nano-banana-3',
+            mode,
+            imageDataUrl: cached.imageDataUrl,
+            aiSimulationOnly: mode === 'tobe',
+            provenance: mode === 'tobe' ? 'nb3_ai_simulation_not_evidence' : 'nb3_spatial_visual_aid',
+            cached: true,
+        });
+    }
+
+    const fp = resolveRequestFingerprint(req);
+    const rate = nb3RateWindow.get(fp);
+    if (!rate || rate.resetAt <= now) {
+        nb3RateWindow.set(fp, { count: 1, resetAt: now + 60_000 });
+    } else if (rate.count >= 12) {
+        res.setHeader('Retry-After', '30');
+        return res.status(429).json({ ok: false, code: 'NB3_RATE_LIMITED', message: '공간 홀로그램 분석 요청이 많습니다. 잠시 후 다시 시도하세요.' });
+    } else {
+        rate.count += 1;
+    }
+
+    const apiKey = resolveFreeGeminiApiKey() || String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+        return res.status(503).json({ ok: false, code: 'NB3_KEY_MISSING', message: '서버 Gemini API 키가 설정되지 않았습니다.' });
+    }
+
+    const promptByMode =
+        mode === 'depth'
+            ? `Generate a pixel-aligned monocular metric grayscale depth map of this construction equipment scene (white=closest foreground, black=distant background). Context: ${promptHint}`
+            : mode === 'normal'
+                ? `Generate a pixel-aligned tangent-space RGB 3D surface normal map of this construction safety scene for WebGL relighting. Context: ${promptHint}`
+                : `Precision mask edit only the unsafe zone while preserving the surrounding building, workers, and camera angle 100%: show compliant Korean construction safety measures (guardrails, outrigger pads, safety net) installed as an illustrative To-Be guide. Context: ${promptHint}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
+    try {
+        const upstream = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent',
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': apiKey,
+                },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    contents: [
+                        {
+                            role: 'user',
+                            parts: [
+                                { text: promptByMode },
+                                { inlineData: { mimeType, data: base64Data } },
+                            ],
+                        },
+                    ],
+                    generationConfig: {
+                        responseModalities: ['IMAGE'],
+                    },
+                }),
+            },
+        );
+        const json: any = await upstream.json().catch(() => null);
+        const inlineData = json?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data)?.inlineData;
+        const outBase64 = typeof inlineData?.data === 'string' ? inlineData.data : '';
+        const outMime = typeof inlineData?.mimeType === 'string' ? inlineData.mimeType : 'image/png';
+        if (!upstream.ok || !outBase64) {
+            return res.status(upstream.status >= 400 ? upstream.status : 502).json({
+                ok: false,
+                code: 'NB3_UPSTREAM_FAILED',
+                message: 'Nano Banana 3 공간 이미지 생성에 실패했습니다.',
+            });
+        }
+        const resultDataUrl = `data:${outMime};base64,${outBase64}`;
+        if (nb3SpatialCache.size >= 16) {
+            const oldest = nb3SpatialCache.keys().next().value;
+            if (oldest) nb3SpatialCache.delete(oldest);
+        }
+        nb3SpatialCache.set(cacheKey, { imageDataUrl: resultDataUrl, expiresAt: now + 30 * 60_000 });
+        return res.status(200).json({
+            ok: true,
+            model: 'gemini-nano-banana-3',
+            mode,
+            imageDataUrl: resultDataUrl,
+            aiSimulationOnly: mode === 'tobe',
+            provenance: mode === 'tobe' ? 'nb3_ai_simulation_not_evidence' : 'nb3_spatial_visual_aid',
+            cached: false,
+        });
+    } catch {
+        return res.status(504).json({ ok: false, code: 'NB3_TIMEOUT', message: 'Nano Banana 3 응답 시간이 초과되었습니다.' });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function handleEducationNb3Svg(req: any, res: any) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const topic = String(req?.body?.topic || '').trim().slice(0, 120);
+    if (!topic) {
+        return res.status(400).json({ ok: false, code: 'INVALID_TOPIC', message: '교육 도해 주제(topic)가 필요합니다.' });
+    }
+    const checkpoints = Array.isArray(req?.body?.checkpoints)
+        ? req.body.checkpoints.map((x: unknown) => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, 4)
+        : [];
+    const apiKey = resolveFreeGeminiApiKey() || String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+        return res.status(503).json({ ok: false, code: 'NB3_KEY_MISSING', message: '서버 Gemini API 키가 설정되지 않았습니다.' });
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    try {
+        const prompt = `Output ONLY valid layered <svg viewBox="0 0 800 500"> with isometric dark aerospace styling illustrating construction safety for "${topic}". Use editable <text data-i18n-key="title"> and <text data-i18n-key="point1..4"> nodes for: ${checkpoints.join(' / ')}. Never include script tags.`;
+        const upstream = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent',
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                signal: controller.signal,
+                body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
+            },
+        );
+        const json: any = await upstream.json().catch(() => null);
+        const rawText = String(json?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+        const svgMatch = rawText.match(/<svg[\s\S]*<\/svg>/i);
+        if (!upstream.ok || !svgMatch) {
+            return res.status(502).json({ ok: false, code: 'NB3_SVG_FAILED', message: '레이어드 SVG 도해 생성에 실패했습니다.' });
+        }
+        const safeSvg = svgMatch[0]
+            .replace(/<script[\s\S]*?<\/script>/gi, '')
+            .replace(/\son[a-z]+\s*=\s*(['"]).*?\1/gi, '');
+        return res.status(200).json({ ok: true, model: 'gemini-nano-banana-3', svgMarkup: safeSvg });
+    } catch {
+        return res.status(504).json({ ok: false, code: 'NB3_SVG_TIMEOUT', message: 'SVG 생성 시간이 초과되었습니다.' });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function handleOcrUpsertBestPractice(req: any, res: any) {
     // Retired compatibility endpoint: old tabs may still submit complete OCR
     // text. Discard it before authentication/logging; never embed or persist it.
@@ -2873,6 +3038,10 @@ export default async function handler(req: any, res: any) {
                 return await handleWorkerAuthenticate(req, res);
             case 'briefing.tts':
                 return await handleBriefingTts(req, res);
+            case 'vision.nb3-spatial':
+                return await handleVisionNb3Spatial(req, res);
+            case 'education.nb3-svg':
+                return await handleEducationNb3Svg(req, res);
             case 'harness.analyze':
                 return await handleHarnessAnalyze(req, res);
             case 'harness.approve':

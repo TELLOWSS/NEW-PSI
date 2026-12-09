@@ -216,4 +216,15 @@ describe('Pure Orb Sanctuary & Dynamic WebGL Core Contracts', () => {
     expect(sanctuarySrc).toContain('data-aether-sim-apply="true"');
     expect(sanctuarySrc).toContain('data-aether-3d-anchor="true"');
   });
+
+  it('integrates V10 Nano Banana 3 Spatial Photo Hologram Viewer into Pure Orb Photo Portal', () => {
+    const viewerSrc = readSource('components/nexus/NexusSpatialPhotoViewer.tsx');
+    expect(viewerSrc).toContain('data-spatial-viewer="true"');
+    expect(viewerSrc).toContain('data-spatial-mode-btn=');
+    expect(viewerSrc).toContain('data-nb3-tobe-slider="true"');
+    expect(viewerSrc).toContain('AI 개선 예시');
+
+    const sanctuarySrc = readSource('components/nexus/NexusPureOrbSanctuary.tsx');
+    expect(sanctuarySrc).toContain('NexusSpatialPhotoViewer');
+  });
 });

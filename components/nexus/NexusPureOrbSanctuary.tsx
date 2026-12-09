@@ -88,6 +88,7 @@ import {
   type AetherPointerNdc,
   type AetherSatelliteNode,
 } from './NexusAetherWebGLCore';
+import { NexusSpatialPhotoViewer } from './NexusSpatialPhotoViewer';
 import { NexusVoiceOrbConsole } from './NexusVoiceOrbConsole';
 
 export type SanctuaryPortalId = 'photo' | 'weather' | 'sites' | 'accident' | 'voice' | null;
@@ -1974,9 +1975,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
                   <div className="nexus-sanctuary-photo-card aether-photo-active">
                     <div className="aether-photo-frame">
-                      <img
-                        src={currentPhoto.photoDataUrl}
-                        alt={`${currentPhoto.siteName} ${currentPhoto.equipmentLabel} 점검 사진`}
+                      <NexusSpatialPhotoViewer
+                        photoDataUrl={currentPhoto.photoDataUrl}
+                        siteName={currentPhoto.siteName}
+                        equipmentLabel={currentPhoto.equipmentLabel}
+                        structuralNodeIndex={currentPhoto.structuralNodeIndex}
+                        inspectionSummary={currentPhoto.inspectionPointSummary}
+                        reducedMotion={reducedMotion}
+                        isMobile={isMobile}
                       />
                       <span className="aether-scanline" aria-hidden="true" />
                     </div>

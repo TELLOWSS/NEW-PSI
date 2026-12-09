@@ -1599,6 +1599,123 @@
   transition: opacity 0.6s ease;
 }
 
+/* V10 Nano Banana 3 Spatial Hologram Photo Viewer */
+.aether-sanctuary .aether-spatial-viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 5px;
+}
+
+.aether-sanctuary .aether-spatial-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.aether-sanctuary .aether-spatial-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.aether-sanctuary .aether-spatial-tabs button,
+.aether-sanctuary .aether-nb3-scan-btn {
+  padding: 2px 7px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  background: rgba(8, 17, 32, 0.92);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aether-sanctuary .aether-spatial-tabs button.is-active {
+  background: #0b4f73;
+  border-color: var(--nb3-accent, #38d9f5);
+  color: #ffffff;
+}
+
+.aether-sanctuary .aether-nb3-scan-btn {
+  border-color: rgba(244, 193, 109, 0.45);
+  color: #fde68a;
+}
+
+.aether-sanctuary .aether-spatial-stage {
+  position: relative;
+  width: 100%;
+  height: 196px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #040914;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aether-sanctuary .aether-spatial-stage img,
+.aether-sanctuary .aether-spatial-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.aether-sanctuary .aether-spatial-note {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: rgba(3, 8, 16, 0.88);
+  border: 1px solid rgba(56, 217, 245, 0.4);
+  color: #e0f2fe;
+  font-size: 9.5px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.aether-sanctuary .aether-tobe-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.aether-sanctuary .aether-tobe-overlay {
+  position: absolute;
+  inset: 0;
+  border-left: 2px solid #34d399;
+}
+
+.aether-sanctuary .aether-tobe-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(153, 27, 27, 0.92);
+  border: 1px solid rgba(254, 205, 211, 0.55);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.aether-sanctuary .aether-tobe-slider {
+  position: absolute;
+  bottom: 6px;
+  left: 10px;
+  right: 10px;
+  width: calc(100% - 20px);
+  accent-color: #34d399;
+  cursor: ew-resize;
+}
+
 /* ==========================================================================
    MOBILE (< 780px) — 「Thumb-First Holographic Cockpit」
    Top 36px · Upper Crown Orb 28% · Lower Hologram 54% · Bottom 54px Single Dock
@@ -1889,6 +2006,10 @@
 
   .aether-sanctuary .aether-photo-frame img {
     max-height: 112px;
+  }
+
+  .aether-sanctuary .aether-spatial-stage {
+    height: 112px;
   }
 
   .aether-sanctuary .aether-meteo-bar-list {
