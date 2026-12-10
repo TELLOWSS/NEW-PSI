@@ -292,7 +292,7 @@ export const submitEquipmentPhotoReport = (
     );
 
   const created: NexusEquipmentPhotoSubmission = {
-    submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${Date.now().toString(36).toUpperCase()}`,
+    submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`}`,
     createdAt: nowIso,
     updatedAt: nowIso,
     siteId,
