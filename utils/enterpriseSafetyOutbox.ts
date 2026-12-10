@@ -1,6 +1,6 @@
 // Separate safety-data outbox. One unresolved request per authenticated scope.
 // No plaintext fallback, automatic eviction, or cross-account replay.
-export type SafetyOutboxScope={userId:string;kind:'safety-work'|'risk-action'|'worker-participation'|'worker-quiz'|'quiz-admin';tenantId?:string;siteId?:string;releaseId?:string;workerId?:string;role:'field'|'hq'|'worker'};
+export type SafetyOutboxScope={userId:string;kind:'safety-work'|'risk-action'|'worker-participation'|'worker-quiz'|'quiz-admin'|'quiz-draft';tenantId?:string;siteId?:string;releaseId?:string;workerId?:string;role:'field'|'hq'|'worker'};
 export type SafetyEnvelope={scopeKey:string;version:1;slotId:string;salt:Uint8Array<ArrayBuffer>;iv:Uint8Array<ArrayBuffer>;ciphertext:ArrayBuffer};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const encoder=new TextEncoder(),dbName='psi-safety-work-outbox-v1',storeName='pending';
@@ -9,9 +9,9 @@ const keyHex=/^[0-9a-f]{64}$/;
 const validId=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);
 const err=()=>new Error('기기 보관 내용을 확인할 수 없습니다. 기존 암호화 기록은 삭제하지 않습니다.');
 export async function safetyScopeKey(s:SafetyOutboxScope){
- if(!validId(s.userId)||!['safety-work','risk-action','worker-participation','worker-quiz','quiz-admin'].includes(s.kind))throw err();
- if((s.kind==='worker-participation'||s.kind==='worker-quiz')?(s.role!=='worker'||!validId(s.releaseId)||!validId(s.workerId)||!!s.tenantId||!!s.siteId):(!['field','hq'].includes(s.role)||!validId(s.tenantId)||!validId(s.siteId)||!!s.workerId||((s.kind==='risk-action'||s.kind==='quiz-admin')?!validId(s.releaseId):!!s.releaseId)))throw err();
- if(s.kind==='quiz-admin'&&s.role!=='hq')throw err();
+ if(!validId(s.userId)||!['safety-work','risk-action','worker-participation','worker-quiz','quiz-admin','quiz-draft'].includes(s.kind))throw err();
+ if((s.kind==='worker-participation'||s.kind==='worker-quiz')?(s.role!=='worker'||!validId(s.releaseId)||!validId(s.workerId)||!!s.tenantId||!!s.siteId):(!['field','hq'].includes(s.role)||!validId(s.tenantId)||!validId(s.siteId)||!!s.workerId||((s.kind==='risk-action'||s.kind==='quiz-admin'||s.kind==='quiz-draft')?!validId(s.releaseId):!!s.releaseId)))throw err();
+ if((s.kind==='quiz-admin'||s.kind==='quiz-draft')&&s.role!=='hq')throw err();
  const fields=['psi-safety-work-outbox-v1',s.kind,s.userId,s.role,s.tenantId||'',s.siteId||'',s.releaseId||'',s.workerId||''].map(v=>v.toLowerCase());
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(fields))))).map(x=>x.toString(16).padStart(2,'0')).join('');
 }
