@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 type Site={tenant_id:string;site_id:string;tenant_name:string;site_name:string;work_role:'hq'|'executive';submitted:number;returned:number;reviewed:number;unread:number};
 type Notice={tenant_id:string;site_id:string;check_id:string;request_id:string;revision:number;received_at:string};
-type Snapshot={asOf:string;sites:Site[];notices:Notice[];unreadTotal:number};
+type Snapshot={asOf:string;sites:Site[];notices:Notice[];unreadTotal:number;restrictedSites?:number};
 const scope=(row:{tenant_id:string;site_id:string})=>row.tenant_id+':'+row.site_id;
 const date=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpenSite}:{key?:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void;onOpenSite:(key:string)=>void}){
@@ -56,6 +56,7 @@ export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpen
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {!fresh&&snapshot&&<p className="text-sm text-amber-800">조회 시각 경과 · 현재 수치로 표시하지 않습니다. 다시 조회하세요.</p>}
   {fresh&&<>
+   {!!snapshot!.restrictedSites&&<p role="alert" className="rounded border p-3 text-sm text-amber-800">배정 현장 중 {snapshot!.restrictedSites}개는 일시적으로 통합관제 접근이 제한되었습니다. 아래 집계는 조회 가능한 현장만 포함하며 전체 현황이 아닙니다. 현장별 증빙 업무함은 별도로 이용하세요.</p>}
    <label className="block text-sm">기업 범위<select value={filter} onChange={e=>setFilter(e.target.value)} className="block min-h-11 w-full rounded border p-2"><option value="">배정된 모든 기업</option>{companies.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
    <div className="grid grid-cols-2 gap-2 text-sm">
     {([['본사 검토 대기',total.submitted],['보완 요청',total.returned],['검토 완료',total.reviewed],...(sites.some(s=>s.work_role==='hq')?[['개인 미확인 알림',total.unread]]:[])] as [string,number][]).map(([label,n])=><div key={label} className="rounded border p-3"><p className="text-xs text-slate-600">{label}</p><b className="text-xl tabular-nums">{n}</b></div>)}
