@@ -1,6 +1,6 @@
 import '../styles.css';
 import { PsiBrandMark } from '../components/shared/BrandPhilosophyLogo';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/tenantWorkspaceRequest';
 import type { WorkerEducation } from '../types/tenantEducation';
@@ -16,6 +16,8 @@ export default function WorkerTenantEducation() {
   return release.length===1&&worker.length===1&&uuid.test(release[0])&&uuid.test(worker[0])?{releaseId:release[0],workerId:worker[0]}:null;
  });
  const client=useRef<SupabaseClient|null>(null),generation=useRef(0),abort=useRef<AbortController|null>(null),pending=useRef(false);
+ const participationGuard=useRef<(()=>boolean)|null>(null);
+ const registerParticipationGuard=useCallback((guard:()=>boolean)=>{participationGuard.current=guard;return()=>{if(participationGuard.current===guard)participationGuard.current=null;};},[]);
  const [ready,setReady]=useState(false),[signedIn,setSignedIn]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[education,setEducation]=useState<WorkerEducation|null>(null);
  useEffect(()=>{
@@ -35,9 +37,9 @@ export default function WorkerTenantEducation() {
   client.current=instance;setReady(true);
   return()=>{generation.current++;abort.current?.abort();instance.auth.stopAutoRefresh();client.current=null;};
  },[link]);
- async function signOut(){generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
+ async function signOut(){if(participationGuard.current&&!participationGuard.current())return;generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
  async function load(signIn=false){
-  if(!link||!client.current||pending.current)return;
+  if(!link||!client.current||pending.current||(!signIn&&participationGuard.current&&!participationGuard.current()))return;
   pending.current=true;const ticket=++generation.current,controller=new AbortController();abort.current=controller;
   setBusy(true);setError('');setEducation(null);const instance=client.current;
   try{
@@ -60,7 +62,7 @@ export default function WorkerTenantEducation() {
     <button disabled={busy||!ready} className="min-h-12 w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy?ui.busy:ui.login}</button>
    </form>:<div className="mt-4 flex flex-wrap gap-3"><button disabled={busy} onClick={()=>void load()} className="min-h-12 rounded-lg border px-4 py-3 font-semibold">{ui.reload}</button><button onClick={()=>void signOut()} className="min-h-12 rounded-lg border px-4 py-3">{ui.logout}</button></div>}
    {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p></article>}
-   {education&&link&&<WorkerParticipationPanel key={link.releaseId+':'+link.workerId} link={link} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.access_token||null;},()=>generation.current,undefined,options)}/>}
+   {education&&link&&<WorkerParticipationPanel key={link.releaseId+':'+link.workerId} link={link} registerExitGuard={registerParticipationGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.access_token||null;},()=>generation.current,undefined,options)}/>}
    {error&&<div role="alert" className="mt-4 leading-7 text-red-700">{language==='ko'?error:<>{ui.error}<details className="text-sm" lang="ko"><summary className="cursor-pointer">관리자 확인 · 한국어 상세</summary>{error}</details></>}</div>}
   </>}
  </div></main>;
