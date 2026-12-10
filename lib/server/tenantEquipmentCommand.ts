@@ -19,7 +19,7 @@ export default async function tenantEquipmentCommand(req:any,res:any){
   if(req.method==='GET'){
    const {data,error}=await c.client.rpc('psi_enterprise_equipment_command_snapshot',{});
    if(error)fail(error);
-   if(!data||!date(data.asOf)||!count(data.unreadTotal)||!Array.isArray(data.sites)||data.sites.length>200||!Array.isArray(data.notices)||data.notices.length>50)return unavailable();
+   if(!data||!date(data.asOf)||!count(data.unreadTotal)||(data.restrictedSites!==undefined&&!count(data.restrictedSites))||!Array.isArray(data.sites)||data.sites.length>200||!Array.isArray(data.notices)||data.notices.length>50)return unavailable();
    const sites=data.sites.map((s:any)=>{
     if(!s||!validId(s.tenant_id)||!validId(s.site_id)||!['hq','executive'].includes(s.work_role)||typeof s.tenant_name!=='string'||typeof s.site_name!=='string'||!['submitted','returned','reviewed','unread'].every(k=>count(s[k]))||(s.work_role==='executive'&&s.unread!==0))return unavailable();
     return {tenant_id:s.tenant_id,site_id:s.site_id,tenant_name:s.tenant_name,site_name:s.site_name,work_role:s.work_role,submitted:s.submitted,returned:s.returned,reviewed:s.reviewed,unread:s.unread};
@@ -31,7 +31,7 @@ export default async function tenantEquipmentCommand(req:any,res:any){
     return {tenant_id:n.tenant_id,site_id:n.site_id,check_id:n.check_id,request_id:n.request_id,revision:n.revision,received_at:n.received_at};
    });
    if(new Set(notices.map((n:any)=>n.tenant_id+':'+n.site_id+':'+n.request_id)).size!==notices.length)return unavailable();
-   return res.status(200).json({ok:true,result:{asOf:data.asOf,sites,notices,unreadTotal:data.unreadTotal}});
+   return res.status(200).json({ok:true,result:{asOf:data.asOf,sites,notices,unreadTotal:data.unreadTotal,...(data.restrictedSites!==undefined?{restrictedSites:data.restrictedSites}:{})}});
   }
   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
   if(!raw||Buffer.byteLength(raw)>2048)return invalid();
