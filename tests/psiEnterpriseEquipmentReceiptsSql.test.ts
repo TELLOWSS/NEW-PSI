@@ -437,7 +437,9 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.tables).toHaveLength(13);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(2);expect(inv.tables).toHaveLength(18);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_responses').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
   expect((await snapshot()).tables).toEqual(inv.tables);
