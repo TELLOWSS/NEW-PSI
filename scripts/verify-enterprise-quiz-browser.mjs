@@ -15,7 +15,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -46,8 +46,9 @@ try{
    if(!post)return ok({siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',canDecide:!own,rows:qualification?[{...qualification,own_submission:own}]:[]});
    if(b.action==='submit'){
     assert.ok(own);assert.equal(b.evidenceReference,'SYNTH-QUAL-A');assert.equal(b.dimension,'hazard-awareness');
-    qualification={id:b.id,reviewer_id:id(8),dimension:b.dimension,evidence_ref:b.evidenceReference,evidence_type:b.evidenceType,expires_at:b.expiresAt,created_at:stamp,state:'pending'};
-    return ok({id:b.id,state:'submitted'});
+    qualificationAttempts++;
+    if(!qualificationBody){qualificationBody=structuredClone(b);qualification={id:b.id,reviewer_id:id(8),dimension:b.dimension,evidence_ref:b.evidenceReference,evidence_type:b.evidenceType,expires_at:b.expiresAt,created_at:stamp,state:'pending'};return fail(503,'SYNTH_QUAL_ACK_LOST');}
+    assert.deepEqual(b,qualificationBody);return ok({id:b.id,state:'submitted'});
    }
    assert.equal(own,false);assert.equal(b.id,qualification.id);
    assert.equal(b.reasonCode,b.action==='approve'?'evidence_verified':'qualification_withdrawn');
@@ -205,7 +206,11 @@ try{
  await qualOpen('qualification-self');
  await page.getByLabel('검수 자격 증빙 참조',{exact:true}).fill('SYNTH-QUAL-A');
  await page.getByLabel('검수 자격 종료일',{exact:true}).fill(new Date(Date.now()+30*86400000).toISOString().slice(0,10));
- await qualPass();await button('본인 검수 자격 등록 요청').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();
+ await qualPass();await button('본인 검수 자격 등록 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(qualificationAttempts,1);
+ await qualOpen('qualification-approver');await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();
+ await qualOpen('qualification-self');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();
+ await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('보관된 동일 요청 전송 / Retry saved request').click();
+ await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualificationAttempts,2);
  await button('검수자 자격 목록 조회').click();await page.getByText('위험인지도 · 검수 대기 · 본인',{exact:true}).waitFor();assert.equal(await button('자격 승인').count(),0);
  await qualOpen('qualification-approver');await button('검수자 자격 목록 조회').click();await button('자격 승인').waitFor();
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'qualification overflow '+width);}
