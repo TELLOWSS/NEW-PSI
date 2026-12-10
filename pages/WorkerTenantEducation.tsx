@@ -6,6 +6,7 @@ import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/te
 import type { WorkerEducation } from '../types/tenantEducation';
 import { scheduleEducationExpiry } from '../utils/educationExpiry';
 import {ApprovedWorkerTranslation} from '../components/EducationTranslationPanels';
+import WorkerQuizPanel from '../components/WorkerQuizPanel';
 import WorkerParticipationPanel from '../components/WorkerParticipationPanel';
 import {workerEducationUi,workerUiLanguages} from '../utils/workerEducationUi';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,8 +18,10 @@ export default function WorkerTenantEducation() {
   return release.length===1&&worker.length===1&&uuid.test(release[0])&&uuid.test(worker[0])?{releaseId:release[0],workerId:worker[0]}:null;
  });
  const client=useRef<SupabaseClient|null>(null),generation=useRef(0),abort=useRef<AbortController|null>(null),pending=useRef(false);
- const participationGuard=useRef<(()=>boolean)|null>(null);
+ const participationGuard=useRef<(()=>boolean)|null>(null),quizGuard=useRef<(()=>boolean)|null>(null);
  const registerParticipationGuard=useCallback((guard:()=>boolean)=>{participationGuard.current=guard;return()=>{if(participationGuard.current===guard)participationGuard.current=null;};},[]);
+ const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
+ const canLeave=()=> (!participationGuard.current||participationGuard.current())&&(!quizGuard.current||quizGuard.current());
  const [ready,setReady]=useState(false),[signedIn,setSignedIn]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [userId,setUserId]=useState('');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[education,setEducation]=useState<WorkerEducation|null>(null);
@@ -39,9 +42,9 @@ export default function WorkerTenantEducation() {
   client.current=instance;setReady(true);
   return()=>{generation.current++;abort.current?.abort();instance.auth.stopAutoRefresh();client.current=null;};
  },[link]);
- async function signOut(){if(participationGuard.current&&!participationGuard.current())return;generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setUserId('');setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
+ async function signOut(){if(!canLeave())return;generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setUserId('');setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
  async function load(signIn=false){
-  if(!link||!client.current||pending.current||(!signIn&&participationGuard.current&&!participationGuard.current()))return;
+  if(!link||!client.current||pending.current||(!signIn&&!canLeave()))return;
   pending.current=true;const ticket=++generation.current,controller=new AbortController();abort.current=controller;
   setBusy(true);setError('');setEducation(null);const instance=client.current;
   try{
@@ -56,7 +59,7 @@ export default function WorkerTenantEducation() {
  }
  return <main lang={language} className="min-h-screen bg-slate-100 px-2 py-4 sm:px-4 sm:py-8"><div className="mx-auto max-w-3xl rounded-xl bg-white p-3 shadow-sm sm:p-6">
   <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="min-w-0 break-words text-2xl font-bold">{ui.title}</h1></header>
-  <label className="mt-3 block text-sm font-semibold">언어 / Language<select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)} className="mt-1 block min-h-12 w-full rounded-lg border p-2 text-base">{workerUiLanguages.map(l=><option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}</select></label>
+  <label className="mt-3 block text-sm font-semibold">언어 / Language<select aria-label="Language" value={language} onChange={e=>{if(!quizGuard.current||quizGuard.current())setLanguage(e.target.value);}} className="mt-1 block min-h-12 w-full rounded-lg border p-2 text-base">{workerUiLanguages.map(l=><option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}</select></label>
   {!link?<p role="alert" className="mt-4">{ui.badLink}</p>:<>
    <p className="mt-3 leading-7 text-slate-600">{ui.intro}</p>
    {!signedIn?<form className="mt-6 space-y-4" onSubmit={event=>{event.preventDefault();void load(true);}}>
@@ -66,6 +69,7 @@ export default function WorkerTenantEducation() {
    </form>:<div className="mt-4 flex flex-wrap gap-3"><button disabled={busy} onClick={()=>void load()} className="min-h-12 rounded-lg border px-4 py-3 font-semibold">{ui.reload}</button><button onClick={()=>void signOut()} className="min-h-12 rounded-lg border px-4 py-3">{ui.logout}</button></div>}
    {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p>{link&&<ApprovedWorkerTranslation key={link.releaseId+':'+language} link={link} language={language} sourceText={education.sourceTextKo} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}</article>}
    {education&&link&&userId&&<WorkerParticipationPanel key={userId+':'+link.releaseId+':'+link.workerId} userId={userId} link={link} language={language} registerExitGuard={registerParticipationGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
+   {education&&link&&userId&&<WorkerQuizPanel key={userId+':'+link.releaseId+':'+link.workerId} userId={userId} link={link} language={language} sourceText={education.sourceTextKo} registerExitGuard={registerQuizGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
    {error&&<div role="alert" className="mt-4 leading-7 text-red-700">{language==='ko'?error:<>{ui.error}<details className="text-sm" lang="ko"><summary className="cursor-pointer">관리자 확인 · 한국어 상세</summary>{error}</details></>}</div>}
   </>}
  </div></main>;
