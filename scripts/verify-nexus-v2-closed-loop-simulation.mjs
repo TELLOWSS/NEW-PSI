@@ -498,9 +498,13 @@ try {
   await root.getByLabel('건설기계 종류 선택').selectOption('mobile_crane');
   await root.getByLabel('건설기계 작업 내용').fill('지하 2층 자재 인양 이동식 크레인 아웃트리거 점검');
   await root.getByLabel('건설기계 사진 업로더').fill('제1현장 안전관리자 김안전');
-  await root.getByRole('button', { name: /건설기계 사용전 점검 사진 본사 전송/ }).click();
+  const localPhotoButton = root.getByRole('button', { name: '건설기계 점검 사진 임시저장' });
+  recordCheck('Operational photo cannot be saved without attachment', await localPhotoButton.isDisabled());
+  const fixturePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64');
+  await root.getByLabel('건설기계 사용전 점검 사진 첨부').setInputFiles({ name: 'test-photo.png', mimeType: 'image/png', buffer: fixturePng });
+  await localPhotoButton.click();
   recordCheck(
-    'Field uploads Site 1 mobile crane photo to HQ queue',
+    'Field saves Site 1 mobile crane photo to local queue',
     (await root.locator('.nexus-equip-photo-card[data-status="submitted_to_hq"]').count()) >= 1,
   );
 
@@ -513,10 +517,11 @@ try {
   await root.getByRole('tab', { name: /건설기계 사용전 사진 본사 전송/ }).click();
   const resubNote = root.locator('input[aria-label^="건설기계 사진 보완 메모"]').first();
   await resubNote.fill('아웃트리거 깔목 설치 근접 사진 재촬영 완료');
-  await root.getByRole('button', { name: /현장 보완 사진 본사 재전송/ }).first().click();
+  await root.locator('input[aria-label^="보완 사진 재첨부 "]').first().setInputFiles({ name: 'test-revision.png', mimeType: 'image/png', buffer: fixturePng });
+  await root.getByRole('button', { name: '현장 보완 사진 임시저장' }).first().click();
   recordCheck(
     'Field resubmits revision-requested equipment photo back to HQ',
-    (await root.getByText(/\[현장 보완 사진 본사 재전송\]/).count()) === 1,
+    (await root.getByText(/\[보완 사진 기기 임시저장 · 서버 미접수\]/).count()) === 1,
   );
 
   // Field View ②: Training 12-lang (NO HQ dispatch button!) + QR Handwritten Signature Kiosk & HQ Visit Ack
@@ -550,8 +555,8 @@ try {
 
   await root.getByRole('button', { name: '🔄 지금 동기화' }).click();
   recordCheck(
-    'Underground offline mutation queue flushes cleanly to pending 0',
-    (await root.locator('.nexus-live-sync-bar').getByText('전송 대기 0건').count()) === 1,
+    'Underground offline queue retains records without server acknowledgement',
+    (await root.locator('.nexus-live-sync-bar').getByText('전송 대기 0건').count()) === 0,
   );
 
   // UX-7 Offline Re-Sync Conflict Diff Drawer verification
