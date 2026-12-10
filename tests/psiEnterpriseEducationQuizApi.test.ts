@@ -117,4 +117,14 @@ describe('enterprise comprehension API',()=>{
   const malformed=res();await handler(detailReq,malformed);expect(malformed.status).toHaveBeenCalledWith(503);
   const denied=res();await handler(detailReq,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
+
+ it('reconciles historical scenario receipt without exposing unrelated metadata',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');
+  const action='approve',req={...admin,query:{resource:'safety-scenarios',site,releaseId},body:{action:'receipt-approve',id:quizId,dimension:'hazard-awareness',sourceHash,reason:'Independent synthetic review',reviewReference:'SYNTH-REF'}};
+  const good={id:quizId,action,state:'received',rubricHash:'a'.repeat(64),receivedAt};
+  m.rpc.mockResolvedValueOnce({data:{...good,actorId:workerId}}).mockResolvedValueOnce({data:{id:quizId,action,state:'not_confirmed',rubricHash:'a'.repeat(64)}}).mockResolvedValueOnce({data:{...good,action:'reject'}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const r=res();await handler(req,r);expect(r.json).toHaveBeenCalledWith({ok:true,result:good});expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_admin',expect.objectContaining({p_op:'receipt-approve',p_id:quizId,p_reason:req.body.reason,p_review_ref:req.body.reviewReference}));
+  const missing=res();await handler(req,missing);expect(missing.json).toHaveBeenCalledWith({ok:true,result:{id:quizId,action,state:'not_confirmed'}});
+  for(const status of [503,403]){const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(status);}
+ });
 });
