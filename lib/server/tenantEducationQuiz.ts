@@ -68,18 +68,26 @@ export default async function tenantEducationQuiz(req:any,res:any){
    if(!keys(q,list||!read?['resource','site','releaseId']:['resource','site','releaseId','id','dimension','sourceHash']))return invalid();
    const site=id(q.site),release=id(q.releaseId),b=read?{}:body(req);
    const op=read?(list?'list':'read'):b.action;
-   if(!read&&(!['submit','approve','reject','revoke'].includes(op)||!keys(b,op==='submit'?['action','id','dimension','sourceHash','rubric']:['action','id','dimension','sourceHash','reason','reviewReference'])))return invalid();
+   const receipt=!read&&['receipt-submit','receipt-approve','receipt-reject','receipt-revoke'].includes(op),submit=op==='submit'||op==='receipt-submit';
+   if(!read&&(!['submit','approve','reject','revoke','receipt-submit','receipt-approve','receipt-reject','receipt-revoke'].includes(op)||!keys(b,submit?['action','id','dimension','sourceHash','rubric']:['action','id','dimension','sourceHash','reason','reviewReference'])))return invalid();
    const v=read?q:b,scenarioId=list?null:id(v.id),dimension=list?null:v.dimension,source=list?null:hash(v.sourceHash);
    if(!list&&!scenarioDimension(dimension))return invalid();
-   if(op==='submit'&&!validScenarioRubric(dimension,b.rubric))return invalid();
-   if(!read&&op!=='submit'&&(!str(b.reason,10,1000)||!str(b.reviewReference,5,300)))return invalid();
+   if(submit&&!validScenarioRubric(dimension,b.rubric))return invalid();
+   if(!read&&!submit&&(!str(b.reason,10,1000)||!str(b.reviewReference,5,300)))return invalid();
    const c=await requireTenantContext(req,['owner','admin']);
-   const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_op:op,p_id:scenarioId,p_dimension:dimension,p_source:source,p_rubric:op==='submit'?b.rubric:null,p_reason:!read&&op!=='submit'?b.reason.trim():null,p_review_ref:!read&&op!=='submit'?b.reviewReference.trim():null});
+   const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_op:op,p_id:scenarioId,p_dimension:dimension,p_source:source,p_rubric:submit?b.rubric:null,p_reason:!read&&!submit?b.reason.trim():null,p_review_ref:!read&&!submit?b.reviewReference.trim():null});
    if(error)rpcError(error);
    if(list){
     if(data?.siteId!==site||data.releaseId!==release||data.definitionVersion!=='safety-scenario-v1-pilot'||data.assessmentEnabled!==false||!isHash(data.sourceHash)||typeof data.sourceTextKo!=='string'||digest(data.sourceTextKo)!==data.sourceHash||!stamp(data.expiresAt)||typeof data.revoked!=='boolean'||!Array.isArray(data.rows)||data.rows.length>100)return unavailable();
     const seen=new Set<string>();const rows=data.rows.map((r:any)=>{if(!isId(r?.id)||seen.has(r.id)||!scenarioDimension(r.dimension)||!isHash(r.rubric_hash)||!stamp(r.created_at)||typeof r.own_submission!=='boolean'||!reviewState(r.state)||!int(r.opportunity_count,1,20))return unavailable();seen.add(r.id);return {id:r.id,dimension:r.dimension,rubric_hash:r.rubric_hash,created_at:r.created_at,own_submission:r.own_submission,state:r.state,opportunity_count:r.opportunity_count};});
     return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,definitionVersion:data.definitionVersion,sourceHash:data.sourceHash,sourceTextKo:data.sourceTextKo,expiresAt:data.expiresAt,revoked:data.revoked,assessmentEnabled:false,rows}});
+   }
+   if(receipt){
+    const action=op.slice(8);
+    if(data?.id!==scenarioId||data.action!==action||!['received','not_confirmed'].includes(data.state))return unavailable();
+    if(data.state==='not_confirmed')return res.status(200).json({ok:true,result:{id:scenarioId,action,state:'not_confirmed'}});
+    if(!isHash(data.rubricHash)||!stamp(data.receivedAt))return unavailable();
+    return res.status(200).json({ok:true,result:{id:scenarioId,action,state:'received',rubricHash:data.rubricHash,receivedAt:data.receivedAt}});
    }
    if(data?.id!==scenarioId||!isHash(data.rubricHash))return unavailable();
    if(read){
