@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
+import QuizComprehensionPanel from './QuizComprehensionPanel';
 import QuizReceiptCheckPanel from './QuizReceiptCheckPanel';
 import EducationQuizAdminPanel from './EducationQuizAdminPanel';
 import {TranslationAdminPanel} from './EducationTranslationPanels';
@@ -80,6 +81,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
      <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerAuditGuard}/>
+     <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
