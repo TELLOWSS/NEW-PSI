@@ -20,6 +20,7 @@ export interface NexusOfflineMutationEntry {
   status: NexusOfflineQueueStatus;
   attempts: number;
   lastError?: string;
+  localResolution?: { choice: NexusConflictResolutionChoice; hqUpdatedAt: string; hqSummary: string; at: string };
 }
 
 export interface NexusOfflineSyncConflict {
@@ -96,11 +97,8 @@ let flushInFlightPromise: Promise<{
 }> | null = null;
 
 export const writeNexusOfflineQueue = (entries: readonly NexusOfflineMutationEntry[]): boolean => {
-  const truncated = entries.length > 200;
-  memoryOfflineQueue = [...entries].slice(0, 200);
-  if (truncated && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('psi-nexus-offline-queue-quota', { detail: { truncated: true, kept: 200 } }));
-  }
+  // Never discard unacknowledged mutations to meet a fixed display limit.
+  memoryOfflineQueue = [...entries];
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.setItem(NEXUS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(memoryOfflineQueue));
@@ -140,9 +138,9 @@ export const enqueueNexusOfflineMutation = (
     attempts: 0,
   };
   const current = readNexusOfflineQueue().filter(
-    item => !(item.kind === entry.kind && item.recordId === entry.recordId && item.status === 'pending'),
+    item => !(item.kind === entry.kind && item.siteId === entry.siteId && item.recordId === entry.recordId && item.status === 'pending' && !item.localResolution),
   );
-  const next = [entry, ...current].slice(0, 200);
+  const next = [entry, ...current];
   writeNexusOfflineQueue(next);
   return { queue: next, entry };
 };
@@ -279,7 +277,7 @@ export const detectOfflineSyncConflicts = (
             Boolean(c.hqDirectiveNote?.trim()) &&
             Boolean(c.updatedAt && c.updatedAt >= item.queuedAt),
         );
-      if (siteNewerDirective?.hqDirectiveNote) {
+      if (siteNewerDirective?.hqDirectiveNote && !(item.localResolution && item.localResolution.hqUpdatedAt === (siteNewerDirective.updatedAt || item.queuedAt) && item.localResolution.hqSummary === siteNewerDirective.hqDirectiveNote)) {
         conflicts.push({
           conflictId: `CFL-${item.queueId}`,
           queueId: item.queueId,
@@ -301,7 +299,7 @@ export const detectOfflineSyncConflicts = (
           e.status === 'revision_requested_hq' &&
           Boolean(e.hqReviewNote?.trim()),
       );
-      if (eqMatch?.hqReviewNote) {
+      if (eqMatch?.hqReviewNote && !(item.localResolution && item.localResolution.hqUpdatedAt === (eqMatch.hqReviewedAt || item.queuedAt) && item.localResolution.hqSummary === eqMatch.hqReviewNote)) {
         conflicts.push({
           conflictId: `CFL-${item.queueId}`,
           queueId: item.queueId,
@@ -344,7 +342,7 @@ export const resolveOfflineSyncConflict = (
   const tag = CONFLICT_RESOLUTION_TAG[choice];
 
   const next = current.map(item => {
-    if (item.queueId !== queueId) return item;
+    if (item.queueId !== queueId || item.status !== 'conflict' || conflict.queueId !== queueId) return item;
     const baseText =
       choice === 'accept_hq'
         ? conflict.hqSummary
@@ -353,21 +351,21 @@ export const resolveOfflineSyncConflict = (
           : conflict.localSummary;
     const nextEntry: NexusOfflineMutationEntry = {
       ...item,
-      status: 'synced',
-      syncedAt: nowIso,
-      attempts: item.attempts + 1,
+      status: 'pending',
+      syncedAt: undefined,
       lastError: undefined,
+      localResolution: { choice, hqUpdatedAt: conflict.hqUpdatedAt, hqSummary: conflict.hqSummary, at: nowIso },
       summary: `${tag} ${baseText}`.slice(0, 140),
     };
     resolvedEntry = nextEntry;
     return nextEntry;
   });
 
-  writeNexusOfflineQueue(next);
+  const persisted = writeNexusOfflineQueue(next);
   return {
     queue: next,
     resolvedEntry,
     remainingPendingCount: next.filter(i => i.status !== 'synced').length,
-    resolutionNotice: `${tag} "${conflict.title}" 건이 반영되어 동기화를 완료했습니다.`,
+    resolutionNotice: !resolvedEntry ? '해결할 충돌 기록이 없습니다.' : persisted ? `${tag} "${conflict.title}" 건의 해결안을 기기에 보관했습니다. 서버 접수 대기 중입니다.` : '기기 저장 실패: 해결안을 다시 확인하고 보관해 주세요.',
   };
 };
