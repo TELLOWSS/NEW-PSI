@@ -111,3 +111,8 @@
 - scenario-language-qualification 별도 계정/기업/현장 hq-only encrypted outbox. 동일 등록/결정 요청 명시 저장 후 전송, 정확한 id/state ACK 이후 exact slot 삭제, 오류/오프라인/권한 변화 시 유지. 미제출 편집 초안·상태 변경 뒤 과거 접수 감사 복구는 미지원. 상위 이탈 guard 연결.
 - scenario-localizations GET list/read 및 POST submit/approve/reject/revoke, 기존 flags+PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED 기본 OFF. 서버 유도 기업 context, 정확한 site/release/scenario/dimension/sourceHash/rubricHash, bounded content와 DTO, 정답 필드 금지, 선택지 index 고정. utils/safetyScenarioLocalization.ts는 독립 구조 검증 및 canonical을 제공한 경우 기회 code/개수/선택지 개수 대조, 빈 번역 양식 생성. 서버 SQL은 실제 canonical 및 교육 번역 버전/독립 자격을 재검증한다. API는 실제 의미 동등성을 판정하지 않는다.
 - UI 번역 작성·원문 비교·검수 및 암호화 제출/초안은 별도 후속. 실제 근로자 평가 배포·점수 없음. recovery v10 30 tables 유지.
+
+## PHASE 05-7C3F3D2B2 — 다국어 시나리오 작성·비교 검수 화면
+- 한국어 안전 시나리오 상세에서 별도 번역 작업 화면 열기/돌아가기, 원문과 번역을 모바일 세로/PC 2열 비교. 작업·구간·상황·문항·선택지 텍스트만 편집하며 code/index/개수와 기준 정답은 한국어 원본 고정. 11개 언어 및 동일 배포의 승인 교육 번역 선택, 원문 hash/번역 hash 확인, 구조 일치 검증. 번역 의미/난이도 직접 대조 확인 필요, 실제 평가 배포 비활성.
+- 독립 검수 화면은 번역 작성자 제외 및 현재 본인 언어 자격(동일 지표·언어) 선택, 검수 확인 및 승인/반려/회수. 한국어 작성자 독립성, 안전/언어 자격·원본/교육번역 의존성 최종 판정은 SQL. 상세의 현재 검토 적격성은 조회 시점 기준, 자격/원본 회수 시 재조회 필요.
+- scenario-localization 암호화 outbox(hq-only, 계정/기업/현장/배포 단위 1건, 저장 요청 내 정확한 scenario/source/rubric/translation hash 고정). 명시 저장 후 현재 의존성 재검증→전송→ACK id/state/hash 일치→서버 상세 재조회 및 정확한 원본/상태 비교→exact slot 삭제. 오류/권한/원본 변경/상태 변경/미확인 시 보관 유지. 다른 한국어 시나리오에 저장된 요청은 원래 상세에서 복원해야 함. 초안 수동 저장과 과거 접수 조회는 아직 미구현. 부모/자식 이탈 guard 연결. recovery v10 30 tables 유지.
