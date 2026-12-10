@@ -15,16 +15,16 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0;
+const requests=[];let auditBody,auditAttempts=0,metricState='available';
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
  import React from 'react';import {createRoot} from 'react-dom/client';import '../styles.css';
- import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
+ import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
  import {TenantWorkspaceRequestError} from '../utils/tenantWorkspaceRequest';
  const role=new URLSearchParams(location.search).get('role')||'author';
  const request=async(o:any)=>{const r=await fetch('/qa-quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,...o}),signal:o.signal});const d=await r.json();if(!r.ok)throw new TenantWorkspaceRequestError(d.message||'Synthetic failure',r.status,d.code||'SYNTH');return d;};
- createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
+ createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
  `);
  server=await createServer({configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();
  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+'/'+basename(dir)+'/index.html';
@@ -44,6 +44,12 @@ try{
    assert.deepEqual(b,savedBody);if(attempts===2)return ok({...receipt,requestId:id(99)});return ok(receipt);
   }
   assert.equal(q.site,site);assert.notEqual(o.role,'worker');
+  if(o.resource==='quiz-comprehension'){
+   assert.equal(o.role,'metric');assert.equal(o.method,'GET');assert.deepEqual(Object.keys(q).sort(),['releaseId','site']);
+   if(metricState==='denied')return fail(403,'QUIZ_FORBIDDEN');
+   const base={releaseId,siteId:site,definitionVersion:'comprehension-v1-pilot',asOf:stamp,closedAt:'2026-12-09T12:00:00Z'};
+   return ok({...base,state:metricState==='malformed'?'available':metricState,quizId:canonical.id,sourceHash,targetCount:15,responseCount:10,missingCount:5,correctCount:12,questionCount:20,comprehensionPercent:metricState==='malformed'?99:60,coveragePercent:66.7,workerId,answers:[0]});
+  }
   if(o.resource==='quiz-receipt-check'){
    assert.equal(o.role,'audit');assert.equal(post,true);assert.deepEqual(Object.keys(b).sort(),['auditId','purpose','requestId']);auditAttempts++;
    if(b.requestId===id(99))return fail(403,'QUIZ_FORBIDDEN');
@@ -107,6 +113,20 @@ try{
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'audit overflow '+width);}
  await page.getByLabel('기존 응답 요청 UUID').fill(id(98));await button('접수 사실 확인 및 감사 기록').click();await page.getByText('확인 시점의 서버 접수 기록 없음',{exact:true}).waitFor();
  await page.getByLabel('기존 응답 요청 UUID').fill(id(99));await button('접수 사실 확인 및 감사 기록').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('서버 원본 접수 확인',{exact:true}).count(),0);assert.equal(await page.getByLabel('기존 응답 요청 UUID').inputValue(),'');
+ await page.goto(base+'?role=metric');await page.getByText('교육이해도 · 본사 증거 기반 집계',{exact:true}).click();
+ const selectMetric=async()=>{await page.getByLabel('교육이해도 현장',{exact:true}).selectOption(site);await page.getByLabel('교육이해도 배포 UUID',{exact:true}).fill(releaseId);};
+ await selectMetric();await button('교육이해도 조회').click();await page.getByTestId('quiz-metric-result').waitFor();
+ assert.equal(await page.getByTestId('quiz-comprehension-percent').innerText(),'60.0%');assert.equal(await page.getByTestId('quiz-coverage-percent').innerText(),'66.7%');
+ assert.equal(await page.getByText('5명',{exact:true}).count(),1);assert.equal(await page.getByText(workerId,{exact:false}).count(),0);
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'metric overflow '+width);}
+ for(const state of ['open','revoked','source_changed','no_valid_version','evidence_invalid','suppressed']){
+  metricState=state;await button('교육이해도 조회').click();await page.getByText('N/A · 산정 불가',{exact:true}).waitFor();assert.equal(await page.getByTestId('quiz-comprehension-percent').count(),0);assert.equal(await page.getByTestId('quiz-coverage-percent').count(),0);
+ }
+ metricState='malformed';await button('교육이해도 조회').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByTestId('quiz-metric-result').count(),0);
+ metricState='available';await button('교육이해도 조회').click();await page.getByTestId('quiz-metric-result').waitFor();
+ await page.getByLabel('교육이해도 배포 UUID',{exact:true}).fill('');assert.equal(await page.getByTestId('quiz-metric-result').count(),0);await selectMetric();
+ await button('교육이해도 조회').click();await page.getByTestId('quiz-metric-result').waitFor();await context.setOffline(true);await page.getByTestId('quiz-metric-result').waitFor({state:'detached'});await context.setOffline(false);
+ metricState='denied';await button('교육이해도 조회').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByTestId('quiz-metric-result').count(),0);assert.equal(await page.getByLabel('교육이해도 배포 UUID',{exact:true}).inputValue(),'');
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
