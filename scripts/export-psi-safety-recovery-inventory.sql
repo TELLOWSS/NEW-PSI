@@ -1,0 +1,61 @@
+-- Authorized database operator only. Export from a consistent, isolated source/restore snapshot.
+-- psql -X -qAt -v ON_ERROR_STOP=1 -v tenant_id='tenant-uuid' -f scripts/export-psi-safety-recovery-inventory.sql > safety-inventory.json
+-- Hash-only supplemental inventory; sensitive metadata, never commit real outputs.
+begin isolation level repeatable read read only;
+set local timezone='UTC';
+set local datestyle='ISO, YMD';
+set local row_security=off;
+select set_config('psi.recovery_tenant_id', :'tenant_id', true) \gset
+do $fn$
+declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid; name text; n bigint;
+begin
+ if not exists(select 1 from public.psi_tenants where id=t) then raise exception 'Tenant not found';end if;
+ foreach name in array array['psi_enterprise_private.safety_work_records','psi_enterprise_private.safety_work_events','psi_enterprise_private.participation_releases','psi_enterprise_private.participation_targets','psi_enterprise_private.participation_responses','psi_enterprise_private.participation_action_events','psi_enterprise_private.participation_action_originals','psi_enterprise_private.education_translation_candidates','psi_enterprise_private.education_translation_events','public.psi_tenant_education_releases','public.psi_tenant_training_drafts','public.psi_tenant_worker_accounts','public.psi_tenant_workers'] loop
+  execute format('select count(*) from %s where tenant_id=$1',name) into n using t;
+  if n>100000 then raise exception 'Inventory exceeds pilot bound: %',name;end if;
+ end loop;
+ if exists(select 1 from psi_enterprise_private.participation_action_originals where tenant_id=t and (sha256 is distinct from encode(pg_catalog.sha256(original),'hex') or octet_length(original) not between 8 and 1048576)) then raise exception 'Risk original digest mismatch';end if;
+ if exists(select 1 from psi_enterprise_private.education_translation_candidates c join public.psi_tenant_education_releases r on r.tenant_id=c.tenant_id and r.id=c.release_id where c.tenant_id=t and (c.body_hash is distinct from encode(pg_catalog.sha256(convert_to(c.body,'UTF8')),'hex') or c.source_hash is distinct from encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex'))) then raise exception 'Translation digest mismatch';end if;
+end $fn$;
+with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), inventory as (
+ select 'safety_work_records' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.safety_work_records r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'safety_work_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.safety_work_events r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'participation_releases' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.participation_releases r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'participation_targets' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.participation_targets r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'participation_responses' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.participation_responses r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'participation_action_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.participation_action_events r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'participation_action_originals' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(((to_jsonb(r)-'original')||jsonb_build_object('bytes',octet_length(r.original)))::text,'UTF8')),'hex') h from psi_enterprise_private.participation_action_originals r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_translation_candidates' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_translation_candidates r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_translation_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_translation_events r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_releases' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from public.psi_tenant_education_releases r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'training_drafts' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from public.psi_tenant_training_drafts r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'worker_accounts' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from public.psi_tenant_worker_accounts r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'workers' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from public.psi_tenant_workers r where r.tenant_id=(select t from scope)) x
+)
+select jsonb_build_object('version',1,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
+commit;
