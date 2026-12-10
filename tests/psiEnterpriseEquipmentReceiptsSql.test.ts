@@ -445,12 +445,26 @@ describe('scoped original photo receipts',()=>{
   expect((await riskRead(site,response)).history.at(-1).action).toBe('confirm');
   await who(owner);await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);await who(user);await expect(read()).rejects.toMatchObject({code:'42501'});
   await who(field);expect((await summary()).rows[0].received_count).toBe(1);
+  // Account is suspended, but designated provisioner can check an exact receipt without revealing answers or identity.
+  const receiptCheck=async(audit=uuid(748),request=reqLoc,purpose='access_revoked',s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_quiz_receipt_check($1,$2,$3,$4,$5,$6) j',[t,s,release,audit,request,purpose])).rows[0].j;
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(receiptCheck()).rejects.toMatchObject({code:'42501'});}
+  await who(owner);await expect(receiptCheck(uuid(748),reqLoc,'access_revoked',siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(receiptCheck(uuid(748),reqLoc,'access_revoked',siteOther,other)).rejects.toMatchObject({code:'42501'});
+  const recoveryAck=await receiptCheck();expect(recoveryAck).toEqual({auditId:uuid(748),requestId:reqLoc,state:'received',receivedAt:locAck.receivedAt,checkedAt:expect.any(String)});
+  expect(await receiptCheck()).toEqual(recoveryAck);
+  await expect(receiptCheck(uuid(748),quizReq)).rejects.toMatchObject({code:'23505'});
+  const missing=await receiptCheck(uuid(749),uuid(750),'ack_lost');expect(missing).toMatchObject({state:'not_found',receivedAt:null});
+  await expect(db.query('select * from psi_enterprise_private.education_quiz_receipt_audits')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(receiptCheck()).rejects.toMatchObject({code:'23505'});
   await db.exec('reset role');
+  expect((await db.query('select * from psi_enterprise_private.education_quiz_receipt_audits')).rows).toHaveLength(2);
+  expect((await db.query('select * from psi_enterprise_private.education_quiz_responses')).rows).toHaveLength(2);
   const sourceSql=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(2);expect(inv.tables).toHaveLength(18);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(3);expect(inv.tables).toHaveLength(19);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_receipt_audits').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_responses').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
