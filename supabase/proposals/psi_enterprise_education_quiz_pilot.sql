@@ -931,9 +931,107 @@ begin
 end $fn$;
 revoke all on function psi_enterprise_private.validate_scenario_localization(jsonb,jsonb) from public,anon,authenticated,service_role;
 
+
+-- PHASE 05-7C3F3D2A: independently approved language endorsement bound to exact safety qualification.
+create table psi_enterprise_private.safety_scenario_language_qualifications(
+ tenant_id uuid not null,id uuid not null,qualification_id uuid not null,
+ language text not null check(language in ('vi','zh','th','km','uz','id','mn','ru','my','kk','bn')),
+ evidence_ref text not null check(evidence_ref ~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$'),
+ evidence_type text not null check(evidence_type in ('language_credential','documented_language_competency')),
+ expires_at timestamptz not null,created_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,id),
+ foreign key(tenant_id,qualification_id) references psi_enterprise_private.safety_scenario_reviewer_qualifications(tenant_id,id) on delete restrict,
+ check(expires_at>created_at and expires_at<=created_at+interval '366 days')
+);
+create table psi_enterprise_private.safety_scenario_language_events(
+ tenant_id uuid not null,language_qualification_id uuid not null,revision int not null,
+ actor_id uuid not null references auth.users(id),action text not null,
+ reason_code text not null,occurred_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,language_qualification_id,revision),
+ foreign key(tenant_id,language_qualification_id) references psi_enterprise_private.safety_scenario_language_qualifications(tenant_id,id) on delete restrict,
+ check((revision=1 and ((action='approve' and reason_code='evidence_verified') or (action='reject' and reason_code='evidence_insufficient'))) or (revision=2 and action='revoke' and reason_code in ('qualification_withdrawn','scope_changed')))
+);
+alter table psi_enterprise_private.safety_scenario_language_qualifications enable row level security;
+alter table psi_enterprise_private.safety_scenario_language_qualifications force row level security;
+alter table psi_enterprise_private.safety_scenario_language_events enable row level security;
+alter table psi_enterprise_private.safety_scenario_language_events force row level security;
+revoke all on psi_enterprise_private.safety_scenario_language_qualifications,psi_enterprise_private.safety_scenario_language_events from public,anon,authenticated,service_role;
+alter table psi_enterprise_private.safety_scenario_localization_events add column language_qualification_id uuid;
+alter table psi_enterprise_private.safety_scenario_localization_events add foreign key(tenant_id,language_qualification_id) references psi_enterprise_private.safety_scenario_language_qualifications(tenant_id,id) on delete restrict;
+alter table psi_enterprise_private.safety_scenario_localization_events add check((action in ('approve','reject') and language_qualification_id is not null) or (action='revoke' and language_qualification_id is null));
+
+create function psi_enterprise_private.scenario_language_current(p_tenant uuid,p_site uuid,p_dimension text,p_reviewer uuid,p_qualification uuid,p_language text,p_language_qualification uuid) returns boolean
+language sql stable security definer set search_path='' as $fn$
+ select exists(select 1 from psi_enterprise_private.safety_scenario_language_qualifications l
+ join psi_enterprise_private.safety_scenario_language_events a on a.tenant_id=l.tenant_id and a.language_qualification_id=l.id and a.action='approve' and a.actor_id<>p_reviewer
+ where l.tenant_id=p_tenant and l.id=p_language_qualification and l.qualification_id=p_qualification and l.language=p_language and l.expires_at>statement_timestamp()
+ and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,p_reviewer,p_qualification)
+ and not exists(select 1 from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=l.tenant_id and z.language_qualification_id=l.id and z.action='revoke'))
+$fn$;
+revoke all on function psi_enterprise_private.scenario_language_current(uuid,uuid,text,uuid,uuid,text,uuid) from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.scenario_language_admin(p_tenant uuid,p_site uuid,p_op text,p_id uuid,p_qualification uuid,p_language text,p_ref text,p_type text,p_expiry timestamptz,p_reason text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); authority boolean; l psi_enterprise_private.safety_scenario_language_qualifications%rowtype; q psi_enterprise_private.safety_scenario_reviewer_qualifications%rowtype; e psi_enterprise_private.safety_scenario_language_events%rowtype;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_op is null or p_op not in ('list','submit','approve','reject','revoke') or (p_op<>'list' and p_id is null) then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from public.psi_tenant_sites s where s.tenant_id=p_tenant and s.id=p_site and s.active for share;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select exists(select 1 from public.psi_tenant_memberships where tenant_id=p_tenant and user_id=actor and status='active' and role='owner') into authority;
+ if p_op in ('approve','reject') and not authority then raise exception 'Owner required' using errcode='42501';end if;
+ if p_op='list' then
+  if p_id is not null or p_qualification is not null or p_language is not null or p_ref is not null or p_type is not null or p_expiry is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('siteId',p_site,'definitionVersion','scenario-language-v1-pilot','canDecide',authority,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+   select l.id,l.qualification_id,q.reviewer_id,q.dimension,l.language,l.evidence_ref,l.evidence_type,l.expires_at,l.created_at,(q.reviewer_id=actor) own_submission,
+   coalesce(ev.action,'pending') state,psi_enterprise_private.scenario_language_current(p_tenant,p_site,q.dimension,q.reviewer_id,q.id,l.language,l.id) current
+   from psi_enterprise_private.safety_scenario_language_qualifications l join psi_enterprise_private.safety_scenario_reviewer_qualifications q on q.tenant_id=l.tenant_id and q.id=l.qualification_id
+   left join lateral(select action from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=l.tenant_id and z.language_qualification_id=l.id order by revision desc limit 1) ev on true
+   where l.tenant_id=p_tenant and q.site_id=p_site and (authority or q.reviewer_id=actor) order by l.created_at desc,l.id limit 1001)x),'[]'::jsonb));
+ end if;
+ select * into l from psi_enterprise_private.safety_scenario_language_qualifications where tenant_id=p_tenant and id=p_id;
+ if p_op='submit' then
+  if p_qualification is null or p_language is null or p_language not in ('vi','zh','th','km','uz','id','mn','ru','my','kk','bn') or p_ref is null or p_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$' or p_type is null or p_type not in ('language_credential','documented_language_competency') or p_expiry is null or p_reason is not null then raise exception 'Invalid evidence' using errcode='22023';end if;
+  select * into q from psi_enterprise_private.safety_scenario_reviewer_qualifications where tenant_id=p_tenant and id=p_qualification and site_id=p_site and reviewer_id=actor;
+  if q.id is null then raise exception 'Forbidden' using errcode='42501';end if;
+  if l.id is not null then
+   if l.qualification_id<>p_qualification or l.language<>p_language or l.evidence_ref<>p_ref or l.evidence_type<>p_type or l.expires_at<>p_expiry then raise exception 'Conflict' using errcode='23505';end if;
+  else
+   if not psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,q.dimension,actor,q.id) then raise exception 'Current safety qualification required' using errcode='42501';end if;
+   if p_expiry<=clock_timestamp() or p_expiry>clock_timestamp()+interval '365 days' or p_expiry>q.expires_at then raise exception 'Invalid expiry' using errcode='22023';end if;
+   if (select count(*) from psi_enterprise_private.safety_scenario_language_qualifications x join psi_enterprise_private.safety_scenario_reviewer_qualifications y on y.tenant_id=x.tenant_id and y.id=x.qualification_id where x.tenant_id=p_tenant and y.site_id=p_site)>=1000 then raise exception 'Limit' using errcode='23514';end if;
+   insert into psi_enterprise_private.safety_scenario_language_qualifications(tenant_id,id,qualification_id,language,evidence_ref,evidence_type,expires_at) values(p_tenant,p_id,p_qualification,p_language,p_ref,p_type,p_expiry);
+  end if;
+  return jsonb_build_object('id',p_id,'state','submitted');
+ end if;
+ select * into q from psi_enterprise_private.safety_scenario_reviewer_qualifications where tenant_id=p_tenant and id=l.qualification_id and site_id=p_site;
+ if l.id is null or q.id is null or (not authority and q.reviewer_id<>actor) then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_qualification is not null or p_language is not null or p_ref is not null or p_type is not null or p_expiry is not null or p_reason is null or not ((p_op='approve' and p_reason='evidence_verified') or (p_op='reject' and p_reason='evidence_insufficient') or (p_op='revoke' and p_reason in ('qualification_withdrawn','scope_changed'))) then raise exception 'Invalid decision' using errcode='22023';end if;
+ if p_op in ('approve','reject') and q.reviewer_id=actor then raise exception 'Independent decision required' using errcode='42501';end if;
+ select * into e from psi_enterprise_private.safety_scenario_language_events where tenant_id=p_tenant and language_qualification_id=p_id order by revision desc limit 1;
+ if e.action=p_op and e.actor_id=actor and e.reason_code=p_reason then return jsonb_build_object('id',p_id,'state',p_op);end if;
+ if (p_op in ('approve','reject') and e.revision is not null) or (p_op='revoke' and e.action is distinct from 'approve') then raise exception 'Conflict' using errcode='40001';end if;
+ if p_op='approve' then
+  if l.expires_at<=clock_timestamp() or l.expires_at>q.expires_at or not psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,q.dimension,q.reviewer_id,q.id) then raise exception 'Current safety and language evidence required' using errcode='42501';end if;
+  if exists(select 1 from psi_enterprise_private.safety_scenario_language_qualifications x join psi_enterprise_private.safety_scenario_language_events a on a.tenant_id=x.tenant_id and a.language_qualification_id=x.id and a.action='approve' where x.tenant_id=p_tenant and x.qualification_id=q.id and x.language=l.language and x.id<>l.id and x.expires_at>clock_timestamp() and not exists(select 1 from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=x.tenant_id and z.language_qualification_id=x.id and z.action='revoke')) then raise exception 'Withdraw prior language qualification first' using errcode='40001';end if;
+ end if;
+ insert into psi_enterprise_private.safety_scenario_language_events(tenant_id,language_qualification_id,revision,actor_id,action,reason_code) values(p_tenant,p_id,case when p_op='revoke' then 2 else 1 end,actor,p_op,p_reason);
+ return jsonb_build_object('id',p_id,'state',p_op);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) to authenticated;
+create function public.psi_enterprise_scenario_language_admin(p_tenant uuid,p_site uuid,p_op text,p_id uuid default null,p_qualification uuid default null,p_language text default null,p_ref text default null,p_type text default null,p_expiry timestamptz default null,p_reason text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_language_admin(p_tenant,p_site,p_op,p_id,p_qualification,p_language,p_ref,p_type,p_expiry,p_reason) $fn$;
+revoke all on function public.psi_enterprise_scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) to authenticated;
+
 create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; lh text;
+declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text;
 begin
  if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
@@ -963,7 +1061,7 @@ begin
  select * into e from psi_enterprise_private.safety_scenario_localization_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and localization_id=p_id order by revision desc limit 1;
  if p_op='read' then
   if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid read' using errcode='22023';end if;
-  eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id);
+  eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and e.language_qualification_id is not null and psi_enterprise_private.scenario_language_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id,l.language,e.language_qualification_id);
   return jsonb_build_object('id',p_id,'scenarioId',p_scenario,'language',l.language,'sourceHash',p_source,'rubricHash',p_rubric_hash,'translationId',l.translation_id,'translationHash',l.translation_hash,'localizedHash',l.localized_hash,'localized',l.localized,'state',coalesce(e.action,'pending'),'ownSubmission',l.author_id=actor,'reviewEligible',eligible,'assessmentEnabled',false,'languageEvidenceReference',e.language_evidence_ref,'reasonCode',e.reason_code);
  end if;
  if p_op in ('submit','approve') and (not base_current or tr.id is null) then raise exception 'Current canonical and approved education translation required' using errcode='40001';end if;
@@ -991,13 +1089,17 @@ begin
  if p_op in ('approve','reject') then
   select q.id into qualification from psi_enterprise_private.safety_scenario_reviewer_qualifications q where q.tenant_id=p_tenant and q.site_id=p_site and q.reviewer_id=actor and q.dimension=p_dimension and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,actor,q.id) order by q.created_at desc,q.id limit 1;
   if qualification is null then raise exception 'Current safety qualification required' using errcode='42501';end if;
+  select x.id into language_qualification from psi_enterprise_private.safety_scenario_language_qualifications x
+   where x.tenant_id=p_tenant and x.qualification_id=qualification and x.language=l.language and x.evidence_ref=p_language_ref
+   and psi_enterprise_private.scenario_language_current(p_tenant,p_site,p_dimension,actor,qualification,l.language,x.id) order by x.created_at desc,x.id limit 1;
+  if language_qualification is null then raise exception 'Approved language qualification required' using errcode='42501';end if;
  end if;
  if p_op='approve' then
   if l.translation_hash is distinct from tr.body_hash then raise exception 'Translation conflict' using errcode='40001';end if;
   if exists(select 1 from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve' where x.tenant_id=p_tenant and x.release_id=p_release and x.scenario_id=p_scenario and x.language=l.language and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke')) then raise exception 'Withdraw prior localization first' using errcode='40001';end if;
  end if;
- insert into psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision,action,actor_id,qualification_id,language_evidence_ref,reason_code)
- values(p_tenant,p_release,p_scenario,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,qualification,p_language_ref,p_reason_code);
+ insert into psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision,action,actor_id,qualification_id,language_qualification_id,language_evidence_ref,reason_code)
+ values(p_tenant,p_release,p_scenario,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,qualification,language_qualification,p_language_ref,p_reason_code);
  return jsonb_build_object('id',p_id,'state',p_op,'localizedHash',l.localized_hash);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
