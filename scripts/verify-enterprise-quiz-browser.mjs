@@ -15,16 +15,16 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];
+const requests=[];let auditBody,auditAttempts=0;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
  import React from 'react';import {createRoot} from 'react-dom/client';import '../styles.css';
- import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
+ import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
  import {TenantWorkspaceRequestError} from '../utils/tenantWorkspaceRequest';
  const role=new URLSearchParams(location.search).get('role')||'author';
  const request=async(o:any)=>{const r=await fetch('/qa-quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,...o}),signal:o.signal});const d=await r.json();if(!r.ok)throw new TenantWorkspaceRequestError(d.message||'Synthetic failure',r.status,d.code||'SYNTH');return d;};
- createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
+ createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
  `);
  server=await createServer({configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();
  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+'/'+basename(dir)+'/index.html';
@@ -44,6 +44,14 @@ try{
    assert.deepEqual(b,savedBody);if(attempts===2)return ok({...receipt,requestId:id(99)});return ok(receipt);
   }
   assert.equal(q.site,site);assert.notEqual(o.role,'worker');
+  if(o.resource==='quiz-receipt-check'){
+   assert.equal(o.role,'audit');assert.equal(post,true);assert.deepEqual(Object.keys(b).sort(),['auditId','purpose','requestId']);auditAttempts++;
+   if(b.requestId===id(99))return fail(403,'QUIZ_FORBIDDEN');
+   if(b.requestId===id(98))return ok({auditId:b.auditId,requestId:b.requestId,state:'not_found',receivedAt:null,checkedAt:stamp});
+   assert.equal(b.requestId,receipt.requestId);assert.equal(b.purpose,'access_revoked');
+   if(!auditBody){auditBody=structuredClone(b);return fail(503,'SYNTH_AUDIT_ACK_LOST');}
+   assert.deepEqual(b,auditBody);return ok({auditId:b.auditId,requestId:b.requestId,state:'received',receivedAt:stamp,checkedAt:stamp});
+  }
   if(o.resource==='education-translations')return ok({sourceHash,rows:[{id:translationId,language:'vi',state:'approve',body:translation,body_hash:bodyHash}]});
   if(o.resource==='education-quizzes'){
    if(post){if(b.action==='submit'){assert.equal(own,true);assert.equal(b.sourceHash,sourceHash);adminAttempts++;if(!adminBody){adminBody=structuredClone(b);canonical={id:b.id,state:'pending',questions:b.questions};return fail(503,'SYNTH_ADMIN_ACK_LOST');}assert.deepEqual(b,adminBody);return ok({id:b.id,state:'submitted'});}
@@ -66,7 +74,16 @@ try{
  const openCanonical=async()=>{await page.getByRole('button',{name:new RegExp(canonical.id)}).click();await page.getByRole('heading',{name:/기준 문항 상세/}).waitFor();};
  const unlockAdmin=async()=>{await page.getByLabel('새 복구 암호 / New recovery passphrase',{exact:true}).fill('synthetic-admin-passphrase');await page.getByLabel('복구 암호 확인 / Confirm passphrase',{exact:true}).fill('synthetic-admin-passphrase');};
  const review=async()=>{await unlockAdmin();await page.getByLabel('검수·반려·회수 근거 (10자 이상)').fill('독립 합성 문항과 원문 검수 완료');await button('독립 검수 승인').click();await page.getByText('서버 기록 확인 · 최신 목록을 다시 조회하세요.',{exact:true}).waitFor();};
- await admin('author');await page.getByLabel('질문',{exact:true}).fill('작업 전 확인해야 할 사항은 무엇인가?');await page.getByLabel('선택지 1',{exact:true}).fill('위험요인 확인');await page.getByLabel('선택지 2',{exact:true}).fill('확인 없이 작업');await page.getByLabel('교육 원문 근거').fill('작업 전 위험요인 확인');await unlockAdmin();await button('독립 검수 요청').click();await page.getByText('서버 처리 결과 미확인',{exact:true}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(adminAttempts,1);
+ await admin('author');await page.getByLabel('질문',{exact:true}).fill('작업 전 확인해야 할 사항은 무엇인가?');
+ await page.getByText('미제출 초안 암호화 보관',{exact:true}).click();
+ await page.getByLabel('초안 복구 암호',{exact:true}).fill('synthetic-draft-passphrase');
+ await page.getByLabel('초안 복구 암호 확인',{exact:true}).fill('synthetic-draft-passphrase');
+ await button('미제출 초안 저장').click();await page.getByText('미제출 초안 기기 암호화 저장 완료 · 서버 미제출',{exact:true}).waitFor();assert.equal(adminAttempts,0);
+ await admin('reviewer');await page.getByText('미제출 초안 암호화 보관',{exact:true}).click();await page.getByText('보관된 초안 없음',{exact:true}).waitFor();
+ await admin('author');await page.getByText('미제출 초안 암호화 보관',{exact:true}).click();await page.getByText('보관된 초안 1건 · 서버 미제출',{exact:true}).waitFor();
+ await page.getByLabel('초안 복구 암호',{exact:true}).fill('synthetic-wrong-passphrase');await button('초안 복원').click();await page.getByRole('alert').filter({hasText:'복구 암호가 다르거나'}).waitFor();
+ await page.getByLabel('초안 복구 암호',{exact:true}).fill('synthetic-draft-passphrase');await button('초안 복원').click();await page.getByText('초안 복원 완료 · 아직 서버 미제출',{exact:true}).waitFor();
+ assert.equal(await page.getByLabel('질문',{exact:true}).inputValue(),'작업 전 확인해야 할 사항은 무엇인가?');assert.equal(adminAttempts,0);await page.getByLabel('선택지 1',{exact:true}).fill('위험요인 확인');await page.getByLabel('선택지 2',{exact:true}).fill('확인 없이 작업');await page.getByLabel('교육 원문 근거').fill('작업 전 위험요인 확인');await unlockAdmin();await button('독립 검수 요청').click();await page.getByText('서버 처리 결과 미확인',{exact:true}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(adminAttempts,1);await page.getByText('보관된 초안 없음',{exact:true}).waitFor();
  await admin('author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-admin-passphrase');await button('보관된 동일 요청 전송 / Retry saved request').click();await page.getByText('서버 기록 확인 · 최신 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(adminAttempts,2);assert.equal(canonical.state,'pending');
  await admin('author');await openCanonical();assert.equal(await button('독립 검수 승인').count(),0);
  await admin('reviewer');await openCanonical();await review();assert.equal(canonical.state,'approve');
@@ -83,6 +100,13 @@ try{
  await context.setOffline(false);
  await retry();await page.getByRole('alert').filter({hasText:'Receipt unconfirmed'}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(attempts,2);
  await retry();await page.getByText('Máy chủ đã nhận',{exact:true}).waitFor();await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();assert.equal(attempts,3);
+ await page.goto(base+'?role=audit');await page.getByText('본사 접수 사실 확인 · 감사기록',{exact:true}).click();
+ await page.getByLabel('접수 확인 현장',{exact:true}).selectOption(site);await page.getByLabel('교육 배포 UUID').fill(releaseId);await page.getByLabel('기존 응답 요청 UUID').fill(receipt.requestId);await page.getByLabel('접수 확인 사유').selectOption('access_revoked');
+ await button('접수 사실 확인 및 감사 기록').click();await page.getByText('조회 결과 미확인 · 동일 감사번호로 재시도하세요.',{exact:true}).waitFor();
+ await button('동일 감사 요청 재확인').click();await page.getByText('서버 원본 접수 확인',{exact:true}).waitFor();assert.equal(auditAttempts,2);
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'audit overflow '+width);}
+ await page.getByLabel('기존 응답 요청 UUID').fill(id(98));await button('접수 사실 확인 및 감사 기록').click();await page.getByText('확인 시점의 서버 접수 기록 없음',{exact:true}).waitFor();
+ await page.getByLabel('기존 응답 요청 UUID').fill(id(99));await button('접수 사실 확인 및 감사 기록').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByText('서버 원본 접수 확인',{exact:true}).count(),0);assert.equal(await page.getByLabel('기존 응답 요청 UUID').inputValue(),'');
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
