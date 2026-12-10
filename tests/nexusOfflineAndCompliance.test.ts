@@ -25,6 +25,12 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
     writeExecutiveTrainingCampaigns([]);
   });
 
+  it('preserves every pending record above the former 200-entry cap', () => {
+    for (let i = 0; i < 205; i++) enqueueNexusOfflineMutation({ kind: 'equipment_photo', siteId: 'SITE-01-SUBRC', recordId: `EQ-${i}`, summary: '보관 대기' });
+    expect(getPendingOfflineQueueCount()).toBe(205);
+    expect(readNexusOfflineQueue().some(row => row.recordId === 'EQ-0')).toBe(true);
+  });
+
   it('queues field mutations offline and flushes cleanly once online', async () => {
     enqueueNexusOfflineMutation(
       {
@@ -196,14 +202,15 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
     const eqConflict = telemetry.conflicts.find(c => c.queueId === queuedEquip.entry.queueId)!;
 
     const merged = resolveOfflineSyncConflict(caseConflict.queueId, 'merge_both', caseConflict, '2026-11-25T08:20:00Z');
-    expect(merged.resolvedEntry?.status).toBe('synced');
+    expect(merged.resolvedEntry?.status).toBe('pending');
     expect(merged.resolvedEntry?.summary).toContain('[충돌 해결: 양측 병합]');
-    expect(merged.remainingPendingCount).toBe(2);
+    expect(merged.remainingPendingCount).toBe(3);
 
     const hqChosen = resolveOfflineSyncConflict(eqConflict.queueId, 'accept_hq', eqConflict, '2026-11-25T08:21:00Z');
-    expect(hqChosen.resolvedEntry?.status).toBe('synced');
+    expect(hqChosen.resolvedEntry?.status).toBe('pending');
     expect(hqChosen.resolvedEntry?.summary).toContain('[충돌 해결: 본사 지시 수용]');
-    expect(hqChosen.remainingPendingCount).toBe(1);
-    expect(getPendingOfflineQueueCount()).toBe(1);
+    expect(hqChosen.remainingPendingCount).toBe(3);
+    expect(getPendingOfflineQueueCount()).toBe(3);
+    expect(detectOfflineSyncConflicts(readNexusOfflineQueue(), serverSnapshot)).toHaveLength(0);
   });
 });
