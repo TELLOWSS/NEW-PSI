@@ -407,6 +407,38 @@ describe('scoped original photo receipts',()=>{
   expect(await quizWorker()).toEqual(locAck);
   await expect(quizWorker(quiz2,reqLoc,[0],'ko')).rejects.toMatchObject({code:'23505'});
   await expect(db.query('select * from psi_enterprise_private.education_quiz_localizations')).rejects.toMatchObject({code:'42501'});
+
+  // Closed-cohort metric: permission and open period gate, then synthetic immutable cohort in rollback-only transaction.
+  const metric=async(s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_quiz_comprehension_summary($1,$2,$3) j',[t,s,release])).rows[0].j;
+  await who(owner);expect(await metric()).toMatchObject({state:'open',definitionVersion:'comprehension-v1-pilot'});
+  await expect(metric(siteB)).rejects.toMatchObject({code:'42501'});await expect(metric(siteOther,other)).rejects.toMatchObject({code:'42501'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(metric()).rejects.toMatchObject({code:'42501'});}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_tenant_education_releases set expires_at=clock_timestamp() where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);const small=await metric();expect(small.state).toBe('suppressed');expect(small.correctCount).toBeUndefined();expect(small.targetCount).toBeUndefined();
+   await db.exec('reset role');
+   const cohort=[worker];
+   for(let i=0;i<9;i++){
+    const uid=uuid(800+i),wid=uuid(820+i);cohort.push(wid);
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[uid,'metric-'+i+'@example.test']);
+    await db.query("insert into public.psi_tenant_workers(tenant_id,id,name,worker_code,trade) values($1,$2,'Synthetic metric worker',$3,'Test')",[tenant,wid,'MET-'+i]);
+    await db.query("insert into public.psi_tenant_worker_accounts(tenant_id,worker_id,user_id,email,updated_by) values($1,$2,$3,$4,$5)",[tenant,wid,uid,'metric-'+i+'@example.test',owner]);
+    await db.query("insert into psi_enterprise_private.participation_targets(tenant_id,site_id,release_id,worker_id,user_id,account_revision) values($1,$2,$3,$4,$5,1)",[tenant,site,release,wid,uid]);
+    await db.query("insert into psi_enterprise_private.education_quiz_responses(tenant_id,release_id,quiz_id,worker_id,actor_id,request_id,answers,correct_count,question_count,language) values($1,$2,$3,$4,$5,$6,$7,$8,1,'ko')",[tenant,release,quiz2,wid,uid,uuid(840+i),JSON.stringify([i<4?0:1]),i<4?1:0]);
+   }
+   await db.query("update public.psi_tenant_training_drafts set worker_ids=$3 where tenant_id=$1 and id=$2",[tenant,draft,cohort]);
+   await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp() where tenant_id=$1 and id=$2",[tenant,release,cohort]);
+   await who(owner);const available=await metric();expect(available).toMatchObject({state:'available',targetCount:10,responseCount:10,missingCount:0,correctCount:5,questionCount:10,comprehensionPercent:50,coveragePercent:100,quizId:quiz2,sourceHash:source});
+   expect(JSON.stringify(available)).not.toContain(worker);expect(available.answers).toBeUndefined();
+   await db.exec('reset role');
+   await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=0 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
+   await who(owner);expect(await metric()).toMatchObject({state:'evidence_invalid'});
+   await db.exec('reset role');
+   await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=1 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
+   await db.query("update public.psi_tenant_education_releases set revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);expect(await metric()).toMatchObject({state:'revoked'});
+  }finally{await db.exec('reset role;rollback');}
   await who(owner);await locAdmin('submit',loc2,'vi',candidate2,locQuestions);
   await who(reviewer);await expect(locAdmin('approve',loc2,null,null,null,'Reviewed meaning and choice ordering')).rejects.toMatchObject({code:'40001'});
   await translate('revoke',candidate2,source,null,null,'Withdraw translated material');
