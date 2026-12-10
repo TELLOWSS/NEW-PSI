@@ -1,18 +1,19 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
+import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 type Request=(options:TenantWorkspaceRequestOptions)=>Promise<any>;
 type Answer={task:string;hazard:string;grade:string;measure:string;commitment:string};
 type Pending=Answer&{requestId:string};
 type State={state:'open'|'not_enabled'|'received';requestId?:string;receivedAt?:string};
 const initial:Answer={task:'',hazard:'',grade:'',measure:'',commitment:''};
 const fields=[['task','1. 내가 하는 작업 / My task',500],['hazard','2. 위험요인 / Hazard',1000],['grade','3. 위험등급 / Risk level',0],['measure','4. 감소대책 / Control measure',1000],['commitment','5. 실천할 사항 / My safety action',1000]] as const;
-export default function WorkerParticipationPanel({link,request}:{link:{releaseId:string;workerId:string};request:Request}){
+export default function WorkerParticipationPanel({link,request,registerExitGuard}:{key?:string;link:{releaseId:string;workerId:string};request:Request;registerExitGuard:(guard:()=>boolean)=>()=>void}){
  const [data,setData]=useState<State|null>(null),[form,setForm]=useState<Answer>(initial),[pending,setPending]=useState<Pending|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const alive=useRef(true),lock=useRef(false),controller=useRef<AbortController|null>(null),latest=useRef(request);latest.current=request;
- const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');controller.current=new AbortController();const timer=window.setTimeout(()=>controller.current?.abort(),20000);try{await fn();}catch(e){if(alive.current)setError(e instanceof Error?e.message:'서버 응답 미확인 / Server receipt unconfirmed');}finally{window.clearTimeout(timer);lock.current=false;if(alive.current)setBusy(false);}};
+ const run=async(fn:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError('');controller.current=new AbortController();const timer=window.setTimeout(()=>controller.current?.abort(),20000);try{await fn();}catch(e){if(alive.current){if(e instanceof TenantWorkspaceRequestError&&e.code==='PARTICIPATION_NOT_READY'){setData({state:'not_enabled'});return;}if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){setData(null);setPending(null);setForm(initial);}setError(e instanceof Error?e.message:'서버 응답 미확인 / Server receipt unconfirmed');}}finally{window.clearTimeout(timer);lock.current=false;if(alive.current)setBusy(false);}};
  const call=(options:TenantWorkspaceRequestOptions)=>latest.current({...options,resource:'worker-participation',query:link,signal:controller.current?.signal});
  const read=()=>run(async()=>{const r=await call({});if(!alive.current)return;const d=r.result;if(!d||!['open','not_enabled','received'].includes(d.state))throw Error('참여 상태 미확인');setData(d);if(d.state==='received'){setPending(null);setForm(initial);}});
  useEffect(()=>{alive.current=true;void read();return()=>{alive.current=false;controller.current?.abort();};},[]);
+ useEffect(()=>registerExitGuard(()=>!lock.current&&(!pending&&!Object.values(form).some(Boolean)||window.confirm('미접수 작성 내용이 유실될 수 있습니다. 이동하시겠습니까? / Unsubmitted draft may be lost. Continue?'))),[registerExitGuard,pending,form]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(pending||Object.values(form).some(Boolean)){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[pending,form]);
  const valid=fields.every(([key,,max])=>key==='grade'?['high','medium','low'].includes(form.grade):form[key].trim().length>=2&&form[key].length<=max);
  const send=(p:Pending)=>void run(async()=>{setPending(p);const r=await call({method:'POST',body:p});if(!alive.current)return;if(r.result?.state!=='received'||r.result?.requestId!==p.requestId||!Number.isFinite(Date.parse(r.result?.receivedAt)))throw Error('서버 접수 미확인 / Receipt unconfirmed');setData(r.result);setPending(null);setForm(initial);});
