@@ -378,6 +378,14 @@ describe('scoped original photo receipts',()=>{
   await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
   await qual('submit',qStop,'stop-work-sensitivity','SYNTH-QUAL-B','documented_competency',qExpiry);
   await who(owner);
+  // A designated admin can register or withdraw only their own qualification, not decide others'.
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const ownerQual=uuid(899);await qual('submit',ownerQual,'hazard-awareness','SYNTH-OWNER-REF','documented_competency',qExpiry);
+   await who(reviewer);const ownOnly=await qual('list');expect(ownOnly.canDecide).toBe(false);expect(ownOnly.rows.every((x:any)=>x.own_submission&&x.reviewer_id===reviewer)).toBe(true);expect(ownOnly.rows.some((x:any)=>x.id===ownerQual)).toBe(false);
+   await db.exec('savepoint forbidden_qualification');await expect(qual('approve',ownerQual,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint forbidden_qualification;release savepoint forbidden_qualification');
+  }finally{await db.exec('reset role;rollback');}
+  await who(owner);
   const qRows=await qual('list');expect(qRows.canDecide).toBe(true);expect(qRows.rows).toHaveLength(2);expect(qRows.rows.every((x:any)=>x.reviewer_id===reviewer&&!x.own_submission&&x.state==='pending')).toBe(true);
   await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
   await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteOther,other)).rejects.toMatchObject({code:'42501'});
