@@ -6,6 +6,7 @@ import tenantSafetyActions from '../../lib/server/tenantSafetyActions.js';
 import tenantEvidenceReceipts from '../../lib/server/tenantEvidenceReceipts.js';
 import tenantRoleHandoff from '../../lib/server/tenantRoleHandoff.js';
 import tenantNexusSiteRead from '../../lib/server/tenantNexusSiteRead.js';
+import tenantEquipmentCommand from '../../lib/server/tenantEquipmentCommand.js';
 import tenantEquipmentStorage from '../../lib/server/tenantEquipmentStorage.js';
 import tenantEquipmentReceipts from '../../lib/server/tenantEquipmentReceipts.js';
 import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
@@ -20,6 +21,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'education-releases') return tenantEducationReleases(req, res);
     if (req.query?.resource === 'workers') return tenantWorkers(req, res);
     if (req.query?.resource === 'training-drafts') return tenantTrainingDrafts(req, res);
+    if (req.query?.resource === 'equipment-command') return tenantEquipmentCommand(req, res);
     if (req.query?.resource === 'equipment-storage') return tenantEquipmentStorage(req, res);
     if (req.query?.resource === 'equipment-receipts') return tenantEquipmentReceipts(req, res);
     if (req.query?.resource === 'scoped-directory' || req.query?.resource === 'scoped-account-admin') return tenantScopedAccounts(req, res);
