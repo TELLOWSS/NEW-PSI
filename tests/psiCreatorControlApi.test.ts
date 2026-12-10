@@ -28,4 +28,15 @@ describe('creator control API',()=>{
   const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);expect(JSON.stringify(denied.json.mock.calls)).not.toContain('private detail');
   const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:{id,state:'approved_not_executed',expiresAt:'2026-12-10T10:00:00Z'}});
  });
+ it('accepts only a verified execution receipt; cannot inject a target or bypass approval',async()=>{
+  enable();const req={...base,body:{operation:'execute',id}};
+  const bad=res();await handler({...req,body:{...req.body,target:'all_system'}},bad);expect(bad.status).toHaveBeenCalledWith(400);
+  expect(m.rpc).not.toHaveBeenCalled();
+  m.rpc.mockResolvedValueOnce({data:null,error:{code:'42501'}});
+  const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
+  const ack={id,state:'control_recorded',mode:'feature',operation:'pause',executedAt:'2026-12-10T10:00:00Z',pauseUntil:'2026-12-10T10:30:00Z',commandPauses:[]};
+  m.rpc.mockResolvedValueOnce({data:ack,error:null});
+  const good=res();await handler(req,good);expect(good.json).toHaveBeenCalledWith({ok:true,result:ack});
+ });
+
 });
