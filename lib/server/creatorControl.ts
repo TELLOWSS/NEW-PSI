@@ -1,0 +1,44 @@
+import {authenticateTenantUser,sendTenantError,TenantAccessError} from './tenantAuth.js';
+import {CREATOR_EMERGENCY_ACTIONS} from './creatorEmergencyPolicy.js';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const key=(v:unknown):string=>typeof v==='string'&&uuid.test(v)?v.toLowerCase():invalid();
+const invalid=():never=>{throw new TenantAccessError(400,'CREATOR_INPUT','비상권한 요청 내용을 확인하세요.');};
+const unavailable=():never=>{throw new TenantAccessError(503,'CREATOR_UNAVAILABLE','제작자 통제센터를 사용할 수 없습니다. 운영 승인을 확인하세요.');};
+const text=(v:unknown,min:number,max:number):string=>typeof v==='string'&&v.trim().length>=min&&v.length<=max?v.trim():invalid();
+const actions=new Set<string>(CREATOR_EMERGENCY_ACTIONS);
+const system=new Set(['maintenance_enable','maintenance_disable','feature_pause','feature_resume','rollback_request']);
+export default async function creatorControl(req:any,res:any){
+ if(process.env.PSI_CREATOR_CONTROL_ENABLED!=='true')return res.status(503).json({ok:false,code:'CREATOR_DISABLED',message:'제작자 통제센터는 아직 운영 승인되지 않았습니다.'});
+ if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+ try{
+  if(Object.keys(req.query||{}).some(k=>k!=='resource')||req.headers?.['x-psi-tenant-id']!==undefined)return invalid();
+  const c=await authenticateTenantUser(req);
+  let op='list',params:any={p_op:'list'};
+  if(req.method==='POST'){
+   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
+   if(!raw||Buffer.byteLength(raw)>6000)return invalid();
+   let b:any;try{b=JSON.parse(raw)}catch{return invalid()}
+   if(!b||typeof b!=='object'||Array.isArray(b)||!['request','approve','revoke','diagnose'].includes(b.operation))return invalid();
+   op=b.operation;params={p_op:op,p_id:key(b.id)};
+   if(op==='request'){
+    if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
+    Object.assign(params,{p_kind:b.kind,p_tenant:b.kind==='tenant'?key(b.tenantId):null,p_action:b.action,p_incident:text(b.incident,3,100),p_reason:text(b.reason,10,1000)});
+   }else if(Object.keys(b).some(k=>!['operation','id'].includes(k)))return invalid();
+  }
+  const {data,error}=await c.client.rpc('psi_creator_control',params);
+  if(error){
+   if(error.code==='42501')throw new TenantAccessError(403,'CREATOR_FORBIDDEN','등록된 통제권한, 독립 승인, 세션 및 최근 5분 이내 OTP 재인증을 확인하세요.');
+   if(error.code==='23505')throw new TenantAccessError(409,'CREATOR_CONFLICT','이미 다른 내용으로 접수된 요청입니다.');
+   if(['22023','23514','23502'].includes(error.code))return invalid();return unavailable();
+  }
+  if(op==='list'){
+   if(!data||!['creator','approver'].includes(data.role)||!Array.isArray(data.scopes)||data.scopes.length>200||!Array.isArray(data.requests)||data.requests.length>100)return unavailable();
+   return res.status(200).json({ok:true,result:{role:data.role,scopes:data.scopes,requests:data.requests}});
+  }
+  const states:Record<string,string>={request:'request_recorded',approve:'approved_not_executed',revoke:'revoked',diagnose:'diagnosed'};
+  if(!data||data.id!==params.p_id||data.state!==states[op])return unavailable();
+  if(op==='approve'&&(typeof data.expiresAt!=='string'||!Number.isFinite(Date.parse(data.expiresAt))))return unavailable();
+  if(op==='diagnose'&&(!data.diagnostic||!['activeSites','equipmentChecks','pendingReview'].every(k=>Number.isSafeInteger(data.diagnostic[k])&&data.diagnostic[k]>=0)))return unavailable();
+  return res.status(200).json({ok:true,result:{id:data.id,state:data.state,...(op==='approve'?{expiresAt:data.expiresAt}:{}),...(op==='diagnose'?{diagnostic:{activeSites:data.diagnostic.activeSites,equipmentChecks:data.diagnostic.equipmentChecks,pendingReview:data.diagnostic.pendingReview}}:{})}});
+ }catch(e){return sendTenantError(res,e)}
+}
