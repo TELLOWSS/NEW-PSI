@@ -216,12 +216,16 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
       requirePhoto: true,
       uploadedBy: assignee.trim() || '현장 안전관리자',
     });
-    enqueueNexusOfflineMutation({
+    const queued = enqueueNexusOfflineMutation({
       kind: 'equipment_photo',
       siteId: submitted.siteId,
       recordId: submitted.submissionId,
       summary: `${submitted.siteName} · ${submitted.equipmentLabel} 사진 전송`,
     });
+    if (!queued.persisted) {
+      setFeedbackNotice('사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 저장공간을 확인해 주세요.');
+      return;
+    }
     setFeedbackNotice(
       `[기기 임시저장 · 서버 미접수] ${submitted.siteName} · ${submitted.equipmentLabel} 사진의 본사 서버 접수는 확인되지 않았습니다.`,
     );
