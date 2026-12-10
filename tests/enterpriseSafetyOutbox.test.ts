@@ -10,6 +10,10 @@ describe('encrypted safety work outbox',()=>{
   for(const other of [{...scope,userId:id(9)},{...scope,tenantId:id(9)},{...scope,siteId:id(9)},{...scope,releaseId:id(9)},{...scope,role:'hq' as const},{...scope,kind:'safety-work' as const,releaseId:undefined}])expect(await safetyScopeKey(other)).not.toBe(k);
   const worker:SafetyOutboxScope={kind:'worker-participation',userId:id(1),role:'worker',releaseId:id(4),workerId:id(7)};
   expect(await safetyScopeKey(worker)).not.toBe(k);
+  const quiz:SafetyOutboxScope={...worker,kind:'worker-quiz'};
+  expect(await safetyScopeKey(quiz)).not.toBe(await safetyScopeKey(worker));
+  expect(await safetyScopeKey({...quiz,workerId:id(8)})).not.toBe(await safetyScopeKey(quiz));
+  await expect(safetyScopeKey({...quiz,tenantId:id(2)})).rejects.toThrow();
   expect(await safetyScopeKey({...worker,workerId:id(8)})).not.toBe(await safetyScopeKey(worker));
   await expect(safetyScopeKey({...worker,tenantId:id(2)})).rejects.toThrow();
   await expect(safetyScopeKey({...scope,releaseId:undefined})).rejects.toThrow();
