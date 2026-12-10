@@ -45,9 +45,17 @@ create function psi_enterprise_private.quiz_admin(p_tenant uuid,p_site uuid,p_re
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); material jsonb; c psi_enterprise_private.education_quiz_sets%rowtype; e psi_enterprise_private.education_quiz_events%rowtype; q jsonb; v jsonb; n int;
 begin
- if actor is null or p_id is null or p_op is null or p_op not in ('read','submit','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
  -- Existing admin gate checks explicit provisioner, tenant, site, release and locks tenant.
  material:=psi_enterprise_private.translation_admin(p_tenant,p_site,p_release,'list');
+ if p_op='list' then
+  if p_id is not null or p_source is not null or p_questions is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('releaseId',p_release,'sourceHash',material->>'sourceHash','sourceTextKo',material->>'sourceTextKo','expiresAt',material->>'expiresAt','revoked',material->'revoked','rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+   select q.id,q.created_at,(q.author_id=actor) own_submission,coalesce(e.action,'pending') state,jsonb_array_length(q.questions) question_count
+   from psi_enterprise_private.education_quiz_sets q left join lateral(select action from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id order by revision desc limit 1)e on true
+   where q.tenant_id=p_tenant and q.release_id=p_release order by q.created_at desc,q.id limit 101)x),'[]'::jsonb));
+ end if;
+ if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
  if p_source is distinct from material->>'sourceHash' then raise exception 'Source conflict' using errcode='40001';end if;
  if p_op in ('submit','approve') then
   perform 1 from public.psi_tenant_education_releases r join public.psi_tenant_training_drafts d on d.tenant_id=r.tenant_id and d.id=r.draft_id and d.revision=r.draft_revision and d.worker_ids=r.worker_ids
@@ -103,9 +111,17 @@ create function psi_enterprise_private.quiz_localization_admin(p_tenant uuid,p_s
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.education_quiz_sets%rowtype;l psi_enterprise_private.education_quiz_localizations%rowtype;e psi_enterprise_private.education_quiz_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype;q jsonb;v jsonb;i int:=0;n int;
 begin
- if actor is null or p_id is null or p_op is null or p_op not in ('read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
+ if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  material:=psi_enterprise_private.quiz_admin(p_tenant,p_site,p_release,'read',p_quiz,p_source);
  select * into c from psi_enterprise_private.education_quiz_sets where tenant_id=p_tenant and release_id=p_release and id=p_quiz;
+ if p_op='list' then
+  if p_id is not null or p_language is not null or p_translation is not null or p_questions is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('quizId',p_quiz,'sourceHash',p_source,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+   select q.id,q.language,q.translation_id,q.translation_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(e.action,'pending') state
+   from psi_enterprise_private.education_quiz_localizations q left join lateral(select action from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.quiz_id and z.localization_id=q.id order by revision desc limit 1)e on true
+   where q.tenant_id=p_tenant and q.release_id=p_release and q.quiz_id=p_quiz order by q.created_at desc,q.id limit 201)x),'[]'::jsonb));
+ end if;
+ if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
  select * into l from psi_enterprise_private.education_quiz_localizations where tenant_id=p_tenant and release_id=p_release and quiz_id=p_quiz and id=p_id;
  if p_op='read' then
   if l.id is null or p_language is not null or p_translation is not null or p_questions is not null or p_reason is not null then raise exception 'Forbidden' using errcode='42501';end if;
