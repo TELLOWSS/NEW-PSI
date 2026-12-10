@@ -43,6 +43,7 @@ try{
   if(o.resource==='scenario-reviewer-qualifications'){
    assert.equal(q.site,site);assert.deepEqual(Object.keys(q),['site']);
    const own=o.role==='qualification-self';
+   if(post&&b.action==='hold-recheck'){assert.equal(own,false);assert.deepEqual(b,{action:'hold-recheck'});return ok({siteId:site,state:'held',heldCount:qualification?.state==='revoke'?1:0});}
    if(!post)return ok({siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',canDecide:!own,rows:qualification?[{...qualification,own_submission:own}]:[]});
    if(b.action==='submit'){
     assert.ok(own);assert.equal(b.evidenceReference,'SYNTH-QUAL-A');assert.equal(b.dimension,'hazard-awareness');
@@ -211,7 +212,7 @@ try{
  await qualOpen('qualification-self');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();
  await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('보관된 동일 요청 전송 / Retry saved request').click();
  await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualificationAttempts,2);
- await button('검수자 자격 목록 조회').click();await page.getByText('위험인지도 · 검수 대기 · 본인',{exact:true}).waitFor();assert.equal(await button('자격 승인').count(),0);
+ await button('검수자 자격 목록 조회').click();await page.getByText('위험인지도 · 검수 대기 · 본인',{exact:true}).waitFor();assert.equal(await button('자격 승인').count(),0);assert.equal(await button('현재 자격 미충족 자료 재검토 기록').count(),0);
  await qualOpen('qualification-approver');await button('검수자 자격 목록 조회').click();await button('자격 승인').waitFor();
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'qualification overflow '+width);}
  await qualPass();await button('자격 승인').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualification.state,'approve');
@@ -231,6 +232,7 @@ try{
  assert.equal(await page.getByText('Independent synthetic review',{exact:true}).count(),0);
  await page.getByLabel('감사 시나리오 UUID',{exact:true}).fill('');assert.equal(await page.getByRole('status').count(),0);
  await qualOpen('qualification-approver');await button('검수자 자격 목록 조회').click();await qualPass();await button('자격 회수').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualification.state,'revoke');assert.equal(scenarioRow.state,'approve');
+ await button('검수자 자격 목록 조회').click();await button('현재 자격 미충족 자료 재검토 기록').click();await page.getByText('재검토 보류 기록 확인 · 현재 미회수 자료 1건',{exact:true}).waitFor();
  await scenarioOpen('scenario-reviewer');await page.getByRole('button',{name:new RegExp(scenarioRow.id)}).click();await page.getByText('검수 자격 변경·만료 또는 권한 상실로 재검토 필요',{exact:false}).waitFor();
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
