@@ -23,6 +23,8 @@ create table psi_creator_private.requests(
  kind text not null check(kind in ('system','tenant')),tenant_id uuid references public.psi_tenants(id) on delete restrict,
  action text not null check(action in ('maintenance_enable','maintenance_disable','feature_pause','feature_resume','account_suspend','account_restore','tenant_diagnose','backup_verify','restore_request','rollback_request')),
  target_kind text, target_id uuid, restore_of uuid references psi_creator_private.requests(id) on delete restrict,
+ recovery_ref text, recovery_digest text, recovery_destination text,
+ check((action in ('backup_verify','restore_request','rollback_request') and recovery_ref is not null and recovery_digest is not null and ((action='rollback_request' and recovery_ref ~ '^dpl_[A-Za-z0-9]{10,80}$' and recovery_digest ~ '^[0-9a-f]{40}$' and recovery_destination is not null and recovery_destination ~ '^prj_[A-Za-z0-9]{10,80}$') or (action='backup_verify' and recovery_ref ~ '^[A-Za-z0-9_.:-]{3,100}$' and recovery_digest ~ '^[0-9a-f]{64}$' and recovery_destination is null) or (action='restore_request' and recovery_ref ~ '^[A-Za-z0-9_.:-]{3,100}$' and recovery_digest ~ '^[0-9a-f]{64}$' and recovery_destination is not null and recovery_destination ~ '^[a-z0-9]{20}$'))) or (action not in ('backup_verify','restore_request','rollback_request') and recovery_ref is null and recovery_digest is null and recovery_destination is null)),
  check((action='account_suspend' and target_kind in ('tenant','site','account') and target_id is not null and restore_of is null) or (action='account_restore' and target_kind in ('tenant','site','account') and target_id is not null and restore_of is not null) or (action not in ('account_suspend','account_restore') and target_kind is null and target_id is null and restore_of is null)),
  requested_at timestamptz not null default clock_timestamp(),
  approver_id uuid references auth.users(id) on delete restrict,approved_at timestamptz,expires_at timestamptz,
@@ -101,7 +103,7 @@ create function psi_creator_private.command_target_blocked(p_actor uuid,p_tenant
  and psi_creator_private.target_active(r.id))
 $fn$;
 revoke all on function psi_creator_private.target_valid(uuid,text,uuid),psi_creator_private.target_active(uuid),psi_creator_private.command_target_blocked(uuid,uuid,uuid) from public,anon,authenticated,service_role;
-create function psi_creator_private.control(p_op text,p_id uuid default null,p_kind text default null,p_tenant uuid default null,p_action text default null,p_incident text default null,p_reason text default null,p_target_kind text default null,p_target_id uuid default null,p_restore_of uuid default null) returns jsonb
+create function psi_creator_private.control(p_op text,p_id uuid default null,p_kind text default null,p_tenant uuid default null,p_action text default null,p_incident text default null,p_reason text default null,p_target_kind text default null,p_target_id uuid default null,p_restore_of uuid default null,p_recovery_ref text default null,p_recovery_digest text default null,p_recovery_destination text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); claims jsonb:=auth.jwt(); sid uuid; role text; r psi_creator_private.requests%rowtype; stamp timestamptz:=clock_timestamp(); result jsonb; mode_key text; op_key text; prior psi_creator_private.control_executions%rowtype;
 begin
@@ -116,8 +118,8 @@ begin
  select operator_role into role from psi_creator_private.operators where user_id=actor and active for share;
  if role is null then raise exception 'Forbidden' using errcode='42501'; end if;
  if p_op='list' then
-  if p_id is not null or p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null or p_target_kind is not null or p_target_id is not null or p_restore_of is not null then raise exception 'Invalid' using errcode='22023'; end if;
-  return jsonb_build_object('role',role,'commandPauses',case when psi_creator_private.scope_allowed(actor,role,'system',null) then psi_creator_private.command_pauses() else '[]'::jsonb end,'scopes',coalesce((select jsonb_agg(to_jsonb(s)) from (select kind,tenant_id from psi_creator_private.scopes where user_id=actor order by kind,tenant_id limit 201)s),'[]'::jsonb),'requests',coalesce((select jsonb_agg(to_jsonb(x) order by x.requested_at desc,x.id) from (select id,actor_id,kind,tenant_id,action,incident,reason,target_kind,target_id,restore_of,psi_creator_private.target_active(q.id) target_active,requested_at,approver_id,approved_at,expires_at,revoked_at,(select executed_at from psi_creator_private.control_executions e where e.request_id=q.id) executed_at,
+  if p_id is not null or p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null or p_target_kind is not null or p_target_id is not null or p_restore_of is not null or p_recovery_ref is not null or p_recovery_digest is not null or p_recovery_destination is not null then raise exception 'Invalid' using errcode='22023'; end if;
+  return jsonb_build_object('role',role,'commandPauses',case when psi_creator_private.scope_allowed(actor,role,'system',null) then psi_creator_private.command_pauses() else '[]'::jsonb end,'scopes',coalesce((select jsonb_agg(to_jsonb(s)) from (select kind,tenant_id from psi_creator_private.scopes where user_id=actor order by kind,tenant_id limit 201)s),'[]'::jsonb),'requests',coalesce((select jsonb_agg(to_jsonb(x) order by x.requested_at desc,x.id) from (select id,actor_id,kind,tenant_id,action,incident,reason,target_kind,target_id,restore_of,recovery_ref,recovery_digest,recovery_destination,psi_creator_private.target_active(q.id) target_active,requested_at,approver_id,approved_at,expires_at,revoked_at,(select executed_at from psi_creator_private.control_executions e where e.request_id=q.id) executed_at,
     case when revoked_at is not null then 'revoked' when approved_at is null and requested_at<stamp-interval '15 minutes' then 'request_expired' when approved_at is null then 'pending' when expires_at<=stamp then 'expired' when exists(select 1 from psi_creator_private.control_executions e where e.request_id=q.id) then 'executed' else 'approved' end as state
     from psi_creator_private.requests q where ((role='creator' and q.actor_id=actor) or role='approver') and psi_creator_private.scope_allowed(actor,role,q.kind,q.tenant_id) order by requested_at desc,id limit 101)x),'[]'::jsonb));
  end if;
@@ -127,7 +129,7 @@ begin
   if p_incident is null or p_reason is null or p_action is null then raise exception 'Invalid' using errcode='22023'; end if;
   select * into r from psi_creator_private.requests where id=p_id;
   if found then
-   if r.actor_id<>actor or r.session_id<>sid or r.kind<>p_kind or r.tenant_id is distinct from p_tenant or r.action<>p_action or r.incident<>btrim(p_incident) or r.reason<>btrim(p_reason) or r.target_kind is distinct from p_target_kind or r.target_id is distinct from p_target_id or r.restore_of is distinct from p_restore_of then raise exception 'Conflict' using errcode='23505';end if;
+   if r.actor_id<>actor or r.session_id<>sid or r.kind<>p_kind or r.tenant_id is distinct from p_tenant or r.action<>p_action or r.incident<>btrim(p_incident) or r.reason<>btrim(p_reason) or r.target_kind is distinct from p_target_kind or r.target_id is distinct from p_target_id or r.restore_of is distinct from p_restore_of or r.recovery_ref is distinct from p_recovery_ref or r.recovery_digest is distinct from p_recovery_digest or r.recovery_destination is distinct from p_recovery_destination then raise exception 'Conflict' using errcode='23505';end if;
    return jsonb_build_object('id',r.id,'state','request_recorded');
   end if;
   if p_action in ('account_suspend','account_restore') then
@@ -135,11 +137,11 @@ begin
    if p_action='account_suspend' and p_restore_of is not null then raise exception 'Invalid target' using errcode='22023'; end if;
    if p_action='account_restore' and not exists(select 1 from psi_creator_private.requests q where q.id=p_restore_of and q.tenant_id=p_tenant and q.target_kind=p_target_kind and q.target_id=p_target_id and psi_creator_private.target_active(q.id)) then raise exception 'Target restriction not active' using errcode='42501'; end if;
   elsif p_target_kind is not null or p_target_id is not null or p_restore_of is not null then raise exception 'Invalid target' using errcode='22023'; end if;
-  insert into psi_creator_private.requests(id,actor_id,session_id,incident,reason,kind,tenant_id,action,target_kind,target_id,restore_of) values(p_id,actor,sid,btrim(p_incident),btrim(p_reason),p_kind,p_tenant,p_action,p_target_kind,p_target_id,p_restore_of);
+  insert into psi_creator_private.requests(id,actor_id,session_id,incident,reason,kind,tenant_id,action,target_kind,target_id,restore_of,recovery_ref,recovery_digest,recovery_destination) values(p_id,actor,sid,btrim(p_incident),btrim(p_reason),p_kind,p_tenant,p_action,p_target_kind,p_target_id,p_restore_of,p_recovery_ref,p_recovery_digest,p_recovery_destination);
   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'requested');
   return jsonb_build_object('id',p_id,'state','request_recorded');
  end if;
- if p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null or p_target_kind is not null or p_target_id is not null or p_restore_of is not null then raise exception 'Invalid' using errcode='22023'; end if;
+ if p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null or p_target_kind is not null or p_target_id is not null or p_restore_of is not null or p_recovery_ref is not null or p_recovery_digest is not null or p_recovery_destination is not null then raise exception 'Invalid' using errcode='22023'; end if;
  select * into r from psi_creator_private.requests where id=p_id for update;
  if not found or not psi_creator_private.scope_allowed(actor,role,r.kind,r.tenant_id) then raise exception 'Forbidden' using errcode='42501'; end if;
  if p_op='audit' then
@@ -191,9 +193,9 @@ begin
   return jsonb_build_object('id',p_id,'state','diagnosed','diagnostic',result);
  end if;
 end $fn$;
-revoke all on function psi_creator_private.session_active(uuid,uuid),psi_creator_private.scope_allowed(uuid,text,text,uuid),psi_creator_private.control(text,uuid,text,uuid,text,text,text,text,uuid,uuid) from public,anon,authenticated,service_role;
-grant execute on function psi_creator_private.control(text,uuid,text,uuid,text,text,text,text,uuid,uuid) to authenticated;
-create function public.psi_creator_control(p_op text,p_id uuid default null,p_kind text default null,p_tenant uuid default null,p_action text default null,p_incident text default null,p_reason text default null,p_target_kind text default null,p_target_id uuid default null,p_restore_of uuid default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_creator_private.control(p_op,p_id,p_kind,p_tenant,p_action,p_incident,p_reason,p_target_kind,p_target_id,p_restore_of) $fn$;
-revoke all on function public.psi_creator_control(text,uuid,text,uuid,text,text,text,text,uuid,uuid) from public,anon,authenticated,service_role;
-grant execute on function public.psi_creator_control(text,uuid,text,uuid,text,text,text,text,uuid,uuid) to authenticated;
+revoke all on function psi_creator_private.session_active(uuid,uuid),psi_creator_private.scope_allowed(uuid,text,text,uuid),psi_creator_private.control(text,uuid,text,uuid,text,text,text,text,uuid,uuid,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_creator_private.control(text,uuid,text,uuid,text,text,text,text,uuid,uuid,text,text,text) to authenticated;
+create function public.psi_creator_control(p_op text,p_id uuid default null,p_kind text default null,p_tenant uuid default null,p_action text default null,p_incident text default null,p_reason text default null,p_target_kind text default null,p_target_id uuid default null,p_restore_of uuid default null,p_recovery_ref text default null,p_recovery_digest text default null,p_recovery_destination text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_creator_private.control(p_op,p_id,p_kind,p_tenant,p_action,p_incident,p_reason,p_target_kind,p_target_id,p_restore_of,p_recovery_ref,p_recovery_digest,p_recovery_destination) $fn$;
+revoke all on function public.psi_creator_control(text,uuid,text,uuid,text,text,text,text,uuid,uuid,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_creator_control(text,uuid,text,uuid,text,text,text,text,uuid,uuid,text,text,text) to authenticated;
 commit;
