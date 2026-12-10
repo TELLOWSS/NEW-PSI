@@ -450,6 +450,26 @@ describe('scoped original photo receipts',()=>{
    await who(exec);const overview=await reviewOverview();expect(overview.rows).toEqual([statusRow('review_candidate')]);expect(Object.keys(overview.rows[0]).sort()).toEqual(['review_state','site_id','site_name','tenant_id','tenant_name']);expect(JSON.stringify(overview)).not.toContain(release);expect(JSON.stringify(overview)).not.toContain(worker);
    await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('review_candidate')]);
    await db.exec('reset role');
+   // Exercise actual creator dual-approval controls inside a rollback-only savepoint.
+   await db.exec('savepoint metric_controls');
+   const operator=async(u:string,s:string)=>{await who(u);await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:u,session_id:s,aal:'aal2',amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})]);};
+   const applyControl=async(id:string,action:string,kind:'system'|'tenant')=>{
+    const command=async(op:string)=>(await db.query<any>('select public.psi_creator_control($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[op,id,op==='request'?kind:null,op==='request'&&kind==='tenant'?tenant:null,op==='request'?action:null,op==='request'?'INC-METRIC':null,op==='request'?'Synthetic metric control test':null,op==='request'&&kind==='tenant'?'site':null,op==='request'&&kind==='tenant'?site:null,null])).rows[0].j;
+    await operator(uuid(401),uuid(403));await command('request');
+    await operator(uuid(402),uuid(404));await command('approve');
+    await operator(uuid(401),uuid(403));await command('execute');
+   };
+   const expectPaused=async(fn:()=>Promise<any>)=>{await db.exec('savepoint rejected_metric');await expect(fn()).rejects.toMatchObject({code:'55000'});await db.exec('rollback to savepoint rejected_metric;release savepoint rejected_metric');};
+   await applyControl(uuid(882),'account_suspend','tenant');
+   await who(exec);expect((await reviewOverview()).rows).toEqual([]);
+   await who(owner);await expectPaused(()=>metric());
+   await db.exec('reset role;rollback to savepoint metric_controls');
+   await applyControl(uuid(883),'feature_pause','system');
+   await who(exec);await expectPaused(()=>reviewOverview());
+   await who(owner);await expectPaused(()=>metric());
+   await db.exec('reset role;rollback to savepoint metric_controls;release savepoint metric_controls');
+   await who(owner);expect(await metric()).toMatchObject({state:'available',comprehensionPercent:50});
+   await db.exec('reset role');
    await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=0 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
    await who(owner);expect(await metric()).toMatchObject({state:'evidence_invalid'});
    await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('review_candidate')]); // no response evidence used
