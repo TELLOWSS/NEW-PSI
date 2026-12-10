@@ -10,12 +10,16 @@ do $fn$
 declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid; name text; n bigint;
 begin
  if not exists(select 1 from public.psi_tenants where id=t) then raise exception 'Tenant not found';end if;
- foreach name in array array['psi_enterprise_private.safety_work_records','psi_enterprise_private.safety_work_events','psi_enterprise_private.participation_releases','psi_enterprise_private.participation_targets','psi_enterprise_private.participation_responses','psi_enterprise_private.participation_action_events','psi_enterprise_private.participation_action_originals','psi_enterprise_private.education_translation_candidates','psi_enterprise_private.education_translation_events','public.psi_tenant_education_releases','public.psi_tenant_training_drafts','public.psi_tenant_worker_accounts','public.psi_tenant_workers'] loop
+ foreach name in array array['psi_enterprise_private.safety_work_records','psi_enterprise_private.safety_work_events','psi_enterprise_private.participation_releases','psi_enterprise_private.participation_targets','psi_enterprise_private.participation_responses','psi_enterprise_private.participation_action_events','psi_enterprise_private.participation_action_originals','psi_enterprise_private.education_translation_candidates','psi_enterprise_private.education_translation_events','public.psi_tenant_education_releases','public.psi_tenant_training_drafts','public.psi_tenant_worker_accounts','public.psi_tenant_workers','psi_enterprise_private.education_quiz_sets','psi_enterprise_private.education_quiz_events','psi_enterprise_private.education_quiz_responses','psi_enterprise_private.education_quiz_localizations','psi_enterprise_private.education_quiz_localization_events'] loop
   execute format('select count(*) from %s where tenant_id=$1',name) into n using t;
   if n>100000 then raise exception 'Inventory exceeds pilot bound: %',name;end if;
  end loop;
  if exists(select 1 from psi_enterprise_private.participation_action_originals where tenant_id=t and (sha256 is distinct from encode(pg_catalog.sha256(original),'hex') or octet_length(original) not between 8 and 1048576)) then raise exception 'Risk original digest mismatch';end if;
  if exists(select 1 from psi_enterprise_private.education_translation_candidates c join public.psi_tenant_education_releases r on r.tenant_id=c.tenant_id and r.id=c.release_id where c.tenant_id=t and (c.body_hash is distinct from encode(pg_catalog.sha256(convert_to(c.body,'UTF8')),'hex') or c.source_hash is distinct from encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex'))) then raise exception 'Translation digest mismatch';end if;
+
+ if exists(select 1 from psi_enterprise_private.education_quiz_sets q join public.psi_tenant_education_releases r on r.tenant_id=q.tenant_id and r.id=q.release_id where q.tenant_id=t and q.source_hash is distinct from encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')) then raise exception 'Quiz source digest mismatch';end if;
+ if exists(select 1 from psi_enterprise_private.education_quiz_localizations l join psi_enterprise_private.education_translation_candidates c on c.tenant_id=l.tenant_id and c.release_id=l.release_id and c.id=l.translation_id where l.tenant_id=t and (l.translation_hash is distinct from c.body_hash or l.language<>c.language)) then raise exception 'Quiz translation digest mismatch';end if;
+ if exists(select 1 from psi_enterprise_private.education_quiz_responses r join psi_enterprise_private.education_quiz_sets q on q.tenant_id=r.tenant_id and q.release_id=r.release_id and q.id=r.quiz_id where r.tenant_id=t and (r.question_count<>jsonb_array_length(q.questions) or r.correct_count<>(select count(*) from jsonb_array_elements(q.questions) with ordinality as x(question,i) where question->'correctIndex'=r.answers->((i-1)::int)))) then raise exception 'Quiz score mismatch';end if;
 end $fn$;
 with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), inventory as (
  select 'safety_work_records' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
@@ -56,6 +60,21 @@ with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), invent
  union all
  select 'workers' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
  from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from public.psi_tenant_workers r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_sets' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_sets r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_events r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_responses' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_responses r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_localizations' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_localizations r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_localization_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_localization_events r where r.tenant_id=(select t from scope)) x
 )
-select jsonb_build_object('version',1,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
+select jsonb_build_object('version',2,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
 commit;
