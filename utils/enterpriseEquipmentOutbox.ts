@@ -1,11 +1,12 @@
-// Encrypted, one outstanding mutation per authenticated user/company/site/role.
+// Encrypted FIFO outbox per authenticated user/company/site/role.
 // Deliberately no silent eviction, plaintext fallback, or automatic logout deletion.
 export type EquipmentPendingPayload={id:string;requestId:string;expected:number;action:'submit'|'resubmit'|'return'|'review';equipment?:string;note:string;media?:string;base64?:string};
 export type EquipmentQueueScope={userId:string;tenantId:string;siteId:string;role:string};
 export type EquipmentQueueEnvelope={scopeKey:string;version:1;slotId:string;salt:Uint8Array<ArrayBuffer>;iv:Uint8Array<ArrayBuffer>;ciphertext:ArrayBuffer};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const encoder=new TextEncoder();
-const dbName='psi-enterprise-equipment-outbox-v1', storeName='pending';
+const dbName='psi-enterprise-equipment-outbox-v1', storeName='pending', queueStore='pending_v2';
+export const EQUIPMENT_OUTBOX_LIMIT=20;
 const checkPass=(pass:string)=>{if(pass.length<12||pass.length>256)throw new Error('별도 복구 암호는 12~256자여야 합니다.');};
 export async function equipmentQueueScopeKey(scope:EquipmentQueueScope):Promise<string>{
  if(![scope.userId,scope.tenantId,scope.siteId].every(v=>uuid.test(v))||!['field','hq'].includes(scope.role))throw new Error('확인된 현장 계정이 필요합니다.');
@@ -43,36 +44,47 @@ export async function openEquipmentRequest(scopeKey:string,envelope:EquipmentQue
 async function db():Promise<IDBDatabase>{
  if(typeof indexedDB==='undefined'||!crypto.subtle)throw new Error('이 브라우저는 암호화 영속 저장을 지원하지 않습니다.');
  return new Promise((resolve,reject)=>{
-  const req=indexedDB.open(dbName,1);
-  req.onupgradeneeded=()=>{req.result.createObjectStore(storeName,{keyPath:'scopeKey'});};
-  req.onsuccess=()=>resolve(req.result);
+  const req=indexedDB.open(dbName,2);let blocked=false;
+  req.onupgradeneeded=()=>{
+   const conn=req.result,tx=req.transaction!;
+   const old=conn.objectStoreNames.contains(storeName)?tx.objectStore(storeName):null;
+   const queue=conn.createObjectStore(queueStore,{keyPath:'sequence',autoIncrement:true});
+   queue.createIndex('scopeKey','scopeKey');queue.createIndex('slotId','slotId',{unique:true});
+   if(old){const cursor=old.openCursor();cursor.onsuccess=()=>{const row=cursor.result;if(row){queue.add(row.value);row.delete();row.continue();}};}
+  };
+  req.onsuccess=()=>{if(blocked){req.result.close();return;}req.result.onversionchange=()=>req.result.close();resolve(req.result);};
   req.onerror=()=>reject(new Error('기기 저장소에 접근할 수 없습니다.'));
-  req.onblocked=()=>reject(new Error('다른 탭을 닫고 저장소를 다시 확인하세요.'));
+  req.onblocked=()=>{blocked=true;reject(new Error('다른 탭을 닫고 저장소를 다시 확인하세요.'));};
  });
 }
-export async function readEquipmentOutbox(scopeKey:string):Promise<EquipmentQueueEnvelope|null>{
+export async function getEquipmentOutboxState(scopeKey:string):Promise<{head:EquipmentQueueEnvelope|null;count:number}>{
  const conn=await db();
  try{return await new Promise((resolve,reject)=>{
-  const tx=conn.transaction(storeName,'readonly'),req=tx.objectStore(storeName).get(scopeKey);
-  tx.oncomplete=()=>resolve(req.result||null);
+  const tx=conn.transaction(queueStore,'readonly'),index=tx.objectStore(queueStore).index('scopeKey');
+  const count=index.count(scopeKey),head=index.get(scopeKey);
+  tx.oncomplete=()=>resolve({head:head.result||null,count:count.result});
   tx.onerror=tx.onabort=()=>reject(new Error('기기 저장 기록을 확인할 수 없습니다.'));
  });}finally{conn.close();}
+}
+export async function readEquipmentOutbox(scopeKey:string):Promise<EquipmentQueueEnvelope|null>{
+ return (await getEquipmentOutboxState(scopeKey)).head;
 }
 export async function addEquipmentOutbox(envelope:EquipmentQueueEnvelope):Promise<void>{
  const conn=await db();
  try{await new Promise<void>((resolve,reject)=>{
-  const tx=conn.transaction(storeName,'readwrite');
-  tx.objectStore(storeName).add(envelope);
+  const tx=conn.transaction(queueStore,'readwrite'),store=tx.objectStore(queueStore);
+  const count=store.index('scopeKey').count(envelope.scopeKey);
+  count.onsuccess=()=>{if(count.result>=EQUIPMENT_OUTBOX_LIMIT)tx.abort();else store.add({scopeKey:envelope.scopeKey,version:envelope.version,slotId:envelope.slotId,salt:envelope.salt,iv:envelope.iv,ciphertext:envelope.ciphertext});};
   tx.oncomplete=()=>resolve();
-  tx.onerror=tx.onabort=()=>reject(new Error('영속 저장 실패: 기존 미접수 요청 또는 저장공간을 확인하세요. 기존 기록은 덮어쓰지 않습니다.'));
+  tx.onerror=tx.onabort=()=>reject(new Error('영속 저장 실패: 미접수 보관 20건 한도, 중복 또는 저장공간을 확인하세요. 기존 기록은 보존됩니다.'));
  });}finally{conn.close();}
 }
-// Only remove exactly the saved envelope following a verified matching server ACK.
+// Remove only the exact oldest envelope; an unrelated or newer record is never deleted.
 export async function acknowledgeEquipmentOutbox(scopeKey:string,slotId:string):Promise<void>{
  const conn=await db();
  try{await new Promise<void>((resolve,reject)=>{
-  const tx=conn.transaction(storeName,'readwrite'),store=tx.objectStore(storeName),get=store.get(scopeKey);
-  get.onsuccess=()=>{if(get.result?.slotId===slotId)store.delete(scopeKey);else if(get.result)tx.abort();};
+  const tx=conn.transaction(queueStore,'readwrite'),store=tx.objectStore(queueStore),get=store.index('scopeKey').openCursor(IDBKeyRange.only(scopeKey));
+  get.onsuccess=()=>{const row=get.result;if(row?.value.slotId===slotId)row.delete();else if(row)tx.abort();};
   tx.oncomplete=()=>resolve();
   tx.onerror=tx.onabort=()=>reject(new Error('서버 접수는 확인되었으나 기기 대기열 정리가 실패했습니다. 동일 요청으로 재확인하세요.'));
  });}finally{conn.close();}
