@@ -3,7 +3,7 @@ export class TenantWorkspaceRequestError extends Error {
 }
 
 export interface TenantWorkspaceRequestOptions {
-    resource?: 'account-invites' | 'account-invite-accept' | 'site-admin' | 'role-handoff' | 'actions' | 'training-drafts' | 'workers' | 'worker-accounts' | 'education-releases' | 'worker-education';
+    resource?: 'scoped-directory' | 'scoped-account-admin' | 'account-invites' | 'account-invite-accept' | 'site-admin' | 'role-handoff' | 'actions' | 'training-drafts' | 'workers' | 'worker-accounts' | 'education-releases' | 'worker-education';
     method?: 'GET' | 'POST' | 'PATCH';
     body?: unknown;
     query?: Record<string, string>;
