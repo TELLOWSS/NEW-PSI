@@ -39,7 +39,7 @@ create function psi_enterprise_private.quiz_admin(p_tenant uuid,p_site uuid,p_re
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); material jsonb; c psi_enterprise_private.education_quiz_sets%rowtype; e psi_enterprise_private.education_quiz_events%rowtype; q jsonb; v jsonb; n int;
 begin
- if actor is null or p_id is null or p_op is null or p_op not in ('submit','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ if actor is null or p_id is null or p_op is null or p_op not in ('read','submit','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
  -- Existing admin gate checks explicit provisioner, tenant, site, release and locks tenant.
  material:=psi_enterprise_private.translation_admin(p_tenant,p_site,p_release,'list');
  if p_source is distinct from material->>'sourceHash' then raise exception 'Source conflict' using errcode='40001';end if;
@@ -50,6 +50,11 @@ begin
   if not found then raise exception 'Forbidden' using errcode='42501';end if;
  end if;
  select * into c from psi_enterprise_private.education_quiz_sets where tenant_id=p_tenant and release_id=p_release and id=p_id;
+ if p_op='read' then
+  if p_questions is not null or p_reason is not null or c.id is null or c.source_hash<>p_source then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+  select * into e from psi_enterprise_private.education_quiz_events where tenant_id=p_tenant and release_id=p_release and quiz_id=p_id order by revision desc limit 1;
+  return jsonb_build_object('id',c.id,'state',coalesce(e.action,'pending'),'sourceHash',c.source_hash,'questions',c.questions,'ownSubmission',c.author_id=actor,'reviewReason',e.reason);
+ end if;
  if p_op='submit' then
   if p_reason is not null or p_questions is null or jsonb_typeof(p_questions)<>'array' or octet_length(p_questions::text)>50000 then raise exception 'Invalid questions' using errcode='22023';end if;
   if jsonb_array_length(p_questions) not between 1 and 20 then raise exception 'Invalid question count' using errcode='22023';end if;
