@@ -46,3 +46,11 @@
 - DB에는 명시적 provisioner 승인 없이는 직접 RPC도 거부되며 SQL 적용/권한 배정 자체를 운영에서 수행하지 않았다. 환경변수는 HTTP 진입 제한으로만 사용한다. DB의 직접 호출 비활성화는 provisioner 권한 회수로 수행. 비공개 schema 유지 여부와 권한, RLS/advisors 및 실제 격리 환경 검증 필요.
 - 테스트 후보: tests/psiEnterpriseSiteAdminSql.test.ts, tests/psiEnterpriseSiteAdminApi.test.ts. 합성 DB와 HTTP 경계 테스트이며 실제 계정·본사/현장 브라우저 접속 검증 아님.
 - 다음 순서: P0-1 수정 CI 완료 → P0-2 SQL/HTTP/브라우저 격리 검증 → 안전한 신규 개인계정 초대/활성화, 사용자 식별 UI(실명/이메일 최소 공개), 변경 경쟁·대규모 목록·준공 읽기 전용·계정 회수 연동 검증 → P0-3 원본 증빙 서버 전송. 기존 업무함 및 NEXUS 통합은 이 후 진행. main/Production 미반영.
+
+## 2026-12-10 후속 인계 — P0-2 계정 초대 및 검증 대기
+- e93ce51 CI 실패: TenantSiteAdminPanel의 key 타입 불일치. 선택 기업별 컴포넌트 key 계약 반영, site-admin 화면에 레거시 패널이 섞이지 않도록 격리.
+- 실제 코드 확인: tenant_actions_read (20260930000000_tenant_safety_actions.sql), tenant_workers_read (20260930020000_tenant_training_audience.sql) 등 기존 RLS는 활성 기업 소속만 확인하여 현장 단위 접근 경계가 부족하다. FIELD 신규 기업 membership을 자동 생성하거나 기존 소속에 신규 데이터 접근을 부여하면 안 된다. 전체 API/REST/RPC/Storage/공유 관리자 경로 및 기록의 site_id를 먼저 감사해야 한다.
+- 후보 SQL: supabase/proposals/psi_enterprise_account_invites_pilot.sql. site-admin 후보 SQL 의존. 본사 승인된 provisioner만 발급/회수, 본사 역할 초대는 owner만, 24시간 일회용 256bit 코드(SHA-256 hash DB 저장), 이메일/현장/역할 결합, 만료/회수/재사용/타기업/미인증 차단. 수락 시 기존 인증된 auth.users.email 및 email_confirmed_at를 확인하여 verified_pending_scope 상태 기록만; 실제 tenant membership/role assignment 생성하지 않는다. 기존 초대가 수락 또는 활성 상태이면 중복 발급 차단; 회수 가능. 코드 원문 재조회 불가.
+- API resources account-invites 및 account-invite-accept, 두 운영 flag PSI_ENTERPRISE_SITE_ADMIN_ENABLED 및 PSI_ENTERPRISE_INVITES_ENABLED 기본 비활성. /saas/access?workspace=site-admin 내 초대 목록/발급/회수, /saas/access?workspace=invite 개인 로그인 후 수락. 원문 코드는 1회 메모리 표시, 수신자에게 안전한 별도 전달 필요. 이메일 자동 발송, Auth 사용자 생성, 최초 비밀번호 설정/재설정, 소속 활성화는 이번에 연결하지 않음. 자동 계정 생성 및 실운영 권한 부여 금지.
+- 검증 코드 tests/psiEnterpriseAccountInvitesSql.test.ts 및 tests/psiEnterpriseAccountInvitesApi.test.ts; PGlite/HTTP mock 시험 실행 결과 별도 확인 필요. 코드 후보이며 운영 DB에 적용하지 않았다. Supabase changelog markdown 조회 실패, 공식 RLS 문서 확인.
+- 다음: CI 수정 및 격리 SQL 검증 → 레거시 기업 전체 RLS/API/Storage 격리 경계 설계 및 자동 테스트 (특히 field 계정 직통 REST 및 RPC) → 이메일 인증 제공자 설정 및 안전한 계정 생성/최초 비번 설정 → verified_pending_scope 승인 및 원자적 소속 활성화 (이력/회수 포함) → 역할별 로그인 후 자동 진입 → P0-3 원본 사진 전송. 권한 검증 전 main/Production 배포 금지.
