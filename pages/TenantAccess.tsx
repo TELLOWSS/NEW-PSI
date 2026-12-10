@@ -1,6 +1,7 @@
 import '../styles.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import TenantEquipmentCommandPanel from '../components/TenantEquipmentCommandPanel';
 import TenantEquipmentReceiptPanel from '../components/TenantEquipmentReceiptPanel';
 import TenantSiteAdminPanel from '../components/TenantSiteAdminPanel';
 import TenantWorkersPanel from '../components/TenantWorkersPanel';
@@ -140,8 +141,10 @@ export default function TenantAccess() {
 
     const scopedSite=scopedSites.find(row=>row.tenant_id+':'+row.site_id===scopedSelection);
     const scopedAccessLost=(cause:TenantWorkspaceRequestError)=>{setScopedSites([]);setScopedSelection('');loseAccess(cause);};
+    const scopedToken=async()=>{const client=clientRef.current;if(!client)return null;const {data}=await client.auth.getSession();return data.session?.user.id===scopedUserId?data.session.access_token:null;};
+    const openScopedSite=(key:string)=>{if(!scopedSites.some(row=>row.tenant_id+':'+row.site_id===key))return;if(scopedSelection!==key){if(exitGuard.current&&!exitGuard.current())return;generation.current+=1;setScopedSelection(key);}window.requestAnimationFrame(()=>document.getElementById('scoped-equipment-workspace')?.scrollIntoView({block:'start',behavior:'smooth'}));};
     return <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-900">
-        <section className={`mx-auto ${selected ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
+        <section className={`mx-auto ${selected || (scopedOnly&&signedIn&&scopedSites.some(s=>s.work_role!=='field')) ? 'max-w-4xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
             <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{scopedOnly ? 'PSI 현장 전용 업무환경' : inviteOnly ? '개인계정 초대 수락' : siteAdminOnly ? '본사 현장·계정 관리' : handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600">{scopedOnly ? '개인 계정의 승인된 기업·현장·역할만 서버에서 확인합니다. 장비점검 서버 업무함은 별도 시험 기능입니다.' : inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 인증 계정 생성은 운영 관리자에게 문의하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
@@ -155,10 +158,11 @@ export default function TenantAccess() {
                 <button disabled={busy || !ready} className="w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy ? '확인 중…' : '로그인'}</button>
                 <p className="text-xs leading-5 text-slate-500">계정 발급과 비밀번호 재설정은 운영 관리자에게 문의해 주세요. 이 화면을 새로 열면 다시 로그인해야 합니다.</p>
             </form> : scopedOnly ? <div className="mt-6 space-y-3">
+                {scopedSites.some(s=>s.work_role==='hq'||s.work_role==='executive')&&<TenantEquipmentCommandPanel key={scopedUserId} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,undefined,options)} onAccessLost={scopedAccessLost} onOpenSite={openScopedSite}/>}
                 <h2 className="font-bold">배정 현장 및 역할</h2>
                 <p className="text-sm text-slate-600">{scopedSites.length===0?'활성 배정이 없습니다. 본사 담당자에게 확인하세요.':'배정 현장을 선택해 서버 업무함을 확인하세요.'}</p>
-                {scopedSites.map(row=>{const key=row.tenant_id+':'+row.site_id;const role:Record<string,string>={field:'현장관리자',hq:'본사',executive:'경영진'};return <button type="button" key={key} onClick={()=>{if(scopedSelection!==key&&(!exitGuard.current||exitGuard.current())){generation.current+=1;setScopedSelection(key);}}} aria-pressed={scopedSelection===key} disabled={busy} className="flex min-h-11 w-full flex-col rounded-lg border p-3 text-left"><b>{row.site_name}</b><span className="text-xs">{row.tenant_name} · {role[row.work_role]||'권한 확인 필요'}{scopedSelection===key?' · 선택됨':''}</span></button>;})}
-                {scopedSite&&<TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} tenantId={scopedSite.tenant_id} userId={scopedUserId} workRole={scopedSite.work_role} transferOriginal={async(operation,path,blob)=>{
+                {scopedSites.map(row=>{const key=row.tenant_id+':'+row.site_id;const role:Record<string,string>={field:'현장관리자',hq:'본사',executive:'경영진'};return <button type="button" key={key} onClick={()=>openScopedSite(key)} aria-pressed={scopedSelection===key} disabled={busy} className="flex min-h-11 w-full flex-col rounded-lg border p-3 text-left"><b>{row.site_name}</b><span className="text-xs">{row.tenant_name} · {role[row.work_role]||'권한 확인 필요'}{scopedSelection===key?' · 선택됨':''}</span></button>;})}
+                {scopedSite&&<div id="scoped-equipment-workspace"><TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} tenantId={scopedSite.tenant_id} userId={scopedUserId} workRole={scopedSite.work_role} transferOriginal={async(operation,path,blob)=>{
                     const client=clientRef.current,ticket=generation.current;
                     if(!client||!path.startsWith(scopedSite.tenant_id.toLowerCase()+'/'+scopedSite.site_id.toLowerCase()+'/'))throw new Error('현장 저장 경로 확인 필요');
                     const {data}=await client.auth.getSession();
@@ -173,7 +177,7 @@ export default function TenantAccess() {
                     const result=await bucket.download(path);
                     if(result.error||generation.current!==ticket||!result.data)throw new Error('원본 다운로드 미확인');
                     return result.data;
-                }} request={options=>requestTenantWorkspace(async()=>{const client=clientRef.current;if(!client)return null;const {data}=await client.auth.getSession();return data.session?.user.id===scopedUserId?data.session.access_token:null;},()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/>}
+                }} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/></div>}
                 <button type="button" disabled={busy} onClick={()=>void refreshScoped()} className="min-h-11 rounded border px-3">현재 권한 다시 확인</button>
                 <button onClick={()=>void signOut()} className="ml-3 min-h-11 text-sm underline">로그아웃</button>
             </div> : inviteOnly ? <div className="mt-6 space-y-3">
