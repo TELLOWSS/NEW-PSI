@@ -18,7 +18,7 @@ export default async function creatorControl(req:any,res:any){
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
    if(!raw||Buffer.byteLength(raw)>6000)return invalid();
    let b:any;try{b=JSON.parse(raw)}catch{return invalid()}
-   if(!b||typeof b!=='object'||Array.isArray(b)||!['request','approve','revoke','diagnose','execute'].includes(b.operation))return invalid();
+   if(!b||typeof b!=='object'||Array.isArray(b)||!['request','approve','revoke','diagnose','execute','audit'].includes(b.operation))return invalid();
    op=b.operation;params={p_op:op,p_id:key(b.id)};
    if(op==='request'){
     if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
@@ -35,10 +35,18 @@ export default async function creatorControl(req:any,res:any){
    if(!data||!Array.isArray(data.commandPauses)||data.commandPauses.length>2||!['creator','approver'].includes(data.role)||!Array.isArray(data.scopes)||data.scopes.length>200||!Array.isArray(data.requests)||data.requests.length>100)return unavailable();
    return res.status(200).json({ok:true,result:{role:data.role,scopes:data.scopes,requests:data.requests,commandPauses:data.commandPauses}});
   }
-  const states:Record<string,string>={request:'request_recorded',approve:'approved_not_executed',revoke:'revoked',diagnose:'diagnosed',execute:'control_recorded'};
+  const states:Record<string,string>={request:'request_recorded',approve:'approved_not_executed',revoke:'revoked',diagnose:'diagnosed',execute:'control_recorded',audit:'audit_read'};
   if(!data||data.id!==params.p_id||data.state!==states[op])return unavailable();
   if(op==='approve'&&(typeof data.expiresAt!=='string'||!Number.isFinite(Date.parse(data.expiresAt))))return unavailable();
   if(op==='diagnose'&&(!data.diagnostic||!['activeSites','equipmentChecks','pendingReview'].every(k=>Number.isSafeInteger(data.diagnostic[k])&&data.diagnostic[k]>=0)))return unavailable();
+  if(op==='audit'){
+   if(!Array.isArray(data.events)||data.events.length>100)return unavailable();
+   const events=data.events.map((e:any)=>{
+    if(!e||typeof e.id!=='string'||!uuid.test(e.id)||typeof e.actor_id!=='string'||!uuid.test(e.actor_id)||!['requested','approved','revoked','diagnosed','control_executed'].includes(e.event)||typeof e.recorded_at!=='string'||!Number.isFinite(Date.parse(e.recorded_at)))return unavailable();
+    return {id:e.id,actor_id:e.actor_id,event:e.event,recorded_at:e.recorded_at};
+   });
+   return res.status(200).json({ok:true,result:{id:data.id,state:data.state,events}});
+  }
   if(op==='execute'&&(!['maintenance','feature'].includes(data.mode)||!['pause','resume'].includes(data.operation)||typeof data.executedAt!=='string'||!Number.isFinite(Date.parse(data.executedAt))||(data.operation==='pause'?(typeof data.pauseUntil!=='string'||!Number.isFinite(Date.parse(data.pauseUntil))):data.pauseUntil!==null)||!Array.isArray(data.commandPauses)||data.commandPauses.length>2))return unavailable();
   return res.status(200).json({ok:true,result:{id:data.id,state:data.state,...(op==='execute'?{mode:data.mode,operation:data.operation,executedAt:data.executedAt,pauseUntil:data.pauseUntil,commandPauses:data.commandPauses}:{}),...(op==='approve'?{expiresAt:data.expiresAt}:{}),...(op==='diagnose'?{diagnostic:{activeSites:data.diagnostic.activeSites,equipmentChecks:data.diagnostic.equipmentChecks,pendingReview:data.diagnostic.pendingReview}}:{})}});
  }catch(e){return sendTenantError(res,e)}
