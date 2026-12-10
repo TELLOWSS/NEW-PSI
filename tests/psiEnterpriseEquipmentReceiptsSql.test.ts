@@ -22,6 +22,9 @@ beforeAll(async()=>{
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_staging.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_finalize.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_command_pilot.sql','utf8'));
+ await db.exec("alter table auth.users add column banned_until timestamptz;create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),not_after timestamptz);create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;grant execute on function auth.jwt() to authenticated;");
+ await db.exec(await readFile('supabase/proposals/psi_creator_control_pilot.sql','utf8'));
+ await db.exec(await readFile('supabase/proposals/psi_creator_command_gate_pilot.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -137,6 +140,50 @@ describe('scoped original photo receipts',()=>{
   await who(exec);const executive=await snap();expect(executive.sites).toEqual([expect.objectContaining({site_id:site,work_role:'executive',submitted:1,reviewed:1,unread:0})]);expect(executive.notices).toEqual([]);await expect(ack()).rejects.toMatchObject({code:'42501'});
   await who(field);expect((await snap()).sites).toEqual([]);await expect(ack()).rejects.toMatchObject({code:'42501'});
   await expect(db.query('select * from psi_enterprise_private.equipment_notice_reads')).rejects.toMatchObject({code:'42501'});
+ });
+
+ it('enforces temporary overview pause on RPC while preserving receipt, original and HQ review paths',async()=>{
+  const creator=uuid(401),approver=uuid(402),creatorSession=uuid(403),approverSession=uuid(404);
+  const pauseId=uuid(405),resumeId=uuid(406),secondPause=uuid(407),expiredPause=uuid(408);
+  await db.exec('reset role');
+  await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'creator@example.test',now()),($2,'approver@example.test',now())",[creator,approver]);
+  await db.query("insert into auth.sessions values($1,$2,null),($3,$4,null)",[creatorSession,creator,approverSession,approver]);
+  await db.query("insert into psi_creator_private.operators values($1,'creator',true),($2,'approver',true)",[creator,approver]);
+  await db.query("insert into psi_creator_private.scopes(user_id,kind) values($1,'system'),($2,'system')",[creator,approver]);
+  await db.exec('update psi_creator_private.config set enabled=true');
+  const operator=async(user:string,session:string)=>{
+   await who(user);await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,session_id:session,aal:'aal2',amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})]);
+  };
+  const control=async(op:string,id:string,action:string|null=null)=>(await db.query<{j:any}>('select public.psi_creator_control($1,$2,$3,null,$4,$5,$6) j',[op,id,op==='request'?'system':null,action,op==='request'?'INC-PAUSE':null,op==='request'?'Synthetic optional dashboard control':null])).rows[0].j;
+  const approve=async(id:string,action:string)=>{
+   await operator(creator,creatorSession);await control('request',id,action);
+   await expect(control('execute',id)).rejects.toMatchObject({code:'42501'});
+   await operator(approver,approverSession);await control('approve',id);
+   await expect(control('execute',id)).rejects.toMatchObject({code:'42501'});
+   await operator(creator,creatorSession);
+  };
+  const snapshot=async()=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_command_snapshot() j')).rows[0].j;
+  await approve(pauseId,'feature_pause');expect(await control('execute',pauseId)).toMatchObject({state:'control_recorded',mode:'feature',operation:'pause',commandPauses:[expect.objectContaining({requestId:pauseId})]});
+  await who(hq);await expect(snapshot()).rejects.toMatchObject({code:'55000'});
+  await expect(db.query('select psi_enterprise_private.equipment_command_snapshot_core()')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select public.psi_enterprise_equipment_notice_ack($1,$2,$3)',[tenant,site,uuid(200)])).rejects.toMatchObject({code:'55000'});
+  const newRecord=uuid(410);
+  await who(field);expect(await write('submit',0,uuid(411),{id:newRecord})).toMatchObject({state:'submitted',revision:1});
+  expect(await read(site,newRecord,1)).toMatchObject({base64:photo,sha256:hash});
+  await who(hq);expect(await write('review',1,uuid(412),{id:newRecord})).toMatchObject({state:'reviewed'});
+  await approve(resumeId,'feature_resume');expect(await control('execute',resumeId)).toMatchObject({state:'control_recorded',operation:'resume',commandPauses:[]});
+  // Replaying a previously executed request must never reapply it.
+  expect(await control('execute',pauseId)).toMatchObject({state:'control_recorded',operation:'pause',commandPauses:[]});
+  await who(hq);expect((await snapshot()).sites).toHaveLength(1);
+  await approve(secondPause,'maintenance_enable');await control('execute',secondPause);
+  await operator(approver,approverSession);await control('revoke',secondPause);
+  await who(hq);expect((await snapshot()).sites).toHaveLength(1);
+  await approve(expiredPause,'feature_pause');await control('execute',expiredPause);
+  await db.exec('reset role');
+  await db.query("update psi_creator_private.requests set approved_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where id=$1",[expiredPause]);
+  await who(hq);expect((await snapshot()).sites).toHaveLength(1);
+  await db.exec('reset role');
+  expect((await db.query("select * from psi_creator_private.audit where event='control_executed'")).rows).toHaveLength(4);
  });
 
 });
