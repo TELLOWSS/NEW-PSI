@@ -25,7 +25,7 @@ export default async function handler(req: any, res: any) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Authorization, X-PSI-Tenant-ID');
     if (req.query?.resource === 'risk-evidence') return tenantRiskEvidence(req,res);
-    if (['education-quizzes','quiz-localizations','worker-quiz','quiz-receipt-check','quiz-comprehension','quiz-review-overview'].includes(req.query?.resource)) return tenantEducationQuiz(req,res);
+    if (['education-quizzes','quiz-localizations','worker-quiz','quiz-receipt-check','quiz-comprehension','quiz-review-overview','safety-scenarios'].includes(req.query?.resource)) return tenantEducationQuiz(req,res);
     if (['education-translations','worker-translation'].includes(req.query?.resource)) return tenantEducationTranslations(req,res);
     if (['participation-actions','participation-action-overview'].includes(req.query?.resource)) return tenantParticipationActions(req,res);
     if (['participation-bind','worker-participation','participation-summary'].includes(req.query?.resource)) return tenantParticipation(req,res);
