@@ -18,6 +18,7 @@ export default function TenantAccess() {
     const scopedOnly = new URLSearchParams(window.location.search).get('workspace') === 'scoped';
     const [scopedSites,setScopedSites]=useState<{tenant_id:string;tenant_name:string;site_id:string;site_name:string;work_role:string}[]>([]);
     const [scopedSelection,setScopedSelection]=useState('');
+    const [scopedUserId,setScopedUserId]=useState('');
     const inviteOnly = new URLSearchParams(window.location.search).get('workspace') === 'invite';
     const [inviteToken, setInviteToken] = useState('');
     const [inviteAccepted, setInviteAccepted] = useState(false);
@@ -61,9 +62,9 @@ export default function TenantAccess() {
     const requestAccess = (tenantId?: string) => requestTenantWorkspace(getAccessToken, () => generation.current, tenantId);
 
     const loseAccess = (cause: TenantWorkspaceRequestError) => {
-        generation.current += 1; setSelected(null); setError(cause.message);
+        generation.current += 1; setSelected(null); setError(cause.message); setBusy(false);
         if (cause.status === 401) {
-            setMemberships([]); setSignedIn(false); setPassword('');
+            setMemberships([]); setSignedIn(false); setPassword(''); setScopedUserId('');
             void clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
         }
     };
@@ -71,7 +72,7 @@ export default function TenantAccess() {
     const signOut = async () => {
         if ((handoffOnly || scopedOnly) && exitGuard.current && !exitGuard.current()) return;
         generation.current += 1;
-        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false); setScopedSites([]); setScopedSelection('');
+        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false); setScopedSites([]); setScopedSelection(''); setScopedUserId('');
         await clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
     };
 
@@ -83,13 +84,15 @@ export default function TenantAccess() {
         try {
             const client = clientRef.current;
             if (!client) throw new Error('기업 계정 서비스를 사용할 수 없습니다.');
-            const { error: loginError } = await client.auth.signInWithPassword({ email: email.trim(), password });
+            const { data: loginData, error: loginError } = await client.auth.signInWithPassword({ email: email.trim(), password });
             setPassword('');
             if (loginError) throw new Error('로그인 정보를 확인해 주세요.');
             if (generation.current !== ticket) return;
             if(scopedOnly){
                 const data=await requestTenantWorkspace(getAccessToken,()=>generation.current,undefined,{resource:'scoped-directory'});
                 if(generation.current!==ticket)return;
+                if(!loginData.user?.id)throw new Error('계정 식별자를 확인할 수 없습니다.');
+                setScopedUserId(loginData.user.id);
                 const rows=data.result.assignments;
                 setScopedSites(rows);setScopedSelection(rows.length===1?rows[0].tenant_id+':'+rows[0].site_id:'');setSignedIn(true);
                 return;
@@ -155,7 +158,7 @@ export default function TenantAccess() {
                 <h2 className="font-bold">배정 현장 및 역할</h2>
                 <p className="text-sm text-slate-600">{scopedSites.length===0?'활성 배정이 없습니다. 본사 담당자에게 확인하세요.':'배정 현장을 선택해 서버 업무함을 확인하세요.'}</p>
                 {scopedSites.map(row=>{const key=row.tenant_id+':'+row.site_id;const role:Record<string,string>={field:'현장관리자',hq:'본사',executive:'경영진'};return <button type="button" key={key} onClick={()=>{if(scopedSelection!==key&&(!exitGuard.current||exitGuard.current())){generation.current+=1;setScopedSelection(key);}}} aria-pressed={scopedSelection===key} disabled={busy} className="flex min-h-11 w-full flex-col rounded-lg border p-3 text-left"><b>{row.site_name}</b><span className="text-xs">{row.tenant_name} · {role[row.work_role]||'권한 확인 필요'}{scopedSelection===key?' · 선택됨':''}</span></button>;})}
-                {scopedSite&&<TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} workRole={scopedSite.work_role} request={options=>requestTenantWorkspace(getAccessToken,()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/>}
+                {scopedSite&&<TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} tenantId={scopedSite.tenant_id} userId={scopedUserId} workRole={scopedSite.work_role} request={options=>requestTenantWorkspace(async()=>{const client=clientRef.current;if(!client)return null;const {data}=await client.auth.getSession();return data.session?.user.id===scopedUserId?data.session.access_token:null;},()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/>}
                 <button type="button" disabled={busy} onClick={()=>void refreshScoped()} className="min-h-11 rounded border px-3">현재 권한 다시 확인</button>
                 <button onClick={()=>void signOut()} className="ml-3 min-h-11 text-sm underline">로그아웃</button>
             </div> : inviteOnly ? <div className="mt-6 space-y-3">
