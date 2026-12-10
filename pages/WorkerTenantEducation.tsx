@@ -5,8 +5,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { requestTenantWorkspace, TenantWorkspaceRequestError } from '../utils/tenantWorkspaceRequest';
 import type { WorkerEducation } from '../types/tenantEducation';
 import { scheduleEducationExpiry } from '../utils/educationExpiry';
+import {workerEducationUi,workerUiLanguages} from '../utils/workerEducationUi';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function WorkerTenantEducation() {
+ const [language,setLanguage]=useState('ko');const ui=workerEducationUi(language);
  const [link]=useState(()=>{
   const query=new URLSearchParams(typeof window==='undefined'?'':window.location.search);
   const release=query.getAll('releaseId'),worker=query.getAll('workerId');
@@ -46,17 +48,18 @@ export default function WorkerTenantEducation() {
    setError(cause instanceof Error?cause.message:'교육을 열람할 수 없습니다. 관리자에게 문의해 주세요.');
   }finally{if(ticket===generation.current){pending.current=false;abort.current=null;setPassword('');setBusy(false);}}
  }
- return <main className="min-h-screen bg-slate-100 px-4 py-8"><div className="mx-auto max-w-3xl rounded-xl bg-white p-6 shadow-sm">
-  <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="text-2xl font-bold">PSI 개인 교육</h1></header>
-  {!link?<p role="alert" className="mt-4">올바른 교육 링크가 아닙니다. 관리자에게 새 링크를 요청해 주세요.</p>:<>
-   <p className="mt-3 leading-7 text-slate-600">관리자가 연결한 개인 계정으로 로그인해 주세요. 지정 대상자만 교육을 볼 수 있습니다.</p>
+ return <main lang={language} className="min-h-screen bg-slate-100 px-2 py-4 sm:px-4 sm:py-8"><div className="mx-auto max-w-3xl rounded-xl bg-white p-3 shadow-sm sm:p-6">
+  <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="min-w-0 break-words text-xl font-bold sm:text-2xl">{ui.title}</h1></header>
+  <label className="mt-3 block text-sm font-semibold">언어 / Language<select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)} className="mt-1 block min-h-12 w-full rounded-lg border p-2 text-base">{workerUiLanguages.map(l=><option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}</select></label>
+  {!link?<p role="alert" className="mt-4">{ui.badLink}</p>:<>
+   <p className="mt-3 leading-7 text-slate-600">{ui.intro}</p>
    {!signedIn?<form className="mt-6 space-y-4" onSubmit={event=>{event.preventDefault();void load(true);}}>
-    <label className="block font-semibold">개인 계정 이메일<input type="email" autoComplete="username" required maxLength={320} disabled={busy} value={email} onChange={event=>setEmail(event.target.value)} className="mt-2 block w-full rounded-lg border p-3 text-base"/></label>
-    <label className="block font-semibold">비밀번호<input type="password" autoComplete="current-password" required disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} className="mt-2 block w-full rounded-lg border p-3 text-base"/></label>
-    <button disabled={busy||!ready} className="min-h-12 w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy?'확인 중…':'로그인하고 교육 확인'}</button>
-   </form>:<div className="mt-4 flex flex-wrap gap-3"><button disabled={busy} onClick={()=>void load()} className="min-h-12 rounded-lg border px-4 py-3 font-semibold">교육 다시 확인</button><button onClick={()=>void signOut()} className="min-h-12 rounded-lg border px-4 py-3">로그아웃 · 계정 변경</button></div>}
-   {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">열람 마감 {new Date(education.expiresAt).toLocaleString('ko-KR')}</p><div className="mt-6 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">이 화면은 교육 자료 열람용입니다. 열람만으로 이수나 서명이 기록되지는 않습니다.</p></article>}
-   {error&&<p role="alert" className="mt-4 leading-7 text-red-700">{error}</p>}
+    <label className="block font-semibold">{ui.email}<input type="email" autoComplete="username" required maxLength={320} disabled={busy} value={email} onChange={event=>setEmail(event.target.value)} className="mt-2 block w-full rounded-lg border p-3 text-base"/></label>
+    <label className="block font-semibold">{ui.password}<input type="password" autoComplete="current-password" required disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} className="mt-2 block w-full rounded-lg border p-3 text-base"/></label>
+    <button disabled={busy||!ready} className="min-h-12 w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy?ui.busy:ui.login}</button>
+   </form>:<div className="mt-4 flex flex-wrap gap-3"><button disabled={busy} onClick={()=>void load()} className="min-h-12 rounded-lg border px-4 py-3 font-semibold">{ui.reload}</button><button onClick={()=>void signOut()} className="min-h-12 rounded-lg border px-4 py-3">{ui.logout}</button></div>}
+   {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p></article>}
+   {error&&<div role="alert" className="mt-4 leading-7 text-red-700">{language==='ko'?error:<>{ui.error}<details className="text-sm" lang="ko"><summary className="cursor-pointer">관리자 확인 · 한국어 상세</summary>{error}</details></>}</div>}
   </>}
  </div></main>;
 }
