@@ -25,7 +25,12 @@ try {
   // The role-aware landing page can start on the 3D tab. Enter the real operations tab first.
   await page.getByTestId('psi-home-ops-tab').click();
   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:40000});
+  // Settings deliberately hides the shared header; use a real route that mounts it.
   await page.getByTestId('psi-nav-settings').click();
+  await page.locator('#settings-page-title').waitFor({state:'visible'});
+  assert.equal(await page.locator('.psi-page-header').count(),0,'Settings must not render a redundant common header');
+  await page.getByTestId('psi-nav-predictive-analysis').filter({visible:true}).first().click();
+  await page.locator('#psi-main-content[data-psi-active-feature="predictive-analysis"]').waitFor();
   const header=page.locator('.psi-app-shell.psi-platform-field-canvas .psi-page-header.psi-living-page-enter').first();
   await header.waitFor({state:'visible'});
   const state=await page.evaluate(()=>{
