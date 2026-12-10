@@ -92,3 +92,10 @@
 - 기존 qualification 기능 및 별도 기본 OFF PSI_ENTERPRISE_SCENARIO_QUALIFICATION_RECEIPT_ENABLED. 본인 encrypted outbox 복원→읽기 전용 접수 확인→정확한 ACK+사용자 명시 확인→해당 slot만 삭제. 미확인/권한 오류 시 보존. 지정 owner 대리 확인 결과는 최소 DTO, 감사 요청은 메모리 재확인(기기 종료 시 ID 별도 기록 필요).
 - 보존/이의제기 운영안(미승인): 원본/이벤트/hold/audit는 승인되지 않은 자동 삭제 금지. 기간은 회사 개인정보 책임자와 안전보건 책임자가 자료의 업무·법정 보존 의무, 분쟁·조사 보존, 최소수집 원칙을 검토하여 확정. 이의제기는 신청자/자료 UUID/사유/별도 승인된 증빙 경로를 통해 다른 권한자로 검토하고 결과를 별도 기록하며 기존 이력은 변경하지 않는다. 보류된 원본 직접 해제 금지, 신규 버전 검수 및 승인 절차 유지. 이의제기 DB/API/UI 및 자동 보존정책은 아직 미구현.
 - recovery v8 26 tables, 확인 감사의 원본 행위·시각·본인 exact actor 연결 및 row count/digest 검증. v7 이하 거부. 실제 운영 DB 적용/평가 배포/점수 없음.
+
+## PHASE 05-7C3F3D1 — 다국어 시나리오 근거 모델
+- safety_scenario_localizations / safety_scenario_localization_events에 한국어 기준 시나리오 ID·원문 SHA-256·rubric hash, 동일 배포의 독립 승인된 교육 번역 ID·body hash, 번역 원본 JSONB·digest 및 독립 검수 이벤트를 고정한다. 11개 비한국어 vi/zh/th/km/uz/id/mn/ru/my/kk/bn. 한국어 자료는 기존 canonical 사용.
+- 번역 자료 허용 필드 task/zone/scenario/opportunities; 각 기회 code/prompt/choices[{index,text}]. 한국어 기회 코드와 순서/개수, 각 선택지 위치·개수 고정, 중복 문항/선택지 및 범위·크기 확인. correctIndex/expectedAction/criterion/sourceRef 등 정답·판단 기준 중복 저장 금지. 선택지 위치의 구조적 일치만 확인하며 번역 의미/난이도/위험판단 기준의 동등성은 사람 검수 필요.
+- 지정 관리자 및 정확한 기업·현장·배포·원문·rubric hash와 중앙 통제 확인. 등록/승인 시 현재 유효하고 보류되지 않은 한국어 승인 기준 및 동일 언어의 미회수 승인 교육 번역 필요. 번역 작성자 및 한국어 시나리오 작성자는 승인·반려 불가. 안전 검수자 현장·지표 자격 실제 검증 및 qualification_id 보존, 언어 역량 내부 참조번호·동등성 사유 코드 필수. 언어 증빙은 수동 확인에 의한 참조이며 별도 언어별 자격 승인/만료·회수 정책 및 실제 언어 역량 검증은 후속. 동일 자료 버전의 언어별 미회수 승인 1개; 기존 승인 회수 후 교체. 원본 불변.
+- read의 reviewEligible는 기준 승인/현재 자격/보류 여부, 배포 만료·회수·draft/target 변경, 교육 번역 회수·hash, 번역 자체 승인 및 당시 검수자의 현재 안전 자격을 대조한 검토 후보 상태만 의미한다. list는 역사적 상태이며 상세 현재 상태 확인 필요. 실제 배포 적격성이나 검증된 언어 동등성 보증 아님. assessmentEnabled=false; 근로자 API/응답/점수 없음. 일시적인 계정 차단 해제 시 계산 상태가 복구될 수 있고 번역 자체의 별도 영속 보류/재검토 및 언어 자격 승인 모델은 후속.
+- recovery v9, 28개 테이블. 번역 원본·이벤트 hash/건수, 고정 원본 및 교육 번역 연결, 구조/독립 검수/과거 안전 자격, 역사적 회수·보류 시각 검증. v8 이하 거부. 실제 번역 텍스트는 합성 테스트뿐이며 운영 SQL 적용 금지.
