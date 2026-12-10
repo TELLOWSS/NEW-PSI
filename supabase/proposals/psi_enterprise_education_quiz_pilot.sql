@@ -514,7 +514,7 @@ create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_sit
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text;
 begin
- if actor is null or p_tenant is null or p_site is null or p_release is null or p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or p_op is null or p_op not in ('submit','read','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_op is null or p_op not in ('list','submit','read','approve','reject','revoke') or (p_op<>'list' and (p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity'))) then raise exception 'Invalid or forbidden' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
  perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
  join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
@@ -526,6 +526,13 @@ begin
  where x.tenant_id=p_tenant and x.id=p_release and b.site_id=p_site for share of x,s,b;
  if not found then raise exception 'Forbidden' using errcode='42501';end if;
  h:=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex');
+ if p_op='list' then
+  if p_id is not null or p_dimension is not null or p_source is not null or p_rubric is not null or p_reason is not null or p_review_ref is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('releaseId',p_release,'siteId',p_site,'definitionVersion','safety-scenario-v1-pilot','sourceHash',h,'sourceTextKo',r.source_text_ko,'expiresAt',r.expires_at,'revoked',r.revoked,'assessmentEnabled',false,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+   select q.id,q.dimension,q.rubric_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state,jsonb_array_length(q.rubric->'opportunities') opportunity_count
+   from psi_enterprise_private.safety_scenario_sets q left join lateral(select action from psi_enterprise_private.safety_scenario_events where tenant_id=q.tenant_id and release_id=q.release_id and scenario_id=q.id order by revision desc limit 1) ev on true
+   where q.tenant_id=p_tenant and q.release_id=p_release and q.site_id=p_site and q.source_hash=h order by q.created_at desc,q.id limit 101)x),'[]'::jsonb));
+ end if;
  if p_source is distinct from h then raise exception 'Source conflict' using errcode='40001';end if;
  if p_op in ('submit','approve') then
   if r.revoked or r.expires_at<=clock_timestamp() or not exists(select 1 from public.psi_tenant_memberships where tenant_id=p_tenant and user_id=r.created_by and status='active' and role in ('owner','admin')) then raise exception 'Forbidden' using errcode='42501';end if;
