@@ -21,6 +21,7 @@ beforeAll(async()=>{
  await db.exec("create schema storage; create table storage.buckets(id text primary key,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(bucket_id text not null,name text not null,primary key(bucket_id,name)); alter table storage.objects enable row level security; alter table storage.objects force row level security; grant usage on schema storage to anon,authenticated; grant select,insert,update,delete on storage.objects to anon,authenticated; create policy existing_permissive on storage.objects for all to anon,authenticated using(true) with check(true); insert into storage.buckets values('psi-enterprise-equipment-originals',false,20971520,array['image/jpeg','image/png']);");
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_staging.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_finalize.sql','utf8'));
+ await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_command_pilot.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -107,6 +108,35 @@ describe('scoped original photo receipts',()=>{
   await who(exec);await expect(descriptor()).rejects.toMatchObject({code:'42501'});expect((await db.query('select * from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([]);
   await db.exec('reset role');
   expect((await db.query('select storage_path,original from psi_enterprise_private.equipment_check_events where request_id=$1',[request])).rows).toEqual([{storage_path:path,original:null}]);
+ });
+
+ it('aggregates authorized sites and only committed receipts; acknowledgement is individual and independent of review',async()=>{
+  const secondHq=uuid(301);
+  await db.exec('reset role');
+  await db.query("insert into auth.users values($1,'secondhq@example.test',now())",[secondHq]);
+  for(const [s,h] of [[site,'5'.repeat(64)],[siteB,'6'.repeat(64)]]){
+   await who(owner);
+   const inv=(await db.query<{j:any}>("select public.psi_enterprise_invite_admin($1,'issue',$2,'secondhq@example.test','hq',$3,'test command',null) j",[tenant,s,h])).rows[0].j.id;
+   await who(secondHq);await db.query('select public.psi_enterprise_invite_accept($1)',[h]);
+   await who(owner);await db.query("select public.psi_enterprise_scope_admin($1,'activate',$2,'test command')",[tenant,inv]);
+  }
+  const snap=async()=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_command_snapshot() j')).rows[0].j;
+  const ack=async(s=site,request=uuid(100),t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_notice_ack($1,$2,$3) j',[t,s,request])).rows[0].j;
+  await who(hq);
+  const first=await snap();
+  expect(first.sites).toEqual([expect.objectContaining({tenant_id:tenant,site_id:site,work_role:'hq',submitted:1,returned:0,reviewed:1,unread:3})]);
+  expect(first.unreadTotal).toBe(3);
+  expect(first.notices.map((n:any)=>n.request_id)).toEqual([uuid(100),uuid(104),uuid(200)]);
+  expect(first.notices[0]).not.toHaveProperty('original');
+  await expect(ack(siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(ack(site,uuid(100),other)).rejects.toMatchObject({code:'42501'});
+  await expect(ack(site,uuid(102))).rejects.toMatchObject({code:'42501'});
+  const receipt=await ack();expect(await ack()).toEqual(receipt);
+  const readBack=await snap();expect(readBack.unreadTotal).toBe(2);expect(readBack.sites[0]).toMatchObject({submitted:1,reviewed:1,unread:2});
+  await who(secondHq);const multi=await snap();expect(multi.sites.map((s:any)=>s.site_id).sort()).toEqual([site,siteB].sort());expect(multi.unreadTotal).toBe(3);
+  await who(exec);const executive=await snap();expect(executive.sites).toEqual([expect.objectContaining({site_id:site,work_role:'executive',submitted:1,reviewed:1,unread:0})]);expect(executive.notices).toEqual([]);await expect(ack()).rejects.toMatchObject({code:'42501'});
+  await who(field);expect((await snap()).sites).toEqual([]);await expect(ack()).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.equipment_notice_reads')).rejects.toMatchObject({code:'42501'});
  });
 
 });
