@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import PsiMeasurementReadiness from './PsiMeasurementReadiness';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 type Site={tenant_id:string;site_id:string;tenant_name:string;site_name:string;review_state:'review_candidate'|'no_candidate'};
 type Snapshot={asOf:string;rows:Site[]};
@@ -43,6 +44,7 @@ export default function QuizReviewOverview({audience,sites,request,onAccessLost}
     {!snapshot.rows.length&&<p className="text-sm">현재 조회 가능한 배정 현장 없음</p>}
     {snapshot.rows.map(r=><article className="rounded border p-3" key={r.tenant_id+':'+r.site_id}><h3 className="break-words font-bold text-sm">{r.tenant_name} · {r.site_name}</h3><p className="mt-1 text-sm">{r.review_state==='review_candidate'?'종료된 승인 평가 검토 대상 있음':'현재 확인된 검토 대상 없음'}</p><p className="text-xs">교육이해도 수치: N/A · 별도 공개 승인 필요</p></article>)}
   </section>}
+  <PsiMeasurementReadiness review={snapshot&&snapshot.rows.length>0?(snapshot.rows.some(r=>r.review_state==='review_candidate')?'review_candidate':'no_candidate'):null}/>
   {!snapshot&&!busy&&!error&&<p className="text-sm">현재 서버 현황 미확인</p>}
   <p className="text-xs">검토 대상 있음은 유효 응답이나 충분한 표본을 보증하지 않습니다. 미확인은 0점이나 교육 미실시를 뜻하지 않습니다.</p>
  </details>;
