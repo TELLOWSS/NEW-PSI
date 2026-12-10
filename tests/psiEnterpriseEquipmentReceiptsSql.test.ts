@@ -428,7 +428,7 @@ describe('scoped original photo receipts',()=>{
     await db.query("insert into psi_enterprise_private.education_quiz_responses(tenant_id,release_id,quiz_id,worker_id,actor_id,request_id,answers,correct_count,question_count,language) values($1,$2,$3,$4,$5,$6,$7,$8,1,'ko')",[tenant,release,quiz2,wid,uid,uuid(840+i),JSON.stringify([i<4?0:1]),i<4?1:0]);
    }
    await db.query("update public.psi_tenant_training_drafts set worker_ids=$3 where tenant_id=$1 and id=$2",[tenant,draft,cohort]);
-   await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp() where tenant_id=$1 and id=$2",[tenant,release,cohort]);
+   await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp(),draft_revision=(select revision from public.psi_tenant_training_drafts where tenant_id=$1 and id=$4) where tenant_id=$1 and id=$2",[tenant,release,cohort,draft]);
    await who(owner);const available=await metric();expect(available).toMatchObject({state:'available',targetCount:10,responseCount:10,missingCount:0,correctCount:5,questionCount:10,comprehensionPercent:50,coveragePercent:100,quizId:quiz2,sourceHash:source});
    expect(JSON.stringify(available)).not.toContain(worker);expect(available.answers).toBeUndefined();
    await db.exec('reset role');
