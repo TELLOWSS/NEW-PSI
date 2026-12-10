@@ -18,7 +18,13 @@ try{
   const key=await m.equipmentQueueScopeKey({userId:id(1),tenantId:id(2),siteId:id(3),role:'field'});
   const payload={id:id(4),requestId:id(5),expected:0,action:'submit',equipment:'Synthetic pump',note:'Synthetic photo',media:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XKp0AAAAASUVORK5CYII='};
   const e=await m.sealEquipmentRequest(key,payload,'synthetic-test-passphrase');
-  await m.addEquipmentOutbox(e);
+  // Seed the actual v1 database layout before using the v2 repository.
+  await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('psi-enterprise-equipment-outbox-v1',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('pending',{keyPath:'scopeKey'});
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{const db=request.result,tx=db.transaction('pending','readwrite');tx.objectStore('pending').add(e);tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};
+  });
   return {key,slotId:e.slotId,payload};
  });
  await page.close();const next=await context.newPage();await next.goto(url);
@@ -38,6 +44,6 @@ try{
  },first);
  assert.deepEqual(recovered.decoded,first.payload);
  for(const flag of ['denied','overwrite','mismatch','preserved','fifo','cleared'])assert.equal(recovered[flag],true,flag);
- console.log('PASS encrypted IndexedDB close/reopen, wrong passphrase, no overwrite, FIFO and exact-slot ACK removal');
+ console.log('PASS encrypted IndexedDB v1 migration, close/reopen, wrong passphrase, no overwrite, FIFO and exact-slot ACK removal');
  await context.close();
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
