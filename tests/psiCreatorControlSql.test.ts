@@ -56,4 +56,26 @@ describe('isolated creator control SQL',()=>{
   await db.query('delete from auth.sessions where id=$1',[creatorSession]);
   await who(creator,creatorSession);await expect(rpc('list')).rejects.toMatchObject({code:'42501'});
  });
+ it('binds backup, restore and rollback evidence to approval without executing infrastructure changes',async()=>{
+  const backup=id(801),restore=id(802),rollback=id(803),digest='a'.repeat(64),dest='abcdefghijklmnopqrst';
+  await db.exec('reset role');
+  await db.query('insert into auth.sessions values($1,$2,null) on conflict do nothing',[creatorSession,creator]);
+  await who(creator,creatorSession);
+  const recovery=async(r:string,action:string,ref:string|null,hash:string|null,destination:string|null,scope='tenant')=>(await db.query<{j:any}>("select public.psi_creator_control('request',$1,$2,$3,$4,'INC-DR','Synthetic recovery evidence',null,null,null,$5,$6,$7) j",[r,scope,scope==='tenant'?tenant:null,action,ref,hash,destination])).rows[0].j;
+  await expect(recovery(backup,'backup_verify',null,null,null)).rejects.toMatchObject({code:'23514'});
+  expect(await recovery(backup,'backup_verify','backup-001',digest,null)).toMatchObject({state:'request_recorded'});
+  expect(await recovery(backup,'backup_verify','backup-001',digest,null)).toMatchObject({state:'request_recorded'});
+  await expect(recovery(backup,'backup_verify','backup-001','b'.repeat(64),null)).rejects.toMatchObject({code:'23505'});
+  await expect(recovery(restore,'restore_request','backup-001',digest,null)).rejects.toMatchObject({code:'23514'});
+  await recovery(restore,'restore_request','backup-001',digest,dest);
+  await recovery(rollback,'rollback_request','dpl_abcdefghijklmnop','a'.repeat(40),'prj_abcdefghijklmnop','system');
+  await who(approver,approverSession);
+  const list=(await rpc('list')).requests;
+  expect(list.find((r:any)=>r.id===restore)).toMatchObject({recovery_ref:'backup-001',recovery_digest:digest,recovery_destination:dest});
+  await rpc('approve',restore);await rpc('approve',rollback);
+  await who(creator,creatorSession);
+  await expect(rpc('execute',restore)).rejects.toMatchObject({code:'42501'});
+  await expect(rpc('execute',rollback)).rejects.toMatchObject({code:'42501'});
+ });
+
 });
