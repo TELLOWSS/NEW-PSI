@@ -1,6 +1,7 @@
 import '../styles.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import TenantInitialAccountSetup from '../components/TenantInitialAccountSetup';
 import CreatorControlAccess from '../components/CreatorControlAccess';
 import TenantEquipmentCommandPanel from '../components/TenantEquipmentCommandPanel';
 import TenantEquipmentReceiptPanel from '../components/TenantEquipmentReceiptPanel';
@@ -16,7 +17,8 @@ type Membership = { tenant_id: string; role: string; psi_tenants: { name: string
 const roleNames: Record<string, string> = { owner: '기업 책임자', admin: '관리자', reviewer: '검토자', viewer: '조회자' };
 
 export default function TenantAccess() {
-    return new URLSearchParams(window.location.search).get('workspace') === 'creator' ? <CreatorControlAccess/> : <TenantAccessWorkspace/>;
+    const workspace=new URLSearchParams(window.location.search).get('workspace');
+    return workspace==='creator'?<CreatorControlAccess/>:workspace==='setup'?<TenantInitialAccountSetup/>:<TenantAccessWorkspace/>;
 }
 function TenantAccessWorkspace() {
     const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
@@ -157,7 +159,7 @@ function TenantAccessWorkspace() {
         <section className={`mx-auto ${selected || (scopedOnly&&signedIn&&(workspaceRole==='hq'||workspaceRole==='executive')) ? 'max-w-5xl' : 'max-w-lg'} rounded-2xl bg-white p-3 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
             <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{scopedOnly ? (signedIn&&workspaceRole?'PSI · '+WORKSPACE_LABELS[workspaceRole]:'PSI 개인계정 업무환경') : inviteOnly ? '개인계정 초대 수락' : siteAdminOnly ? '본사 현장·계정 관리' : handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">{scopedOnly ? (signedIn&&workspaceRole?(workspaceRole==='field'?'배정 현장의 점검 등록과 보완 요청을 확인하세요.':workspaceRole==='hq'?'배정 현장 접수·검토 및 알림을 확인하세요.':'배정 현장 검토현황을 조회합니다. 원본과 개인 알림은 제공하지 않습니다.'):'승인된 개인계정으로 로그인하세요. 서버에서 배정한 업무권한만 이용할 수 있습니다. 장비점검 시험판입니다.') : inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 인증 계정 생성은 운영 관리자에게 문의하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{scopedOnly ? (signedIn&&workspaceRole?(workspaceRole==='field'?'배정 현장의 점검 등록과 보완 요청을 확인하세요.':workspaceRole==='hq'?'배정 현장 접수·검토 및 알림을 확인하세요.':'배정 현장 검토현황을 조회합니다. 원본과 개인 알림은 제공하지 않습니다.'):'승인된 개인계정으로 로그인하세요. 서버에서 배정한 업무권한만 이용할 수 있습니다. 장비점검 시험판입니다.') : inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 계정은 본사에서 발급한 인증 메일로 본인 비밀번호를 먼저 설정하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">이메일
                     <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} className="mt-2 block w-full rounded-lg border border-slate-300 p-3" />
