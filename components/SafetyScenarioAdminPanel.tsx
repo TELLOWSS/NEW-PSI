@@ -1,4 +1,5 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import ScenarioLocalizationPanel from './ScenarioLocalizationPanel';
 import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {validScenarioRubric,scenarioDimension,expectedAction,type ScenarioDimension,type ScenarioRubric} from '../utils/safetyScenarioRubric';
 import {validScenarioDraft,draftMatchesScope,scenarioDraftFingerprint,type ScenarioDraft} from '../utils/safetyScenarioDraft';
@@ -18,6 +19,9 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
  const [site,setSite]=useState(''),[release,setRelease]=useState(''),[snap,setSnap]=useState<Snapshot|null>(null),[detail,setDetail]=useState<Detail|null>(null),[dimension,setDimension]=useState<ScenarioDimension>('hazard-awareness'),[rubric,setRubric]=useState<ScenarioRubric>(blank('hazard-awareness')),[reason,setReason]=useState(''),[reference,setReference]=useState(''),[attest,setAttest]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const box=useSafetyOutbox<Pending>({kind:'scenario-admin',role:'hq',userId,tenantId,siteId:site,releaseId:release.trim().toLowerCase()});
  const draftBox=useSafetyOutbox<ScenarioDraft>({kind:'scenario-draft',role:'hq',userId,tenantId,siteId:site,releaseId:release.trim().toLowerCase()});
+ const [localizationOpen,setLocalizationOpen]=useState(false);
+ const localizationGuard=useRef<(()=>boolean)|null>(null);
+ const registerLocalizationGuard=useCallback((guard:()=>boolean)=>{localizationGuard.current=guard;return()=>{if(localizationGuard.current===guard)localizationGuard.current=null;};},[]);
  const [checkpoint,setCheckpoint]=useState<{slotId:string;fingerprint:string}|null>(null);
  const alive=useRef(false),lock=useRef(false),ctrl=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;ctrl.current?.abort();};},[]);
@@ -26,10 +30,10 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
  const fingerprint=ctx?scenarioDraftFingerprint(ctx,rubric):'';
  const checkpointCurrent=!!checkpoint&&draftBox.status==='stored'&&checkpoint.fingerprint===fingerprint&&!!fingerprint;
  const dirty=(!same(rubric,blank(dimension))&&!checkpointCurrent)||!!reason||!!reference||attest;
- const canLeave=()=>!lock.current&&(!dirty||window.confirm('마지막 암호화 저장 이후 편집한 내용은 보존되지 않습니다. 이동하시겠습니까?'));
+ const canLeave=()=>!lock.current&&(!localizationGuard.current||localizationGuard.current())&&(!dirty||window.confirm('마지막 암호화 저장 이후 편집한 내용은 보존되지 않습니다. 이동하시겠습니까?'));
  useEffect(()=>registerExitGuard(canLeave),[dirty,registerExitGuard]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty||lock.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
- const reset=()=>{setCheckpoint(null);setSnap(null);setDetail(null);setRubric(blank(dimension));setReason('');setReference('');setAttest(false);setError('');setNotice('');};
+ const reset=()=>{setLocalizationOpen(false);setCheckpoint(null);setSnap(null);setDetail(null);setRubric(blank(dimension));setReason('');setReference('');setAttest(false);setError('');setNotice('');};
  const run=async(fn:(signal:AbortSignal)=>Promise<void>)=>{if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setError('');setNotice('');const c=new AbortController();ctrl.current=c;const timer=window.setTimeout(()=>c.abort(),20000);try{await fn(c.signal);}catch(e){if(alive.current){setError(e instanceof Error?e.message:'서버 기록 미확인');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){reset();setError(e.message);if(e.status===401)onAccessLost(e);}}}finally{window.clearTimeout(timer);lock.current=false;if(alive.current)setBusy(false);}};
  const call=async(o:TenantWorkspaceRequestOptions,signal:AbortSignal)=>{if(!navigator.onLine)throw Error('오프라인 · 기기 보관 기록을 유지합니다.');const r=await request({...o,resource:'safety-scenarios',signal});if(!alive.current||signal.aborted)throw Error('조회 또는 접수 미확인');return r.result;};
  const load=()=>void run(async signal=>{if(!valid||!canLeaveForEdit())return;reset();const d=await call({method:'GET',query:{site,releaseId}},signal);if(d?.siteId!==site||d.releaseId!==releaseId||d.definitionVersion!=='safety-scenario-v1-pilot'||d.assessmentEnabled!==false||!sha.test(d.sourceHash)||typeof d.sourceTextKo!=='string'||!Number.isFinite(Date.parse(d.expiresAt))||typeof d.revoked!=='boolean'||!Array.isArray(d.rows)||d.rows.length>100||d.rows.some((r:any)=>!uuid.test(r.id)||!scenarioDimension(r.dimension)||!sha.test(r.rubric_hash)||!Object.prototype.hasOwnProperty.call(states,r.state)||typeof r.own_submission!=='boolean'||!Number.isInteger(r.opportunity_count)||r.opportunity_count<1||r.opportunity_count>20||typeof r.can_review!=='boolean'||(r.can_review&&(r.state!=='pending'||r.own_submission))||!(r.state==='approve'?['current','recheck_required']:['not_applicable']).includes(r.review_status)))throw Error('평가자료 목록 미확인');setSnap(d);});
@@ -51,7 +55,7 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
   if(!canLeaveForEdit())return;
   setDimension(payload.dimension);setRubric(structuredClone(payload.rubric));setCheckpoint({slotId,fingerprint:scenarioDraftFingerprint(payload,payload.rubric)});setNotice('시나리오 초안 복원 완료 · 서버 미제출');
  });
- const canLeaveForEdit=()=>!dirty||window.confirm('미제출 편집 내용을 지우시겠습니까?');
+ const canLeaveForEdit=()=> (!localizationGuard.current||localizationGuard.current())&&(!dirty||window.confirm('미제출 편집 내용을 지우시겠습니까?'));
  const readDetail=async(p:{id:string;dimension:ScenarioDimension;sourceHash:string},signal:AbortSignal)=>{const d=await call({method:'GET',query:{site,releaseId,id:p.id,dimension:p.dimension,sourceHash:p.sourceHash}},signal);if(d?.id!==p.id||d.dimension!==p.dimension||d.sourceHash!==p.sourceHash||d.definitionVersion!=='safety-scenario-v1-pilot'||d.assessmentEnabled!==false||!sha.test(d.rubricHash)||!validScenarioRubric(p.dimension,d.rubric)||!Object.prototype.hasOwnProperty.call(states,d.state)||typeof d.ownSubmission!=='boolean'||d.opportunityCount!==d.rubric.opportunities.length||typeof d.canReview!=='boolean'||(d.canReview&&(d.state!=='pending'||d.ownSubmission))||!(d.state==='approve'?['current','recheck_required']:['not_applicable']).includes(d.reviewStatus))throw Error('평가 원본 미확인');return d as Detail;};
  const open=(r:Row)=>{if(!snap||!canLeaveForEdit())return;void run(async signal=>{setCheckpoint(null);setDetail(null);setReason('');setReference('');setAttest(false);setRubric(blank(dimension));const d=await readDetail({id:r.id,dimension:r.dimension,sourceHash:snap.sourceHash},signal);if(d.rubricHash!==r.rubric_hash)throw Error('원본 버전 불일치');setDetail(d);});};
  const validatePending=(p:Pending)=>{
@@ -85,6 +89,7 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
  const edit=(patch:Partial<ScenarioRubric>)=>setRubric(r=>({...r,...patch}));
  const change=(i:number,patch:Partial<ScenarioRubric['opportunities'][number]>)=>setRubric(r=>({...r,opportunities:r.opportunities.map((x,j)=>i===j?{...x,...patch}:x)}));
  const live=!!snap&&!snap.revoked&&Date.parse(snap.expiresAt)>Date.now(),disabled=busy||box.status!=='empty';
+ if(localizationOpen&&detail&&snap)return <details open className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-bold">위험인지도 · 작업중지 평가 기준 관리</summary><button type="button" className={button} onClick={()=>{if(!localizationGuard.current||localizationGuard.current())setLocalizationOpen(false);}}>한국어 기준 상세로 돌아가기</button><ScenarioLocalizationPanel scope={{site,releaseId,scenarioId:detail.id,dimension:detail.dimension,sourceHash:snap.sourceHash,rubricHash:detail.rubricHash}} rubric={detail.rubric} userId={userId} tenantId={tenantId} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationGuard}/></details>;
  return <details className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-bold">위험인지도 · 작업중지 평가 기준 관리</summary>
   <p className="text-xs">한국어 평가 기준 작성·독립 검수 후보입니다. 실제 근로자 평가·점수·배포는 비활성화되어 있습니다. 신규 승인·반려에는 별도 자격 관리에서 승인된 동일 현장·지표의 유효한 검수 자격이 필요합니다. 기존 승인 회수는 안전조치를 위해 자격 만료와 별개로 허용합니다.</p>
   <label className="block text-sm">현장<select aria-label="시나리오 현장" className={input} disabled={busy} value={site} onChange={e=>{if(canLeave()){reset();setSite(e.target.value);}}}><option value="">현장 선택</option>{sites.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
@@ -100,6 +105,7 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
    {detail.rubric.opportunities.map(o=><div key={o.code} className="rounded border p-2 break-words text-sm"><b>{o.code} · {o.criterion}</b><p>{o.prompt}</p>{o.choices.map((v,i)=><p key={i}>{i+1}. {v}{i===o.correctIndex?' · 정답':''}</p>)}</div>)}
    <details className="rounded border p-2"><summary className="cursor-pointer text-xs font-bold">접수 감사용 자료 식별정보</summary><p className="break-all text-xs">시나리오 UUID: {detail.id}</p><p className="break-all text-xs">원본 SHA-256: {detail.rubricHash}</p><p className="text-xs">지정 관리자에게 필요한 식별정보만 전달하세요. 복구 암호와 문항 원본은 전달하지 않습니다.</p></details>
    {detail.reviewReference&&<p className="text-xs break-words">기존 검수 근거: {detail.reviewReference} · {detail.reviewReason}</p>}
+   <button type="button" className={button+' w-full'} disabled={busy||box.status!=='empty'} onClick={()=>{if(canLeaveForEdit()){setReason('');setReference('');setAttest(false);setLocalizationOpen(true);}}}>다국어 평가자료 관리 열기</button>
    <button type="button" className={button} disabled={busy} onClick={()=>{if(canLeaveForEdit()){setDetail(null);setReason('');setReference('');setAttest(false);}}}>신규 기준 작성</button>
    {((detail.state==='pending'&&!detail.ownSubmission&&detail.canReview&&live)||detail.state==='approve')&&<><label className="block text-sm">검수 근거·자격 확인 문서 참조<input className={input} maxLength={300} value={reference} disabled={disabled} onChange={e=>setReference(e.target.value)}/></label><label className="block text-sm">검수 사유<textarea className={input} maxLength={1000} value={reason} disabled={disabled} onChange={e=>setReason(e.target.value)}/></label><label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={attest} disabled={disabled} onChange={e=>setAttest(e.target.checked)}/>검수자 자격과 기준문서를 직접 확인했습니다. 시스템 자동 자격 인증은 아닙니다.</label>
    { (detail.state==='pending'?['approve','reject']:['revoke']).map(a=><button key={a} type="button" className={button} disabled={disabled||!box.canSave||!attest||reason.trim().length<10||reference.trim().length<5} onClick={()=>send(a as Pending['action'])}>{states[a]}</button>)}</>}
