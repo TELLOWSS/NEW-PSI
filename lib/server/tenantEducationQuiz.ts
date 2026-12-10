@@ -66,6 +66,14 @@ export default async function tenantEducationQuiz(req:any,res:any){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED!=='true')return res.status(503).json({ok:false,code:'REVIEWER_NOT_READY',message:'검수자 자격 관리는 운영 승인 전입니다.'});
    if(!keys(q,['resource','site']))return invalid();
    const site=id(q.site),read=req.method==='GET',b=read?{}:body(req),op=read?'list':b.action,submit=op==='submit';
+   if(op==='hold-recheck'){
+    if(!keys(b,['action']))return invalid();
+    const c=await requireTenantContext(req,['owner']);
+    const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_reviewer_admin',{p_tenant:c.tenantId,p_site:site,p_op:op,p_id:null,p_dimension:null,p_evidence_ref:null,p_evidence_type:null,p_expires_at:null,p_reason_code:null});
+    if(error)rpcError(error);
+    if(data?.siteId!==site||data.state!=='held'||!int(data.heldCount,0,1000000))return unavailable();
+    return res.status(200).json({ok:true,result:{siteId:site,state:'held',heldCount:data.heldCount}});
+   }
    const reference=(v:any)=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{4,79}$/.test(v);
    const types=['professional_credential','documented_competency'];
    if(!read&&(!['submit','approve','reject','revoke'].includes(op)||!keys(b,submit?['action','id','dimension','evidenceReference','evidenceType','expiresAt']:['action','id','reasonCode'])))return invalid();
