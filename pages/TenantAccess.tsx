@@ -14,6 +14,9 @@ const roleNames: Record<string, string> = { owner: '기업 책임자', admin: '�
 export default function TenantAccess() {
     const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
     const siteAdminOnly = new URLSearchParams(window.location.search).get('workspace') === 'site-admin';
+    const inviteOnly = new URLSearchParams(window.location.search).get('workspace') === 'invite';
+    const [inviteToken, setInviteToken] = useState('');
+    const [inviteAccepted, setInviteAccepted] = useState(false);
     const clientRef = useRef<SupabaseClient | null>(null);
     const generation = useRef(0);
     const exitGuard = useRef<(() => boolean) | null>(null);
@@ -64,7 +67,7 @@ export default function TenantAccess() {
     const signOut = async () => {
         if (handoffOnly && exitGuard.current && !exitGuard.current()) return;
         generation.current += 1;
-        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false);
+        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false);
         await clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
     };
 
@@ -91,6 +94,17 @@ export default function TenantAccess() {
         } finally { if (generation.current === ticket) setBusy(false); }
     };
 
+    const acceptInvite = async (event: React.FormEvent) => {
+        event.preventDefault(); if (busy || inviteAccepted || !signedIn) return;
+        const ticket = generation.current; setBusy(true); setError('');
+        try {
+            await requestTenantWorkspace(getAccessToken, () => generation.current, undefined, {resource:'account-invite-accept',method:'POST',body:{token:inviteToken.trim()}});
+            if (generation.current === ticket) {setInviteToken('');setInviteAccepted(true);}
+        } catch (cause) {
+            if (generation.current === ticket) {if (cause instanceof TenantWorkspaceRequestError && cause.status===401) loseAccess(cause);else setError(cause instanceof Error?cause.message:'초대 수락을 확인하지 못했습니다.');}
+        } finally {if(generation.current===ticket)setBusy(false);}
+    };
+
     const selectTenant = async (membership: Membership) => {
         if (handoffOnly && (selected?.tenantId === membership.tenant_id || (exitGuard.current && !exitGuard.current()))) return;
         const ticket = ++generation.current;
@@ -106,8 +120,8 @@ export default function TenantAccess() {
     return <main className="min-h-screen bg-slate-100 px-4 py-12 text-slate-900">
         <section className={`mx-auto ${selected ? 'max-w-3xl' : 'max-w-lg'} rounded-2xl bg-white p-6 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
-            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{siteAdminOnly ? '본사 현장·계정 관리' : handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">{handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
+            <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{inviteOnly ? '개인계정 초대 수락' : siteAdminOnly ? '본사 현장·계정 관리' : handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 인증 계정 생성은 운영 관리자에게 문의하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">이메일
                     <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} className="mt-2 block w-full rounded-lg border border-slate-300 p-3" />
@@ -117,7 +131,13 @@ export default function TenantAccess() {
                 </label>
                 <button disabled={busy || !ready} className="w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy ? '확인 중…' : '로그인'}</button>
                 <p className="text-xs leading-5 text-slate-500">계정 발급과 비밀번호 재설정은 운영 관리자에게 문의해 주세요. 이 화면을 새로 열면 다시 로그인해야 합니다.</p>
-            </form> : <div className="mt-6 space-y-3">
+            </form> : inviteOnly ? <div className="mt-6 space-y-3">
+                {inviteAccepted ? <p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-900">이메일 확인 및 초대 수락 완료. 현장 접근권 승인 대기 상태입니다. 아직 현장 자료에 접근할 수 없습니다.</p> : <form onSubmit={acceptInvite} className="space-y-3">
+                    <label className="block text-sm font-semibold">일회용 초대 코드<input type="password" autoComplete="off" required maxLength={43} value={inviteToken} onChange={e=>setInviteToken(e.target.value)} className="mt-2 min-h-11 w-full rounded-lg border p-3" /></label>
+                    <button disabled={busy || inviteToken.trim().length!==43} className="min-h-11 w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">초대 수락</button>
+                </form>}
+                <button onClick={()=>void signOut()} disabled={busy} className="min-h-11 text-sm underline">로그아웃</button>
+            </div> : <div className="mt-6 space-y-3">
                 <h2 className="font-bold">소속 기업</h2>
                 {memberships.length === 0 && <p className="text-sm text-slate-600">이용 가능한 기업이 없습니다. 운영 관리자에게 소속 등록을 요청해 주세요.</p>}
                 {memberships.map(membership => <button key={membership.tenant_id} disabled={busy} onClick={() => void selectTenant(membership)} className="flex w-full items-center justify-between gap-4 rounded-lg border border-slate-300 p-4 text-left hover:bg-slate-50 disabled:opacity-50">
