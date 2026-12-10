@@ -15,7 +15,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -86,7 +86,7 @@ try{
   if(o.resource==='scenario-localizations'){
    const self=o.role==='scenario-author',rubricHash='b'.repeat(64),localizedHash='c'.repeat(64);
    assert.equal(q.scenarioId,scenarioRow.id);assert.equal(q.rubricHash,rubricHash);assert.equal(q.sourceHash,sourceHash);assert.equal(q.dimension,'hazard-awareness');
-   if(!post&&!q.id)return ok({scenarioId:scenarioRow.id,rubricHash,canonicalCurrent:scenarioRow.state==='approve'&&qualification.state==='approve',assessmentEnabled:false,rows:scenarioLoc?[{id:scenarioLoc.id,language:'vi',translation_id:translationId,translation_hash:bodyHash,localized_hash:localizedHash,created_at:stamp,own_submission:self,state:scenarioLoc.state}]:[]});
+   if(!post&&!q.id)return ok({scenarioId:scenarioRow.id,rubricHash,canonicalCurrent:!locCanonicalBlocked&&scenarioRow.state==='approve'&&qualification.state==='approve',assessmentEnabled:false,rows:scenarioLoc?[{id:scenarioLoc.id,language:'vi',translation_id:translationId,translation_hash:bodyHash,localized_hash:localizedHash,created_at:stamp,own_submission:self,state:scenarioLoc.state}]:[]});
    if(!post){assert.equal(q.id,scenarioLoc.id);return ok({...scenarioLoc,scenarioId:scenarioRow.id,sourceHash,rubricHash,translationId,translationHash:bodyHash,localizedHash,ownSubmission:self,reviewEligible:scenarioLoc.state==='approve'&&languageQualification.current,assessmentEnabled:false});}
    if(b.action==='submit'){
     assert.equal(self,true);assert.equal(b.translationId,translationId);assert.equal(b.language,'vi');assert.equal(b.localized.opportunities[0].code,'FALL_01');assert.equal('correctIndex' in b.localized.opportunities[0],false);scenarioLocAttempts++;
@@ -125,7 +125,7 @@ try{
    if(!auditBody){auditBody=structuredClone(b);return fail(503,'SYNTH_AUDIT_ACK_LOST');}
    assert.deepEqual(b,auditBody);return ok({auditId:b.auditId,requestId:b.requestId,state:'received',receivedAt:stamp,checkedAt:stamp});
   }
-  if(o.resource==='education-translations')return ok({sourceHash,rows:[{id:translationId,language:'vi',state:'approve',body:translation,body_hash:bodyHash}]});
+  if(o.resource==='education-translations')return ok({sourceHash,rows:[{id:translationId,language:'vi',state:'approve',body:translation,body_hash:locTranslationChanged?'d'.repeat(64):bodyHash}]});
   if(o.resource==='education-quizzes'){
    if(post){if(b.action==='submit'){assert.equal(own,true);assert.equal(b.sourceHash,sourceHash);adminAttempts++;if(!adminBody){adminBody=structuredClone(b);canonical={id:b.id,state:'pending',questions:b.questions};return fail(503,'SYNTH_ADMIN_ACK_LOST');}assert.deepEqual(b,adminBody);return ok({id:b.id,state:'submitted'});}
     assert.equal(own,false);assert.equal(b.action,'approve');assert.equal(b.id,canonical.id);canonical.state='approve';return ok({id:b.id,state:'approve'});}
@@ -268,6 +268,8 @@ try{
  await locOpen('scenario-reviewer');await draftOpen();await page.getByText('보관된 번역 초안 없음',{exact:true}).waitFor();
  await locOpen('scenario-author');await draftOpen();await page.getByText('보관된 번역 초안 1건 · 서버 미제출',{exact:true}).waitFor();
  await draftPass('wrong-synthetic-draft-pass');await button('번역 초안 복원').click();await page.getByRole('alert').filter({hasText:'복구 암호가 다르거나 암호화 기록이 손상되었습니다'}).waitFor();
+ locCanonicalBlocked=true;await draftPass();await button('번역 초안 복원').click();await page.getByRole('alert').filter({hasText:'한국어 기준 또는 승인 교육 번역 변경'}).waitFor();assert.equal(scenarioLocAttempts,0);await page.getByText('보관된 번역 초안 1건 · 서버 미제출',{exact:true}).waitFor();locCanonicalBlocked=false;
+ locTranslationChanged=true;await draftPass();await button('번역 초안 복원').click();await page.getByRole('alert').filter({hasText:'한국어 기준 또는 승인 교육 번역 변경'}).waitFor();await page.getByText('보관된 번역 초안 1건 · 서버 미제출',{exact:true}).waitFor();locTranslationChanged=false;
  await draftPass();await button('번역 초안 복원').click();await page.getByText('번역 초안 복원 완료 · 아직 서버 미제출',{exact:true}).waitFor();
  assert.equal(await page.getByLabel('번역 작업·공종',{exact:true}).inputValue(),'Cong viec mau');assert.equal(scenarioLocAttempts,0);
  await draftPass();await button('보관 번역 초안 삭제').click();await page.getByText('보관 번역 초안 삭제 완료',{exact:true}).waitFor();
