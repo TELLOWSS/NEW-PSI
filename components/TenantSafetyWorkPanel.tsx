@@ -65,7 +65,7 @@ export function TenantSafetyWorkOverview({audience,request,onOpenSite,onAccessLo
  const fresh=!!snapshot&&Math.abs(now-Date.parse(snapshot.asOf))<=90000;
  const rows=fresh?snapshot!.rows.filter(r=>!company||r.tenant_id===company):[];
  const companies=fresh?Array.from(new Map(snapshot!.rows.map(r=>[r.tenant_id,r.tenant_name])).entries()):[];
- const sites=Array.from(new Map(rows.map(r=>[r.tenant_id+':'+r.site_id,r])).entries());
+ const sites=Array.from(new Map<string,OverviewRow>(rows.map(r=>[r.tenant_id+':'+r.site_id,r] as [string,OverviewRow])).entries());
  return <section className="space-y-3 rounded-xl border p-3" aria-label="안전업무 통합 현황"><h2 className="font-bold">위험성평가 · TBM · 교육 서버 현황</h2><p className="text-xs">승인된 범위에 접수된 업무기록 건수입니다. 근로자 참여율·교육 이수율·법정 의무 이행률이 아닙니다.</p><button type="button" disabled={busy} onClick={()=>void load()} className="min-h-11 rounded border px-3">서버 현황 다시 조회</button>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<p className="text-xs" role="status">{fresh?'서버 조회 '+stamp(snapshot!.asOf):'현재 집계 미확인'}</p>
  {fresh&&<>{snapshot!.restrictedSites>0&&<p role="alert" className="text-sm text-amber-800">전체 배정 업무 중 {snapshot!.restrictedSites}개 현장이 제한되었습니다. 조회 가능한 자료만 집계합니다.</p>}
  <label className="block text-sm">기업 범위<select value={company} onChange={e=>setCompany(e.target.value)} className="block min-h-11 w-full rounded border p-2"><option value="">배정된 전체 기업</option>{companies.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
