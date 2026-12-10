@@ -203,6 +203,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
   };
 
   const handleSendInspectorPhotoToHqEquipment = () => {
+    try {
     const targetSiteId = lockedSiteId || inspectorEqSiteId;
     const siteMeta = managedSites.find(s => s.siteId === targetSiteId) ?? managedSites[0];
     const submitted = submitEquipmentPhotoReport({
@@ -212,17 +213,25 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
       workActivity: effectiveNote || `사진점검 연계 · ${siteMeta?.shortLabel || '현장'} 건설기계 점검`,
       photoName: beforePhotoName || fileName || undefined,
       photoDataUrl: beforePhotoUrl || previewDataUrl || undefined,
+      requirePhoto: true,
       uploadedBy: assignee.trim() || '현장 안전관리자',
     });
-    enqueueNexusOfflineMutation({
+    const queued = enqueueNexusOfflineMutation({
       kind: 'equipment_photo',
       siteId: submitted.siteId,
       recordId: submitted.submissionId,
       summary: `${submitted.siteName} · ${submitted.equipmentLabel} 사진 전송`,
     });
+    if (!queued.persisted) {
+      setFeedbackNotice('사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 저장공간을 확인해 주세요.');
+      return;
+    }
     setFeedbackNotice(
-      `[건설기계 사진 본사 직송] ${submitted.siteName} · ${submitted.equipmentLabel} 사진이 안전지능 네트워크 본사 검토함으로 전송되었습니다.`,
+      `[기기 임시저장 · 서버 미접수] ${submitted.siteName} · ${submitted.equipmentLabel} 사진의 본사 서버 접수는 확인되지 않았습니다.`,
     );
+    } catch (err) {
+      setFeedbackNotice(err instanceof Error ? err.message : '장비점검 사진 저장 실패');
+    }
   };
 
   const handleCopyShiftHandover = async () => {

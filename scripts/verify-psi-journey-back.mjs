@@ -157,7 +157,7 @@ try {
             await page.evaluate(() => history.replaceState(history.state, '', '?harnessFilter=approval-backlog&harnessTrade=synthetic#journey'));
             await button(/식별 보완 필요 데이터/).click();
             await page.getByText(/식별 보완 필요 데이터 필터링 중/).waitFor();
-            const search = page.getByPlaceholder('근로자 이름으로 검색...');
+            const search = page.getByPlaceholder('근로자 이름·공종·팀으로 검색...');
             await search.fill('합성근로자');
             const photoSelect = page.locator('select').filter({ has: page.locator('option[value="missing-photo"]') });
             await photoSelect.selectOption('missing-photo');

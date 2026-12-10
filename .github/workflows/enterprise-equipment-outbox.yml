@@ -1,0 +1,30 @@
+name: PSI enterprise equipment outbox browser QA
+on:
+  pull_request:
+    paths:
+      - 'utils/enterpriseEquipmentOutbox.ts'
+      - 'components/TenantEquipmentReceiptPanel.tsx'
+      - 'pages/TenantAccess.tsx'
+      - 'scripts/verify-enterprise-equipment-outbox.mjs'
+      - '.github/workflows/enterprise-equipment-outbox.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: enterprise-equipment-outbox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  encrypted-outbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-enterprise-equipment-outbox.mjs

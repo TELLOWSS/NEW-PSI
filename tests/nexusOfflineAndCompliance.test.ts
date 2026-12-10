@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildNexusComplianceBundle, buildStoreZipArchive } from '../utils/nexusComplianceBundle';
 import {
   readExecutiveTrainingCampaigns,
@@ -23,6 +23,29 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
   beforeEach(() => {
     resetNexusOfflineQueue();
     writeExecutiveTrainingCampaigns([]);
+  });
+
+  it('reports a queue write failure without replacing previously persisted pending records', () => {
+    const stored = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: vi.fn((key: string, value: string) => { stored.set(key, value); }),
+    };
+    vi.stubGlobal('window', { localStorage: storage, dispatchEvent: vi.fn() });
+    try {
+      const first = enqueueNexusOfflineMutation({ kind: 'equipment_photo', recordId: 'EQ-FIRST', summary: '기존 기록' });
+      expect(first.persisted).toBe(true);
+      storage.setItem.mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+      const second = enqueueNexusOfflineMutation({ kind: 'equipment_photo', recordId: 'EQ-NEXT', summary: '실패 기록' });
+      expect(second.persisted).toBe(false);
+      expect(readNexusOfflineQueue().map(row => row.recordId)).toEqual(['EQ-FIRST']);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('preserves every pending record above the former 200-entry cap', () => {
+    for (let i = 0; i < 205; i++) enqueueNexusOfflineMutation({ kind: 'equipment_photo', siteId: 'SITE-01-SUBRC', recordId: `EQ-${i}`, summary: '보관 대기' });
+    expect(getPendingOfflineQueueCount()).toBe(205);
+    expect(readNexusOfflineQueue().some(row => row.recordId === 'EQ-0')).toBe(true);
   });
 
   it('queues field mutations offline and flushes cleanly once online', async () => {
@@ -187,22 +210,24 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
 
     const telemetry = await syncNexusOfflineQueueWithServer({ serverSnapshot });
     expect(telemetry.online).toBe(true);
-    expect(telemetry.syncedCount).toBe(1);
+    expect(telemetry.syncedCount).toBe(0);
     expect(telemetry.conflictCount).toBe(2);
-    expect(telemetry.pendingCount).toBe(2);
+    expect(telemetry.pendingCount).toBe(3);
+    expect(readNexusOfflineQueue().find(e => e.recordId === 'VISIT-CLEAN-01')?.status).toBe('pending');
 
     const caseConflict = telemetry.conflicts.find(c => c.queueId === queuedCase.entry.queueId)!;
     const eqConflict = telemetry.conflicts.find(c => c.queueId === queuedEquip.entry.queueId)!;
 
     const merged = resolveOfflineSyncConflict(caseConflict.queueId, 'merge_both', caseConflict, '2026-11-25T08:20:00Z');
-    expect(merged.resolvedEntry?.status).toBe('synced');
+    expect(merged.resolvedEntry?.status).toBe('pending');
     expect(merged.resolvedEntry?.summary).toContain('[충돌 해결: 양측 병합]');
-    expect(merged.remainingPendingCount).toBe(1);
+    expect(merged.remainingPendingCount).toBe(3);
 
     const hqChosen = resolveOfflineSyncConflict(eqConflict.queueId, 'accept_hq', eqConflict, '2026-11-25T08:21:00Z');
-    expect(hqChosen.resolvedEntry?.status).toBe('synced');
+    expect(hqChosen.resolvedEntry?.status).toBe('pending');
     expect(hqChosen.resolvedEntry?.summary).toContain('[충돌 해결: 본사 지시 수용]');
-    expect(hqChosen.remainingPendingCount).toBe(0);
-    expect(getPendingOfflineQueueCount()).toBe(0);
+    expect(hqChosen.remainingPendingCount).toBe(3);
+    expect(getPendingOfflineQueueCount()).toBe(3);
+    expect(detectOfflineSyncConflicts(readNexusOfflineQueue(), serverSnapshot)).toHaveLength(0);
   });
 });

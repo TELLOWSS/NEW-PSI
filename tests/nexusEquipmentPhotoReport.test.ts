@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   batchVerifyPendingEquipmentPhotosByHq,
   buildUnifiedCeoDailyBriefing,
@@ -26,6 +26,40 @@ describe('Equipment Pre-Use Photo Report & Sovereign Executive Bento Metrics', (
     writeEquipmentPhotoSubmissions([]);
     writeNexusPipelineCases([]);
     writeExecutiveTrainingCampaigns([]);
+  });
+
+  it('reports storage failure without replacing the last durable evidence snapshot', () => {
+    const stored = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: vi.fn((key: string, value: string) => { stored.set(key, value); }),
+    };
+    vi.stubGlobal('window', { localStorage: storage, dispatchEvent: vi.fn() });
+    try {
+      const prior = submitEquipmentPhotoReport({ equipmentType: 'concrete_pump_car', workActivity: '시험 기록' });
+      storage.setItem.mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+      expect(() => submitEquipmentPhotoReport({ equipmentType: 'tower_crane', workActivity: '저장 실패 시험' })).toThrow(/저장되지 않았습니다/);
+      expect(readEquipmentPhotoSubmissions().map(r => r.submissionId)).toEqual([prior.submissionId]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('blocks absent and synthetic evidence on operational paths and preserves more than 60 records', () => {
+    const input = {
+      siteId: 'SITE-01-SUBRC',
+      equipmentType: 'concrete_pump_car' as const,
+      workActivity: '실제 사용전 점검',
+      requirePhoto: true,
+    };
+    expect(() => submitEquipmentPhotoReport(input)).toThrow(/실제 점검 사진/);
+    expect(() => submitEquipmentPhotoReport({ ...input, photoDataUrl: 'data:image/svg+xml,<svg/>' })).toThrow(/실제 점검 사진/);
+    expect(readEquipmentPhotoSubmissions()).toHaveLength(0);
+    // Format gate only: server byte/authenticity verification is a later release gate.
+    const photoDataUrl = 'data:image/png;base64,aGVsbG8=';
+    for (let i = 0; i < 61; i++) submitEquipmentPhotoReport({ ...input, photoDataUrl });
+    expect(readEquipmentPhotoSubmissions()).toHaveLength(61);
+    expect(new Set(readEquipmentPhotoSubmissions().map(r => r.submissionId)).size).toBe(61);
+    const first = readEquipmentPhotoSubmissions()[0];
+    expect(() => resubmitEquipmentPhotoByField(first.submissionId, { supplementNote: '보완', requirePhoto: true, photoDataUrl })).toThrow(/보완 요청/);
   });
 
   it('submits equipment pre-use photo, enforces HQ separation-of-duty, compiles CEO briefing pack with CSV formula escaping', () => {

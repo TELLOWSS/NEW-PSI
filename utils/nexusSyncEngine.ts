@@ -61,7 +61,7 @@ export const syncNexusOfflineQueueWithServer = async (
       syncedCount: 0,
       conflictCount: 0,
       conflicts: [],
-      message: `오프라인 상태입니다. 대기 중인 ${pendingBefore}건은 통신 복구 시 자동 전송됩니다.`,
+      message: `오프라인 상태입니다. 대기 중인 ${pendingBefore}건은 서버 전송 연결 및 접수 확인이 필요합니다.`,
     };
   }
 
@@ -89,26 +89,25 @@ export const syncNexusOfflineQueueWithServer = async (
     writeNexusOfflineQueue(marked);
   }
 
-  if (isSupabaseConfigured && hasSession && !options?.serverSender) {
+  if (!isSupabaseConfigured || !hasSession || !options?.serverSender) {
     const remainingPendingCount = readNexusOfflineQueue().filter(item => item.status !== 'synced').length;
     return {
       online: true,
-      supabaseConnected: true,
-      modeLabel: '로컬 보관(서버 전송 어댑터 대기)',
+      supabaseConnected: isSupabaseConfigured && hasSession,
+      modeLabel: '로컬 보관(서버 미접수)',
       pendingCount: remainingPendingCount,
       syncedCount: 0,
       conflictCount: conflicts.length,
       conflicts,
       message: remainingPendingCount > 0
         ? `서버 동기화 어댑터가 연결되지 않아 현장 대기 기록 ${remainingPendingCount}건을 삭제하지 않고 로컬에 안전하게 보관했습니다.`
-        : '모든 현장·본사 기록이 최신 상태로 유지되고 있습니다.',
+        : '기기 전송대기 기록이 없습니다. 본사 서버 최신 상태는 확인하지 않았습니다.',
     };
   }
 
+  const sender = options.serverSender;
   const result = await flushNexusOfflineQueue(async (entry) => {
-    if (isSupabaseConfigured && hasSession && options?.serverSender) {
-      await options.serverSender(entry);
-    }
+    await sender(entry);
   });
 
   if (result.flushedCount > 0) {

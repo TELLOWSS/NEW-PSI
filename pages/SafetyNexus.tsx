@@ -1750,10 +1750,15 @@ const SafetyNexus: React.FC<Props> = ({
     {(() => {
       const opsDeck = (
         <div id="nexus-ops-deck" className="nexus-ops-deck">
+          <div className="nexus-context-rail" aria-label="실제 서버 통합관제 연결">
+            <p>기존 기기·시연 업무환경입니다. 아래 화면 전환은 보기 방식만 변경하며 실제 서버 권한을 부여하지 않습니다.</p>
+            <a href="/saas/access?workspace=scoped" target="_blank" rel="noopener noreferrer" className="nexus-sim-seed-btn">개인계정 · 실제 서버 접수 통합관제 열기 ↗</a>
+            <p>별도 로그인 후 승인된 현장·역할의 서버 자료만 확인합니다.</p>
+          </div>
           <nav className="nexus-context-rail" aria-label="안전지능 권한 범위 및 워크스페이스 전환">
       <div className="nexus-context-top">
         {!lockedRole ? (
-          <div className="nexus-authority-switcher" role="group" aria-label="본사 · 현장 화면 권한 전환">
+          <div className="nexus-authority-switcher" role="group" aria-label="본사 · 현장 화면 권한 전환" title="기기·시연 화면 보기 방식 전환이며 실제 계정 권한이 아닙니다">
             <button
               type="button"
               aria-pressed={effectiveRole === 'hq'}

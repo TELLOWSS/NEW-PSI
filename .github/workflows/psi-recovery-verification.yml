@@ -1,0 +1,23 @@
+name: PSI recovery package verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/verify-psi-recovery-package*.mjs'
+      - 'scripts/export-psi-recovery-inventory.sql'
+      - 'scripts/export-psi-safety-recovery-inventory.sql'
+      - '.github/workflows/psi-recovery-verification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-recovery-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/verify-psi-recovery-package.test.mjs

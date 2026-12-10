@@ -142,7 +142,9 @@ try{
         await register.screenshot({path:out+'/global-register-dark.png'});
         await page.evaluate(()=>document.documentElement.classList.remove('dark'));
         assert.equal(JSON.stringify(item),before,'no mutation from filters or CSV');
+        await register.getByText('조회 범위 · 서버 보관 기준 안내 펼치기',{exact:true}).click();
         const scopeCard=register.locator('[data-evidence-scope="loaded"]');
+        await scopeCard.waitFor({state:'visible'});
         assert.match(await scopeCard.innerText(),/마지막 조회 성공/);
         const savedScope=await scopeCard.innerText();
         await page.route('**/api/admin/inspector',async route=>{

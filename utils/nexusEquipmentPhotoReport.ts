@@ -229,18 +229,30 @@ export const readEquipmentPhotoSubmissions = (): NexusEquipmentPhotoSubmission[]
 export const writeEquipmentPhotoSubmissions = (
   submissions: readonly NexusEquipmentPhotoSubmission[],
 ): void => {
-  memoryEquipmentStore = [...submissions];
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') {
+    memoryEquipmentStore = [...submissions];
+    return;
+  }
   try {
     window.localStorage.setItem(NEXUS_EQUIPMENT_PHOTO_STORAGE_KEY, JSON.stringify(submissions));
-    emitEquipmentPhotoEvent();
   } catch {
-    // Ignore storage quota errors in constrained environments
+    throw new Error('기기 저장공간 또는 저장 권한을 확인해 주세요. 점검 사진은 저장되지 않았습니다.');
   }
+  memoryEquipmentStore = [...submissions];
+  emitEquipmentPhotoEvent();
 };
 
 const resolveSiteNameFromId = (siteId: string): string =>
   findManagedSiteById(siteId, true)?.siteName || '제1현장 지하 2층 RC구간';
+
+/** Format gate for operational UI; not a substitute for server byte validation or authenticity checks. */
+export const requireOperationalEquipmentPhoto = (photoDataUrl?: string): string => {
+  const photo = String(photoDataUrl || '').trim();
+  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(photo)) {
+    throw new Error('실제 점검 사진(JPG, PNG, WebP)을 첨부해 주세요. 예시·SVG 사진은 사용할 수 없습니다.');
+  }
+  return photo;
+};
 
 export const submitEquipmentPhotoReport = (
   input: {
@@ -252,6 +264,7 @@ export const submitEquipmentPhotoReport = (
     photoName?: string;
     photoDataUrl?: string;
     uploadedBy?: string;
+    requirePhoto?: boolean;
   },
   nowIso = new Date().toISOString(),
 ): NexusEquipmentPhotoSubmission => {
@@ -269,6 +282,7 @@ export const submitEquipmentPhotoReport = (
     String(input.photoName || '').trim() ||
     `${siteId.toLowerCase()}-${equipMeta.id}-preuse.jpg`;
   const photoDataUrl =
+    input.requirePhoto ? requireOperationalEquipmentPhoto(input.photoDataUrl) :
     String(input.photoDataUrl || '').trim() ||
     createSyntheticInspectionPhotoSvgDataUrl(
       workActivity,
@@ -278,7 +292,7 @@ export const submitEquipmentPhotoReport = (
     );
 
   const created: NexusEquipmentPhotoSubmission = {
-    submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${Date.now().toString(36).toUpperCase()}`,
+    submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`}`,
     createdAt: nowIso,
     updatedAt: nowIso,
     siteId,
@@ -295,7 +309,7 @@ export const submitEquipmentPhotoReport = (
   };
 
   const existing = readEquipmentPhotoSubmissions();
-  writeEquipmentPhotoSubmissions([created, ...existing].slice(0, 60));
+  writeEquipmentPhotoSubmissions([created, ...existing]);
   return created;
 };
 
@@ -352,6 +366,7 @@ export const resubmitEquipmentPhotoByField = (
     photoDataUrl?: string;
     supplementNote: string;
     resubmittedBy?: string;
+    requirePhoto?: boolean;
   },
   nowIso = new Date().toISOString(),
 ): NexusEquipmentPhotoSubmission[] => {
@@ -359,6 +374,10 @@ export const resubmitEquipmentPhotoByField = (
   const target = existing.find(item => item.submissionId === submissionId);
   if (!target) {
     throw new Error('보완 재전송할 건설기계 점검 사진 건을 찾을 수 없습니다.');
+  }
+  if (patch.requirePhoto) {
+    if (target.status !== 'revision_requested_hq') throw new Error('본사 보완 요청 상태의 기록만 재제출할 수 있습니다.');
+    requireOperationalEquipmentPhoto(patch.photoDataUrl);
   }
   const actor = String(patch.resubmittedBy || target.uploadedBy || '현장 안전관리자').trim();
   const note =

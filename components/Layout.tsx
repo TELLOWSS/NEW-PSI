@@ -58,7 +58,6 @@ import {
     readOnePointProofSession,
     type OnePointProofSession,
 } from '../utils/onePointProofSession';
-import { cycleUserRolePreset, getUserRolePreset, getUserRolePresetLabel, USER_ROLE_PRESET_CHANGED_EVENT, type UserRolePreset } from '../utils/userRolePresetUtils';
 import {
     loadUiCompositionConfig,
     saveUiCompositionConfig,
@@ -168,7 +167,6 @@ export const Layout: React.FC<LayoutProps> = ({
     const { isDevMode, toggle: toggleDevMode } = useDevMode();
     const { mode: operationalMode, cycleMode: cycleOperationalMode } = useOperationalMode();
     const { copy: assessmentCycleCopy } = useAssessmentCycle();
-    const [userRolePreset, setUserRolePreset] = useState<UserRolePreset>(() => getUserRolePreset());
     const [devDiagnosticsHiddenToggleEnabled, setDevDiagnosticsHiddenToggleEnabled] = useState<boolean>(() => isDevDiagnosticsHiddenToggleEnabled());
     const [uiCompositionConfig, setUiCompositionConfig] = useState<UiCompositionConfig>(() => loadUiCompositionConfig());
     const [isCompositionEditMode, setIsCompositionEditMode] = useState(false);
@@ -533,11 +531,6 @@ export const Layout: React.FC<LayoutProps> = ({
         };
     }, []);
 
-    useEffect(() => {
-        const syncRolePreset = () => setUserRolePreset(getUserRolePreset());
-        window.addEventListener(USER_ROLE_PRESET_CHANGED_EVENT, syncRolePreset);
-        return () => window.removeEventListener(USER_ROLE_PRESET_CHANGED_EVENT, syncRolePreset);
-    }, []);
 
     useEffect(() => {
         if (!isSettingsPage) {
@@ -818,7 +811,7 @@ export const Layout: React.FC<LayoutProps> = ({
                                 <summary aria-label="운영자 메뉴 열기" className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-xl border border-slate-300 bg-white px-2.5 text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/10">
                                     <BrandPhilosophyLogo decorative className="h-7 w-7 shrink-0" />
                                     <span className="hidden text-left md:block">
-                                        <b className="block text-xs leading-none">{getUserRolePresetLabel(userRolePreset)}</b>
+                                        <b className="block text-xs leading-none">기기 업무환경</b>
                                         <small className="psi-small-note mt-1 block leading-none">운영자 메뉴</small>
                                     </span>
                                     <svg className="hidden h-3.5 w-3.5 md:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -827,8 +820,8 @@ export const Layout: React.FC<LayoutProps> = ({
                                 </summary>
                                 <div className="absolute right-0 top-full z-[70] mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
                                     <div className="px-3 py-2">
-                                        <p className="psi-item-title">현장 관리자</p>
-                                        <p className="psi-small-note mt-1">안전 운영 계정</p>
+                                        <p className="psi-item-title">기존 기기 업무환경</p>
+                                        <p className="psi-small-note mt-1">서버 권한과 별도 · 개인계정은 아래 메뉴 이용</p>
                                     </div>
                                     <button
                                         type="button"
@@ -844,17 +837,13 @@ export const Layout: React.FC<LayoutProps> = ({
                                         </span>
                                         <BrandPhilosophyLogo decorative className="h-7 w-7 shrink-0" />
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setUserRolePreset(cycleUserRolePreset());
-                                            operatorMenuRef.current?.removeAttribute('open');
-                                        }}
-                                        className="flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-left text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
-                                    >
-                                        사용자 화면
-                                        <span className="psi-status-badge">{getUserRolePresetLabel(userRolePreset)}</span>
-                                    </button>
+                                    <a href="/saas/access?workspace=scoped" target="_blank" rel="noopener noreferrer" className="flex min-h-12 w-full flex-col justify-center rounded-xl px-3 text-left text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">
+                                        개인계정 업무환경 ↗
+                                        <span className="mt-1 text-xs font-normal text-slate-500">서버 배정 현장 및 역할로 로그인</span>
+                                    </a>
+                                    <a href="/saas/access?workspace=site-admin" target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">본사 현장·계정 개설 ↗</a>
+                                    <a href="/saas/access?workspace=creator" target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center rounded-xl px-3 text-left text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800">제작자 통제센터 · 별도 인증 ↗</a>
+
                                     <button
                                         type="button"
                                         onClick={() => {
