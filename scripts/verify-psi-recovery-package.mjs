@@ -84,8 +84,26 @@ export async function compareRestoredPackages(sourceDir,sourceHash,restoredDir,r
  valid(source.tenantId===restored.tenantId&&equal(source.fingerprint,restored.fingerprint),'Restored inventory does not match source');
  return {status:'package_and_equipment_inventory_match',tenantId:source.tenantId,sourceManifestSha256:sourceHash,restoredManifestSha256:restoredHash,fingerprint:source.fingerprint,checks:source.checks,events:source.events,storageOriginals:source.storageOriginals,inlineOriginals:source.inline,databaseRestoreVerified:false};
 }
+const safetyTables=["education_releases","education_translation_candidates","education_translation_events","participation_action_events","participation_action_originals","participation_releases","participation_responses","participation_targets","safety_work_events","safety_work_records","training_drafts","worker_accounts","workers"];
+export function validateSafetyInventory(data){
+ valid(strict(data,['version','tenantId','capturedAt','tables'])&&data.version===1&&uuid.test(data.tenantId)&&iso(data.capturedAt)&&Array.isArray(data.tables)&&data.tables.length===safetyTables.length,'Invalid supplemental safety inventory');
+ const byName=new Map();
+ for(const t of data.tables){valid(strict(t,['name','count','digest'])&&safetyTables.includes(t.name)&&!byName.has(t.name)&&int(t.count,0,maxRows)&&sha.test(t.digest),'Invalid safety inventory table');byName.set(t.name,t);}
+ valid(safetyTables.every(n=>byName.has(n)),'Incomplete safety inventory');
+ const canonical=safetyTables.map(n=>[n,byName.get(n).count,byName.get(n).digest]);
+ return {tenantId:data.tenantId,fingerprint:hash(JSON.stringify([data.tenantId,canonical])),tables:canonical.map(([name,count])=>({name,count}))};
+}
+async function loadSafetyInventory(directory,pinnedHash){
+ const root=await realpath(directory),s=await lstat(directory);valid(s.isDirectory()&&!s.isSymbolicLink(),'Inventory root must be a directory');
+ return validateSafetyInventory(await pinnedJson(root,'safety-inventory.json',pinnedHash));
+}
+export async function compareSafetyInventories(sourceDir,sourceHash,restoredDir,restoredHash){
+ const a=await loadSafetyInventory(sourceDir,sourceHash),b=await loadSafetyInventory(restoredDir,restoredHash);
+ valid(a.tenantId===b.tenantId&&equal(a.fingerprint,b.fingerprint),'Restored supplemental safety inventory mismatch');
+ return {status:'supplemental_safety_inventory_match',tenantId:a.tenantId,fingerprint:a.fingerprint,tables:a.tables,sourceInventorySha256:sourceHash,restoredInventorySha256:restoredHash,databaseRestoreVerified:false};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- try{const [mode,...args]=process.argv.slice(2);valid((mode==='verify'&&args.length===2)||(mode==='compare'&&args.length===4),'Usage: verify <dir> <pinned-manifest-sha256> | compare <source-dir> <source-sha256> <restored-dir> <restored-sha256>');
-  console.log(JSON.stringify(await(mode==='verify'?verifyPackage(...args):compareRestoredPackages(...args)),null,2));
+ try{const [mode,...args]=process.argv.slice(2);valid((mode==='verify'&&args.length===2)||(['compare','compare-safety'].includes(mode)&&args.length===4),'Usage: verify <dir> <pinned-manifest-sha256> | compare <source-dir> <source-sha256> <restored-dir> <restored-sha256> | compare-safety <source-dir> <source-inventory-sha256> <restored-dir> <restored-inventory-sha256>');
+  console.log(JSON.stringify(await(mode==='verify'?verifyPackage(...args):mode==='compare-safety'?compareSafetyInventories(...args):compareRestoredPackages(...args)),null,2));
  }catch(e){console.error('FAIL: '+(e instanceof Error?e.message:'Verification failed'));process.exitCode=1;}
 }
