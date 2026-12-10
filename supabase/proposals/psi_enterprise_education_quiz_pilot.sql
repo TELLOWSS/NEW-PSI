@@ -68,8 +68,8 @@ begin
  if p_op='list' then
   if p_id is not null or p_source is not null or p_questions is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('releaseId',p_release,'sourceHash',material->>'sourceHash','sourceTextKo',material->>'sourceTextKo','expiresAt',material->>'expiresAt','revoked',material->'revoked','rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select q.id,q.created_at,(q.author_id=actor) own_submission,coalesce(e.action,'pending') state,jsonb_array_length(q.questions) question_count
-   from psi_enterprise_private.education_quiz_sets q left join lateral(select action from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id order by revision desc limit 1)e on true
+   select q.id,q.created_at,(q.author_id=actor) own_submission,coalesce(latest_event.action,'pending') state,jsonb_array_length(q.questions) question_count
+   from psi_enterprise_private.education_quiz_sets q left join lateral(select action from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id order by z.revision desc limit 1)latest_event on true
    where q.tenant_id=p_tenant and q.release_id=p_release order by q.created_at desc,q.id limit 101)x),'[]'::jsonb));
  end if;
  if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
@@ -134,8 +134,8 @@ begin
  if p_op='list' then
   if p_id is not null or p_language is not null or p_translation is not null or p_questions is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('quizId',p_quiz,'sourceHash',p_source,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select q.id,q.language,q.translation_id,q.translation_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(e.action,'pending') state
-   from psi_enterprise_private.education_quiz_localizations q left join lateral(select action from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.quiz_id and z.localization_id=q.id order by revision desc limit 1)e on true
+   select q.id,q.language,q.translation_id,q.translation_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(latest_event.action,'pending') state
+   from psi_enterprise_private.education_quiz_localizations q left join lateral(select action from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.quiz_id and z.localization_id=q.id order by z.revision desc limit 1)latest_event on true
    where q.tenant_id=p_tenant and q.release_id=p_release and q.quiz_id=p_quiz order by q.created_at desc,q.id limit 201)x),'[]'::jsonb));
  end if;
  if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
