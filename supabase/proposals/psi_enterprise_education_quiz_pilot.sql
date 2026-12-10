@@ -804,4 +804,70 @@ grant execute on function psi_enterprise_private.safety_scenario_receipt_check(u
 create function public.psi_enterprise_safety_scenario_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_dimension text,p_action text,p_hash text,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_receipt_check(p_tenant,p_site,p_release,p_audit,p_scenario,p_dimension,p_action,p_hash,p_purpose) $fn$;
 revoke all on function public.psi_enterprise_safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) to authenticated;
+
+-- PHASE 05-7C3F3C2B: qualification receipt evidence independent of current qualification state.
+create table psi_enterprise_private.safety_scenario_qualification_audits(
+ tenant_id uuid not null,site_id uuid not null,id uuid not null,actor_id uuid not null references auth.users(id),
+ qualification_id uuid not null,action text not null check(action in ('submit','approve','reject','revoke')),
+ mode text not null check(mode in ('self_exact','metadata_only')),
+ purpose text not null check(purpose in ('self_recovery','ack_lost','access_revoked','qualification_changed')),
+ outcome text not null check(outcome in ('received','not_confirmed')),received_at timestamptz,checked_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,id),
+ foreign key(tenant_id,site_id) references public.psi_tenant_sites(tenant_id,id) on delete restrict,
+ check((outcome='received' and received_at is not null) or (outcome='not_confirmed' and received_at is null)),
+ check((mode='self_exact' and purpose='self_recovery') or (mode='metadata_only' and purpose<>'self_recovery')),
+ check(received_at is null or received_at<=checked_at)
+);
+alter table psi_enterprise_private.safety_scenario_qualification_audits enable row level security;
+alter table psi_enterprise_private.safety_scenario_qualification_audits force row level security;
+revoke all on psi_enterprise_private.safety_scenario_qualification_audits from public,anon,authenticated,service_role;
+create function psi_enterprise_private.safety_scenario_qualification_receipt(p_tenant uuid,p_site uuid,p_id uuid,p_action text,p_mode text,p_audit uuid,p_purpose text,p_dimension text,p_evidence_ref text,p_evidence_type text,p_expires_at timestamptz,p_reason_code text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); owner_authority boolean; a psi_enterprise_private.safety_scenario_qualification_audits%rowtype; received timestamptz;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_id is null or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_mode is null or p_mode not in ('self_exact','metadata_only') then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from public.psi_tenant_sites s where s.tenant_id=p_tenant and s.id=p_site and s.active for share;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select exists(select 1 from public.psi_tenant_memberships where tenant_id=p_tenant and user_id=actor and status='active' and role='owner') into owner_authority;
+ if p_mode='metadata_only' then
+  if not owner_authority then raise exception 'Owner required' using errcode='42501';end if;
+  if p_audit is null or p_purpose is null or p_purpose not in ('ack_lost','access_revoked','qualification_changed') or p_dimension is not null or p_evidence_ref is not null or p_evidence_type is not null or p_expires_at is not null or p_reason_code is not null then raise exception 'Invalid metadata check' using errcode='22023';end if;
+  select * into a from psi_enterprise_private.safety_scenario_qualification_audits where tenant_id=p_tenant and id=p_audit;
+  if found then
+   if a.mode<>p_mode or a.actor_id<>actor or a.site_id<>p_site or a.qualification_id<>p_id or a.action<>p_action or a.purpose<>p_purpose then raise exception 'Audit conflict' using errcode='23505';end if;
+   return jsonb_build_object('auditId',a.id,'qualificationId',a.qualification_id,'action',a.action,'verification',a.mode,'state',a.outcome,'receivedAt',a.received_at,'checkedAt',a.checked_at);
+  end if;
+  select case when p_action='submit' then q.created_at else e.occurred_at end into received
+  from psi_enterprise_private.safety_scenario_reviewer_qualifications q left join psi_enterprise_private.safety_scenario_reviewer_events e on e.tenant_id=q.tenant_id and e.qualification_id=q.id and e.action=p_action
+  where q.tenant_id=p_tenant and q.site_id=p_site and q.id=p_id;
+ else
+  if p_audit is not null or p_purpose is distinct from 'self_recovery' then raise exception 'Invalid exact check' using errcode='22023';end if;
+  if p_action='submit' then
+   if p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or p_evidence_ref is null or p_evidence_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$' or p_evidence_type is null or p_evidence_type not in ('professional_credential','documented_competency') or p_expires_at is null or p_reason_code is not null then raise exception 'Invalid exact check' using errcode='22023';end if;
+   select q.created_at into received from psi_enterprise_private.safety_scenario_reviewer_qualifications q
+   where q.tenant_id=p_tenant and q.site_id=p_site and q.id=p_id and q.reviewer_id=actor and q.dimension=p_dimension and q.evidence_ref=p_evidence_ref and q.evidence_type=p_evidence_type and q.expires_at=p_expires_at;
+  else
+   if p_dimension is not null or p_evidence_ref is not null or p_evidence_type is not null or p_expires_at is not null or p_reason_code is null or not ((p_action='approve' and p_reason_code='evidence_verified') or (p_action='reject' and p_reason_code='evidence_insufficient') or (p_action='revoke' and p_reason_code in ('qualification_withdrawn','scope_changed'))) then raise exception 'Invalid exact check' using errcode='22023';end if;
+   -- Current owner-only decision and self-only visibility boundaries remain in force.
+   if p_action in ('approve','reject') and not owner_authority then raise exception 'Owner required' using errcode='42501';end if;
+   select e.occurred_at into received from psi_enterprise_private.safety_scenario_reviewer_qualifications q join psi_enterprise_private.safety_scenario_reviewer_events e on e.tenant_id=q.tenant_id and e.qualification_id=q.id
+   where q.tenant_id=p_tenant and q.site_id=p_site and q.id=p_id and (owner_authority or q.reviewer_id=actor) and e.actor_id=actor and e.action=p_action and e.reason_code=p_reason_code;
+  end if;
+ end if;
+ if (select count(*) from psi_enterprise_private.safety_scenario_qualification_audits where tenant_id=p_tenant)>=100000 then raise exception 'Audit limit' using errcode='23514';end if;
+ insert into psi_enterprise_private.safety_scenario_qualification_audits(tenant_id,site_id,id,actor_id,qualification_id,action,mode,purpose,outcome,received_at)
+ values(p_tenant,p_site,coalesce(p_audit,gen_random_uuid()),actor,p_id,p_action,p_mode,p_purpose,case when received is null then 'not_confirmed' else 'received' end,received) returning * into a;
+ return jsonb_build_object('auditId',a.id,'qualificationId',a.qualification_id,'action',a.action,'verification',a.mode,'state',a.outcome,'receivedAt',a.received_at,'checkedAt',a.checked_at);
+end $fn$;
+revoke all on function psi_enterprise_private.safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) to authenticated;
+create function public.psi_enterprise_safety_scenario_qualification_receipt(p_tenant uuid,p_site uuid,p_id uuid,p_action text,p_mode text,p_audit uuid,p_purpose text,p_dimension text,p_evidence_ref text,p_evidence_type text,p_expires_at timestamptz,p_reason_code text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_qualification_receipt(p_tenant,p_site,p_id,p_action,p_mode,p_audit,p_purpose,p_dimension,p_evidence_ref,p_evidence_type,p_expires_at,p_reason_code) $fn$;
+revoke all on function public.psi_enterprise_safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) to authenticated;
 commit;
