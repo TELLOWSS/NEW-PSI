@@ -3,7 +3,7 @@ export class TenantWorkspaceRequestError extends Error {
 }
 
 export interface TenantWorkspaceRequestOptions {
-    resource?: 'role-handoff' | 'actions' | 'training-drafts' | 'workers' | 'worker-accounts' | 'education-releases' | 'worker-education';
+    resource?: 'site-admin' | 'role-handoff' | 'actions' | 'training-drafts' | 'workers' | 'worker-accounts' | 'education-releases' | 'worker-education';
     method?: 'GET' | 'POST' | 'PATCH';
     body?: unknown;
     query?: Record<string, string>;
