@@ -62,6 +62,27 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-reviewer-qualifications'){
+   if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED!=='true')return res.status(503).json({ok:false,code:'REVIEWER_NOT_READY',message:'검수자 자격 관리는 운영 승인 전입니다.'});
+   if(!keys(q,['resource','site']))return invalid();
+   const site=id(q.site),read=req.method==='GET',b=read?{}:body(req),op=read?'list':b.action,submit=op==='submit';
+   const reference=(v:any)=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{4,79}$/.test(v);
+   const types=['professional_credential','documented_competency'];
+   if(!read&&(!['submit','approve','reject','revoke'].includes(op)||!keys(b,submit?['action','id','dimension','evidenceReference','evidenceType','expiresAt']:['action','id','reasonCode'])))return invalid();
+   const qualificationId=read?null:id(b.id);
+   if(submit&&(!scenarioDimension(b.dimension)||!reference(b.evidenceReference)||!types.includes(b.evidenceType)||!stamp(b.expiresAt)))return invalid();
+   if(!read&&!submit&&!((op==='approve'&&b.reasonCode==='evidence_verified')||(op==='reject'&&b.reasonCode==='evidence_insufficient')||(op==='revoke'&&['qualification_withdrawn','scope_changed'].includes(b.reasonCode))))return invalid();
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_reviewer_admin',{p_tenant:c.tenantId,p_site:site,p_op:op,p_id:qualificationId,p_dimension:submit?b.dimension:null,p_evidence_ref:submit?b.evidenceReference:null,p_evidence_type:submit?b.evidenceType:null,p_expires_at:submit?b.expiresAt:null,p_reason_code:!read&&!submit?b.reasonCode:null});
+   if(error)rpcError(error);
+   if(read){
+    if(data?.siteId!==site||data.definitionVersion!=='scenario-reviewer-v1-pilot'||!Array.isArray(data.rows)||data.rows.length>500)return unavailable();
+    const seen=new Set<string>();const rows=data.rows.map((r:any)=>{if(!isId(r?.id)||seen.has(r.id)||!isId(r.reviewer_id)||!scenarioDimension(r.dimension)||!reference(r.evidence_ref)||!types.includes(r.evidence_type)||!stamp(r.expires_at)||!stamp(r.created_at)||typeof r.own_submission!=='boolean'||!['pending','approve','reject','revoke','expired'].includes(r.state))return unavailable();seen.add(r.id);return {id:r.id,reviewer_id:r.reviewer_id,dimension:r.dimension,evidence_ref:r.evidence_ref,evidence_type:r.evidence_type,expires_at:r.expires_at,created_at:r.created_at,own_submission:r.own_submission,state:r.state};});
+    return res.status(200).json({ok:true,result:{siteId:site,definitionVersion:data.definitionVersion,rows}});
+   }
+   if(data?.id!==qualificationId||data.state!==(submit?'submitted':op))return unavailable();
+   return res.status(200).json({ok:true,result:{id:qualificationId,state:data.state}});
+  }
   if(resource==='scenario-receipt-check'){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_RECEIPT_NOT_READY',message:'시나리오 접수 감사 확인은 운영 승인 전입니다.'});
    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
