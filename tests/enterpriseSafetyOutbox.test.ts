@@ -14,6 +14,13 @@ describe('encrypted safety work outbox',()=>{
   expect(await safetyScopeKey(quiz)).not.toBe(await safetyScopeKey(worker));
   expect(await safetyScopeKey({...quiz,workerId:id(8)})).not.toBe(await safetyScopeKey(quiz));
   await expect(safetyScopeKey({...quiz,tenantId:id(2)})).rejects.toThrow();
+  const admin:SafetyOutboxScope={kind:'quiz-admin',role:'hq',userId:id(1),tenantId:id(2),siteId:id(3),releaseId:id(4)};
+  const adminKey=await safetyScopeKey(admin);
+  expect(adminKey).not.toBe(await safetyScopeKey({...scope,role:'hq'}));
+  for(const other of [{...admin,userId:id(9)},{...admin,tenantId:id(9)},{...admin,siteId:id(9)},{...admin,releaseId:id(9)}])expect(await safetyScopeKey(other)).not.toBe(adminKey);
+  await expect(safetyScopeKey({...admin,role:'field'})).rejects.toThrow();
+  await expect(safetyScopeKey({...admin,releaseId:undefined})).rejects.toThrow();
+  await expect(safetyScopeKey({...admin,workerId:id(7)})).rejects.toThrow();
   expect(await safetyScopeKey({...worker,workerId:id(8)})).not.toBe(await safetyScopeKey(worker));
   await expect(safetyScopeKey({...worker,tenantId:id(2)})).rejects.toThrow();
   await expect(safetyScopeKey({...scope,releaseId:undefined})).rejects.toThrow();
