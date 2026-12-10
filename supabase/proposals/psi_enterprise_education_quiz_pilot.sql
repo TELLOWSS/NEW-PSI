@@ -271,4 +271,53 @@ grant execute on function psi_enterprise_private.quiz_localization_admin(uuid,uu
 create function public.psi_enterprise_quiz_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_quiz uuid,p_source text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_questions jsonb default null,p_reason text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_localization_admin(p_tenant,p_site,p_release,p_quiz,p_source,p_op,p_id,p_language,p_translation,p_questions,p_reason) $fn$;
 revoke all on function public.psi_enterprise_quiz_localization_admin(uuid,uuid,uuid,uuid,text,text,uuid,text,uuid,jsonb,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_quiz_localization_admin(uuid,uuid,uuid,uuid,text,text,uuid,text,uuid,jsonb,text) to authenticated;
+
+-- PHASE 05-7C2B3C: receipt-only reconciliation by active designated company provisioners.
+-- Never reactivates worker access, returns answers/scores or writes a response.
+create table psi_enterprise_private.education_quiz_receipt_audits(
+ tenant_id uuid not null,release_id uuid not null,site_id uuid not null,id uuid not null,
+ actor_id uuid not null references auth.users(id),request_id uuid not null,
+ purpose text not null check(purpose in ('ack_lost','release_expired','access_revoked','version_withdrawn')),
+ outcome text not null check(outcome in ('received','not_found')),
+ received_at timestamptz,checked_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,id),
+ foreign key(tenant_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,release_id) on delete restrict,
+ check((outcome='received' and received_at is not null) or (outcome='not_found' and received_at is null))
+);
+alter table psi_enterprise_private.education_quiz_receipt_audits enable row level security;
+alter table psi_enterprise_private.education_quiz_receipt_audits force row level security;
+revoke all on psi_enterprise_private.education_quiz_receipt_audits from public,anon,authenticated,service_role;
+create function psi_enterprise_private.quiz_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_request uuid,p_purpose text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); a psi_enterprise_private.education_quiz_receipt_audits%rowtype; receipt_at timestamptz;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_id is null or p_request is null or p_purpose is null or p_purpose not in ('ack_lost','release_expired','access_revoked','version_withdrawn') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ -- Same designated corporate provisioner boundary as quiz administration, with active verified identity.
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from psi_enterprise_private.participation_releases b
+ join public.psi_tenant_sites s on s.tenant_id=b.tenant_id and s.id=b.site_id and s.active
+ where b.tenant_id=p_tenant and b.release_id=p_release and b.site_id=p_site for share of b,s;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select * into a from psi_enterprise_private.education_quiz_receipt_audits where tenant_id=p_tenant and id=p_id;
+ if found then
+  if a.actor_id<>actor or a.site_id<>p_site or a.release_id<>p_release or a.request_id<>p_request or a.purpose<>p_purpose then raise exception 'Conflict' using errcode='23505';end if;
+ else
+  -- Bound the pilot audit volume and retain every completed lookup, including negative results.
+  if (select count(*) from psi_enterprise_private.education_quiz_receipt_audits where tenant_id=p_tenant)>=100000 then raise exception 'Audit limit' using errcode='23514';end if;
+  select r.received_at into receipt_at from psi_enterprise_private.education_quiz_responses r where r.tenant_id=p_tenant and r.release_id=p_release and r.request_id=p_request;
+  insert into psi_enterprise_private.education_quiz_receipt_audits(tenant_id,release_id,site_id,id,actor_id,request_id,purpose,outcome,received_at)
+  values(p_tenant,p_release,p_site,p_id,actor,p_request,p_purpose,case when receipt_at is null then 'not_found' else 'received' end,receipt_at) returning * into a;
+ end if;
+ return jsonb_build_object('auditId',a.id,'requestId',a.request_id,'state',a.outcome,'receivedAt',a.received_at,'checkedAt',a.checked_at);
+end $fn$;
+revoke all on function psi_enterprise_private.quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) to authenticated;
+create function public.psi_enterprise_quiz_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_request uuid,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_receipt_check(p_tenant,p_site,p_release,p_id,p_request,p_purpose) $fn$;
+revoke all on function public.psi_enterprise_quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) to authenticated;
 commit;
