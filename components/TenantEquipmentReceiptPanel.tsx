@@ -83,12 +83,13 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
  });
  const recover=()=>void run(async()=>{
   if(!scopeKey||!outbox||pending)return;
+  if(file||note.trim()||equipment.trim())throw new Error('작성 중인 점검을 먼저 저장하거나 정리하세요.');
   const latest=(await syncQueue()).head;
   if(!latest||latest.slotId!==outbox.slotId)throw new Error('다른 탭에서 대기열이 변경되었습니다. 다시 접속하여 확인하세요.');
   const p=await openEquipmentRequest(scopeKey,latest,pass);
   if(!alive.current)return;
   if(workRole==='field'?!['submit','resubmit'].includes(p.action):!['return','review'].includes(p.action))throw new Error('현재 계정 역할과 저장된 요청이 다릅니다.');
-  currentSlot.current=latest;setPending(p);setPass('');setConfirmPass('');setOutboxNotice('동일 요청 복구 완료 · 서버 미확인');retryAllowed.current=true;
+  currentSlot.current=latest;setReceipt(null);setPending(p);setPass('');setConfirmPass('');setOutboxNotice('동일 요청 복구 완료 · 서버 미확인');retryAllowed.current=true;
  });
  useEffect(()=>{
   if(!autoRetry||!pending)return;
@@ -100,12 +101,12 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   if(file||note.trim()||equipment.trim())throw new Error('작성 중인 점검을 먼저 저장하거나 정리하세요.');
   if(navigator.onLine===false)throw new Error('통신 연결 후 순차 전송을 실행하세요.');
   const recoveryPass=pass;setPass('');setConfirmPass('');
-  for(let n=0;n<20&&alive.current&&navigator.onLine!==false;n++){
+  for(let n=0;n<20&&alive.current&&navigator.onLine;n++){
    const q=await syncQueue();if(!q.head||!alive.current)break;
    const p=await openEquipmentRequest(scopeKey,q.head,recoveryPass);
    if(!alive.current)return;
    if(workRole==='field'?!['submit','resubmit'].includes(p.action):!['return','review'].includes(p.action))throw new Error('저장 요청의 역할이 현재 계정과 다릅니다.');
-   currentSlot.current=q.head;setPending(p);retryAllowed.current=true;await deliver(p);
+   currentSlot.current=q.head;setReceipt(null);setPending(p);retryAllowed.current=true;await deliver(p);
    if(currentSlot.current||!alive.current)break;
   }
  });
@@ -138,7 +139,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
    {outbox&&!pending&&<button type="button" disabled={busy||pass.length<12} onClick={recover} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">암호화 요청 복구</button>}
    {outbox&&!pending&&<button type="button" disabled={busy||pass.length<12} onClick={sendBatch} className="ml-2 min-h-11 rounded border px-3">대기 건 순차 전송</button>}
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRetry} onChange={e=>setAutoRetry(e.target.checked)}/>현재 복구한 요청의 통신 재연결 시 자동 재시도</label>
-   {pending&&<><p role="status" className="text-sm font-bold">기기 보관 · 서버 미확인</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>void run(()=>deliver(pending))} className="min-h-11 rounded bg-indigo-700 px-3 text-white">동일 요청 서버 재확인</button><button type="button" disabled={busy} onClick={park} className="ml-2 min-h-11 rounded border px-3">보관 후 다음 등록</button></>}
+   {pending&&<><p role="status" className="text-sm font-bold">{receipt?.requestId===pending.requestId?'서버 접수 확인 · 기기 정리 재시도':'기기 보관 · 서버 미확인'}</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>void run(()=>deliver(pending))} className="min-h-11 rounded bg-indigo-700 px-3 text-white">동일 요청 서버 재확인</button><button type="button" disabled={busy} onClick={park} className="ml-2 min-h-11 rounded border px-3">보관 후 다음 등록</button></>}
    <p className="text-xs text-slate-600">가장 먼저 저장한 요청부터 복구합니다. 순차 전송은 같은 복구 암호로 저장한 건에 한하며 실패한 건에서 중단합니다. 화면 종료 시 복구 암호는 보관하지 않습니다. 암호 분실 시 복구할 수 없습니다. 서버 접수 확인 전에는 보관 요청을 삭제할 수 없습니다.</p>
   </div>}
   {summary&&<div className="grid grid-cols-3 gap-2 text-sm"><p>본사 검토 대기 <b>{summary.submitted}</b></p><p>보완 요청 <b>{summary.returned}</b></p><p>검토 완료 <b>{summary.reviewed}</b></p></div>}
