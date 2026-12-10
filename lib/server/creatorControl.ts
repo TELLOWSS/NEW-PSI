@@ -21,7 +21,7 @@ export default async function creatorControl(req:any,res:any){
    if(!b||typeof b!=='object'||Array.isArray(b)||!['request','approve','revoke','diagnose','execute','audit'].includes(b.operation))return invalid();
    op=b.operation;params={p_op:op,p_id:key(b.id)};
    if(op==='request'){
-    if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason','targetKind','targetId','restoreOf'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
+    if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason','targetKind','targetId','restoreOf','recoveryRef','recoveryDigest','recoveryDestination'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
     Object.assign(params,{p_kind:b.kind,p_tenant:b.kind==='tenant'?key(b.tenantId):null,p_action:b.action,p_incident:text(b.incident,3,100),p_reason:text(b.reason,10,1000)});
     if(['account_suspend','account_restore'].includes(b.action)){
      if(b.kind!=='tenant'||!['tenant','site','account'].includes(b.targetKind))return invalid();
@@ -30,6 +30,12 @@ export default async function creatorControl(req:any,res:any){
      if(b.action==='account_suspend'&&b.restoreOf!==undefined)return invalid();
      Object.assign(params,{p_target_kind:b.targetKind,p_target_id:targetId,p_restore_of:b.action==='account_restore'?key(b.restoreOf):null});
     }else if(b.targetKind!==undefined||b.targetId!==undefined||b.restoreOf!==undefined)return invalid();
+    if(['backup_verify','restore_request','rollback_request'].includes(b.action)){
+     const rollback=b.action==='rollback_request',restore=b.action==='restore_request';
+     if(typeof b.recoveryRef!=='string'||!(rollback?/^dpl_[A-Za-z0-9]{10,80}$/:/^[A-Za-z0-9_.:-]{3,100}$/).test(b.recoveryRef)||typeof b.recoveryDigest!=='string'||!(rollback?/^[0-9a-f]{40}$/:/^[0-9a-f]{64}$/).test(b.recoveryDigest))return invalid();
+     if(rollback?(typeof b.recoveryDestination!=='string'||!/^prj_[A-Za-z0-9]{10,80}$/.test(b.recoveryDestination)):restore?(typeof b.recoveryDestination!=='string'||!(/^[a-z0-9]{20}$/).test(b.recoveryDestination)):b.recoveryDestination!==undefined)return invalid();
+     Object.assign(params,{p_recovery_ref:b.recoveryRef,p_recovery_digest:b.recoveryDigest,p_recovery_destination:b.recoveryDestination??null});
+    }else if(b.recoveryRef!==undefined||b.recoveryDigest!==undefined||b.recoveryDestination!==undefined)return invalid();
    }else if(Object.keys(b).some(k=>!['operation','id'].includes(k)))return invalid();
   }
   const {data,error}=await c.client.rpc('psi_creator_control',params);
