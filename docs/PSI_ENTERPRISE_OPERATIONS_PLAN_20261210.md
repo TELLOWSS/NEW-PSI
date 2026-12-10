@@ -71,3 +71,11 @@
 - 시험판은 JPEG/PNG 원본 2MiB 이하, 압축·변환·합성 대체 없음. 대용량 원본은 후속 비공개 object storage 연동으로 구현; 실제 용량/백업/보존 정책 검토 필요. 네트워크 실패 시 동일 요청의 메모리 재시도 가능하나 브라우저 종료 후 영속 큐 복원은 아직 없음. 원본 파일 별도 보존 및 이탈 경고. 자동 실시간 푸시/알림 없음, 다른 기기에서 서버 재조회하는 방식. 기존 로컬 NEXUS와 통합하지 않았음.
 - 시험 파일 tests/psiEnterpriseEquipmentReceiptsSql.test.ts 및 tests/psiEnterpriseEquipmentReceiptsApi.test.ts: PGlite 합성 2기업/3현장, 원본 동일성/해시/중복·충돌/타 현장·타 기업·역할 거부/본사 보완 및 재검토/경영진 집계/원본 직접 접근 차단. 최신 CI 결과 확인 필요. 운영 DB, actual accounts, storage 및 production 배포 미실시.
 - 다음 개발: CI 및 브라우저 실패 원인 확인·수정 → 원본 대용량 private Storage 및 upload/DB commit/idempotent ACK/복구 설계 → 계정별 IndexedDB 미접수 영속 큐(로그아웃/기기 공유 보호) 및 현장↔본사 실기기 교차 시험 → 수신 알림/실시간 구독 및 NEXUS 연결 → 제작자 비상통제센터. 본사 개인계정 생성/이메일 초대/최초 비밀번호 설정도 미완료. 검증 게이트 전 main/Production 및 운영 SQL 변경 금지.
+
+## 2026-12-10 후속 인계 — P0-3-2 암호화 영속 보관함
+- 직전 c6a2f24 릴리스 CI 성공(309 파일/2213 테스트, run 48488852098). 전사·모바일 검증은 조회 시 진행 중. 이전 OCR 닫기/마지막 조회 성공 검증 실패의 해소는 확인되지 않았다.
+- utils/enterpriseEquipmentOutbox.ts: 인증된 개인계정/기업/현장/역할 조합의 SHA-256 scope, IndexedDB 영속 암호문 1슬롯, AES-256-GCM, 요청별 랜덤 salt/IV/slot, PBKDF2-SHA256 600000회, 별도 복구 암호 12~256자(로그인 비밀번호 저장 없음). scope/slot을 AAD로 결합. 암호문 원본 요청만 보관, 자동삭제/평문 fallback/기존 덮어쓰기 없음. 요청이 다르거나 ACK가 불일치하면 보존.
+- TenantEquipmentReceiptPanel 및 TenantAccess 연결: 인증된 사용자 ID와 동일 세션 검증, 기기 저장 트랜잭션 완료 후 서버 전송. 오프라인이면 저장 상태 표시, 재로그인 후 같은 계정과 별도 암호로 복구, 동일 요청 재시도. 복구 또는 생성된 요청이 열린 상태에서 사용자가 선택한 경우 online 이벤트 재시도; 4xx 등 권한/검증 실패는 자동 재시도 중단. 원본 해시/요청 ID/리비전/상태/서버시간 확인 후 해당 slot만 삭제. 저장 완료 전에 화면 이탈 경고. 저장 불가 시 전송 차단. 브라우저 종료/새로고침 뒤 복구하려면 온라인 재로그인 및 원래 암호 필요. 새 로그인 없이 완전 오프라인 앱 재기동은 구현하지 않음.
+- 보관함은 파일/요청 2MiB 이하 기존 서버 계약, 사용자별 해당 현장·역할 1슬롯으로 제한. 업무상 개인 전용 기기 권장; 브라우저 저장소 삭제/eviction/기기 분실 및 복구 암호 분실에 대비해 원본 파일 별도 보존 필요. 공유 기기 관리, 조직 보존/회수 절차, 다건 큐, 충돌 후 별도 감사형 취소/복구, 큰 파일 비공개 Storage, 실제 자동 푸시/실기기 교차 검증은 미완료.
+- tests/enterpriseEquipmentOutbox.test.ts: 범위·암호·변조·ACK 테스트. scripts/verify-enterprise-equipment-outbox.mjs 및 독립 GitHub workflow .github/workflows/enterprise-equipment-outbox.yml: Chromium 실제 IndexedDB 닫기/다시 열기, 잘못된 암호, 중복 add 차단, 정확한 slot만 ACK 정리. 이 시험은 유틸의 synthetic 시험이며 전체 로그인/서버 전송 end-to-end가 아니다. 최신 CI 확인 필요.
+- 다음 순서: 신규 CI 및 기존 브라우저 실패 보완 → 대용량 비공개 Storage 설계/구현(원본 검증·접수 멱등성·업로드 중단 복구·보존 정책) → 다건 영속 큐 및 충돌 복구 → 실기기 교차 시험 및 본사 수신 알림 → 제작자 비상통제. 본사 신규 Auth 사용자 생성/메일 초대/최초 비밀번호 미완료. 운영 DB, 환경변수, 실제 계정, main/Production 변경하지 않음.
