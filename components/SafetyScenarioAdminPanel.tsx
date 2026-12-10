@@ -86,7 +86,7 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
  const change=(i:number,patch:Partial<ScenarioRubric['opportunities'][number]>)=>setRubric(r=>({...r,opportunities:r.opportunities.map((x,j)=>i===j?{...x,...patch}:x)}));
  const live=!!snap&&!snap.revoked&&Date.parse(snap.expiresAt)>Date.now(),disabled=busy||box.status!=='empty';
  return <details className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-bold">위험인지도 · 작업중지 평가 기준 관리</summary>
-  <p className="text-xs">한국어 평가 기준 작성·독립 검수 후보입니다. 실제 근로자 평가·점수·배포는 비활성화되어 있습니다.</p>
+  <p className="text-xs">한국어 평가 기준 작성·독립 검수 후보입니다. 실제 근로자 평가·점수·배포는 비활성화되어 있습니다. 신규 승인·반려에는 별도 자격 관리에서 승인된 동일 현장·지표의 유효한 검수 자격이 필요합니다. 기존 승인 회수는 안전조치를 위해 자격 만료와 별개로 허용합니다.</p>
   <label className="block text-sm">현장<select aria-label="시나리오 현장" className={input} disabled={busy} value={site} onChange={e=>{if(canLeave()){reset();setSite(e.target.value);}}}><option value="">현장 선택</option>{sites.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
   <label className="block text-sm">교육 배포 UUID<input aria-label="시나리오 배포 UUID" className={input} disabled={busy} maxLength={36} value={release} onChange={e=>{if(canLeave()){reset();setRelease(e.target.value);}}}/></label>
   <button type="button" className={button} disabled={!valid||busy} onClick={load}>평가 기준 목록 조회</button>
