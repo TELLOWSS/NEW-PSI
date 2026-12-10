@@ -447,6 +447,11 @@ describe('scoped original photo receipts',()=>{
 
    await db.exec('reset role');
    await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=1 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
+   // Withdrawal after close invalidates comprehension without changing the response or revealing a subset.
+   await who(reviewer);await translate('revoke',candidate2,source,null,null,'Withdraw translated material in synthetic rollback');
+   await who(owner);const withdrawnMetric=await metric();expect(withdrawnMetric.state).toBe('evidence_invalid');expect(withdrawnMetric.correctCount).toBeUndefined();
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('review_candidate')]);
+   await db.exec('reset role');
    await db.query("update public.psi_tenant_education_releases set revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
    await who(owner);expect(await metric()).toMatchObject({state:'revoked'});
    await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('no_candidate')]);
