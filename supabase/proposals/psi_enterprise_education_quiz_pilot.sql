@@ -577,7 +577,7 @@ begin
  if p_op='list' then
   if p_id is not null or p_dimension is not null or p_evidence_ref is not null or p_evidence_type is not null or p_expires_at is not null or p_reason_code is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('siteId',p_site,'definitionVersion','scenario-reviewer-v1-pilot','rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select a.id,a.dimension,a.evidence_ref,a.evidence_type,a.expires_at,a.created_at,(a.reviewer_id=actor) own_submission,
+   select a.id,a.reviewer_id,a.dimension,a.evidence_ref,a.evidence_type,a.expires_at,a.created_at,(a.reviewer_id=actor) own_submission,
    case when ev.action='revoke' then 'revoke' when ev.action='reject' then 'reject' when a.expires_at<=clock_timestamp() then 'expired' else coalesce(ev.action,'pending') end state
    from psi_enterprise_private.safety_scenario_reviewer_qualifications a left join lateral(select action from psi_enterprise_private.safety_scenario_reviewer_events where tenant_id=a.tenant_id and qualification_id=a.id order by revision desc limit 1) ev on true
    where a.tenant_id=p_tenant and a.site_id=p_site order by a.created_at desc,a.id limit 501)x),'[]'::jsonb));
