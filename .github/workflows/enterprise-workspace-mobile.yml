@@ -1,0 +1,32 @@
+name: PSI enterprise workspace mobile QA
+on:
+  pull_request:
+    paths:
+      - 'components/TenantEquipmentReceiptPanel.tsx'
+      - 'components/TenantEquipmentCommandPanel.tsx'
+      - 'pages/TenantAccess.tsx'
+      - 'pages/WorkerTenantEducation.tsx'
+      - 'utils/workerEducationUi.ts'
+      - 'scripts/verify-enterprise-workspace-mobile.mjs'
+      - '.github/workflows/enterprise-workspace-mobile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: enterprise-workspace-mobile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthetic-workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-enterprise-workspace-mobile.mjs
