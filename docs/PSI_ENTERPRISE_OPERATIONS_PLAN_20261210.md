@@ -38,3 +38,11 @@
 - 오프라인 큐 200건 자동 절단 제거, 동일 현장 ID 기준 중복 제한, 충돌 해결안은 서버 ACK 전 pending 유지. 동일 로컬 해결안의 재충돌 검출 방지, 저장 실패 시 기존 영속 큐 유지 및 장비 화면 오류 표시.
 - 사진/큐 저장 용량 오류, 205건 대기 보존 및 미접수 충돌 해결 회귀 테스트 추가. 사진과 큐는 아직 별도 로컬 저장이므로 원자적 서버 저장이 아님; 실패한 큐의 복구/재등록, 원본 보존/ACK 및 모든 시연 경로 격리는 후속 검증 필요.
 - 현장/계정 관리 P0-2 착수 전: 기존 tenantAuth의 user-scoped 인증 경계를 유지하고, 역할별 DB 할당 및 현장 RLS를 격리 환경에서 먼저 검증. 운영 DB 및 실계정 변경 금지. 최신 CI 및 Preview, 브라우저 회귀 확인 전 main 병합 금지.
+
+## 2026-12-10 후속 인계 — P0-2 본사 현장·계정 관리 후보
+- 직전 516bd9e CI TypeScript 오류: NexusHqCommandWorkbench의 큐 저장 결과 참조 위치 오류(본사 검토 핸들러) 확인. 실제 재상신 핸들러로 이동(cebeadf); 최신 CI 재검증 필요.
+- 전용 진입: /saas/access?workspace=site-admin (개인 기업 로그인, owner/admin + 명시적 provisioner 권한). 일반 기업계정 화면과 기존 role-handoff를 변경하지 않는다. API resource=site-admin; PSI_ENTERPRISE_SITE_ADMIN_ENABLED 기본 비활성.
+- 후보 SQL: supabase/proposals/psi_enterprise_site_admin_pilot.sql. 기존 tenant identity, role_handoff site identity, role_handoff SQL을 전제로 한다. 현장 개설(고유 UUID 및 이름 중복 방지), 기존 활성 기업계정의 현장 역할 배정/회수, 변경 사유 및 행위자·대상 감사이력. 역할 매핑은 reviewer→field, admin→hq, viewer→executive로 제한하며 스스로 배정하거나 기존 역할 덮어쓰기 금지. 기업 역할 자체 변경/신규 인증계정 생성/비밀번호 노출/현장 삭제 없음. 회수는 해당 현장의 기존 소속 전체에도 영향을 미치므로 실제 운영 전에 다른 모듈의 의존성 검증 필요.
+- DB에는 명시적 provisioner 승인 없이는 직접 RPC도 거부되며 SQL 적용/권한 배정 자체를 운영에서 수행하지 않았다. 환경변수는 HTTP 진입 제한으로만 사용한다. DB의 직접 호출 비활성화는 provisioner 권한 회수로 수행. 비공개 schema 유지 여부와 권한, RLS/advisors 및 실제 격리 환경 검증 필요.
+- 테스트 후보: tests/psiEnterpriseSiteAdminSql.test.ts, tests/psiEnterpriseSiteAdminApi.test.ts. 합성 DB와 HTTP 경계 테스트이며 실제 계정·본사/현장 브라우저 접속 검증 아님.
+- 다음 순서: P0-1 수정 CI 완료 → P0-2 SQL/HTTP/브라우저 격리 검증 → 안전한 신규 개인계정 초대/활성화, 사용자 식별 UI(실명/이메일 최소 공개), 변경 경쟁·대규모 목록·준공 읽기 전용·계정 회수 연동 검증 → P0-3 원본 증빙 서버 전송. 기존 업무함 및 NEXUS 통합은 이 후 진행. main/Production 미반영.
