@@ -320,4 +320,78 @@ grant execute on function psi_enterprise_private.quiz_receipt_check(uuid,uuid,uu
 create function public.psi_enterprise_quiz_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_request uuid,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_receipt_check(p_tenant,p_site,p_release,p_id,p_request,p_purpose) $fn$;
 revoke all on function public.psi_enterprise_quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_quiz_receipt_check(uuid,uuid,uuid,uuid,uuid,text) to authenticated;
+
+-- PHASE 05-7C3A: conservative closed-cohort comprehension candidate.
+-- No live individual/group slices, arbitrary weighting, personnel rank or inferred attendance.
+create function psi_enterprise_private.quiz_comprehension_summary(p_tenant uuid,p_site uuid,p_release uuid) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.education_quiz_sets%rowtype;
+ n_targets bigint; n_responses bigint; n_correct bigint; n_questions bigint; n_invalid bigint; n_versions bigint;
+ base jsonb; t_now timestamptz;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_release is null then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ select x.* into r from public.psi_tenant_education_releases x join psi_enterprise_private.participation_releases b on b.tenant_id=x.tenant_id and b.release_id=x.id
+ join public.psi_tenant_sites s on s.tenant_id=b.tenant_id and s.id=b.site_id and s.active
+ where x.tenant_id=p_tenant and x.id=p_release and b.site_id=p_site for share of x,s,b;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ t_now:=clock_timestamp();
+ base:=jsonb_build_object('releaseId',p_release,'siteId',p_site,'definitionVersion','comprehension-v1-pilot','asOf',t_now,'closedAt',r.expires_at);
+ if r.revoked then return base||jsonb_build_object('state','revoked');end if;
+ if r.expires_at>t_now then return base||jsonb_build_object('state','open');end if;
+ if not exists(select 1 from public.psi_tenant_training_drafts d where d.tenant_id=p_tenant and d.id=r.draft_id and d.revision=r.draft_revision and d.worker_ids=r.worker_ids)
+ then return base||jsonb_build_object('state','source_changed');end if;
+ -- One approved canonical version, unchanged source, approved before the deadline.
+ select count(*) into n_versions from psi_enterprise_private.education_quiz_sets q
+ join psi_enterprise_private.education_quiz_events e on e.tenant_id=q.tenant_id and e.release_id=q.release_id and e.quiz_id=q.id and e.action='approve' and e.actor_id<>q.author_id and e.occurred_at<=r.expires_at
+ where q.tenant_id=p_tenant and q.release_id=p_release and q.source_hash=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')
+ and not exists(select 1 from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id and z.action='revoke');
+ if n_versions<>1 then return base||jsonb_build_object('state','no_valid_version');end if;
+ select q.* into c from psi_enterprise_private.education_quiz_sets q
+ join psi_enterprise_private.education_quiz_events e on e.tenant_id=q.tenant_id and e.release_id=q.release_id and e.quiz_id=q.id and e.action='approve' and e.actor_id<>q.author_id and e.occurred_at<=r.expires_at
+ where q.tenant_id=p_tenant and q.release_id=p_release and q.source_hash=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')
+ and not exists(select 1 from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id and z.action='revoke');
+ select count(*) into n_targets from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release and t.site_id=p_site;
+ -- Closed immutable target cohort, one response per canonical version. Prior-version responses never counted.
+ -- If any current-version response loses its translation approval, suppress the ENTIRE score (no subset differencing).
+ select count(*),coalesce(sum(a.correct_count),0),coalesce(sum(a.question_count),0),count(*) filter(where
+  a.actor_id is distinct from t.user_id or a.received_at>r.expires_at or a.received_at< c.created_at
+  or a.question_count<>jsonb_array_length(c.questions)
+  or a.correct_count<>(select count(*) from jsonb_array_elements(c.questions) with ordinality as x(question,i) where x.question->'correctIndex'=a.answers->((x.i-1)::int))
+  or exists(select 1 from jsonb_array_elements(c.questions) with ordinality as x(question,i) where
+     jsonb_typeof(a.answers->((x.i-1)::int)) is distinct from 'number' or coalesce((a.answers->((x.i-1)::int))::text,'') !~ '^[0-3]$'
+     or case when coalesce((a.answers->((x.i-1)::int))::text,'') ~ '^[0-3]$' then ((a.answers->((x.i-1)::int))::text)::int>=jsonb_array_length(x.question->'choices') else true end)
+  or (a.language<>'ko' and not exists(
+   select 1 from psi_enterprise_private.education_quiz_localizations l
+   join psi_enterprise_private.education_quiz_localization_events le on le.tenant_id=l.tenant_id and le.release_id=l.release_id and le.quiz_id=l.quiz_id and le.localization_id=l.id and le.action='approve' and le.actor_id<>l.author_id and le.occurred_at<=a.received_at
+   join psi_enterprise_private.education_translation_candidates tr on tr.tenant_id=l.tenant_id and tr.release_id=l.release_id and tr.id=l.translation_id and tr.language=l.language and tr.body_hash=l.translation_hash and tr.source_hash=c.source_hash
+   join psi_enterprise_private.education_translation_events te on te.tenant_id=tr.tenant_id and te.release_id=tr.release_id and te.candidate_id=tr.id and te.action='approve' and te.actor_id<>tr.author_id and te.occurred_at<=a.received_at
+   where l.tenant_id=a.tenant_id and l.release_id=a.release_id and l.quiz_id=a.quiz_id and l.id=a.localization_id and l.language=a.language
+   and not exists(select 1 from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=l.tenant_id and z.release_id=l.release_id and z.quiz_id=l.quiz_id and z.localization_id=l.id and z.action='revoke')
+   and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=tr.tenant_id and z.release_id=tr.release_id and z.candidate_id=tr.id and z.action='revoke')
+  )))
+ into n_responses,n_correct,n_questions,n_invalid
+ from psi_enterprise_private.education_quiz_responses a join psi_enterprise_private.participation_targets t on t.tenant_id=a.tenant_id and t.release_id=a.release_id and t.worker_id=a.worker_id
+ where a.tenant_id=p_tenant and a.release_id=p_release and a.quiz_id=c.id and t.site_id=p_site;
+ if n_invalid>0 then return base||jsonb_build_object('state','evidence_invalid');end if;
+ -- Pilot policy: suppress all counts and score for small cohorts or extreme results.
+ -- No group filters or live repeated score queries. Thresholds require privacy/measurement approval.
+ if n_targets<10 or n_responses<10 or n_correct<5 or n_questions-n_correct<5 or (n_targets>n_responses and n_targets-n_responses<5)
+ then return base||jsonb_build_object('state','suppressed');end if;
+ return base||jsonb_build_object('state','available','quizId',c.id,'sourceHash',c.source_hash,
+ 'targetCount',n_targets,'responseCount',n_responses,'missingCount',n_targets-n_responses,
+ 'correctCount',n_correct,'questionCount',n_questions,
+ 'comprehensionPercent',round(100.0*n_correct/nullif(n_questions,0),1),
+ 'coveragePercent',round(100.0*n_responses/nullif(n_targets,0),1));
+end $fn$;
+revoke all on function psi_enterprise_private.quiz_comprehension_summary(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.quiz_comprehension_summary(uuid,uuid,uuid) to authenticated;
+create function public.psi_enterprise_quiz_comprehension_summary(p_tenant uuid,p_site uuid,p_release uuid) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_comprehension_summary(p_tenant,p_site,p_release) $fn$;
+revoke all on function public.psi_enterprise_quiz_comprehension_summary(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_quiz_comprehension_summary(uuid,uuid,uuid) to authenticated;
 commit;
