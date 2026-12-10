@@ -263,12 +263,12 @@ describe('scoped original photo receipts',()=>{
  });
 
  it('binds verified worker account snapshot and accepts one personal response, with site-only aggregate counts',async()=>{
-  const user=uuid(701),worker=uuid(702),draft=uuid(703),req=uuid(704),response=uuid(705);
+  const user=uuid(701),req=uuid(704),response=uuid(705);
   await db.exec('reset role');
   await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'participation@example.test',now())",[user]);
   await who(owner);
-  await db.query("insert into public.psi_tenant_workers(tenant_id,id,name,worker_code,trade) values($1,$2,'Synthetic worker','P-1','Test')",[tenant,worker]);
-  await db.query("insert into public.psi_tenant_training_drafts(tenant_id,id,title,site_name,source_text_ko,worker_ids) values($1,$2,'Synthetic education','Site A','합성 교육',array[$3::uuid])",[tenant,draft,worker]);
+  const worker=(await db.query<any>("insert into public.psi_tenant_workers(tenant_id,name,worker_code,trade) values($1,'Synthetic worker','P-1','Test') returning id",[tenant])).rows[0].id;
+  const draft=(await db.query<any>("insert into public.psi_tenant_training_drafts(tenant_id,title,site_name,source_text_ko,worker_ids) values($1,'Synthetic education','Site A','합성 교육',array[$2::uuid]) returning id",[tenant,worker])).rows[0].id;
   await db.query("select public.psi_link_worker_account($1,$2,'participation@example.test',0)",[tenant,worker]);
   const release=(await db.query<any>("select (public.psi_publish_tenant_education($1,$2,1,$3,24)).id as id",[tenant,draft,req])).rows[0].id;
   const bind=async(s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_participation_bind($1,$2,$3) j',[t,s,release])).rows[0].j;
