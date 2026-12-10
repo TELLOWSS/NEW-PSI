@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {blankScenarioLocalization,validScenarioLocalization,scenarioLanguage,type ScenarioLocalization} from '../utils/safetyScenarioLocalization';
+import {validLocalizationDraft,localizationDraftMatchesScope,localizationDraftFingerprint,type LocalizationDraft,type LocalizationDraftContext} from '../utils/scenarioLocalizationDraft';
 import {type ScenarioRubric,type ScenarioDimension} from '../utils/safetyScenarioRubric';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 const languages:Record<string,string>={vi:'베트남어',zh:'중국어',th:'태국어',km:'캄보디아어',uz:'우즈베크어',id:'인도네시아어',mn:'몽골어',ru:'러시아어',my:'미얀마어',kk:'카자흐어',bn:'벵골어'};
@@ -28,13 +29,19 @@ export default function ScenarioLocalizationPanel({scope,rubric,userId,tenantId,
  const {site,releaseId,scenarioId,dimension,sourceHash,rubricHash}=scope;
  const [rows,setRows]=useState<Row[]|null>(null),[translations,setTranslations]=useState<Translation[]>([]),[qualifications,setQualifications]=useState<Qualification[]>([]),[current,setCurrent]=useState(false),[detail,setDetail]=useState<Detail|null>(null),[language,setLanguage]=useState('vi'),[translationId,setTranslationId]=useState(''),[localized,setLocalized]=useState<ScenarioLocalization>(()=>blankScenarioLocalization(rubric)),[qualificationId,setQualificationId]=useState(''),[attest,setAttest]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const box=useSafetyOutbox<Pending>({kind:'scenario-localization',role:'hq',userId,tenantId,siteId:site,releaseId});
+ const draftBox=useSafetyOutbox<LocalizationDraft>({kind:'scenario-localization-draft',role:'hq',userId,tenantId,siteId:site,releaseId});
+ const [checkpoint,setCheckpoint]=useState<{slotId:string;fingerprint:string}|null>(null);
  const alive=useRef(false),lock=useRef(false),ctrl=useRef<AbortController|null>(null);
- const dirty=!!translationId||!same(localized,blankScenarioLocalization(rubric))||attest||!!qualificationId;
+ const selected=translations.find(t=>t.id===translationId&&t.language===language);
+ const draftContext:LocalizationDraftContext|null=selected&&scenarioLanguage(language)?{scope,language,translationId,translationHash:selected.body_hash}:null;
+ const fingerprint=draftContext?localizationDraftFingerprint(draftContext,localized):'';
+ const checkpointCurrent=!!checkpoint&&draftBox.status==='stored'&&!!fingerprint&&checkpoint.fingerprint===fingerprint;
+ const dirty=((!!translationId||!same(localized,blankScenarioLocalization(rubric)))&&!checkpointCurrent)||attest||!!qualificationId;
  const canLeave=()=>!lock.current&&(!dirty||window.confirm('미제출 번역 편집 내용은 보존되지 않습니다. 이동하시겠습니까?'));
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;ctrl.current?.abort();};},[]);
  useEffect(()=>registerExitGuard(canLeave),[dirty,registerExitGuard]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(lock.current||dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
- const resetForm=()=>{setDetail(null);setTranslationId('');setLocalized(blankScenarioLocalization(rubric));setQualificationId('');setAttest(false);};
+ const resetForm=()=>{setCheckpoint(null);setDetail(null);setTranslationId('');setLocalized(blankScenarioLocalization(rubric));setQualificationId('');setAttest(false);};
  const clear=()=>{setRows(null);setCurrent(false);setTranslations([]);setQualifications([]);resetForm();};
  const call=async(o:TenantWorkspaceRequestOptions,signal:AbortSignal)=>{if(!navigator.onLine||signal.aborted||!alive.current)throw Error('조회 또는 접수 미확인 · 기기 기록 보존');const r=await request({...o,signal});if(!alive.current||signal.aborted)throw Error('조회 또는 접수 미확인');return r.result;};
  const run=async(fn:(s:AbortSignal)=>Promise<void>)=>{if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setError('');setNotice('');const c=new AbortController();ctrl.current=c;const t=window.setTimeout(()=>c.abort(),20000);try{await fn(c.signal);}catch(e){if(alive.current){setError(e instanceof Error?e.message:'서버 확인 실패');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){clear();if(e.status===401)onAccessLost(e);}}}finally{window.clearTimeout(t);lock.current=false;if(alive.current)setBusy(false);}};
@@ -55,6 +62,28 @@ export default function ScenarioLocalizationPanel({scope,rubric,userId,tenantId,
   const qs:Qualification[]=q.rows.filter((x:any)=>x.own_submission===true&&x.reviewer_id===userId&&x.dimension===dimension&&x.state==='approve'&&x.current===true&&scenarioLanguage(x.language)&&id(x.id)&&ref(x.evidence_ref)&&stamp(x.expires_at)&&Date.parse(x.expires_at)>Date.now()).map((x:any)=>({id:x.id,language:x.language,evidence_ref:x.evidence_ref,expires_at:x.expires_at}));
   return {list,trs,qs,current:d.canonicalCurrent};
  };
+ const saveDraft=()=>void run(async()=>{
+  if(detail||!current||!draftContext||!draftBox.canSave||box.status!=='empty')throw Error('현재 번역 초안 저장 범위를 확인하세요.');
+  const payload:LocalizationDraft={...draftContext,requestId:crypto.randomUUID(),savedAt:new Date().toISOString(),localized:structuredClone(localized)};
+  if(!validLocalizationDraft(payload,rubric))throw Error('번역 초안 구조 또는 크기를 확인하세요.');
+  const slotId=await draftBox.save(payload);
+  if(alive.current){setCheckpoint({slotId,fingerprint:localizationDraftFingerprint(payload,payload.localized)});setNotice('번역 초안 기기 암호화 저장 완료 · 서버 미제출');}
+ });
+ const restoreDraft=(discard=false)=>void run(async signal=>{
+  if(box.status!=='empty')throw Error('미접수 제출 요청을 먼저 확인하세요.');
+  const {payload,slotId}=await draftBox.restore();
+  if(!validLocalizationDraft(payload)||!localizationDraftMatchesScope(payload,scope))throw Error('다른 시나리오 또는 원본 버전의 초안 · 보관 유지');
+  if(discard){
+   if(!window.confirm('해당 기기의 암호화 미제출 초안 1건을 삭제합니까? 서버 원본은 변경하지 않습니다.'))return;
+   await draftBox.ack(slotId);setCheckpoint(null);setNotice('보관 번역 초안 삭제 완료');return;
+  }
+  if(!validLocalizationDraft(payload,rubric))throw Error('한국어 기준 문항 구조 불일치 · 초안 보관 유지');
+  const e=await evidence(signal);
+  if(!e.current||!e.trs.some(t=>t.id===payload.translationId&&t.language===payload.language&&t.body_hash===payload.translationHash))throw Error('한국어 기준 또는 승인 교육 번역 변경 · 초안 보관 유지');
+  if(dirty&&!window.confirm('현재 편집 내용을 보관된 초안으로 대체하시겠습니까?'))return;
+  resetForm();setRows(e.list);setTranslations(e.trs);setQualifications(e.qs);setCurrent(e.current);setLanguage(payload.language);setTranslationId(payload.translationId);setLocalized(payload.localized);
+  setCheckpoint({slotId,fingerprint:localizationDraftFingerprint(payload,payload.localized)});setNotice('번역 초안 복원 완료 · 아직 서버 미제출');
+ });
  const load=()=>{if(!canLeave())return;void run(async signal=>{clear();const e=await evidence(signal);setRows(e.list);setTranslations(e.trs);setQualifications(e.qs);setCurrent(e.current);});};
  const open=(r:Row)=>{if(!canLeave())return;void run(async signal=>{resetForm();const d=await read(r.id,signal);if(d.localizedHash!==r.localized_hash||d.translationId!==r.translation_id||d.translationHash!==r.translation_hash||d.language!==r.language)throw Error('목록과 상세 원본 불일치');setDetail(d);});};
  const transmit=async(p:Pending,slot:string,signal:AbortSignal)=>{
@@ -75,12 +104,15 @@ export default function ScenarioLocalizationPanel({scope,rubric,userId,tenantId,
   if(after.localizedHash!==ack.localizedHash||after.translationHash!==p.translationHash||(b.action==='submit'?after.state!=='pending'||!after.ownSubmission||after.language!==b.language||after.translationId!==b.translationId||!same(after.localized,b.localized):after.state!==b.action))throw Error('서버 원본 또는 현재 처리 상태 불일치 · 요청 보존');
   await box.ack(slot);clear();setNotice('다국어 평가자료 서버 원본 확인 완료 · 목록을 다시 조회하세요.');
  };
- const selected=translations.find(t=>t.id===translationId&&t.language===language),q=qualifications.find(x=>x.id===qualificationId&&x.language===detail?.language&&Date.parse(x.expires_at)>Date.now());
+ const q=qualifications.find(x=>x.id===qualificationId&&x.language===detail?.language&&Date.parse(x.expires_at)>Date.now());
  const send=(action:string)=>{if(!box.canSave||busy||!rows)return;let p:Pending;
-  if(action==='submit'){if(!current||!selected||!validScenarioLocalization(localized,rubric))return;p={requestId:crypto.randomUUID(),scope,translationHash:selected.body_hash,body:{action,id:crypto.randomUUID(),language,translationId,localized}};}
+  if(action==='submit'){if(!current||!selected||!validScenarioLocalization(localized,rubric)||!(draftBox.status==='empty'||checkpointCurrent))return;p={requestId:crypto.randomUUID(),scope,translationHash:selected.body_hash,body:{action,id:crypto.randomUUID(),language,translationId,localized}};}
   else{if(!detail||!attest||(action!=='revoke'&&(!q||detail.ownSubmission||detail.state!=='pending'))||(action==='revoke'&&detail.state!=='approve'))return;p={requestId:crypto.randomUUID(),scope,translationHash:detail.translationHash,expectedHash:detail.localizedHash,body:{action,id:detail.id,reasonCode:action==='approve'?'equivalence_verified':action==='reject'?'equivalence_insufficient':'version_withdrawn',...(action==='revoke'?{}:{languageEvidenceReference:q!.evidence_ref})}};}
   if(!window.confirm('원본·번역 및 검수 근거를 확인했습니다. 암호화 보관 후 전송하시겠습니까?'))return;
-  void run(async signal=>{const slot=await box.save(p);await transmit(p,slot,signal);});
+  void run(async signal=>{const slot=await box.save(p);
+   // Only the exact restored/saved draft may be removed, and only after the submission is durably encrypted.
+   if(action==='submit'&&checkpointCurrent&&checkpoint){await draftBox.ack(checkpoint.slotId);setCheckpoint(null);}
+   await transmit(p,slot,signal);});
  };
  const retry=()=>void run(async signal=>{const {payload,slotId}=await box.restore();await transmit(payload,slotId,signal);});
  const disabled=busy||box.status!=='empty',input='mt-1 block min-h-11 w-full min-w-0 rounded border p-2',btn='min-h-11 rounded border px-3 py-2 disabled:opacity-50';
@@ -92,11 +124,12 @@ export default function ScenarioLocalizationPanel({scope,rubric,userId,tenantId,
  <button type="button" className={btn} disabled={busy} onClick={load}>다국어 평가자료 목록 조회</button>
  {error&&<p role="alert" className="text-sm text-red-700 break-words">{error}</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
  <SafetyOutboxControls box={box} busy={busy} onRetry={retry} allowNew={!!rows}/>
+ <details className="space-y-2 rounded border p-3"><summary className="cursor-pointer font-bold text-sm">미제출 번역 초안 암호화 보관</summary><p className="text-xs">배포 범위별 초안 1건 수동 저장 · 제출 요청과 별도 · 암호 분실 또는 브라우저 데이터 삭제 시 복구 불가.</p><p className="text-sm">{draftBox.status==='stored'?'보관된 번역 초안 1건 · 서버 미제출':draftBox.status==='empty'?'보관된 번역 초안 없음':'초안 보관 상태 확인 필요'}</p>{draftBox.status==='stored'&&!checkpointCurrent&&<p className="text-xs">보관 초안과 현재 편집 내용이 다릅니다. 기존 초안 복원 또는 명시 삭제 후 새로 저장하세요.</p>}{(draftBox.status==='stored'||(draftBox.status==='empty'&&!!draftContext&&!detail))&&<label className="block text-sm">번역 초안 복구 암호<input aria-label="번역 초안 복구 암호" type="password" autoComplete="new-password" maxLength={256} className={input} value={draftBox.pass} disabled={busy} onChange={e=>draftBox.setPass(e.target.value)}/></label>}{draftBox.status==='empty'&&!!draftContext&&!detail&&<><label className="block text-sm">번역 초안 복구 암호 확인<input aria-label="번역 초안 복구 암호 확인" type="password" autoComplete="new-password" maxLength={256} className={input} value={draftBox.confirm} disabled={busy} onChange={e=>draftBox.setConfirm(e.target.value)}/></label><button type="button" className={btn} disabled={busy||!current||!draftBox.canSave||box.status!=='empty'||!dirty} onClick={saveDraft}>미제출 번역 초안 저장</button></>}{draftBox.status==='stored'&&<><button type="button" className={btn} disabled={busy||!draftBox.canRetry||box.status!=='empty'} onClick={()=>restoreDraft()}>번역 초안 복원</button><button type="button" className={btn} disabled={busy||!draftBox.canRetry||box.status!=='empty'} onClick={()=>restoreDraft(true)}>보관 번역 초안 삭제</button></>}<button type="button" className={btn} disabled={busy||draftBox.status==='checking'} onClick={()=>void draftBox.refresh().catch(e=>setError(e.message))}>번역 초안 상태 확인</button></details>
  {rows&&<><p className="text-xs">{current?'현재 한국어 기준 검토 후보':'한국어 기준 사용 보류 · 신규 등록/승인 불가'}</p>{rows.map(r=><button key={r.id} className={btn+' w-full text-left break-all'} type="button" disabled={busy} onClick={()=>open(r)}>{languages[r.language]} · {labels[r.state]} · {r.id}</button>)}
- {detail?<><p className="text-sm">{languages[detail.language]} · {labels[detail.state]} · {detail.reviewEligible?'현재 검토 후보':'현재 검토 적격성 미확인'}</p><p className="text-xs break-all">교육 번역 UUID: {detail.translationId}</p><p className="text-xs break-all">번역 원본 SHA-256: {detail.localizedHash}</p><button type="button" className={btn} disabled={busy} onClick={()=>{if(canLeave())resetForm();}}>신규 번역 작성</button></>:current&&<><label className="block text-sm">언어<select aria-label="시나리오 번역 언어" className={input} value={language} disabled={disabled} onChange={e=>{if(canLeave()){resetForm();setLanguage(e.target.value);}}}>{Object.entries(languages).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="block text-sm">승인 교육 번역<select aria-label="시나리오 승인 교육 번역" className={input} value={translationId} disabled={disabled} onChange={e=>{if(canLeave()){setLocalized(blankScenarioLocalization(rubric));setTranslationId(e.target.value);}}}><option value="">승인본 선택</option>{translations.filter(t=>t.language===language).map(t=><option key={t.id} value={t.id}>{t.id}</option>)}</select></label>{selected&&<details><summary className="cursor-pointer text-xs">승인 교육 번역 원문</summary><p lang={language} className="whitespace-pre-wrap break-words text-sm">{selected.body}</p></details>}</>}
+ {detail?<><p className="text-sm">{languages[detail.language]} · {labels[detail.state]} · {detail.reviewEligible?'현재 검토 후보':'현재 검토 적격성 미확인'}</p><p className="text-xs break-all">교육 번역 UUID: {detail.translationId}</p><p className="text-xs break-all">번역 원본 SHA-256: {detail.localizedHash}</p><button type="button" className={btn} disabled={busy} onClick={()=>{if(canLeave())resetForm();}}>신규 번역 작성</button></>:current&&<><label className="block text-sm">언어<select aria-label="시나리오 번역 언어" className={input} value={language} disabled={disabled} onChange={e=>{if(canLeave()){resetForm();setLanguage(e.target.value);}}}>{Object.entries(languages).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="block text-sm">승인 교육 번역<select aria-label="시나리오 승인 교육 번역" className={input} value={translationId} disabled={disabled} onChange={e=>{if(canLeave()){setCheckpoint(null);setLocalized(blankScenarioLocalization(rubric));setTranslationId(e.target.value);}}}><option value="">승인본 선택</option>{translations.filter(t=>t.language===language).map(t=><option key={t.id} value={t.id}>{t.id}</option>)}</select></label>{selected&&<details><summary className="cursor-pointer text-xs">승인 교육 번역 원문</summary><p lang={language} className="whitespace-pre-wrap break-words text-sm">{selected.body}</p></details>}</>}
  {(detail||current)&&<>{(['task','zone','scenario'] as const).map((k,i)=><div key={k}>{comparison(['작업·공종','작업구간','평가 상황'][i],rubric[k],(detail?.localized||localized)[k],detail?undefined:v=>edit(k,v),k==='scenario'?2000:300)}</div>)}
  {rubric.opportunities.map((o,i)=><fieldset key={o.code} className="space-y-2 min-w-0 rounded border p-2"><legend className="text-sm font-bold">{o.code} · 판단 기회 {i+1}</legend>{comparison('문항 '+(i+1),o.prompt,(detail?.localized||localized).opportunities[i].prompt,detail?undefined:v=>editQuestion(i,v),500)}{o.choices.map((v,j)=><div key={j}>{comparison('문항 '+(i+1)+' 선택지 '+(j+1),v+(j===o.correctIndex?' · 한국어 기준 정답':''),(detail?.localized||localized).opportunities[i].choices[j].text,detail?undefined:x=>editChoice(i,j,x))}</div>)}</fieldset>)}</>}
- {!detail&&current&&<button type="button" className={btn+' w-full font-bold'} disabled={disabled||!box.canSave||!selected||!validScenarioLocalization(localized,rubric)} onClick={()=>send('submit')}>다국어 독립 검수 요청</button>}
+ {!detail&&current&&<button type="button" className={btn+' w-full font-bold'} disabled={disabled||!box.canSave||!selected||!(draftBox.status==='empty'||checkpointCurrent)||!validScenarioLocalization(localized,rubric)} onClick={()=>send('submit')}>다국어 독립 검수 요청</button>}
  {detail&&((detail.state==='pending'&&!detail.ownSubmission)||detail.state==='approve')&&<>{detail.state==='pending'&&<label className="block text-sm">유효 언어 검수 자격<select aria-label="다국어 검수 자격" className={input} disabled={disabled} value={qualificationId} onChange={e=>setQualificationId(e.target.value)}><option value="">자격 선택</option>{qualifications.filter(x=>x.language===detail.language).map(x=><option key={x.id} value={x.id}>{x.evidence_ref}</option>)}</select></label>}<label className="flex gap-2 items-start text-sm"><input type="checkbox" aria-label="다국어 독립 검수 확인" checked={attest} disabled={disabled} onChange={e=>setAttest(e.target.checked)}/>한국어 기준과 번역 의미·위험판단·선택지 위치를 대조했습니다. 회수 시 기존 승인 사용 중단을 확인했습니다.</label>{(detail.state==='approve'?['revoke']:['approve','reject']).map(a=><button key={a} type="button" className={btn} disabled={disabled||!box.canSave||!attest||(a!=='revoke'&&!q)||(a==='approve'&&!current)} onClick={()=>send(a)}>다국어 {labels[a]}</button>)}</>}
  </>}
  </section>;
