@@ -174,7 +174,12 @@ describe('scoped original photo receipts',()=>{
   await approve(resumeId,'feature_resume');expect(await control('execute',resumeId)).toMatchObject({state:'control_recorded',operation:'resume',commandPauses:[]});
   // Replaying a previously executed request must never reapply it.
   expect(await control('execute',pauseId)).toMatchObject({state:'control_recorded',operation:'pause',commandPauses:[]});
-  await who(hq);expect((await snapshot()).sites).toHaveLength(1);
+  await operator(creator,creatorSession);
+  const events=(await control('audit',pauseId)).events;
+  expect(events.map((e:any)=>e.event)).toEqual(['control_executed','approved','requested']);
+  expect(events[0]).not.toHaveProperty('session_id');
+  await who(hq);await expect(control('audit',pauseId)).rejects.toMatchObject({code:'42501'});
+  expect((await snapshot()).sites).toHaveLength(1);
   await approve(secondPause,'maintenance_enable');await control('execute',secondPause);
   await operator(approver,approverSession);await control('revoke',secondPause);
   await who(hq);expect((await snapshot()).sites).toHaveLength(1);
