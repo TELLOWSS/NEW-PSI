@@ -61,6 +61,19 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='quiz-receipt-check'){
+   if(process.env.PSI_ENTERPRISE_QUIZ_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUIZ_RECEIPT_NOT_READY',message:'본사 접수 확인 기능은 운영 승인 전입니다.'});
+   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','releaseId','site']))return invalid();
+   const b=body(req),purpose=b.purpose;
+   if(!keys(b,['auditId','requestId','purpose'])||!['ack_lost','release_expired','access_revoked','version_withdrawn'].includes(purpose))return invalid();
+   const auditId=id(b.auditId),requestId=id(b.requestId),release=id(q.releaseId),site=id(q.site);
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_quiz_receipt_check',{p_tenant:c.tenantId,p_site:site,p_release:release,p_id:auditId,p_request:requestId,p_purpose:purpose});
+   if(error)rpcError(error);
+   if(data?.auditId!==auditId||data.requestId!==requestId||!stamp(data.checkedAt)||!['received','not_found'].includes(data.state)||(data.state==='received'?!stamp(data.receivedAt):data.receivedAt!==null))return unavailable();
+   return res.status(200).json({ok:true,result:{auditId,requestId,state:data.state,receivedAt:data.receivedAt,checkedAt:data.checkedAt}});
+  }
   if(!worker&&!localized&&resource!=='education-quizzes')return invalid();
   const release=id(q.releaseId),post=req.method==='POST';
   if(worker){
