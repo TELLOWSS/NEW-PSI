@@ -161,4 +161,15 @@ describe('enterprise comprehension API',()=>{
   const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
   for(const status of [503,403]){const r=res();await handler(get,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('records current invalid scenario approvals through an owner-only reconciliation and minimal DTO',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');
+  const req={...admin,query:{resource:'scenario-reviewer-qualifications',site},body:{action:'hold-recheck'}};
+  const forged=res();await handler({...req,body:{action:'hold-recheck',qualificationId:id(99)}},forged);expect(forged.status).toHaveBeenCalledWith(400);
+  const result={siteId:site,state:'held',heldCount:2};
+  m.rpc.mockResolvedValueOnce({data:{...result,reviewerId:workerId}}).mockResolvedValueOnce({data:{...result,siteId:id(99)}}).mockResolvedValueOnce({data:{...result,heldCount:-1}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_reviewer_admin',{p_tenant:tenant,p_site:site,p_op:'hold-recheck',p_id:null,p_dimension:null,p_evidence_ref:null,p_evidence_type:null,p_expires_at:null,p_reason_code:null});
+  for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
