@@ -32,11 +32,26 @@ create table psi_creator_private.requests(
 create table psi_creator_private.audit(
  id uuid primary key default gen_random_uuid(),request_id uuid not null references psi_creator_private.requests(id) on delete restrict,
  actor_id uuid not null references auth.users(id) on delete restrict,session_id uuid not null,
- event text not null check(event in ('requested','approved','revoked','diagnosed')),
+ event text not null check(event in ('requested','approved','revoked','diagnosed','control_executed')),
  recorded_at timestamptz not null default clock_timestamp()
 );
+-- Fixed noncritical feature: HQ/executive equipment-command overview only.
+-- Never target evidence writes, downloads, field access, stop-work or emergency contact.
+create table psi_creator_private.command_control (
+ mode text primary key check(mode in ('maintenance','feature')),
+ pause_request uuid references psi_creator_private.requests(id) on delete restrict
+);
+insert into psi_creator_private.command_control(mode) values('maintenance'),('feature');
+create table psi_creator_private.control_executions (
+ request_id uuid primary key references psi_creator_private.requests(id) on delete restrict,
+ mode text not null check(mode in ('maintenance','feature')),
+ operation text not null check(operation in ('pause','resume')),
+ executed_at timestamptz not null,
+ pause_until timestamptz,
+ check((operation='pause' and pause_until>executed_at) or (operation='resume' and pause_until is null))
+);
 do $ddl$ declare t text;begin
- foreach t in array array['config','operators','scopes','requests','audit'] loop
+ foreach t in array array['config','operators','scopes','requests','audit','command_control','control_executions'] loop
  execute format('alter table psi_creator_private.%I enable row level security',t);
  execute format('alter table psi_creator_private.%I force row level security',t);
  execute format('revoke all on psi_creator_private.%I from public,anon,authenticated,service_role',t);
@@ -51,9 +66,19 @@ create function psi_creator_private.scope_allowed(p_actor uuid,p_role text,p_kin
 language sql stable security definer set search_path='' as $fn$
  select exists(select 1 from psi_creator_private.operators o join psi_creator_private.scopes s on s.user_id=o.user_id where o.user_id=p_actor and o.active and o.operator_role=p_role and s.kind=p_kind and s.tenant_id is not distinct from p_tenant)
 $fn$;
+-- Effective pause expires automatically; revocation, disabled control plane or revoked operator scope removes it.
+create function psi_creator_private.command_pauses() returns jsonb language sql stable security definer set search_path='' as $fn$
+ select coalesce(jsonb_agg(jsonb_build_object('mode',c.mode,'requestId',r.id,'until',r.expires_at) order by c.mode),'[]'::jsonb)
+ from psi_creator_private.command_control c join psi_creator_private.requests r on r.id=c.pause_request
+ where exists(select 1 from psi_creator_private.config where singleton and enabled)
+ and r.revoked_at is null and r.approved_at is not null and r.expires_at>statement_timestamp()
+ and psi_creator_private.scope_allowed(r.actor_id,'creator','system',null)
+ and psi_creator_private.scope_allowed(r.approver_id,'approver','system',null)
+$fn$;
+revoke all on function psi_creator_private.command_pauses() from public,anon,authenticated,service_role;
 create function psi_creator_private.control(p_op text,p_id uuid default null,p_kind text default null,p_tenant uuid default null,p_action text default null,p_incident text default null,p_reason text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); claims jsonb:=auth.jwt(); sid uuid; role text; r psi_creator_private.requests%rowtype; stamp timestamptz:=clock_timestamp(); result jsonb;
+declare actor uuid:=auth.uid(); claims jsonb:=auth.jwt(); sid uuid; role text; r psi_creator_private.requests%rowtype; stamp timestamptz:=clock_timestamp(); result jsonb; mode_key text; op_key text; prior psi_creator_private.control_executions%rowtype;
 begin
  perform pg_catalog.pg_advisory_xact_lock(73840192041);
  stamp:=clock_timestamp();
@@ -67,11 +92,11 @@ begin
  if role is null then raise exception 'Forbidden' using errcode='42501'; end if;
  if p_op='list' then
   if p_id is not null or p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null then raise exception 'Invalid' using errcode='22023'; end if;
-  return jsonb_build_object('role',role,'scopes',coalesce((select jsonb_agg(to_jsonb(s)) from (select kind,tenant_id from psi_creator_private.scopes where user_id=actor order by kind,tenant_id limit 201)s),'[]'::jsonb),'requests',coalesce((select jsonb_agg(to_jsonb(x) order by x.requested_at desc,x.id) from (select id,actor_id,kind,tenant_id,action,incident,reason,requested_at,approver_id,approved_at,expires_at,revoked_at,
-    case when revoked_at is not null then 'revoked' when approved_at is null and requested_at<stamp-interval '15 minutes' then 'request_expired' when approved_at is null then 'pending' when expires_at<=stamp then 'expired' else 'approved' end as state
+  return jsonb_build_object('role',role,'commandPauses',case when psi_creator_private.scope_allowed(actor,role,'system',null) then psi_creator_private.command_pauses() else '[]'::jsonb end,'scopes',coalesce((select jsonb_agg(to_jsonb(s)) from (select kind,tenant_id from psi_creator_private.scopes where user_id=actor order by kind,tenant_id limit 201)s),'[]'::jsonb),'requests',coalesce((select jsonb_agg(to_jsonb(x) order by x.requested_at desc,x.id) from (select id,actor_id,kind,tenant_id,action,incident,reason,requested_at,approver_id,approved_at,expires_at,revoked_at,(select executed_at from psi_creator_private.control_executions e where e.request_id=q.id) executed_at,
+    case when revoked_at is not null then 'revoked' when approved_at is null and requested_at<stamp-interval '15 minutes' then 'request_expired' when approved_at is null then 'pending' when expires_at<=stamp then 'expired' when exists(select 1 from psi_creator_private.control_executions e where e.request_id=q.id) then 'executed' else 'approved' end as state
     from psi_creator_private.requests q where ((role='creator' and q.actor_id=actor) or role='approver') and psi_creator_private.scope_allowed(actor,role,q.kind,q.tenant_id) order by requested_at desc,id limit 101)x),'[]'::jsonb));
  end if;
- if p_id is null or p_op is null or p_op not in ('request','approve','revoke','diagnose') then raise exception 'Invalid' using errcode='22023'; end if;
+ if p_id is null or p_op is null or p_op not in ('request','approve','revoke','diagnose','execute') then raise exception 'Invalid' using errcode='22023'; end if;
  if p_op='request' then
   if role<>'creator' or not psi_creator_private.scope_allowed(actor,role,p_kind,p_tenant) then raise exception 'Forbidden' using errcode='42501'; end if;
   if p_incident is null or p_reason is null or p_action is null then raise exception 'Invalid' using errcode='22023'; end if;
@@ -97,6 +122,20 @@ begin
   update psi_creator_private.requests set revoked_by=actor,revoked_at=stamp where id=p_id;
   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'revoked');
   return jsonb_build_object('id',p_id,'state','revoked');
+ elsif p_op='execute' then
+  if role<>'creator' or r.actor_id<>actor or r.session_id<>sid or r.kind<>'system' or r.action not in ('maintenance_enable','maintenance_disable','feature_pause','feature_resume') or r.approved_at is null or r.revoked_at is not null or r.expires_at<=stamp or not psi_creator_private.scope_allowed(r.approver_id,'approver','system',null) then raise exception 'Forbidden' using errcode='42501'; end if;
+  mode_key:=case when r.action in ('maintenance_enable','maintenance_disable') then 'maintenance' else 'feature' end;
+  op_key:=case when r.action in ('maintenance_enable','feature_pause') then 'pause' else 'resume' end;
+  select * into prior from psi_creator_private.control_executions where request_id=p_id;
+  if not found then
+   -- One execution per independently approved request. A repeat cannot reapply an old pause.
+   if op_key='pause' and exists(select 1 from jsonb_array_elements(psi_creator_private.command_pauses()) x where x->>'mode'=mode_key) then raise exception 'Mode already paused' using errcode='23505'; end if;
+   update psi_creator_private.command_control set pause_request=case when op_key='pause' then p_id else null end where mode=mode_key;
+   if not found then raise exception 'Control unavailable' using errcode='55000'; end if;
+   insert into psi_creator_private.control_executions(request_id,mode,operation,executed_at,pause_until) values(p_id,mode_key,op_key,stamp,case when op_key='pause' then r.expires_at else null end) returning * into prior;
+   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'control_executed');
+  end if;
+  return jsonb_build_object('id',p_id,'state','control_recorded','mode',prior.mode,'operation',prior.operation,'executedAt',prior.executed_at,'pauseUntil',prior.pause_until,'commandPauses',psi_creator_private.command_pauses());
  else
   if role<>'creator' or r.actor_id<>actor or r.session_id<>sid or r.action<>'tenant_diagnose' or r.approved_at is null or r.revoked_at is not null or r.expires_at<=stamp or not psi_creator_private.scope_allowed(r.approver_id,'approver',r.kind,r.tenant_id) then raise exception 'Forbidden' using errcode='42501';end if;
   -- Read-only counts; no original images, names, secrets or business-record mutation.
