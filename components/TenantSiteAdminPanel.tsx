@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
+import ScenarioReviewerQualificationPanel from './ScenarioReviewerQualificationPanel';
 import ScenarioReceiptCheckPanel from './ScenarioReceiptCheckPanel';
 import SafetyScenarioAdminPanel from './SafetyScenarioAdminPanel';
 import QuizComprehensionPanel from './QuizComprehensionPanel';
@@ -21,13 +22,14 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
- const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null),scenarioAuditGuard=useRef<(()=>boolean)|null>(null);
+ const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null),scenarioAuditGuard=useRef<(()=>boolean)|null>(null),reviewerGuard=useRef<(()=>boolean)|null>(null);
  const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
  const registerAuditGuard=useCallback((guard:()=>boolean)=>{auditGuard.current=guard;return()=>{if(auditGuard.current===guard)auditGuard.current=null;};},[]);
  const registerScenarioGuard=useCallback((guard:()=>boolean)=>{scenarioGuard.current=guard;return()=>{if(scenarioGuard.current===guard)scenarioGuard.current=null;};},[]);
  const registerScenarioAuditGuard=useCallback((guard:()=>boolean)=>{scenarioAuditGuard.current=guard;return()=>{if(scenarioAuditGuard.current===guard)scenarioAuditGuard.current=null;};},[]);
- const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current());
- useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())),[registerExitGuard]);
+ const registerReviewerGuard=useCallback((guard:()=>boolean)=>{reviewerGuard.current=guard;return()=>{if(reviewerGuard.current===guard)reviewerGuard.current=null;};},[]);
+ const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current());
+ useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -85,6 +87,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
      <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerAuditGuard}/>
+     <ScenarioReviewerQualificationPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerReviewerGuard}/>
      <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
      <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
