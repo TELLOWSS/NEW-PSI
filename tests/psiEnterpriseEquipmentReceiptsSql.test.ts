@@ -20,6 +20,7 @@ beforeAll(async()=>{
  // Synthetic Storage metadata schema: policy evaluation only, no object service calls.
  await db.exec("create schema storage; create table storage.buckets(id text primary key,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(bucket_id text not null,name text not null,primary key(bucket_id,name)); alter table storage.objects enable row level security; alter table storage.objects force row level security; grant usage on schema storage to anon,authenticated; grant select,insert,update,delete on storage.objects to anon,authenticated; create policy existing_permissive on storage.objects for all to anon,authenticated using(true) with check(true); insert into storage.buckets values('psi-enterprise-equipment-originals',false,20971520,array['image/jpeg','image/png']);");
  await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_staging.sql','utf8'));
+ await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_finalize.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -86,6 +87,26 @@ describe('scoped original photo receipts',()=>{
   await db.exec('reset role');
   expect((await db.query('select name from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([{name:r.path}]);
   expect((await db.query('select * from psi_enterprise_private.equipment_check_events where request_id=$1',[request])).rows).toEqual([]);
+ });
+
+ it('only trusted service can finalize a reserved immutable object; committed reads respect role and site',async()=>{
+  const request=uuid(200),check=uuid(201),bucket='psi-enterprise-equipment-originals',path=tenant+'/'+site+'/'+field+'/'+request+'/original',digest='a'.repeat(64);
+  const finalize=async(actor=field,note='Verified synthetic storage')=>(await db.query<{j:any}>("select public.psi_enterprise_equipment_storage_finalize($1,$2,$3,$4,$5,0,'submit','Large pump',$6,'image/jpeg',3145728,$7) j",[actor,tenant,site,check,request,note,digest])).rows[0].j;
+  const descriptor=async()=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_storage_descriptor($1,$2,$3,1) j',[tenant,site,check])).rows[0].j;
+  await who(field);await expect(finalize()).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role;set role service_role');
+  await expect(finalize(fieldB)).rejects.toMatchObject({code:'42501'});
+  const ack=await finalize();
+  expect(ack).toMatchObject({id:check,requestId:request,revision:1,state:'submitted',sha256:digest});
+  expect(await finalize()).toEqual(ack);
+  await expect(finalize(field,'Changed note')).rejects.toMatchObject({code:'23505'});
+  await who(field);expect(await descriptor()).toMatchObject({role:'field',bucket,path,bytes:3145728,sha256:digest});
+  expect((await db.query('select name from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([{name:path}]);
+  await who(hq);expect(await descriptor()).toMatchObject({role:'hq',path});expect((await db.query('select name from storage.objects where bucket_id=$1',[bucket])).rows).toHaveLength(1);
+  await who(fieldB);await expect(descriptor()).rejects.toMatchObject({code:'42501'});expect((await db.query('select * from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([]);
+  await who(exec);await expect(descriptor()).rejects.toMatchObject({code:'42501'});expect((await db.query('select * from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([]);
+  await db.exec('reset role');
+  expect((await db.query('select storage_path,original from psi_enterprise_private.equipment_check_events where request_id=$1',[request])).rows).toEqual([{storage_path:path,original:null}]);
  });
 
 });
