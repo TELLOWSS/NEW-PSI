@@ -38,7 +38,7 @@ export function ParticipationRiskActions({siteId,releaseId,role,request,onAccess
   const r=await latest.current.request({resource:'risk-evidence',query:{site:siteId,releaseId,responseId:selected.response_id,revision:String(d.revision),phase:d.phase},signal:ctrl.current?.signal});if(!alive.current)return;const x=r.result;
   if(x?.role!==role||x.revision!==d.revision||x.phase!==d.phase||x.media!==d.media||x.sha256!==d.sha256||x.bytes!==d.bytes||!['image/png','image/jpeg'].includes(x.media)||typeof x.base64!=='string'||x.base64.length>1398104)throw Error('원본 응답 불일치');
   const bytes=Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0));if(bytes.length!==d.bytes||await byteHash(bytes)!==d.sha256)throw Error('원본 해시 불일치');
-  if(alive.current){setViewed(v=>({...v,[descriptorKey(d)]:false}));setOpened(v=>({...v,[descriptorKey(d)]:{media:x.media,base64:x.base64,sha256:x.sha256,bytes:x.bytes}}));}
+  if(alive.current){setViewed(v=>({...Object.fromEntries(Object.entries(v).filter(([k])=>k.startsWith(d.revision+':'))),[descriptorKey(d)]:false}));setOpened(v=>({...Object.fromEntries(Object.entries(v).filter(([k])=>k.startsWith(d.revision+':'))),[descriptorKey(d)]:{media:x.media,base64:x.base64,sha256:x.sha256,bytes:x.bytes}}));}
  });};
  const currentPair=selected?descriptors.filter(d=>d.revision===selected.revision):[];
  const pairViewed=currentPair.length===2&&currentPair.every(d=>viewed[descriptorKey(d)]);
