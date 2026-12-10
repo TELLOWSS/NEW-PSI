@@ -77,7 +77,9 @@ try{
  await button('Lưu và gửi').click();await page.getByRole('alert').waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(attempts,1);
  withdrawn=true;await page.reload();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(await page.getByRole('radio').count(),0);
  const retry=async()=>{await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-quiz-recovery');await button('보관된 동일 요청 전송 / Retry saved request').click();};
- await retry();await page.getByRole('alert').waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(attempts,2);
+ await context.setOffline(true);await retry();await page.getByRole('alert').filter({hasText:'기기 암호화 보관·서버 미접수'}).waitFor();assert.equal(attempts,1);await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();
+ await context.setOffline(false);
+ await retry();await page.getByRole('alert').filter({hasText:'Receipt unconfirmed'}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();assert.equal(attempts,2);
  await retry();await page.getByText('Máy chủ đã nhận',{exact:true}).waitFor();await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();assert.equal(attempts,3);
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
