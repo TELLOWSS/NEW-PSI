@@ -61,6 +61,21 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='quiz-comprehension'){
+   if(process.env.PSI_ENTERPRISE_QUIZ_COMPREHENSION_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUIZ_METRIC_NOT_READY',message:'교육이해도 지표는 운영 승인 전입니다.'});
+   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','releaseId','site']))return invalid();
+   const release=id(q.releaseId),site=id(q.site);
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_quiz_comprehension_summary',{p_tenant:c.tenantId,p_site:site,p_release:release});
+   if(error)rpcError(error);
+   if(data?.releaseId!==release||data.siteId!==site||data.definitionVersion!=='comprehension-v1-pilot'||!stamp(data.asOf)||!stamp(data.closedAt)||!['open','revoked','source_changed','no_valid_version','evidence_invalid','suppressed','available'].includes(data.state))return unavailable();
+   const base={releaseId:release,siteId:site,definitionVersion:data.definitionVersion,asOf:data.asOf,closedAt:data.closedAt,state:data.state};
+   if(data.state!=='available')return res.status(200).json({ok:true,result:base});
+   const {targetCount,responseCount,missingCount,correctCount,questionCount,comprehensionPercent,coveragePercent}=data;
+   if(Date.parse(data.closedAt)>Date.parse(data.asOf)||!isId(data.quizId)||!isHash(data.sourceHash)||!int(targetCount,10,100000)||!int(responseCount,10,targetCount)||missingCount!==targetCount-responseCount||(missingCount!==0&&missingCount<5)||!int(questionCount,responseCount,responseCount*20)||questionCount%responseCount!==0||!int(correctCount,5,questionCount-5)||comprehensionPercent!==Math.round(1000*correctCount/questionCount)/10||coveragePercent!==Math.round(1000*responseCount/targetCount)/10)return unavailable();
+   return res.status(200).json({ok:true,result:{...base,quizId:data.quizId,sourceHash:data.sourceHash,targetCount,responseCount,missingCount,correctCount,questionCount,comprehensionPercent,coveragePercent}});
+  }
   if(resource==='quiz-receipt-check'){
    if(process.env.PSI_ENTERPRISE_QUIZ_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUIZ_RECEIPT_NOT_READY',message:'본사 접수 확인 기능은 운영 승인 전입니다.'});
    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
