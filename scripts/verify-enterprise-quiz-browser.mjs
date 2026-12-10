@@ -260,9 +260,21 @@ try{
  const locOpen=async role=>{await scenarioOpen(role);await page.getByRole('button',{name:new RegExp(scenarioRow.id)}).click();await button('다국어 평가자료 관리 열기').click();};
  await locOpen('scenario-author');await button('다국어 평가자료 목록 조회').click();
  await page.getByLabel('시나리오 승인 교육 번역',{exact:true}).selectOption(translationId);
+ await page.getByLabel('번역 작업·공종',{exact:true}).fill('Cong viec mau');
+ const draftOpen=async()=>await page.getByText('미제출 번역 초안 암호화 보관',{exact:true}).click();
+ const draftPass=async(pass='synthetic-translation-draft-pass')=>await page.getByLabel('번역 초안 복구 암호',{exact:true}).fill(pass);
+ await draftOpen();await draftPass();await page.getByLabel('번역 초안 복구 암호 확인',{exact:true}).fill('synthetic-translation-draft-pass');
+ await button('미제출 번역 초안 저장').click();await page.getByText('번역 초안 기기 암호화 저장 완료 · 서버 미제출',{exact:true}).waitFor();assert.equal(scenarioLocAttempts,0);
+ await locOpen('scenario-reviewer');await draftOpen();await page.getByText('보관된 번역 초안 없음',{exact:true}).waitFor();
+ await locOpen('scenario-author');await draftOpen();await page.getByText('보관된 번역 초안 1건 · 서버 미제출',{exact:true}).waitFor();
+ await draftPass('wrong-synthetic-draft-pass');await button('번역 초안 복원').click();await page.getByRole('alert').filter({hasText:'복구 암호가 다르거나 암호화 기록이 손상되었습니다'}).waitFor();
+ await draftPass();await button('번역 초안 복원').click();await page.getByText('번역 초안 복원 완료 · 아직 서버 미제출',{exact:true}).waitFor();
+ assert.equal(await page.getByLabel('번역 작업·공종',{exact:true}).inputValue(),'Cong viec mau');assert.equal(scenarioLocAttempts,0);
+ await draftPass();await button('보관 번역 초안 삭제').click();await page.getByText('보관 번역 초안 삭제 완료',{exact:true}).waitFor();
  for(const [label,value] of [['번역 작업·공종','Cong viec mau'],['번역 작업구간','Khu vuc mau'],['번역 평가 상황','Tinh huong mau'],['번역 문항 1','Nguy co la gi?'],['번역 문항 1 선택지 1','Nga cao'],['번역 문항 1 선택지 2','Khong nguy co']])await page.getByLabel(label,{exact:true}).fill(value);
+ await draftPass();await page.getByLabel('번역 초안 복구 암호 확인',{exact:true}).fill('synthetic-translation-draft-pass');await button('미제출 번역 초안 저장').click();await page.getByText('번역 초안 기기 암호화 저장 완료 · 서버 미제출',{exact:true}).waitFor();
  await qualPass();for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'scenario localization overflow '+width);}
- await button('다국어 독립 검수 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLocAttempts,1);
+ await button('다국어 독립 검수 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLocAttempts,1);await page.getByText('보관된 번역 초안 없음',{exact:true}).waitFor();
  await locOpen('scenario-reviewer');await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();
  await locOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('보관된 동일 요청 전송 / Retry saved request').click();await page.getByText('다국어 평가자료 서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioLocAttempts,2);
  await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByLabel('다국어 검수 자격',{exact:true}).selectOption(languageQualification.id);await page.getByLabel('다국어 독립 검수 확인',{exact:true}).check();await qualPass();await button('다국어 승인').click();await page.getByText('다국어 평가자료 서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioLoc.state,'approve');
