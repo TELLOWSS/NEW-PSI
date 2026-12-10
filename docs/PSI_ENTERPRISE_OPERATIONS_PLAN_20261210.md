@@ -300,3 +300,9 @@
 - SQL 테스트: 실제 역할 배정, 다른 역할/계정 조회 빈 결과, 종료/회수 상태, 답안 점수 불일치·번역 회수 시 상세 지표 N/A, 검토 상태는 응답 증거 미참조를 검증. API 및 브라우저 QA: 추가 필드 제거, 역할/현장 위조, 정상/미확인/오프라인, 320~1440px. 신규 CI 미확인.
 - 교차 배포 소표본 차분 위험 때문에 경영진 수치 미공개로 결정. 실제 지정관리자 상세 수치의 중첩 배포 재식별 방지/최소 표본 승인, 중앙 pause/target block의 신규 endpoint 특화 시험 및 2기업/15현장 실증은 잔여. RLS 공식 문서 확인, changelog.md 접근 실패. 운영 SQL/Auth/secret/main/Production 변경 없음.
 - 다음 PHASE 05-7C3D: 신규 CI 검증·수정, 중앙 차단·중복 집단 정책 설계 및 검증, 6대 지표의 객관적 데이터 준비상태(N/A) 연계. 위험인지도·실천참여도·보호구수칙·보고·작업중지 지표는 근거 모델부터 준비하고 추정 점수 금지. PHASE 06 운영 승인 전 격리 실증.
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3D 6대 지표 준비상태 및 중복집단 제한
+- 직전 88bc3c2 CI: recovery 48632100605, equipment 48632100644, safety outbox 48632100678, company-wide 48632100620 PASS. release 48632100839 실패(TS2322 QuizReviewOverview JSX key type), mobile 48632100822 실패(97행 비동기 네트워크 횟수 검사 조기 실행). 1b7be91 key prop type, 3d0a619 실제 서버 응답 실패 대기 후 횟수 검사로 수정. 신규 검증 필요.
+- utils/psiMeasurementReadiness.ts + components/PsiMeasurementReadiness.tsx: 6대 지표 증거 요구·분모·금지 해석, 모두 N/A, 총점/순위 없음. QuizReviewOverview 내 본사/경영진 접이식 표시; 교육이해도만 서버 검토 대상 상태 반영, 오프라인/접기/스코프 전환 시 미확인으로 돌아감. 교육이해도 승인 관리자 상세 산정과 구분. tests/psiMeasurementReadiness.test.ts 및 browser 검증 추가.
+- supabase/proposals/psi_enterprise_education_quiz_pilot.sql: 동일 기업의 다른 bound release에 worker_id/user_id 중첩 시 generic suppressed, 다른 현장·만료·회수 배포 포함. 응답 및 집계 원본 불변, 중복자/배포 미노출, 별도 저장 테이블 없음. 중복 집단에서 이전 공개 결과를 회수할 수 없고 익명성을 보증하지 않음; 반복 교육의 수치가 차단될 수 있으므로 파일럿 승인 필요. PGlite synthetic savepoint test 및 실제 creator dual-approval site restriction/global pause test 추가(rollback only). 운영 SQL 미적용. Supabase RLS 공식 문서 조회, changelog.md 접근 실패.
+- 다음 PHASE 05-7C3E: 최신 전체 CI 확인 및 실패 수정, 나머지 지표 중 위험인지도/작업중지 판단의 검수된 시나리오·관찰 기회 분모 설계와 근거 모델 구현. 교육이해도 반복 배포 공개 정책 및 중앙 통제 검증, 실제 수치/총점 미공개. PHASE 06 2기업/15현장 격리 실증 준비. main/Production/운영 DB/Auth/secret 변경 없음.
