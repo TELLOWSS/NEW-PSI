@@ -514,7 +514,7 @@ create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_sit
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text;
 begin
- if actor is null or p_tenant is null or p_site is null or p_release is null or p_op is null or p_op not in ('list','submit','read','approve','reject','revoke') or (p_op<>'list' and (p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity'))) then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_op is null or p_op not in ('list','submit','read','approve','reject','revoke','receipt-submit','receipt-approve','receipt-reject','receipt-revoke') or (p_op<>'list' and (p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity'))) then raise exception 'Invalid or forbidden' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
  perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
  join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
@@ -540,6 +540,25 @@ begin
   if not found then raise exception 'Source conflict' using errcode='40001';end if;
  end if;
  select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release and id=p_id;
+ -- Read-only reconciliation of the caller's own exact historical operation.
+ -- No bypass of account, site, source or central access controls. Never reopens a release.
+ if p_op in ('receipt-submit','receipt-approve','receipt-reject','receipt-revoke') then
+  if p_op='receipt-submit' then
+   if p_reason is not null or p_review_ref is not null or not psi_enterprise_private.validate_safety_scenario(p_dimension,p_rubric) then raise exception 'Invalid receipt input' using errcode='22023';end if;
+  else
+   if p_rubric is not null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 1000 or p_review_ref is null or char_length(btrim(p_review_ref)) not between 5 and 300 then raise exception 'Invalid receipt input' using errcode='22023';end if;
+  end if;
+  if c.id is null or c.site_id<>p_site or c.dimension<>p_dimension or c.source_hash<>h or c.rubric_hash is distinct from encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') or not psi_enterprise_private.validate_safety_scenario(c.dimension,c.rubric) then
+   return jsonb_build_object('id',p_id,'action',substr(p_op,9),'state','not_confirmed');
+  end if;
+  if p_op='receipt-submit' then
+   if c.author_id<>actor or c.rubric is distinct from p_rubric then return jsonb_build_object('id',p_id,'action','submit','state','not_confirmed');end if;
+   return jsonb_build_object('id',p_id,'action','submit','state','received','rubricHash',c.rubric_hash,'receivedAt',c.created_at);
+  end if;
+  select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id and action=substr(p_op,9) and actor_id=actor and reason=btrim(p_reason) and review_ref=btrim(p_review_ref);
+  if not found then return jsonb_build_object('id',p_id,'action',substr(p_op,9),'state','not_confirmed');end if;
+  return jsonb_build_object('id',p_id,'action',e.action,'state','received','rubricHash',c.rubric_hash,'receivedAt',e.occurred_at);
+ end if;
  if p_op='submit' then
   if p_reason is not null or p_review_ref is not null or not psi_enterprise_private.validate_safety_scenario(p_dimension,p_rubric) then raise exception 'Invalid rubric' using errcode='22023';end if;
   rh:=encode(pg_catalog.sha256(convert_to(p_rubric::text,'UTF8')),'hex');
