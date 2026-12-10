@@ -62,6 +62,19 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-receipt-check'){
+   if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_RECEIPT_NOT_READY',message:'시나리오 접수 감사 확인은 운영 승인 전입니다.'});
+   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','site','releaseId']))return invalid();
+   const b=body(req);
+   if(!keys(b,['auditId','scenarioId','dimension','action','rubricHash','purpose'])||!scenarioDimension(b.dimension)||!['submit','approve','reject','revoke'].includes(b.action)||!['ack_lost','access_revoked','release_expired','version_withdrawn'].includes(b.purpose))return invalid();
+   const site=id(q.site),release=id(q.releaseId),auditId=id(b.auditId),scenarioId=id(b.scenarioId),rubricHash=hash(b.rubricHash);
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_receipt_check',{p_tenant:c.tenantId,p_site:site,p_release:release,p_audit:auditId,p_scenario:scenarioId,p_dimension:b.dimension,p_action:b.action,p_hash:rubricHash,p_purpose:b.purpose});
+   if(error)rpcError(error);
+   if(data?.auditId!==auditId||data.scenarioId!==scenarioId||data.action!==b.action||data.verification!=='metadata_only'||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?!stamp(data.receivedAt):data.receivedAt!==null))return unavailable();
+   return res.status(200).json({ok:true,result:{auditId,scenarioId,action:b.action,verification:'metadata_only',state:data.state,receivedAt:data.receivedAt,checkedAt:data.checkedAt}});
+  }
   if(resource==='safety-scenarios'){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_NOT_READY',message:'안전 시나리오는 운영 승인 전입니다.'});
    const read=req.method==='GET',list=read&&q.id===undefined;
