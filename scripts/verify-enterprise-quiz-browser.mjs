@@ -15,7 +15,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -54,6 +54,10 @@ try{
    assert.ok(o.role.startsWith('scenario-'));
    if(!post&&!q.id)return ok({siteId:site,releaseId,definitionVersion,sourceHash,sourceTextKo:source,expiresAt,revoked:false,assessmentEnabled:false,rows:scenarioRow?[{id:scenarioRow.id,dimension:scenarioRow.dimension,rubric_hash:rubricHash,created_at:stamp,own_submission:ownScenario,state:scenarioRow.state,opportunity_count:1}]:[]});
    if(!post)return ok({...scenarioRow,definitionVersion,sourceHash,rubricHash,ownSubmission:ownScenario,opportunityCount:1,assessmentEnabled:false});
+   if(b.action==='receipt-submit'){
+    scenarioReceiptChecks++;assert.ok(ownScenario);assert.deepEqual({...b,action:'submit'},scenarioBody);
+    return ok(scenarioReceiptChecks===1?{id:b.id,action:'submit',state:'not_confirmed'}:{id:b.id,action:'submit',state:'received',rubricHash,receivedAt:stamp});
+   }
    if(b.action==='submit'){
     assert.ok(ownScenario);scenarioAttempts++;
     if(!scenarioBody){scenarioBody=structuredClone(b);scenarioRow={id:b.id,dimension:b.dimension,rubric:b.rubric,state:'pending',reviewReason:null,reviewReference:null};return fail(503,'SYNTH_SCENARIO_ACK_LOST');}
@@ -161,12 +165,21 @@ try{
  overviewState='review_candidate';await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await context.setOffline(true);await page.getByTestId('quiz-review-overview').waitFor({state:'detached'});await readiness.getByText('서버 검토 상태 미확인',{exact:true}).waitFor();await context.setOffline(false);
  const scenarioOpen=async role=>{await page.goto(base+'?role='+role);await page.getByText('위험인지도 · 작업중지 평가 기준 관리',{exact:true}).click();await page.getByLabel('시나리오 현장',{exact:true}).selectOption(site);await page.getByLabel('시나리오 배포 UUID',{exact:true}).fill(releaseId);await button('평가 기준 목록 조회').click();await page.getByText('교육 원문 및 승인 기준',{exact:true}).waitFor();};
  await scenarioOpen('scenario-author');
+ await page.getByLabel('작업·공종',{exact:true}).fill('합성 형틀작업');
+ await page.getByText('미제출 시나리오 초안 암호화 보관',{exact:true}).click();
+ await page.getByLabel('시나리오 초안 복구 암호',{exact:true}).fill('synthetic-scenario-draft-pass');
+ await page.getByLabel('시나리오 초안 복구 암호 확인',{exact:true}).fill('synthetic-scenario-draft-pass');
+ await button('미제출 시나리오 초안 저장').click();await page.getByText('시나리오 초안 암호화 저장 완료 · 서버 미제출',{exact:true}).waitFor();assert.equal(scenarioAttempts,0);
+ await scenarioOpen('scenario-reviewer');await page.getByText('미제출 시나리오 초안 암호화 보관',{exact:true}).click();await page.getByText('보관된 시나리오 초안 없음',{exact:true}).waitFor();
+ await scenarioOpen('scenario-author');await page.getByText('미제출 시나리오 초안 암호화 보관',{exact:true}).click();await page.getByText('보관된 시나리오 초안 1건 · 서버 미제출',{exact:true}).waitFor();
+ await page.getByLabel('시나리오 초안 복구 암호',{exact:true}).fill('synthetic-wrong-draft-pass');await button('시나리오 초안 복원').click();await page.getByRole('alert').filter({hasText:'복구 암호가 다르거나'}).waitFor();
+ await page.getByLabel('시나리오 초안 복구 암호',{exact:true}).fill('synthetic-scenario-draft-pass');await button('시나리오 초안 복원').click();await page.getByText('시나리오 초안 복원 완료 · 서버 미제출',{exact:true}).waitFor();assert.equal(await page.getByLabel('작업·공종',{exact:true}).inputValue(),'합성 형틀작업');assert.equal(scenarioAttempts,0);
  for(const [label,value] of [['작업·공종','합성 형틀작업'],['작업구간','합성 지상층'],['기준문서 참조','SYNTH-RISK-REV1'],['평가 상황','합성 위험 상황'],['기회 코드 1','FALL_01'],['판단 기준 1','합성 중요 위험 확인'],['시나리오 질문 1','중요 위험요인은 무엇인가?'],['시나리오 1 선택지 1','추락 위험'],['시나리오 1 선택지 2','위험 없음']])await page.getByLabel(label,{exact:true}).fill(value);
  await page.getByLabel('새 복구 암호 / New recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await page.getByLabel('복구 암호 확인 / Confirm passphrase',{exact:true}).fill('synthetic-scenario-passphrase');
  assert.ok(await button('시나리오 독립 검수 요청').isDisabled());await page.getByLabel('시나리오 정답 1',{exact:true}).selectOption('0');
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'scenario overflow '+width);}
  await button('시나리오 독립 검수 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioAttempts,1);
- await scenarioOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await button('보관된 동일 요청 전송 / Retry saved request').click();await page.getByText('서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioAttempts,2);
+ await scenarioOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await button('과거 동일 요청 접수 사실 확인').click();await page.getByRole('alert').filter({hasText:'동일 접수 기록 미확인'}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await button('과거 동일 요청 접수 사실 확인').click();await page.getByText('과거 서버 접수 확인 완료 · 현재 승인 상태는 목록에서 재확인하세요.',{exact:true}).waitFor();assert.equal(scenarioAttempts,1);assert.equal(scenarioReceiptChecks,2);
  await scenarioOpen('scenario-reviewer');await page.getByRole('button',{name:new RegExp(scenarioRow.id)}).click();await page.getByText('기존 검수 근거:',{exact:false}).count();
  await page.getByLabel('검수 근거·자격 확인 문서 참조',{exact:true}).fill('SYNTH-EXPERT-REF');await page.getByLabel('검수 사유',{exact:true}).fill('Independent synthetic review');await page.getByRole('checkbox').check();
  await page.getByLabel('새 복구 암호 / New recovery passphrase',{exact:true}).fill('synthetic-review-passphrase');await page.getByLabel('복구 암호 확인 / Confirm passphrase',{exact:true}).fill('synthetic-review-passphrase');
