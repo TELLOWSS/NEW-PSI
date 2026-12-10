@@ -440,31 +440,31 @@ describe('scoped original photo receipts',()=>{
   expect(await scenario('read',replacementId)).toMatchObject({reviewStatus:'current',canReview:false});
   // Localization references exact canonical and approved education translation versions.
   const scLoc=uuid(920),scLoc2=uuid(921),scHash=(await scenario('read',replacementId)).rubricHash;
-  const localized={task:'Cong viec mau',zone:'Khu vuc mau',scenario:'Tinh huong danh gia mau',opportunities:[{code:'FALL_01',prompt:'Nguy co quan trong la gi?',choices:[{index:0,text:'Nguy co nga cao'},{index:1,text:'Khong co nguy co'}]}]};
+  const scenarioLocalized={task:'Cong viec mau',zone:'Khu vuc mau',scenario:'Tinh huong danh gia mau',opportunities:[{code:'FALL_01',prompt:'Nguy co quan trong la gi?',choices:[{index:0,text:'Nguy co nga cao'},{index:1,text:'Khong co nguy co'}]}]};
   const sl=async(op:string,id:string|null=null,language:string|null=null,translation:string|null=null,body:any=null,reason:string|null=null,ref:string|null=null,s=site,h=scHash,sc=replacementId)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) j',[tenant,s,release,sc,'hazard-awareness',source,h,op,id,language,translation,body===null?null:JSON.stringify(body),reason,ref])).rows[0].j;
   for(const denied of [field,hq,exec,user]){await who(denied);await expect(sl('list')).rejects.toMatchObject({code:'42501'});}
   await who(owner);
   await expect(sl('list',null,null,null,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});
   await expect(sl('list',null,null,null,null,null,null,site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
-  await expect(sl('submit',scLoc,'vi',candidate,localized)).rejects.toMatchObject({code:'40001'});
-  await expect(sl('submit',scLoc,'zh',candidate2,localized)).rejects.toMatchObject({code:'40001'});
-  for(const bad of [{...localized,correctIndex:0},{...localized,opportunities:[]},{...localized,opportunities:[{...localized.opportunities[0],code:'WRONG'}]},{...localized,opportunities:[{...localized.opportunities[0],correctIndex:0}]},{...localized,opportunities:[{...localized.opportunities[0],choices:[{index:1,text:'Nguy co nga cao'},{index:0,text:'Khong co nguy co'}]}]},{...localized,opportunities:[{...localized.opportunities[0],choices:[{index:0,text:'Same'},{index:1,text:'Same'}]}]}])await expect(sl('submit',scLoc,'vi',candidate2,bad)).rejects.toMatchObject({code:'22023'});
-  const la=await sl('submit',scLoc,'vi',candidate2,localized);expect(la).toMatchObject({id:scLoc,state:'submitted',localizedHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
-  expect(await sl('submit',scLoc,'vi',candidate2,localized)).toEqual(la);
-  await expect(sl('submit',scLoc,'vi',candidate2,{...localized,zone:'Changed zone'})).rejects.toMatchObject({code:'23505'});
-  const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].localized).toBeUndefined();
+  await expect(sl('submit',scLoc,'vi',candidate,scenarioLocalized)).rejects.toMatchObject({code:'40001'});
+  await expect(sl('submit',scLoc,'zh',candidate2,scenarioLocalized)).rejects.toMatchObject({code:'40001'});
+  for(const bad of [{...scenarioLocalized,correctIndex:0},{...scenarioLocalized,opportunities:[]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],code:'WRONG'}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],correctIndex:0}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],choices:[{index:1,text:'Nguy co nga cao'},{index:0,text:'Khong co nguy co'}]}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],choices:[{index:0,text:'Same'},{index:1,text:'Same'}]}]}])await expect(sl('submit',scLoc,'vi',candidate2,bad)).rejects.toMatchObject({code:'22023'});
+  const la=await sl('submit',scLoc,'vi',candidate2,scenarioLocalized);expect(la).toMatchObject({id:scLoc,state:'submitted',localizedHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
+  expect(await sl('submit',scLoc,'vi',candidate2,scenarioLocalized)).toEqual(la);
+  await expect(sl('submit',scLoc,'vi',candidate2,{...scenarioLocalized,zone:'Changed zone'})).rejects.toMatchObject({code:'23505'});
+  const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].scenarioLocalized).toBeUndefined();
   await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
-  await sl('submit',scLoc2,'vi',candidate2,localized);
+  await sl('submit',scLoc2,'vi',candidate2,scenarioLocalized);
   await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified')).rejects.toMatchObject({code:'22023'});
   const locReview=await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF');expect(locReview).toMatchObject({id:scLoc,state:'approve',localizedHash:la.localizedHash});
   expect(await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toEqual(locReview);
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
-  const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
+  const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
   await db.exec('reset role;begin');
   try{
    await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
    expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,assessmentEnabled:false});
-   await db.exec('savepoint loc_hold');await expect(sl('submit',uuid(922),'vi',candidate2,localized)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint loc_hold;release savepoint loc_hold');
+   await db.exec('savepoint loc_hold');await expect(sl('submit',uuid(922),'vi',candidate2,scenarioLocalized)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint loc_hold;release savepoint loc_hold');
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
   try{
