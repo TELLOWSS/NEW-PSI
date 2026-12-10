@@ -7,7 +7,7 @@ type Scope={kind:'system'|'tenant';tenant_id:string|null};
 type Row={id:string;actor_id:string;kind:string;tenant_id:string|null;action:string;incident:string;reason:string;state:string;expires_at:string|null};
 type Snapshot={role:'creator'|'approver';scopes:Scope[];requests:Row[]};
 export default function CreatorControlAccess(){
- const client=useRef<SupabaseClient|null>(null),generation=useRef(0),locked=useRef(false);
+ const client=useRef<SupabaseClient|null>(null),generation=useRef(0),locked=useRef(false),mfaUntil=useRef(0);
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[user,setUser]=useState(''),[factor,setFactor]=useState(''),[factors,setFactors]=useState<{id:string;friendly_name?:string}[]>([]),[code,setCode]=useState(''),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[scopeKey,setScopeKey]=useState(''),[action,setAction]=useState(''),[incident,setIncident]=useState(''),[reason,setReason]=useState(''),[requestId,setRequestId]=useState(''),[diagnostic,setDiagnostic]=useState<{activeSites:number;equipmentChecks:number;pendingReview:number}|null>(null);
  useEffect(()=>{
   const url=import.meta.env.VITE_SUPABASE_URL||import.meta.env.NEXT_PUBLIC_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -19,9 +19,10 @@ export default function CreatorControlAccess(){
   if(locked.current)return;locked.current=true;const ticket=generation.current;setBusy(true);setError('');setNotice('');setDiagnostic(null);
   try{await fn(ticket);}catch(e){if(generation.current===ticket){setSnapshot(null);setError(e instanceof Error?e.message:'서버 통제권한 확인 실패');}}finally{locked.current=false;if(generation.current===ticket)setBusy(false);}
  };
+ useEffect(()=>{const timer=window.setInterval(()=>{if(mfaUntil.current&&Date.now()>=mfaUntil.current){mfaUntil.current=0;setSnapshot(null);setDiagnostic(null);setNotice('MFA 유효시간이 경과했습니다. 인증 앱 재인증이 필요합니다.');}},1000);return()=>window.clearInterval(timer);},[]);
  const token=async()=>{const c=client.current;if(!c)return null;const {data}=await c.auth.getSession();return data.session?.user.id===user?data.session.access_token:null;};
  const call=(body?:unknown)=>requestTenantWorkspace(token,()=>generation.current,undefined,{resource:'creator-control',method:body?'POST':'GET',body});
- const load=async()=>{const r=await call();setSnapshot(r.result);};
+ const load=async()=>{const r=await call();if(Date.now()>=mfaUntil.current)throw new Error('MFA 유효시간이 경과했습니다. 재인증하세요.');setSnapshot(r.result);};
  const login=(e:React.FormEvent)=>{e.preventDefault();void run(async(ticket)=>{
   const c=client.current;if(!c)return;
   const result=await c.auth.signInWithPassword({email:email.trim(),password});setPassword('');
@@ -35,15 +36,15 @@ export default function CreatorControlAccess(){
   const c=client.current;if(!c)return;setSnapshot(null);
   const result=await c.auth.mfa.challengeAndVerify({factorId:factor,code});setCode('');
   if(result.error)throw new Error('인증 앱 코드를 다시 확인하세요.');
-  if(generation.current===ticket)await load();
+  if(generation.current===ticket){mfaUntil.current=Date.now()+295000;await load();}
  });};
- const logout=async()=>{generation.current++;setUser('');setPassword('');setCode('');setSnapshot(null);setDiagnostic(null);setReason('');setIncident('');setRequestId('');setScopeKey('');setAction('');setFactors([]);setFactor('');setBusy(false);setError('');setNotice('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);};
+ const logout=async()=>{generation.current++;mfaUntil.current=0;setUser('');setPassword('');setCode('');setSnapshot(null);setDiagnostic(null);setReason('');setIncident('');setRequestId('');setScopeKey('');setAction('');setFactors([]);setFactor('');setBusy(false);setError('');setNotice('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);};
  const selected=snapshot?.scopes.find(s=>(s.kind+':'+(s.tenant_id||''))===scopeKey);
  const submit=(e:React.FormEvent)=>{e.preventDefault();if(!selected)return;const id=requestId||crypto.randomUUID();setRequestId(id);void run(async()=>{
   await call({operation:'request',id,kind:selected.kind,...(selected.kind==='tenant'?{tenantId:selected.tenant_id}:{}),action,incident,reason});
   setRequestId('');setIncident('');setReason('');setNotice('요청 기록 완료 · 독립 승인 대기 · 실제 운영 변경 없음');await load();
  });};
- const operate=(op:'approve'|'revoke'|'diagnose',row:Row)=>{if(!window.confirm(op==='approve'?'이 사건·범위·행위에 대한 최대 60분 권한을 승인합니까? 실제 운영 변경은 실행되지 않습니다.':op==='revoke'?'비상권한 요청을 회수합니까?':'승인된 기업의 읽기 전용 상태 진단을 실행합니까?'))return;void run(async()=>{const r=await call({operation:op,id:row.id});setNotice(op==='approve'?'독립 승인 기록 완료 · 운영 변경 미실행':op==='revoke'?'회수 기록 완료':'서버 진단 완료 · 감사기록 저장');await load();if(op==='diagnose')setDiagnostic(r.result.diagnostic);});};
+ const operate=(op:'approve'|'revoke'|'diagnose',row:Row)=>{if(!window.confirm(op==='approve'?'이 사건·범위·행위에 대한 최대 60분 권한을 승인합니까? 실제 운영 변경은 실행되지 않습니다.':op==='revoke'?'비상권한 요청을 회수합니까?':'승인된 기업의 읽기 전용 상태 진단을 실행합니까?'))return;void run(async()=>{const r=await call({operation:op,id:row.id});setNotice(op==='approve'?'독립 승인 기록 완료 · 운영 변경 미실행':op==='revoke'?'회수 기록 완료':'서버 진단 완료 · 감사기록 저장');await load();if(op==='diagnose'&&Date.now()<mfaUntil.current)setDiagnostic(r.result.diagnostic);});};
  const state:Record<string,string>={pending:'독립 승인 대기',approved:'승인됨 · 운영 변경 미실행',expired:'만료',request_expired:'요청 만료',revoked:'회수'};
  return <main className="min-h-screen bg-slate-100 px-4 py-8 text-slate-900"><section className="mx-auto max-w-3xl space-y-4 rounded-2xl bg-white p-5 shadow">
  <p className="text-xs font-bold text-indigo-700">PSI SOVEREIGN CONTROL · 제한 시험판</p><h1 className="text-2xl font-bold">제작자 비상통제센터</h1><p className="text-sm">일반 업무 계정과 별도 운영 권한. 독립 승인 및 최근 5분 이내 인증 앱 재인증 필수. 현재는 권한 요청·승인·회수와 읽기 전용 진단만 지원하며 유지보수·계정 정지·복구·롤백은 실제 실행하지 않습니다.</p>
