@@ -187,9 +187,10 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
 
     const telemetry = await syncNexusOfflineQueueWithServer({ serverSnapshot });
     expect(telemetry.online).toBe(true);
-    expect(telemetry.syncedCount).toBe(1);
+    expect(telemetry.syncedCount).toBe(0);
     expect(telemetry.conflictCount).toBe(2);
-    expect(telemetry.pendingCount).toBe(2);
+    expect(telemetry.pendingCount).toBe(3);
+    expect(readNexusOfflineQueue().find(e => e.recordId === 'VISIT-CLEAN-01')?.status).toBe('pending');
 
     const caseConflict = telemetry.conflicts.find(c => c.queueId === queuedCase.entry.queueId)!;
     const eqConflict = telemetry.conflicts.find(c => c.queueId === queuedEquip.entry.queueId)!;
@@ -197,12 +198,12 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
     const merged = resolveOfflineSyncConflict(caseConflict.queueId, 'merge_both', caseConflict, '2026-11-25T08:20:00Z');
     expect(merged.resolvedEntry?.status).toBe('synced');
     expect(merged.resolvedEntry?.summary).toContain('[충돌 해결: 양측 병합]');
-    expect(merged.remainingPendingCount).toBe(1);
+    expect(merged.remainingPendingCount).toBe(2);
 
     const hqChosen = resolveOfflineSyncConflict(eqConflict.queueId, 'accept_hq', eqConflict, '2026-11-25T08:21:00Z');
     expect(hqChosen.resolvedEntry?.status).toBe('synced');
     expect(hqChosen.resolvedEntry?.summary).toContain('[충돌 해결: 본사 지시 수용]');
-    expect(hqChosen.remainingPendingCount).toBe(0);
-    expect(getPendingOfflineQueueCount()).toBe(0);
+    expect(hqChosen.remainingPendingCount).toBe(1);
+    expect(getPendingOfflineQueueCount()).toBe(1);
   });
 });
