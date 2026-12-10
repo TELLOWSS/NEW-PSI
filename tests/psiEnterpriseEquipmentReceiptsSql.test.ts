@@ -338,6 +338,36 @@ describe('scoped original photo receipts',()=>{
   // Comprehension is independent of attendance and self-reported participation.
   await db.exec('reset role');
   await db.exec(await readFile('supabase/proposals/psi_enterprise_education_quiz_pilot.sql','utf8'));
+
+  // Scenario rubrics are independent from quiz comprehension and actual worker conduct.
+  const hazardId=uuid(890),stopId=uuid(891),replacementId=uuid(892);
+  const hazard={task:'합성 형틀작업',zone:'합성 지상층',sourceRef:'SYNTH-RISK-REV-1',scenario:'합성 평가 장면에서 중요 위험요인을 식별한다.',opportunities:[{code:'FALL_01',criterion:'합성 위험요인 기준 확인',prompt:'이 장면의 중요 위험요인은 무엇인가?',choices:['개구부 추락 위험','해당 위험 없음'],correctIndex:0,expectedAction:'identify_critical_hazard'}]};
+  const stop={...hazard,opportunities:[{code:'STOP_01',criterion:'합성 작업중지 판단 기준 확인',prompt:'급박한 위험이 확인된 상황에서 적절한 판단은?',choices:['작업중지 및 보고','작업 계속'],correctIndex:0,expectedAction:'stop_and_report'}]};
+  const scenario=async(op:string,id=hazardId,dimension='hazard-awareness',rubric:any=null,reason:string|null=null,reviewRef:string|null=null,s=site,h=source,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[t,s,release,op,id,dimension,h,rubric===null?null:JSON.stringify(rubric),reason,reviewRef])).rows[0].j;
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(scenario('submit',hazardId,'hazard-awareness',hazard)).rejects.toMatchObject({code:'42501'});}
+  await who(owner);
+  await expect(scenario('submit',hazardId,'hazard-awareness',hazard,null,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('submit',hazardId,'hazard-awareness',hazard,null,null,site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  for(const bad of [null,{...hazard,score:100},{...hazard,opportunities:[]},{...hazard,opportunities:[hazard.opportunities[0],hazard.opportunities[0]]},{...hazard,opportunities:[{...hazard.opportunities[0],correctIndex:2}]},{...hazard,opportunities:[{...hazard.opportunities[0],expectedAction:'stop_and_report'}]}])await expect(scenario('submit',hazardId,'hazard-awareness',bad)).rejects.toMatchObject({code:'22023'});
+  const ha=await scenario('submit',hazardId,'hazard-awareness',hazard);expect(ha).toMatchObject({id:hazardId,state:'submitted',rubricHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
+  expect(await scenario('submit',hazardId,'hazard-awareness',hazard)).toEqual(ha);
+  await expect(scenario('submit',hazardId,'hazard-awareness',{...hazard,zone:'변경된 구간'})).rejects.toMatchObject({code:'23505'});
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('submit',stopId,'stop-work-sensitivity',hazard)).rejects.toMatchObject({code:'22023'});
+  await scenario('submit',stopId,'stop-work-sensitivity',stop);
+  await scenario('submit',replacementId,'hazard-awareness',{...hazard,zone:'대체 합성 구간'});
+  await who(reviewer);
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review',null)).rejects.toMatchObject({code:'22023'});
+  expect(await scenario('read')).toMatchObject({state:'pending',ownSubmission:false,opportunityCount:1,assessmentEnabled:false,rubric:hazard});
+  const approved=await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');expect(approved).toMatchObject({state:'approve',rubricHash:ha.rubricHash});
+  expect(await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual(approved);
+  await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'40001'});
+  expect(await scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
+  await scenario('revoke',hazardId,'hazard-awareness',null,'Withdraw synthetic prior version','SYNTH-REVOKE-REF');
+  expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
+  expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
+  await who(user);await expect(scenario('read')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_sets')).rejects.toMatchObject({code:'42501'});
   const quiz=uuid(740),quiz2=uuid(741),quizReq=uuid(742);
   const qs=[{prompt:'합성 위험 상황에서 무엇을 먼저 해야 하는가?',choices:['작업중지 및 보고','그대로 작업'],correctIndex:0,sourceReference:'합성 교육 시험 문항'}];
   const quizAdmin=async(op:string,id=quiz,questions:any=null,reason:string|null=null,s=site,h=source)=>(await db.query<any>('select public.psi_enterprise_quiz_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,op,id,h,questions===null?null:JSON.stringify(questions),reason])).rows[0].j;
@@ -541,7 +571,9 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(3);expect(inv.tables).toHaveLength(19);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(4);expect(inv.tables).toHaveLength(21);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_sets').count).toBe(3);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_events').count).toBe(4);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_receipt_audits').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_responses').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
