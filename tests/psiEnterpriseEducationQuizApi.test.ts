@@ -69,4 +69,20 @@ describe('enterprise comprehension API',()=>{
   const none=res();await handler(check,none);expect(none.json).toHaveBeenCalledWith({ok:true,result:{...found,state:'not_found',receivedAt:null}});
   const denied=res();await handler(check,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
+
+ it('suppresses nonpublishable cohort counts and checks aggregate arithmetic and scope',async()=>{
+  enable();const req={...admin,method:'GET',query:{resource:'quiz-comprehension',site,releaseId},body:undefined};
+  const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_QUIZ_COMPREHENSION_ENABLED','true');
+  const post=res();await handler({...req,method:'POST'},post);expect(post.status).toHaveBeenCalledWith(405);
+  const filter=res();await handler({...req,query:{...req.query,language:'vi'}},filter);expect(filter.status).toHaveBeenCalledWith(400);
+  expect(m.rpc).not.toHaveBeenCalled();
+  const base={releaseId,siteId:site,definitionVersion:'comprehension-v1-pilot',asOf:receivedAt,closedAt:'2026-12-09T12:00:00Z'};
+  const available={...base,state:'available',quizId,sourceHash,targetCount:15,responseCount:10,missingCount:5,correctCount:12,questionCount:20,comprehensionPercent:60,coveragePercent:66.7};
+  m.rpc.mockResolvedValueOnce({data:{...base,state:'suppressed',correctCount:2,workerId}}).mockResolvedValueOnce({data:{...available,answers:[0],workerId}}).mockResolvedValueOnce({data:{...available,comprehensionPercent:61}}).mockResolvedValueOnce({data:{...available,targetCount:11,missingCount:1,coveragePercent:90.9}}).mockResolvedValueOnce({data:{...available,siteId:id(9)}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const small=res();await handler(req,small);expect(small.json).toHaveBeenCalledWith({ok:true,result:{...base,state:'suppressed'}});
+  const good=res();await handler(req,good);expect(good.json).toHaveBeenCalledWith({ok:true,result:available});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_comprehension_summary',{p_tenant:tenant,p_site:site,p_release:releaseId});
+  for(const status of [503,503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
