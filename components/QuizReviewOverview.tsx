@@ -14,7 +14,7 @@ export function parseReviewOverview(d:any,audience:'hq'|'executive',allowed:Read
  });
  return {asOf:d.asOf,rows};
 }
-export default function QuizReviewOverview({audience,sites,request,onAccessLost}:{audience:'hq'|'executive';sites:readonly {tenant_id:string;site_id:string}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
+export default function QuizReviewOverview({audience,sites,request,onAccessLost}:{key?:string;audience:'hq'|'executive';sites:readonly {tenant_id:string;site_id:string}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const ticket=useRef(0),ctrl=useRef<AbortController|null>(null);
  const scope=JSON.stringify([audience,...sites.map(s=>s.tenant_id+':'+s.site_id).sort()]);
