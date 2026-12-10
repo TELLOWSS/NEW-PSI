@@ -349,6 +349,10 @@ describe('scoped original photo receipts',()=>{
   await expect(quizAdmin('submit',quiz,[{...qs[0],correctIndex:2}])).rejects.toMatchObject({code:'22023'});
   await expect(quizAdmin('submit',quiz,[{...qs[0],choices:['같음','같음']}])).rejects.toMatchObject({code:'22023'});
   expect(await quizAdmin('submit',quiz,qs)).toEqual({state:'submitted',id:quiz});
+  const quizList=async(s=site)=>(await db.query<any>('select public.psi_enterprise_quiz_admin($1,$2,$3,$4,$5,$6) j',[tenant,s,release,'list',null,null])).rows[0].j;
+  expect(await quizList()).toMatchObject({releaseId:release,sourceHash:source,sourceTextKo:'합성 교육',rows:[{id:quiz,state:'pending',own_submission:true,question_count:1}]});
+  await expect(quizList(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(user);await expect(quizList()).rejects.toMatchObject({code:'42501'});await who(owner);
   expect(await quizAdmin('submit',quiz,qs)).toEqual({state:'submitted',id:quiz});
   await expect(quizAdmin('submit',quiz,[{...qs[0],correctIndex:1}])).rejects.toMatchObject({code:'23505'});
   await expect(quizAdmin('approve',quiz,null,'Independent review notes')).rejects.toMatchObject({code:'42501'});
@@ -385,6 +389,10 @@ describe('scoped original photo receipts',()=>{
   await expect(locAdmin('submit',localization,'vi',candidate2,[{...locQuestions[0],correctIndex:1}])).rejects.toMatchObject({code:'22023'});
   await expect(locAdmin('submit',localization,'vi',candidate2,[{...locQuestions[0],choices:['a','b','c']}])).rejects.toMatchObject({code:'22023'});
   expect(await locAdmin('submit',localization,'vi',candidate2,locQuestions)).toEqual({state:'submitted',id:localization});
+  const locList=async(s=site)=>(await db.query<any>('select public.psi_enterprise_quiz_localization_admin($1,$2,$3,$4,$5,$6,$7) j',[tenant,s,release,quiz2,source,'list',null])).rows[0].j;
+  expect(await locList()).toMatchObject({quizId:quiz2,sourceHash:source,rows:[{id:localization,language:'vi',translation_id:candidate2,state:'pending',own_submission:true}]});
+  await expect(locList(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(user);await expect(locList()).rejects.toMatchObject({code:'42501'});await who(owner);
   await expect(locAdmin('approve',localization,null,null,null,'Independent review notes')).rejects.toMatchObject({code:'42501'});
   await who(user);expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
   await who(reviewer);expect(await locAdmin('read')).toMatchObject({state:'pending',questions:locQuestions,canonicalQuestions:qs,ownSubmission:false});
