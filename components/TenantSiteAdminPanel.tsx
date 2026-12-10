@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
+import SafetyScenarioAdminPanel from './SafetyScenarioAdminPanel';
 import QuizComprehensionPanel from './QuizComprehensionPanel';
 import QuizReceiptCheckPanel from './QuizReceiptCheckPanel';
 import EducationQuizAdminPanel from './EducationQuizAdminPanel';
@@ -19,11 +20,12 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
- const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null);
+ const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null);
  const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
  const registerAuditGuard=useCallback((guard:()=>boolean)=>{auditGuard.current=guard;return()=>{if(auditGuard.current===guard)auditGuard.current=null;};},[]);
- const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current());
- useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())),[registerExitGuard]);
+ const registerScenarioGuard=useCallback((guard:()=>boolean)=>{scenarioGuard.current=guard;return()=>{if(scenarioGuard.current===guard)scenarioGuard.current=null;};},[]);
+ const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current());
+ useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -81,6 +83,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
      <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerAuditGuard}/>
+     <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
