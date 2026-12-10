@@ -28,6 +28,24 @@ describe('Equipment Pre-Use Photo Report & Sovereign Executive Bento Metrics', (
     writeExecutiveTrainingCampaigns([]);
   });
 
+  it('blocks absent and synthetic evidence on operational paths and preserves more than 60 records', () => {
+    const input = {
+      siteId: 'SITE-01-SUBRC',
+      equipmentType: 'concrete_pump_car' as const,
+      workActivity: '실제 사용전 점검',
+      requirePhoto: true,
+    };
+    expect(() => submitEquipmentPhotoReport(input)).toThrow(/실제 점검 사진/);
+    expect(() => submitEquipmentPhotoReport({ ...input, photoDataUrl: 'data:image/svg+xml,<svg/>' })).toThrow(/실제 점검 사진/);
+    expect(readEquipmentPhotoSubmissions()).toHaveLength(0);
+    // Format gate only: server byte/authenticity verification is a later release gate.
+    const photoDataUrl = 'data:image/png;base64,aGVsbG8=';
+    for (let i = 0; i < 61; i++) submitEquipmentPhotoReport({ ...input, photoDataUrl });
+    expect(readEquipmentPhotoSubmissions()).toHaveLength(61);
+    const first = readEquipmentPhotoSubmissions()[0];
+    expect(() => resubmitEquipmentPhotoByField(first.submissionId, { supplementNote: '보완', requirePhoto: true, photoDataUrl })).toThrow(/보완 요청/);
+  });
+
   it('submits equipment pre-use photo, enforces HQ separation-of-duty, compiles CEO briefing pack with CSV formula escaping', () => {
     const pumpSubmission = submitEquipmentPhotoReport(
       {
