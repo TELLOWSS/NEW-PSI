@@ -23,7 +23,7 @@ export default async function tenantEquipmentCommand(req:any,res:any){
     if(!s||!validId(s.tenant_id)||!validId(s.site_id)||!['hq','executive'].includes(s.work_role)||typeof s.tenant_name!=='string'||typeof s.site_name!=='string'||!['submitted','returned','reviewed','unread'].every(k=>count(s[k]))||(s.work_role==='executive'&&s.unread!==0))return unavailable();
     return {tenant_id:s.tenant_id,site_id:s.site_id,tenant_name:s.tenant_name,site_name:s.site_name,work_role:s.work_role,submitted:s.submitted,returned:s.returned,reviewed:s.reviewed,unread:s.unread};
    });
-   const scopes=new Map(sites.map((s:any)=>[s.tenant_id+':'+s.site_id,s.work_role]));
+   const scopes=new Map<string,string>(sites.map((s:any):[string,string]=>[s.tenant_id+':'+s.site_id,s.work_role]));
    if(scopes.size!==sites.length||sites.reduce((n:number,s:any)=>n+s.unread,0)!==data.unreadTotal||data.notices.length!==Math.min(data.unreadTotal,50))return unavailable();
    const notices=data.notices.map((n:any)=>{
     if(!n||!validId(n.tenant_id)||!validId(n.site_id)||!validId(n.check_id)||!validId(n.request_id)||!count(n.revision)||n.revision<1||!date(n.received_at)||scopes.get(n.tenant_id+':'+n.site_id)!=='hq')return unavailable();
