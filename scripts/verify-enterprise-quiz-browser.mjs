@@ -15,16 +15,16 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available';
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate';
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
  import React from 'react';import {createRoot} from 'react-dom/client';import '../styles.css';
- import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
+ import Overview from '../components/QuizReviewOverview';import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
  import {TenantWorkspaceRequestError} from '../utils/tenantWorkspaceRequest';
  const role=new URLSearchParams(location.search).get('role')||'author';
  const request=async(o:any)=>{const r=await fetch('/qa-quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,...o}),signal:o.signal});const d=await r.json();if(!r.ok)throw new TenantWorkspaceRequestError(d.message||'Synthetic failure',r.status,d.code||'SYNTH');return d;};
- createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
+ createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='overview'?<Overview audience="executive" sites={[{tenant_id:"${id(9)}",site_id:"${site}"}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
  `);
  server=await createServer({configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();
  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+'/'+basename(dir)+'/index.html';
@@ -35,6 +35,11 @@ try{
   const ok=result=>route.fulfill({json:{ok:true,result}});
   const fail=(status,code)=>route.fulfill({status,json:{ok:false,code,message:'Synthetic server receipt unconfirmed'}});
   const q=o.query||{},b=o.body,post=o.method==='POST',own=o.role==='author';
+  if(o.resource==='quiz-review-overview'){
+   assert.equal(o.role,'overview');assert.equal(o.method,'GET');assert.deepEqual(q,{audience:'executive'});
+   const row={tenant_id:id(9),site_id:overviewState==='foreign'?id(99):site,tenant_name:'Synthetic enterprise',site_name:'Synthetic site',review_state:overviewState==='foreign'?'review_candidate':overviewState,correctCount:1,workerId,releaseId};
+   return ok({audience:'executive',definitionVersion:'quiz-review-v1-pilot',asOf:stamp,rows:[row]});
+  }
   assert.equal(q.releaseId,releaseId);
   if(o.resource==='worker-quiz'){
    assert.equal(o.role,'worker');assert.equal(q.workerId,workerId);assert.equal(q.language,'vi');
@@ -127,6 +132,13 @@ try{
  await page.getByLabel('교육이해도 배포 UUID',{exact:true}).fill('');assert.equal(await page.getByTestId('quiz-metric-result').count(),0);await selectMetric();
  await button('교육이해도 조회').click();await page.getByTestId('quiz-metric-result').waitFor();await context.setOffline(true);await page.getByTestId('quiz-metric-result').waitFor({state:'detached'});await context.setOffline(false);
  metricState='denied';await button('교육이해도 조회').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByTestId('quiz-metric-result').count(),0);assert.equal(await page.getByLabel('교육이해도 배포 UUID',{exact:true}).inputValue(),'');
+ await page.goto(base+'?role=overview');await page.getByText('교육이해도 · 다현장 검토 현황',{exact:true}).click();
+ await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await page.getByText('종료된 승인 평가 검토 대상 있음',{exact:true}).waitFor();
+ assert.equal(await page.getByText(workerId,{exact:false}).count(),0);assert.equal(await page.getByText(releaseId,{exact:false}).count(),0);assert.equal(await page.getByText('교육이해도 수치: N/A · 별도 공개 승인 필요',{exact:true}).count(),1);
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overview overflow '+width);}
+ overviewState='no_candidate';await button('교육평가 검토 현황 조회').click();await page.getByText('현재 확인된 검토 대상 없음',{exact:true}).waitFor();
+ overviewState='foreign';await button('교육평가 검토 현황 조회').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByTestId('quiz-review-overview').count(),0);
+ overviewState='review_candidate';await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await context.setOffline(true);await page.getByTestId('quiz-review-overview').waitFor({state:'detached'});await context.setOffline(false);
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
