@@ -54,3 +54,12 @@
 - API resources account-invites 및 account-invite-accept, 두 운영 flag PSI_ENTERPRISE_SITE_ADMIN_ENABLED 및 PSI_ENTERPRISE_INVITES_ENABLED 기본 비활성. /saas/access?workspace=site-admin 내 초대 목록/발급/회수, /saas/access?workspace=invite 개인 로그인 후 수락. 원문 코드는 1회 메모리 표시, 수신자에게 안전한 별도 전달 필요. 이메일 자동 발송, Auth 사용자 생성, 최초 비밀번호 설정/재설정, 소속 활성화는 이번에 연결하지 않음. 자동 계정 생성 및 실운영 권한 부여 금지.
 - 검증 코드 tests/psiEnterpriseAccountInvitesSql.test.ts 및 tests/psiEnterpriseAccountInvitesApi.test.ts; PGlite/HTTP mock 시험 실행 결과 별도 확인 필요. 코드 후보이며 운영 DB에 적용하지 않았다. Supabase changelog markdown 조회 실패, 공식 RLS 문서 확인.
 - 다음: CI 수정 및 격리 SQL 검증 → 레거시 기업 전체 RLS/API/Storage 격리 경계 설계 및 자동 테스트 (특히 field 계정 직통 REST 및 RPC) → 이메일 인증 제공자 설정 및 안전한 계정 생성/최초 비번 설정 → verified_pending_scope 승인 및 원자적 소속 활성화 (이력/회수 포함) → 역할별 로그인 후 자동 진입 → P0-3 원본 사진 전송. 권한 검증 전 main/Production 배포 금지.
+
+## 2026-12-10 후속 인계 — P0-2 현장 전용 소속 격리 후보
+- 이전 a0d4fd0 릴리스 CI 통과(run 48485466058), 전사 브라우저 시험 실패(run 48485465981: 근로자 검색 문구 변경). 현재 실제 입력란 placeholder에 시험을 정합시킴. 모바일 검증 결과 별도 확인.
+- 중요한 설계 결정: 기존 psi_tenant_memberships는 일부 기업 전체 자료 RLS의 접근 기준이므로 신규 현장 전용 계정에 자동 생성하지 않는다. 새 소속은 비공개 psi_enterprise_private.scoped_accounts 및 검증된 초대와 결합한다. 기존 기업 계정/현장 업무함은 그대로 보존. 두 계정 모델은 의도적으로 분리되며 기존 동일 기업 membership(활성/정지 포함)이 발견되면 신규 전용 소속 활성화를 차단한다. 향후 기존 계정 전환은 별도 승인된 데이터/권한 이관으로 처리.
+- SQL 후보 supabase/proposals/psi_enterprise_scoped_accounts_pilot.sql: 본사 승인된 provisioner의 수락 초대 활성화/회수, 본사 역할 owner 한정, 동일 기업 다른 역할/동일 현장 중복 차단, 이메일 재확인, 원본 초대·감사이력 보존. 업무 데이터 접근권은 부여하지 않는다. 회수된 초대/소속, 비활성 현장, 이메일 변경, 기존 membership 발생 시 소속 조회 차단. 서버 identity 기반 디렉터리(클라이언트 지정 tenant/site/user 무시가 아닌 요청 거부).
+- API scoped-account-admin, scoped-directory; 3개 feature flag 기본 비활성(PSI_ENTERPRISE_SITE_ADMIN_ENABLED, PSI_ENTERPRISE_INVITES_ENABLED, PSI_ENTERPRISE_SCOPED_ACCOUNTS_ENABLED). SQL 직접 호출은 DB provisioner/인증 권한 자체로 제한; HTTP flag는 직접 RPC에 적용되지 않는다. 운영 SQL 적용이나 승인 권한 부여 미실시.
+- /saas/access?workspace=site-admin 신규 승인·회수 패널, /saas/access?workspace=scoped 개인 계정 로그인 후 승인된 소속 목록만 조회, 단일 현장 자동 선택, 복수 현장 선택, 권한 재확인. 업무 기능·현장 데이터·경영진 집계 자체는 아직 연결하지 않음.
+- PGlite 테스트 tests/psiEnterpriseScopedAccountsSql.test.ts: 가상 2기업 3현장 및 실제 가상 레거시 자료 seed, 현장별 목록 격리, 레거시 근로자/조치/교육/회원 테이블 조회 차단, 권한 없는 계정, 회수, 감사 보존. API 테스트 tests/psiEnterpriseScopedAccountsApi.test.ts. 최신 CI 결과 확인 필요. 적용된 모든 운영 REST/RPC/Storage/공용 관리자 경로의 격리가 검증된 것은 아니다.
+- 다음 개발: 최신 CI 및 격리 시험 → scoped identity로 접근하는 독립 장비점검 원본 저장/접수 모듈 설계와 직접 접근 차단 테스트 → 안전한 실제 Auth 계정 생성/이메일 초대·최초 비밀번호 설정 → 역할별 업무 페이지와 데이터 연결. 기존 tenant_memberships를 신규 계정에 발급하지 말 것. main/Production 및 운영 DB 변경 금지(검증 게이트).
