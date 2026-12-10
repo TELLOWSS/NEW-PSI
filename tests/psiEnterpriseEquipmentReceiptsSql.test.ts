@@ -191,4 +191,42 @@ describe('scoped original photo receipts',()=>{
   expect((await db.query("select * from psi_creator_private.audit where event='control_executed'")).rows).toHaveLength(4);
  });
 
+ it('restricts only the exact approved tenant/site/account overview and restores only the named restriction',async()=>{
+  const creator=uuid(401),approver=uuid(402),creatorSession=uuid(403),approverSession=uuid(404),secondHq=uuid(301);
+  const a=uuid(501),b=uuid(502),c=uuid(503),d=uuid(504),e=uuid(505);
+  await db.exec('reset role');
+  await db.query("insert into psi_creator_private.scopes(user_id,kind,tenant_id) values($1,'tenant',$3),($2,'tenant',$3)",[creator,approver,tenant]);
+  const operator=async(user:string,session:string)=>{await who(user);await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:user,session_id:session,aal:'aal2',amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})]);};
+  const control=async(op:string,id:string,action:string|null=null,targetKind:string|null=null,targetId:string|null=null,restoreOf:string|null=null,t=tenant)=>(await db.query<{j:any}>('select public.psi_creator_control($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[op,id,op==='request'?'tenant':null,op==='request'?t:null,action,op==='request'?'INC-TARGET':null,op==='request'?'Synthetic scoped overview restriction':null,targetKind,targetId,restoreOf])).rows[0].j;
+  const approve=async(id:string,action:string,kind:string,target:string,restore:string|null=null)=>{
+   await operator(creator,creatorSession);await control('request',id,action,kind,target,restore);
+   await expect(control('execute',id)).rejects.toMatchObject({code:'42501'});
+   await operator(approver,approverSession);await control('approve',id);
+   await operator(creator,creatorSession);return control('execute',id);
+  };
+  const snapshot=async()=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_command_snapshot() j')).rows[0].j;
+  await operator(creator,creatorSession);
+  await expect(control('request',a,'account_suspend','account',field)).rejects.toMatchObject({code:'42501'});
+  await expect(control('request',a,'account_suspend','site',siteOther)).rejects.toMatchObject({code:'42501'});
+  await expect(control('request',a,'account_suspend','tenant',other)).rejects.toMatchObject({code:'42501'});
+  expect(await approve(a,'account_suspend','account',hq)).toMatchObject({mode:'target',operation:'pause'});
+  await who(hq);expect(await snapshot()).toMatchObject({sites:[],notices:[],unreadTotal:0,restrictedSites:1});
+  await expect(db.query('select public.psi_enterprise_equipment_notice_ack($1,$2,$3)',[tenant,site,uuid(200)])).rejects.toMatchObject({code:'55000'});
+  expect(await read(site,record,1)).toMatchObject({base64:photo});
+  await who(secondHq);expect((await snapshot()).sites).toHaveLength(2);
+  await who(exec);expect((await snapshot()).sites).toHaveLength(1);
+  await approve(b,'account_suspend','site',site);
+  await who(secondHq);expect(await snapshot()).toMatchObject({sites:[expect.objectContaining({site_id:siteB})],restrictedSites:1});
+  await operator(creator,creatorSession);await expect(control('request',c,'account_restore','site',siteB,b)).rejects.toMatchObject({code:'42501'});
+  await approve(c,'account_restore','account',hq,a);
+  await who(hq);expect((await snapshot()).restrictedSites).toBe(1); // site restriction remains
+  await approve(d,'account_restore','site',site,b);
+  await who(hq);expect((await snapshot()).restrictedSites).toBe(0);
+  await who(secondHq);expect((await snapshot()).sites).toHaveLength(2);
+  await approve(e,'account_suspend','tenant',tenant);
+  await who(secondHq);expect(await snapshot()).toMatchObject({sites:[],restrictedSites:2});
+  await operator(approver,approverSession);await control('revoke',e);
+  await who(secondHq);expect((await snapshot()).sites).toHaveLength(2);
+ });
+
 });
