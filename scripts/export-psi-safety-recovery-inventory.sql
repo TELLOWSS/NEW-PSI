@@ -10,7 +10,7 @@ do $fn$
 declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid; name text; n bigint;
 begin
  if not exists(select 1 from public.psi_tenants where id=t) then raise exception 'Tenant not found';end if;
- foreach name in array array['psi_enterprise_private.safety_work_records','psi_enterprise_private.safety_work_events','psi_enterprise_private.participation_releases','psi_enterprise_private.participation_targets','psi_enterprise_private.participation_responses','psi_enterprise_private.participation_action_events','psi_enterprise_private.participation_action_originals','psi_enterprise_private.education_translation_candidates','psi_enterprise_private.education_translation_events','public.psi_tenant_education_releases','public.psi_tenant_training_drafts','public.psi_tenant_worker_accounts','public.psi_tenant_workers','psi_enterprise_private.education_quiz_sets','psi_enterprise_private.education_quiz_events','psi_enterprise_private.education_quiz_responses','psi_enterprise_private.education_quiz_localizations','psi_enterprise_private.education_quiz_localization_events'] loop
+ foreach name in array array['psi_enterprise_private.safety_work_records','psi_enterprise_private.safety_work_events','psi_enterprise_private.participation_releases','psi_enterprise_private.participation_targets','psi_enterprise_private.participation_responses','psi_enterprise_private.participation_action_events','psi_enterprise_private.participation_action_originals','psi_enterprise_private.education_translation_candidates','psi_enterprise_private.education_translation_events','public.psi_tenant_education_releases','public.psi_tenant_training_drafts','public.psi_tenant_worker_accounts','public.psi_tenant_workers','psi_enterprise_private.education_quiz_sets','psi_enterprise_private.education_quiz_events','psi_enterprise_private.education_quiz_responses','psi_enterprise_private.education_quiz_localizations','psi_enterprise_private.education_quiz_localization_events','psi_enterprise_private.education_quiz_receipt_audits'] loop
   execute format('select count(*) from %s where tenant_id=$1',name) into n using t;
   if n>100000 then raise exception 'Inventory exceeds pilot bound: %',name;end if;
  end loop;
@@ -75,6 +75,9 @@ with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), invent
  union all
  select 'education_quiz_localization_events' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
  from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_localization_events r where r.tenant_id=(select t from scope)) x
+ union all
+ select 'education_quiz_receipt_audits' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
+ from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.education_quiz_receipt_audits r where r.tenant_id=(select t from scope)) x
 )
-select jsonb_build_object('version',2,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
+select jsonb_build_object('version',3,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
 commit;
