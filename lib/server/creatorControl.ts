@@ -21,8 +21,15 @@ export default async function creatorControl(req:any,res:any){
    if(!b||typeof b!=='object'||Array.isArray(b)||!['request','approve','revoke','diagnose','execute','audit'].includes(b.operation))return invalid();
    op=b.operation;params={p_op:op,p_id:key(b.id)};
    if(op==='request'){
-    if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
+    if(Object.keys(b).some(k=>!['operation','id','kind','tenantId','action','incident','reason','targetKind','targetId','restoreOf'].includes(k))||!['system','tenant'].includes(b.kind)||!actions.has(b.action)||system.has(b.action)!==(b.kind==='system')||(b.kind==='system'&&b.tenantId!==undefined))return invalid();
     Object.assign(params,{p_kind:b.kind,p_tenant:b.kind==='tenant'?key(b.tenantId):null,p_action:b.action,p_incident:text(b.incident,3,100),p_reason:text(b.reason,10,1000)});
+    if(['account_suspend','account_restore'].includes(b.action)){
+     if(b.kind!=='tenant'||!['tenant','site','account'].includes(b.targetKind))return invalid();
+     const targetId=key(b.targetId);
+     if(b.targetKind==='tenant'&&targetId!==params.p_tenant)return invalid();
+     if(b.action==='account_suspend'&&b.restoreOf!==undefined)return invalid();
+     Object.assign(params,{p_target_kind:b.targetKind,p_target_id:targetId,p_restore_of:b.action==='account_restore'?key(b.restoreOf):null});
+    }else if(b.targetKind!==undefined||b.targetId!==undefined||b.restoreOf!==undefined)return invalid();
    }else if(Object.keys(b).some(k=>!['operation','id'].includes(k)))return invalid();
   }
   const {data,error}=await c.client.rpc('psi_creator_control',params);
@@ -47,7 +54,7 @@ export default async function creatorControl(req:any,res:any){
    });
    return res.status(200).json({ok:true,result:{id:data.id,state:data.state,events}});
   }
-  if(op==='execute'&&(!['maintenance','feature'].includes(data.mode)||!['pause','resume'].includes(data.operation)||typeof data.executedAt!=='string'||!Number.isFinite(Date.parse(data.executedAt))||(data.operation==='pause'?(typeof data.pauseUntil!=='string'||!Number.isFinite(Date.parse(data.pauseUntil))):data.pauseUntil!==null)||!Array.isArray(data.commandPauses)||data.commandPauses.length>2))return unavailable();
+  if(op==='execute'&&(!['maintenance','feature','target'].includes(data.mode)||!['pause','resume'].includes(data.operation)||typeof data.executedAt!=='string'||!Number.isFinite(Date.parse(data.executedAt))||(data.operation==='pause'?(typeof data.pauseUntil!=='string'||!Number.isFinite(Date.parse(data.pauseUntil))):data.pauseUntil!==null)||!Array.isArray(data.commandPauses)||data.commandPauses.length>2))return unavailable();
   return res.status(200).json({ok:true,result:{id:data.id,state:data.state,...(op==='execute'?{mode:data.mode,operation:data.operation,executedAt:data.executedAt,pauseUntil:data.pauseUntil,commandPauses:data.commandPauses}:{}),...(op==='approve'?{expiresAt:data.expiresAt}:{}),...(op==='diagnose'?{diagnostic:{activeSites:data.diagnostic.activeSites,equipmentChecks:data.diagnostic.equipmentChecks,pendingReview:data.diagnostic.pendingReview}}:{})}});
  }catch(e){return sendTenantError(res,e)}
 }
