@@ -6,6 +6,7 @@ const date=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.pa
 const unavailable=():never=>{throw new TenantAccessError(503,'COMMAND_UNAVAILABLE','본사 서버 현황을 확인할 수 없습니다. 기존 수치를 현재 현황으로 표시하지 않습니다.');};
 const invalid=():never=>{throw new TenantAccessError(400,'COMMAND_INPUT','알림 확인 요청을 점검하세요.');};
 function fail(e:any):never{
+ if(e?.code==='55000')throw new TenantAccessError(503,'COMMAND_TEMPORARILY_PAUSED','통합관제 및 알림 확인 기능이 일시 중지되었습니다. 현장별 업무함의 증빙 등록·조회·본사 검토는 계속 이용하세요.');
  if(e?.code==='42501')throw new TenantAccessError(403,'COMMAND_FORBIDDEN','현재 배정된 본사 권한을 확인하세요.');
  return unavailable();
 }
