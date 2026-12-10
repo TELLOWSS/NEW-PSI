@@ -25,6 +25,7 @@ beforeAll(async()=>{
  await db.exec("alter table auth.users add column banned_until timestamptz;create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),not_after timestamptz);create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;grant execute on function auth.jwt() to authenticated;");
  await db.exec(await readFile('supabase/proposals/psi_creator_control_pilot.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_creator_command_gate_pilot.sql','utf8'));
+ await db.exec(await readFile('supabase/proposals/psi_enterprise_safety_work_pilot.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -227,6 +228,35 @@ describe('scoped original photo receipts',()=>{
   await who(secondHq);expect(await snapshot()).toMatchObject({sites:[],restrictedSites:2});
   await operator(approver,approverSession);await control('revoke',e);
   await who(secondHq);expect((await snapshot()).sites).toHaveLength(2);
+ });
+
+ it('isolates safety records by verified site and role with immutable revision and aggregate-only executive access',async()=>{
+  const row=uuid(601),otherRow=uuid(602),r1=uuid(610),r2=uuid(611),r3=uuid(612),r4=uuid(613),r5=uuid(614);
+  const send=async(action:string,id:string,request:string,expected:number,note:string,kind:string|null=null,s=site,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_safety_work_write($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[t,s,id,request,expected,action,kind,kind?'2026-12-10':null,kind?'Synthetic safety record':null,note])).rows[0].j;
+  const list=async(s=site,id:string|null=null,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_safety_work_read($1,$2,$3) j',[t,s,id])).rows[0].j;
+  const overview=async()=>(await db.query<{j:any}>('select public.psi_enterprise_safety_work_overview() j')).rows[0].j;
+  await who(field);
+  const ack=await send('submit',row,r1,0,'Initial risk note','risk');
+  expect(ack).toMatchObject({id:row,requestId:r1,revision:1,state:'submitted'});
+  expect(await send('submit',row,r1,0,'Initial risk note','risk')).toEqual(ack);
+  await expect(send('submit',row,r1,0,'Changed note','risk')).rejects.toMatchObject({code:'23505'});
+  await expect(send('submit',otherRow,r2,0,'Wrong site','tbm',siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(send('review',row,r2,1,'Self review')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_work_events')).rejects.toMatchObject({code:'42501'});
+  await who(fieldB);expect((await list(siteB)).records).toEqual([]);await expect(list(site,row)).rejects.toMatchObject({code:'42501'});
+  expect(await send('submit',otherRow,r2,0,'Other site TBM','tbm',siteB)).toMatchObject({state:'submitted'});
+  await who(hq);expect((await list()).records).toEqual([expect.objectContaining({id:row,category:'risk'})]);
+  await expect(list(siteB,otherRow)).rejects.toMatchObject({code:'42501'});
+  expect(await send('return',row,r3,1,'Clarify risk')).toMatchObject({state:'returned',revision:2});
+  await who(field);expect(await send('resubmit',row,r4,2,'Added controls')).toMatchObject({revision:3});
+  await who(hq);await expect(send('review',row,r5,2,'Stale review')).rejects.toMatchObject({code:'40001'});
+  expect(await send('review',row,r5,3,'Reviewed note')).toMatchObject({state:'reviewed',revision:4});
+  expect((await list(site,row)).history.map((e:any)=>e.action)).toEqual(['submit','return','resubmit','review']);
+  await who(exec);await expect(list()).rejects.toMatchObject({code:'42501'});
+  const x=await overview();expect(x.rows).toHaveLength(3);
+  expect(x.rows.find((v:any)=>v.category==='risk')).toMatchObject({site_id:site,work_role:'executive',reviewed:1,submitted:0,returned:0});
+  expect(JSON.stringify(x)).not.toContain('Initial risk note');expect(JSON.stringify(x)).not.toContain('Synthetic safety record');
+  await who(field);expect((await overview()).rows).toEqual([]);
  });
 
 });
