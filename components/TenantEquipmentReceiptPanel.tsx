@@ -58,7 +58,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   try{await refresh();}catch(e){fail(e);}
  };
  const prepare=(action:Payload['action'])=>void run(async()=>{
-  if(pending||currentSlot.current||!outboxReady||!scopeKey)throw new Error('진행 중인 요청을 먼저 보관하거나 서버 접수를 확인하세요.');
+  if(pending||currentSlot.current||!outboxReady||!scopeKey||queuedCount>=20)throw new Error('진행 중인 요청 또는 보관 한도(20건)를 확인하세요.');
   if(action!=='submit'&&queuedCount>0)throw new Error('보완·검토는 기존 대기열을 먼저 처리하세요.');
   if(pass.length<12||pass!==confirmPass)throw new Error('개인 전용 기기에서 별도 복구 암호 12자 이상을 입력하고 확인하세요.');
   if(note.trim().length<2)throw new Error('점검 또는 검토 내용을 입력하세요.');
@@ -95,6 +95,20 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   const online=()=>{if(retryAllowed.current&&!locked.current)void run(()=>deliver(pending));};
   window.addEventListener('online',online);return()=>window.removeEventListener('online',online);
  },[autoRetry,pending,scopeKey,siteId,userId]);
+ const sendBatch=()=>void run(async()=>{
+  if(!scopeKey||pending||pass.length<12||!outboxReady)return;
+  if(file||note.trim()||equipment.trim())throw new Error('작성 중인 점검을 먼저 저장하거나 정리하세요.');
+  if(navigator.onLine===false)throw new Error('통신 연결 후 순차 전송을 실행하세요.');
+  const recoveryPass=pass;setPass('');setConfirmPass('');
+  for(let n=0;n<20&&alive.current&&navigator.onLine!==false;n++){
+   const q=await syncQueue();if(!q.head||!alive.current)break;
+   const p=await openEquipmentRequest(scopeKey,q.head,recoveryPass);
+   if(!alive.current)return;
+   if(workRole==='field'?!['submit','resubmit'].includes(p.action):!['return','review'].includes(p.action))throw new Error('저장 요청의 역할이 현재 계정과 다릅니다.');
+   currentSlot.current=q.head;setPending(p);retryAllowed.current=true;await deliver(p);
+   if(currentSlot.current||!alive.current)break;
+  }
+ });
  const park=()=>{if(!currentSlot.current||locked.current)return;currentSlot.current=null;setPending(null);retryAllowed.current=false;setOutboxNotice('암호화 보관 유지 · 다음 신규 점검을 등록할 수 있습니다.');};
  const download=(row:EventRow)=>void run(async()=>{
   if(!selected||!row.media||!row.sha256)return;
@@ -122,9 +136,10 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
    {outboxReady&&!pending&&<label className="block text-sm">별도 복구 암호 (12자 이상)<input type="password" autoComplete="new-password" disabled={busy} value={pass} maxLength={256} onChange={e=>setPass(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label>}
    {outboxReady&&!pending&&<label className="block text-sm">복구 암호 확인<input type="password" autoComplete="new-password" disabled={busy} value={confirmPass} maxLength={256} onChange={e=>setConfirmPass(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label>}
    {outbox&&!pending&&<button type="button" disabled={busy||pass.length<12} onClick={recover} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">암호화 요청 복구</button>}
+   {outbox&&!pending&&<button type="button" disabled={busy||pass.length<12} onClick={sendBatch} className="ml-2 min-h-11 rounded border px-3">대기 건 순차 전송</button>}
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRetry} onChange={e=>setAutoRetry(e.target.checked)}/>현재 복구한 요청의 통신 재연결 시 자동 재시도</label>
    {pending&&<><p role="status" className="text-sm font-bold">기기 보관 · 서버 미확인</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>void run(()=>deliver(pending))} className="min-h-11 rounded bg-indigo-700 px-3 text-white">동일 요청 서버 재확인</button><button type="button" disabled={busy} onClick={park} className="ml-2 min-h-11 rounded border px-3">보관 후 다음 등록</button></>}
-   <p className="text-xs text-slate-600">가장 먼저 저장한 요청부터 복구합니다. 동일한 별도 복구 암호 사용을 권장합니다. 화면 종료 시 복구 암호는 보관하지 않습니다. 암호 분실 시 복구할 수 없습니다. 서버 접수 확인 전에는 보관 요청을 삭제할 수 없습니다.</p>
+   <p className="text-xs text-slate-600">가장 먼저 저장한 요청부터 복구합니다. 순차 전송은 같은 복구 암호로 저장한 건에 한하며 실패한 건에서 중단합니다. 화면 종료 시 복구 암호는 보관하지 않습니다. 암호 분실 시 복구할 수 없습니다. 서버 접수 확인 전에는 보관 요청을 삭제할 수 없습니다.</p>
   </div>}
   {summary&&<div className="grid grid-cols-3 gap-2 text-sm"><p>본사 검토 대기 <b>{summary.submitted}</b></p><p>보완 요청 <b>{summary.returned}</b></p><p>검토 완료 <b>{summary.reviewed}</b></p></div>}
   {items&&<ul className="max-h-80 space-y-2 overflow-auto">{items.map(row=><li key={row.id}><button type="button" disabled={busy||!!pending} onClick={()=>{if(discardDraft())void run(()=>inspect(row));}} className="w-full rounded-lg border p-3 text-left text-sm"><b>{row.equipment}</b><p>{status[row.state]} · 이력 {row.revision}</p></button></li>)}</ul>}
@@ -133,7 +148,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
    {workRole==='field'&&!selected&&<label className="block text-sm">장비명·식별번호<input disabled={busy||!!pending} value={equipment} onChange={e=>setEquipment(e.target.value)} maxLength={160} className="block w-full min-h-11 rounded border p-2"/></label>}
    <label className="block text-sm">{workRole==='hq'?'검토·보완 사유':'사용전 점검 내용'}<textarea disabled={busy||!!pending} value={note} onChange={e=>setNote(e.target.value)} maxLength={1500} className="block w-full rounded border p-2"/></label>
    {upload&&<label className="block text-sm">원본 점검 사진<input key={fileKey} type="file" disabled={busy||!!pending} accept="image/jpeg,image/png" onChange={e=>setFile(e.target.files?.[0]||null)} className="block w-full min-h-11"/></label>}
-   {upload?<button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||!file||note.trim().length<2||(!selected&&equipment.trim().length<2)} onClick={()=>prepare(selected?'resubmit':'submit')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">{selected?'보완 원본 서버 전송':'점검 원본 서버 전송'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">검토 기록</button><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('return')} className="min-h-11 rounded border px-3 disabled:opacity-50">보완 요청</button></div>}
+   {upload?<button type="button" disabled={busy||!!pending||!outboxReady||queuedCount>=20||pass.length<12||pass!==confirmPass||!file||note.trim().length<2||(!selected&&equipment.trim().length<2)} onClick={()=>prepare(selected?'resubmit':'submit')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">{selected?'보완 원본 서버 전송':'점검 원본 서버 전송'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">검토 기록</button><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('return')} className="min-h-11 rounded border px-3 disabled:opacity-50">보완 요청</button></div>}
   </div>}
  </section>;
 }
