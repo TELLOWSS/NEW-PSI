@@ -378,12 +378,12 @@ describe('scoped original photo receipts',()=>{
   await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
   await qual('submit',qStop,'stop-work-sensitivity','SYNTH-QUAL-B','documented_competency',qExpiry);
   await who(owner);
-  const qRows=await qual('list');expect(qRows.rows).toHaveLength(2);expect(qRows.rows.every((x:any)=>x.reviewer_id===reviewer&&!x.own_submission&&x.state==='pending')).toBe(true);
+  const qRows=await qual('list');expect(qRows.canDecide).toBe(true);expect(qRows.rows).toHaveLength(2);expect(qRows.rows.every((x:any)=>x.reviewer_id===reviewer&&!x.own_submission&&x.state==='pending')).toBe(true);
   await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
   await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteOther,other)).rejects.toMatchObject({code:'42501'});
   expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
   expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
-  await who(reviewer);await expect(scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);expect(await qual('list')).toMatchObject({canDecide:false});await expect(scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
   await who(owner);await qual('approve',qStop,null,null,null,null,'evidence_verified');
   await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_reviewer_qualifications')).rejects.toMatchObject({code:'42501'});
   const approved=await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');expect(approved).toMatchObject({state:'approve',rubricHash:ha.rubricHash});
@@ -394,6 +394,8 @@ describe('scoped original photo receipts',()=>{
   await db.exec('reset role;begin');
   try{
    await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect((await listScenarios()).rows.find((x:any)=>x.id===hazardId).review_status).toBe('not_applicable');
+   expect(await scenario('read',replacementId)).toMatchObject({canReview:false,reviewStatus:'not_applicable'});
    await who(reviewer);await db.exec('savepoint denied_qual');await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_qual;release savepoint denied_qual');
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
@@ -403,6 +405,14 @@ describe('scoped original photo receipts',()=>{
   }finally{await db.exec('reset role;rollback');}
   await who(reviewer);
   expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
+  expect(await scenario('read',replacementId)).toMatchObject({reviewStatus:'current',canReview:false});
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required',canReview:false});
+   expect((await listScenarios()).rows.find((x:any)=>x.id===replacementId).review_status).toBe('recheck_required');
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);
   expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
   expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({id:hazardId,action:'approve',state:'received',rubricHash:ha.rubricHash,receivedAt:expect.any(String)});
   expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Different synthetic review','SYNTH-EXPERT-REF')).toEqual({id:hazardId,action:'approve',state:'not_confirmed'});
