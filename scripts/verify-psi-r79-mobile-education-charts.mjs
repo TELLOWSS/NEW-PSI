@@ -37,8 +37,12 @@ try {
             await dialog.getByTestId(`psi-nav-${destination}`).click();
         };
         await navigate('a4-education-material');
+        // Unified education hub opens the return tab; select the actual A4 tab.
+        const a4Tab = page.getByRole('tab', { name: '1. 한 장 교육자료 (A4 · PPTX)', exact: true });
+        await a4Tab.click();
+        assert.equal(await a4Tab.getAttribute('aria-selected'), 'true');
         const studio = page.locator('[data-psi-screen="a4-education-studio"]');
-        await studio.getByRole('heading', { name: '위험성평가 교육자료 스튜디오' }).waitFor();
+        await studio.waitFor({ state: 'visible' });
         const nav = studio.getByRole('navigation', { name: '교육자료 제작 단계' });
         const buttons = nav.getByRole('button');
         assert.equal(await buttons.count(), 5, 'education 5-step navigation missing');
