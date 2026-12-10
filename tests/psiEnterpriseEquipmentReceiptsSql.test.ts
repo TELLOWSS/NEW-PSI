@@ -414,11 +414,29 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);
   expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
   expect(await scenario('read',replacementId)).toMatchObject({reviewStatus:'current',canReview:false});
+  // Explicit owner reconciliation persists a hold even if temporary account restrictions are removed.
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:2});
+   await db.exec('reset role');
+   await db.query("update public.psi_enterprise_provisioners set active=true where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required'});
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:2});
+   await who(reviewer);await db.exec('savepoint denied_sweep');await expect(qual('hold-recheck')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_sweep;release savepoint denied_sweep');
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);
   await db.exec('reset role;begin');
   try{
    await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
    expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required',canReview:false});
    expect((await listScenarios()).rows.find((x:any)=>x.id===replacementId).review_status).toBe('recheck_required');
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:1});
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:1});
+   await db.exec('reset role');
+   const holds=(await db.query<any>("select scenario_id,qualification_id,reason_code from psi_enterprise_private.safety_scenario_recheck_holds where tenant_id=$1",[tenant])).rows;
+   expect(holds).toEqual([{scenario_id:replacementId,qualification_id:qHaz,reason_code:'qualification_revoked'}]);
+   await who(owner);await db.exec('savepoint denied_hold_read');await expect(db.query('select * from psi_enterprise_private.safety_scenario_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_hold_read;release savepoint denied_hold_read');
   }finally{await db.exec('reset role;rollback');}
   await who(reviewer);
   expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
@@ -656,7 +674,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(6);expect(inv.tables).toHaveLength(24);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(7);expect(inv.tables).toHaveLength(25);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_recheck_holds').count).toBe(0);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_receipt_audits').count).toBe(7);
