@@ -15,16 +15,16 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
  import React from 'react';import {createRoot} from 'react-dom/client';import '../styles.css';
- import Scenario from '../components/SafetyScenarioAdminPanel';import Overview from '../components/QuizReviewOverview';import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
+ import ScenarioAudit from '../components/ScenarioReceiptCheckPanel';import Scenario from '../components/SafetyScenarioAdminPanel';import Overview from '../components/QuizReviewOverview';import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
  import {TenantWorkspaceRequestError} from '../utils/tenantWorkspaceRequest';
  const role=new URLSearchParams(location.search).get('role')||'author';
  const request=async(o:any)=>{const r=await fetch('/qa-quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,...o}),signal:o.signal});const d=await r.json();if(!r.ok)throw new TenantWorkspaceRequestError(d.message||'Synthetic failure',r.status,d.code||'SYNTH');return d;};
- createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role.startsWith('scenario-')?<Scenario userId={role==='scenario-author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='overview'?<Overview audience="executive" sites={[{tenant_id:"${id(9)}",site_id:"${site}"}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
+ createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='scenario-audit'?<ScenarioAudit registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role.startsWith('scenario-')?<Scenario userId={role==='scenario-author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='overview'?<Overview audience="executive" sites={[{tenant_id:"${id(9)}",site_id:"${site}"}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
  `);
  server=await createServer({configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();
  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+'/'+basename(dir)+'/index.html';
@@ -49,6 +49,13 @@ try{
    assert.deepEqual(b,savedBody);if(attempts===2)return ok({...receipt,requestId:id(99)});return ok(receipt);
   }
   assert.equal(q.site,site);assert.notEqual(o.role,'worker');
+  if(o.resource==='scenario-receipt-check'){
+   assert.equal(o.role,'scenario-audit');assert.equal(post,true);assert.deepEqual(Object.keys(b).sort(),['action','auditId','dimension','purpose','rubricHash','scenarioId']);
+   assert.equal(b.scenarioId,scenarioRow.id);assert.equal(b.rubricHash,'b'.repeat(64));assert.equal(b.purpose,'access_revoked');assert.equal(b.action,'approve');
+   scenarioAuditAttempts++;if(!scenarioAuditBody){scenarioAuditBody=structuredClone(b);return fail(503,'SYNTH_AUDIT_ACK_LOST');}
+   assert.deepEqual(b,scenarioAuditBody);
+   return ok({auditId:b.auditId,scenarioId:b.scenarioId,action:b.action,verification:'metadata_only',state:'received',receivedAt:stamp,checkedAt:stamp});
+  }
   if(o.resource==='safety-scenarios'){
    const ownScenario=o.role==='scenario-author',rubricHash='b'.repeat(64),definitionVersion='safety-scenario-v1-pilot';
    assert.ok(o.role.startsWith('scenario-'));
@@ -184,6 +191,17 @@ try{
  await page.getByLabel('검수 근거·자격 확인 문서 참조',{exact:true}).fill('SYNTH-EXPERT-REF');await page.getByLabel('검수 사유',{exact:true}).fill('Independent synthetic review');await page.getByRole('checkbox').check();
  await page.getByLabel('새 복구 암호 / New recovery passphrase',{exact:true}).fill('synthetic-review-passphrase');await page.getByLabel('복구 암호 확인 / Confirm passphrase',{exact:true}).fill('synthetic-review-passphrase');
  await button('승인').click();await page.getByText('서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioRow.state,'approve');
+ await page.goto(base+'?role=scenario-audit');await page.getByText('시나리오 접수 감사 · 지정 관리자 확인',{exact:true}).click();
+ await page.getByLabel('시나리오 감사 현장',{exact:true}).selectOption(site);
+ await page.getByLabel('시나리오 감사 배포 UUID',{exact:true}).fill(releaseId);
+ await page.getByLabel('감사 시나리오 UUID',{exact:true}).fill(scenarioRow.id);
+ await page.getByLabel('감사 시나리오 원본 해시',{exact:true}).fill('b'.repeat(64));
+ await page.getByLabel('시나리오 감사 행위',{exact:true}).selectOption('approve');
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'scenario receipt overflow '+width);}
+ await button('시나리오 접수 감사 확인').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioAuditAttempts,1);
+ await button('동일 시나리오 감사 재확인').click();await page.getByText('과거 서버 행위 기록 확인 · 메타데이터 한정',{exact:true}).waitFor();assert.equal(scenarioAuditAttempts,2);assert.equal(scenarioRow.state,'approve');
+ assert.equal(await page.getByText('Independent synthetic review',{exact:true}).count(),0);
+ await page.getByLabel('감사 시나리오 UUID',{exact:true}).fill('');assert.equal(await page.getByRole('status').count(),0);
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
