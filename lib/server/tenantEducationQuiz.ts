@@ -1,0 +1,129 @@
+import {createHash} from 'node:crypto';
+import {authenticateTenantUser,requireTenantContext,sendTenantError,TenantAccessError} from './tenantAuth.js';
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,sha=/^[0-9a-f]{64}$/;
+const languages=['ko','vi','zh','th','km','uz','id','mn','ru','my','kk','bn'];
+const states=['pending','approve','reject','revoke'];
+const invalid=():never=>{throw new TenantAccessError(400,'QUIZ_INPUT','평가 대상과 문항, 응답 내용을 확인하세요.');};
+const unavailable=():never=>{throw new TenantAccessError(503,'QUIZ_UNAVAILABLE','평가 자료 또는 접수 결과를 확인할 수 없습니다.');};
+const isObject=(v:any)=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const keys=(v:any,allowed:string[])=>isObject(v)&&Object.keys(v).every(k=>allowed.includes(k));
+const isId=(v:any):v is string=>typeof v==='string'&&uuid.test(v);
+const id=(v:any)=>isId(v)?v.toLowerCase():invalid();
+const isHash=(v:any):v is string=>typeof v==='string'&&sha.test(v);
+const hash=(v:any)=>isHash(v)?v:invalid();
+const digest=(v:string)=>createHash('sha256').update(v,'utf8').digest('hex');
+const str=(v:any,min:number,max:number):v is string=>typeof v==='string'&&v.trim().length>=min&&v.length<=max;
+const stamp=(v:any)=>typeof v==='string'&&Number.isFinite(Date.parse(v));
+const int=(v:any,min:number,max:number)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const lang=(v:any)=>typeof v==='string'&&languages.includes(v);
+const foreign=(v:any)=>lang(v)&&v!=='ko';
+const validLocalization=(language:any,localizationId:any)=>lang(language)&&(language==='ko'?localizationId===null:isId(localizationId));
+function questions(value:any,canonical:boolean,fail:()=>never){
+ if(!Array.isArray(value)||value.length<1||value.length>20)return fail();
+ const prompts=new Set<string>();
+ return value.map((q:any)=>{
+  if(!keys(q,canonical?['prompt','choices','correctIndex','sourceReference']:['prompt','choices'])||!str(q.prompt,5,500)||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>4||!q.choices.every((x:any)=>str(x,1,300)))return fail();
+  if(prompts.has(q.prompt.trim())||new Set(q.choices.map((x:string)=>x.trim())).size!==q.choices.length)return fail();
+  prompts.add(q.prompt.trim());
+  const base={prompt:q.prompt,choices:[...q.choices]};
+  if(canonical){if(!int(q.correctIndex,0,q.choices.length-1)||!str(q.sourceReference,5,500))return fail();return {...base,correctIndex:q.correctIndex,sourceReference:q.sourceReference};}
+  return base;
+ });
+}
+function body(req:any){
+ const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
+ if(!raw||Buffer.byteLength(raw)>53000)return invalid();
+ let b:any;try{b=JSON.parse(raw)}catch{return invalid();}
+ if(!isObject(b))return invalid();return b;
+}
+function rpcError(e:any):never{
+ if(e?.code==='42501')throw new TenantAccessError(403,'QUIZ_FORBIDDEN','배정 대상 또는 독립 검수 권한을 확인하세요.');
+ if(['40001','23505','23514'].includes(e?.code))throw new TenantAccessError(409,'QUIZ_CONFLICT','문항 또는 승인 상태가 변경되었습니다. 다시 확인하세요.');
+ if(e?.code==='22023')return invalid();return unavailable();
+}
+function reviewState(v:any){return states.includes(v);}
+function rowMeta(r:any){
+ if(!isObject(r)||!isId(r.id)||!stamp(r.created_at)||typeof r.own_submission!=='boolean'||!reviewState(r.state))return unavailable();
+ return {id:r.id,created_at:r.created_at,own_submission:r.own_submission,state:r.state};
+}
+function workerResult(data:any,language:string,submitted?:{quizId:string;requestId:string;localizationId:string|null}){
+ if(data?.state==='unavailable'&&!submitted)return {state:'unavailable'};
+ if(data?.state==='open'&&!submitted){
+  if(!isId(data.quizId)||data.language!==language||!validLocalization(language,data.localizationId)||!isHash(data.sourceHash))return unavailable();
+  return {state:'open',quizId:data.quizId,language,localizationId:data.localizationId,sourceHash:data.sourceHash,questions:questions(data.questions,false,unavailable)};
+ }
+ if(data?.state!=='received'||!isId(data.quizId)||!isId(data.requestId)||!stamp(data.receivedAt)||!validLocalization(data.language,data.localizationId))return unavailable();
+ if(submitted&&(data.quizId!==submitted.quizId||data.requestId!==submitted.requestId||data.language!==language||data.localizationId!==submitted.localizationId))return unavailable();
+ return {state:'received',quizId:data.quizId,requestId:data.requestId,receivedAt:data.receivedAt,language:data.language,localizationId:data.localizationId};
+}
+export default async function tenantEducationQuiz(req:any,res:any){
+ if(!['PSI_ENTERPRISE_QUIZ_ENABLED','PSI_ENTERPRISE_TRANSLATIONS_ENABLED','PSI_ENTERPRISE_PARTICIPATION_ENABLED','PSI_ENTERPRISE_SCOPED_ACCOUNTS_ENABLED','PSI_ENTERPRISE_INVITES_ENABLED','PSI_ENTERPRISE_SITE_ADMIN_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'QUIZ_NOT_READY',message:'교육이해도 평가는 아직 운영 승인되지 않았습니다.'});
+ if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+ try{
+  const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(!worker&&!localized&&resource!=='education-quizzes')return invalid();
+  const release=id(q.releaseId),post=req.method==='POST';
+  if(worker){
+   if(!keys(q,['resource','releaseId','workerId','language'])||req.headers?.['x-psi-tenant-id']!==undefined||!lang(q.language))return invalid();
+   const workerId=id(q.workerId),language=q.language;
+   const params:any={p_release:release,p_worker:workerId,p_language:language};
+   let submitted:undefined|{quizId:string;requestId:string;localizationId:string|null};
+   if(post){
+    const b=body(req);
+    if(!keys(b,['quizId','requestId','localizationId','answers'])||!validLocalization(language,b.localizationId)||!Array.isArray(b.answers)||b.answers.length<1||b.answers.length>20||!b.answers.every((x:any)=>int(x,0,3)))return invalid();
+    submitted={quizId:id(b.quizId),requestId:id(b.requestId),localizationId:b.localizationId===null?null:id(b.localizationId)};
+    Object.assign(params,{p_quiz:submitted.quizId,p_request:submitted.requestId,p_localization:submitted.localizationId,p_answers:b.answers});
+   }
+   const c=await authenticateTenantUser(req);
+   const {data,error}=await c.client.rpc('psi_enterprise_quiz_worker',params);if(error)rpcError(error);
+   return res.status(200).json({ok:true,result:workerResult(data,language,submitted)});
+  }
+  if(!keys(q,localized?['resource','releaseId','site','quizId','sourceHash','id']:['resource','releaseId','site','id','sourceHash']))return invalid();
+  const site=id(q.site),quiz=localized?id(q.quizId):null;
+  if(post&&(q.id!==undefined||(!localized&&q.sourceHash!==undefined)))return invalid();
+  if(!post&&!localized&&q.id===undefined&&q.sourceHash!==undefined)return invalid();
+  const source=localized?hash(q.sourceHash):(!post&&q.id!==undefined?hash(q.sourceHash):null);
+  const c=await requireTenantContext(req,['owner','admin']);
+  const params:any={p_tenant:c.tenantId,p_site:site,p_release:release,p_op:'list',p_id:null,p_source:source};
+  if(localized)params.p_quiz=quiz;
+  if(!post&&q.id!==undefined){params.p_op='read';params.p_id=id(q.id);}
+  if(post){
+   const b=body(req),action=b.action;
+   if(!['submit','approve','reject','revoke'].includes(action))return invalid();
+   const allowed=['action','id',...(!localized?['sourceHash']:[]),...(action==='submit'?(localized?['language','translationId','questions']:['questions']):['reason'])];
+   if(!keys(b,allowed))return invalid();
+   Object.assign(params,{p_op:action,p_id:id(b.id),p_source:localized?source:hash(b.sourceHash)});
+   if(action==='submit'){
+    params.p_questions=questions(b.questions,!localized,invalid);
+    if(localized){if(!foreign(b.language))return invalid();params.p_language=b.language;params.p_translation=id(b.translationId);}
+   }else{if(!str(b.reason,10,1000))return invalid();params.p_reason=b.reason.trim();}
+  }
+  const {data,error}=await c.client.rpc(localized?'psi_enterprise_quiz_localization_admin':'psi_enterprise_quiz_admin',params);if(error)rpcError(error);
+  if(post){
+   if(data?.id!==params.p_id||data.state!==(params.p_op==='submit'?'submitted':params.p_op))return unavailable();
+   return res.status(200).json({ok:true,result:{id:data.id,state:data.state}});
+  }
+  if(params.p_op==='read'){
+   if(data?.id!==params.p_id||!reviewState(data.state)||typeof data.ownSubmission!=='boolean'||!(data.reviewReason===null||str(data.reviewReason,10,1000)))return unavailable();
+   const common={id:data.id,state:data.state,ownSubmission:data.ownSubmission,reviewReason:data.reviewReason};
+   if(localized){
+    if(!foreign(data.language)||!isId(data.translationId)||!isHash(data.translationHash))return unavailable();
+    const translated=questions(data.questions,false,unavailable),canonical=questions(data.canonicalQuestions,true,unavailable);
+    if(translated.length!==canonical.length||translated.some((x:any,i:number)=>x.choices.length!==canonical[i].choices.length))return unavailable();
+    return res.status(200).json({ok:true,result:{...common,language:data.language,translationId:data.translationId,translationHash:data.translationHash,questions:translated,canonicalQuestions:canonical}});
+   }
+   if(data.sourceHash!==source)return unavailable();
+   return res.status(200).json({ok:true,result:{...common,sourceHash:source,questions:questions(data.questions,true,unavailable)}});
+  }
+  if(!Array.isArray(data?.rows)||data.rows.length>(localized?200:100))return unavailable();
+  const ids=new Set<string>();
+  const rows=data.rows.map((r:any)=>{
+   const meta=rowMeta(r);if(ids.has(meta.id))return unavailable();ids.add(meta.id);
+   if(localized){if(!foreign(r.language)||!isId(r.translation_id)||!isHash(r.translation_hash))return unavailable();return {...meta,language:r.language,translation_id:r.translation_id,translation_hash:r.translation_hash};}
+   if(!int(r.question_count,1,20))return unavailable();return {...meta,question_count:r.question_count};
+  });
+  if(localized){if(data.quizId!==quiz||data.sourceHash!==source)return unavailable();return res.status(200).json({ok:true,result:{quizId:quiz,sourceHash:source,rows}});}
+  if(data.releaseId!==release||!str(data.sourceTextKo,1,30000)||data.sourceHash!==digest(data.sourceTextKo)||!stamp(data.expiresAt)||typeof data.revoked!=='boolean')return unavailable();
+  return res.status(200).json({ok:true,result:{releaseId:release,sourceHash:data.sourceHash,sourceTextKo:data.sourceTextKo,expiresAt:data.expiresAt,revoked:data.revoked,rows}});
+ }catch(e){return sendTenantError(res,e);}
+}
