@@ -64,17 +64,17 @@ create policy psi_equipment_committed_read_allow on storage.objects for select t
 create policy psi_equipment_anon_read_gate on storage.objects as restrictive for select to anon using(bucket_id<>'psi-enterprise-equipment-originals');
 -- Extend authorized original read with a descriptor, keeping small-file RPC behavior unchanged.
 create function psi_enterprise_private.equipment_storage_descriptor(p_tenant uuid,p_site uuid,p_id uuid,p_revision integer) returns jsonb
-language plpgsql stable security definer set search_path='' as $
+language plpgsql stable security definer set search_path='' as $$
 declare actor_role text:=psi_enterprise_private.equipment_actor(p_tenant,p_site); result jsonb;
 begin
  if actor_role not in ('field','hq') or actor_role is null then raise exception 'Forbidden' using errcode='42501'; end if;
  if not exists(select 1 from psi_enterprise_private.equipment_checks where tenant_id=p_tenant and site_id=p_site and id=p_id and (actor_role='hq' or created_by=auth.uid())) then raise exception 'Forbidden' using errcode='42501'; end if;
  select jsonb_build_object('role',actor_role,'media',media,'sha256',sha256,'bucket','psi-enterprise-equipment-originals','path',storage_path,'bytes',storage_bytes) into result from psi_enterprise_private.equipment_check_events where tenant_id=p_tenant and site_id=p_site and check_id=p_id and revision=p_revision and storage_path is not null;
  return result;
-end $;
+end $$;
 revoke all on function psi_enterprise_private.equipment_storage_descriptor(uuid,uuid,uuid,integer) from public,anon,service_role;
 grant execute on function psi_enterprise_private.equipment_storage_descriptor(uuid,uuid,uuid,integer) to authenticated;
-create function public.psi_enterprise_equipment_storage_descriptor(p_tenant uuid,p_site uuid,p_id uuid,p_revision integer) returns jsonb language sql stable security invoker set search_path='' as $ select psi_enterprise_private.equipment_storage_descriptor(p_tenant,p_site,p_id,p_revision) $;
+create function public.psi_enterprise_equipment_storage_descriptor(p_tenant uuid,p_site uuid,p_id uuid,p_revision integer) returns jsonb language sql stable security invoker set search_path='' as $$ select psi_enterprise_private.equipment_storage_descriptor(p_tenant,p_site,p_id,p_revision) $$;
 revoke all on function public.psi_enterprise_equipment_storage_descriptor(uuid,uuid,uuid,integer) from public,anon,service_role;
 grant execute on function public.psi_enterprise_equipment_storage_descriptor(uuid,uuid,uuid,integer) to authenticated;
 commit;
