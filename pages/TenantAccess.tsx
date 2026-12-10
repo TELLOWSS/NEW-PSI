@@ -1,6 +1,7 @@
 import '../styles.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import CreatorControlAccess from '../components/CreatorControlAccess';
 import TenantEquipmentCommandPanel from '../components/TenantEquipmentCommandPanel';
 import TenantEquipmentReceiptPanel from '../components/TenantEquipmentReceiptPanel';
 import TenantSiteAdminPanel from '../components/TenantSiteAdminPanel';
@@ -14,6 +15,9 @@ type Membership = { tenant_id: string; role: string; psi_tenants: { name: string
 const roleNames: Record<string, string> = { owner: '기업 책임자', admin: '관리자', reviewer: '검토자', viewer: '조회자' };
 
 export default function TenantAccess() {
+    return new URLSearchParams(window.location.search).get('workspace') === 'creator' ? <CreatorControlAccess/> : <TenantAccessWorkspace/>;
+}
+function TenantAccessWorkspace() {
     const handoffOnly = new URLSearchParams(window.location.search).get('workspace') === 'handoff';
     const siteAdminOnly = new URLSearchParams(window.location.search).get('workspace') === 'site-admin';
     const scopedOnly = new URLSearchParams(window.location.search).get('workspace') === 'scoped';
