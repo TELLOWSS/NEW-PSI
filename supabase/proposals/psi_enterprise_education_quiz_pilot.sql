@@ -444,4 +444,122 @@ grant execute on function psi_enterprise_private.quiz_review_overview(text) to a
 create function public.psi_enterprise_quiz_review_overview(p_audience text) returns jsonb language sql stable security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_review_overview(p_audience) $fn$;
 revoke all on function public.psi_enterprise_quiz_review_overview(text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_quiz_review_overview(text) to authenticated;
+
+-- PHASE 05-7C3E: Korean scenario rubric authoring/review only; no worker assessment or score.
+create table psi_enterprise_private.safety_scenario_sets(
+ tenant_id uuid not null,site_id uuid not null,release_id uuid not null,id uuid not null,
+ dimension text not null check(dimension in ('hazard-awareness','stop-work-sensitivity')),
+ source_hash text not null check(source_hash ~ '^[0-9a-f]{64}$'),
+ rubric jsonb not null,rubric_hash text not null check(rubric_hash ~ '^[0-9a-f]{64}$'),
+ author_id uuid not null references auth.users(id),created_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,id),
+ foreign key(tenant_id,site_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,site_id,release_id) on delete restrict
+);
+create table psi_enterprise_private.safety_scenario_events(
+ tenant_id uuid not null,release_id uuid not null,scenario_id uuid not null,revision int not null,
+ action text not null,actor_id uuid not null references auth.users(id),
+ reason text not null check(char_length(btrim(reason)) between 10 and 1000),
+ review_ref text not null check(char_length(btrim(review_ref)) between 5 and 300),
+ occurred_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,scenario_id,revision),
+ foreign key(tenant_id,release_id,scenario_id) references psi_enterprise_private.safety_scenario_sets(tenant_id,release_id,id) on delete restrict,
+ check((revision=1 and action in ('approve','reject')) or (revision=2 and action='revoke'))
+);
+alter table psi_enterprise_private.safety_scenario_sets enable row level security;
+alter table psi_enterprise_private.safety_scenario_sets force row level security;
+alter table psi_enterprise_private.safety_scenario_events enable row level security;
+alter table psi_enterprise_private.safety_scenario_events force row level security;
+revoke all on psi_enterprise_private.safety_scenario_sets,psi_enterprise_private.safety_scenario_events from public,anon,authenticated,service_role;
+
+-- One unique critical hazard OR one explicit stop-required decision per opportunity.
+-- Review reference is an attestation/document reference, not verified expert accreditation.
+create function psi_enterprise_private.validate_safety_scenario(p_dimension text,p_rubric jsonb) returns boolean
+language plpgsql immutable set search_path='' as $fn$
+declare v jsonb; k text; seen text[]:=array[]::text[]; prompts text[]:=array[]::text[]; opt jsonb; opts text[]; n int;
+begin
+ if p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or jsonb_typeof(p_rubric) is distinct from 'object' or octet_length(p_rubric::text)>50000 then return false;end if;
+ if (select count(*) from jsonb_object_keys(p_rubric))<>5 or not(p_rubric ?& array['task','zone','sourceRef','scenario','opportunities']) then return false;end if;
+ foreach k in array array['task','zone','sourceRef','scenario'] loop
+  if jsonb_typeof(p_rubric->k) is distinct from 'string' or char_length(btrim(p_rubric->>k))<2 or char_length(p_rubric->>k)>case when k='scenario' then 2000 else 300 end then return false;end if;
+ end loop;
+ if jsonb_typeof(p_rubric->'opportunities') is distinct from 'array' then return false;end if;
+ n:=jsonb_array_length(p_rubric->'opportunities');if n not between 1 and 20 then return false;end if;
+ for v in select value from jsonb_array_elements(p_rubric->'opportunities') loop
+  if jsonb_typeof(v) is distinct from 'object' then return false;end if;
+  if (select count(*) from jsonb_object_keys(v))<>6 or not(v ?& array['code','criterion','prompt','choices','correctIndex','expectedAction']) then return false;end if;
+  if jsonb_typeof(v->'code') is distinct from 'string' or (v->>'code') !~ '^[A-Z][A-Z0-9_-]{1,39}$' or v->>'code'=any(seen) then return false;end if;
+  seen:=array_append(seen,v->>'code');
+  foreach k in array array['criterion','prompt'] loop
+   if jsonb_typeof(v->k) is distinct from 'string' or char_length(btrim(v->>k))<5 or char_length(v->>k)>500 then return false;end if;
+  end loop;
+  if btrim(v->>'prompt')=any(prompts) then return false;end if;prompts:=array_append(prompts,btrim(v->>'prompt'));
+  if jsonb_typeof(v->'expectedAction') is distinct from 'string' or v->>'expectedAction' is distinct from case when p_dimension='hazard-awareness' then 'identify_critical_hazard' else 'stop_and_report' end then return false;end if;
+  if jsonb_typeof(v->'choices') is distinct from 'array' then return false;end if;
+  if jsonb_array_length(v->'choices') not between 2 and 4 or jsonb_typeof(v->'correctIndex') is distinct from 'number' or v->>'correctIndex' !~ '^[0-3]$' then return false;end if;
+  if (v->>'correctIndex')::int>=jsonb_array_length(v->'choices') then return false;end if;
+  opts:=array[]::text[];
+  for opt in select value from jsonb_array_elements(v->'choices') loop
+   if jsonb_typeof(opt) is distinct from 'string' or char_length(btrim(opt#>>'{}')) not between 1 and 300 or btrim(opt#>>'{}')=any(opts) then return false;end if;
+   opts:=array_append(opts,btrim(opt#>>'{}'));
+  end loop;
+ end loop;
+ return true;
+end $fn$;
+revoke all on function psi_enterprise_private.validate_safety_scenario(text,jsonb) from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or p_op is null or p_op not in ('submit','read','approve','reject','revoke') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ select x.* into r from public.psi_tenant_education_releases x join psi_enterprise_private.participation_releases b on b.tenant_id=x.tenant_id and b.release_id=x.id
+ join public.psi_tenant_sites s on s.tenant_id=b.tenant_id and s.id=b.site_id and s.active
+ where x.tenant_id=p_tenant and x.id=p_release and b.site_id=p_site for share of x,s,b;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ h:=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex');
+ if p_source is distinct from h then raise exception 'Source conflict' using errcode='40001';end if;
+ if p_op in ('submit','approve') then
+  if r.revoked or r.expires_at<=clock_timestamp() or not exists(select 1 from public.psi_tenant_memberships where tenant_id=p_tenant and user_id=r.created_by and status='active' and role in ('owner','admin')) then raise exception 'Forbidden' using errcode='42501';end if;
+  perform 1 from public.psi_tenant_training_drafts where tenant_id=p_tenant and id=r.draft_id and revision=r.draft_revision and worker_ids=r.worker_ids for share;
+  if not found then raise exception 'Source conflict' using errcode='40001';end if;
+ end if;
+ select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release and id=p_id;
+ if p_op='submit' then
+  if p_reason is not null or p_review_ref is not null or not psi_enterprise_private.validate_safety_scenario(p_dimension,p_rubric) then raise exception 'Invalid rubric' using errcode='22023';end if;
+  rh:=encode(pg_catalog.sha256(convert_to(p_rubric::text,'UTF8')),'hex');
+  if c.id is not null then
+   if c.site_id<>p_site or c.dimension<>p_dimension or c.source_hash<>h or c.author_id<>actor or c.rubric is distinct from p_rubric or c.rubric_hash<>rh then raise exception 'Conflict' using errcode='23505';end if;
+  else
+   if (select count(*) from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release)>=100 then raise exception 'Limit' using errcode='23514';end if;
+   insert into psi_enterprise_private.safety_scenario_sets(tenant_id,site_id,release_id,id,dimension,source_hash,rubric,rubric_hash,author_id) values(p_tenant,p_site,p_release,p_id,p_dimension,h,p_rubric,rh,actor);
+  end if;
+  return jsonb_build_object('id',p_id,'state','submitted','rubricHash',rh);
+ end if;
+ if c.id is null or c.site_id<>p_site or c.dimension<>p_dimension or c.source_hash<>h then raise exception 'Forbidden' using errcode='42501';end if;
+ if c.rubric_hash is distinct from encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') or not psi_enterprise_private.validate_safety_scenario(c.dimension,c.rubric) then raise exception 'Invalid evidence' using errcode='40001';end if;
+ select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id order by revision desc limit 1;
+ if p_op='read' then
+  if p_rubric is not null or p_reason is not null or p_review_ref is not null then raise exception 'Invalid' using errcode='22023';end if;
+  return jsonb_build_object('id',p_id,'dimension',c.dimension,'sourceHash',h,'rubricHash',c.rubric_hash,'rubric',c.rubric,'state',coalesce(e.action,'pending'),'ownSubmission',c.author_id=actor,'reviewReference',e.review_ref,'reviewReason',e.reason,'opportunityCount',jsonb_array_length(c.rubric->'opportunities'),'assessmentEnabled',false);
+ end if;
+ if p_rubric is not null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 1000 or p_review_ref is null or char_length(btrim(p_review_ref)) not between 5 and 300 then raise exception 'Invalid review' using errcode='22023';end if;
+ if p_op in ('approve','reject') and c.author_id=actor then raise exception 'Independent review required' using errcode='42501';end if;
+ if e.action=p_op and e.actor_id=actor and e.reason=btrim(p_reason) and e.review_ref=btrim(p_review_ref) then return jsonb_build_object('id',p_id,'state',p_op,'rubricHash',c.rubric_hash);end if;
+ if (p_op in ('approve','reject') and e.revision is not null) or (p_op='revoke' and e.action is distinct from 'approve') then raise exception 'Conflict' using errcode='40001';end if;
+ if p_op='approve' and exists(select 1 from psi_enterprise_private.safety_scenario_sets s join psi_enterprise_private.safety_scenario_events a on a.tenant_id=s.tenant_id and a.release_id=s.release_id and a.scenario_id=s.id and a.action='approve'
+ where s.tenant_id=p_tenant and s.release_id=p_release and s.dimension=p_dimension and not exists(select 1 from psi_enterprise_private.safety_scenario_events z where z.tenant_id=s.tenant_id and z.release_id=s.release_id and z.scenario_id=s.id and z.action='revoke')) then raise exception 'Withdraw prior approved rubric first' using errcode='40001';end if;
+ insert into psi_enterprise_private.safety_scenario_events(tenant_id,release_id,scenario_id,revision,action,actor_id,reason,review_ref) values(p_tenant,p_release,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,btrim(p_reason),btrim(p_review_ref));
+ return jsonb_build_object('id',p_id,'state',p_op,'rubricHash',c.rubric_hash);
+end $fn$;
+revoke all on function psi_enterprise_private.safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) to authenticated;
+create function public.psi_enterprise_safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,p_op,p_id,p_dimension,p_source,p_rubric,p_reason,p_review_ref) $fn$;
+revoke all on function public.psi_enterprise_safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) to authenticated;
 commit;
