@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getKoreanCalendarDay } from '../../utils/monthlyFieldFollowup';
 import {
   NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS,
@@ -7,6 +7,7 @@ import {
   compileExecutivePhotoBriefingPack,
   resubmitEquipmentPhotoByField,
   reviewEquipmentPhotoByHq,
+  requireOperationalEquipmentPhoto,
   submitEquipmentPhotoReport,
   type NexusEquipmentPhotoStatus,
   type NexusEquipmentPhotoSubmission,
@@ -185,6 +186,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [eqUploadedBy, setEqUploadedBy] = useState('현장 안전관리자');
   const [eqPhotoName, setEqPhotoName] = useState('');
   const [eqPhotoUrl, setEqPhotoUrl] = useState('');
+  const eqPhotoReadSequence = useRef(0);
+  const eqResubmitReadSequence = useRef<Record<string, number>>({});
   const [eqReviewer, setEqReviewer] = useState('본사 안전보건실장 (CSO 보고)');
   const [eqReviewNotesById, setEqReviewNotesById] = useState<Record<string, string>>({});
   const [eqNotice, setEqNotice] = useState('');
@@ -247,14 +250,26 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
 
   const handleEquipPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    const sequence = ++eqPhotoReadSequence.current;
+    setEqPhotoName('');
+    setEqPhotoUrl('');
+    setEqError('');
     if (!file) return;
-    setEqPhotoName(file.name);
-    const dataUrl = await compressFieldPhotoForNexus(file);
-    setEqPhotoUrl(dataUrl);
+    try {
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('JPG, PNG, WebP 사진을 선택해 주세요.');
+      const dataUrl = requireOperationalEquipmentPhoto(await compressFieldPhotoForNexus(file));
+      if (sequence !== eqPhotoReadSequence.current) return;
+      setEqPhotoName(file.name);
+      setEqPhotoUrl(dataUrl);
+    } catch (err) {
+      if (sequence === eqPhotoReadSequence.current) setEqError(err instanceof Error ? err.message : '사진을 읽지 못했습니다.');
+    }
   };
 
   const handleSubmitEquipmentPhoto = () => {
     setEqError('');
+    try {
+    requireOperationalEquipmentPhoto(eqPhotoUrl);
     const targetSiteMeta = isHq
       ? activeManagedSites.find(s => s.siteId === eqSiteId) ?? activeManagedSites[0] ?? boundSiteMeta
       : boundSiteMeta;
@@ -266,7 +281,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         eqWorkActivity.trim() || `${targetSiteMeta.shortLabel} ${selectedEquipMeta.label} 사용전 안전점검`,
       inspectionPointSummary: eqChecklistNote.trim() || selectedEquipMeta.defaultChecklist,
       photoName: eqPhotoName || undefined,
-      photoDataUrl: eqPhotoUrl || undefined,
+      photoDataUrl: eqPhotoUrl,
+      requirePhoto: true,
       uploadedBy: eqUploadedBy.trim() || '현장 안전관리자',
     });
     enqueueNexusOfflineMutation({
@@ -278,12 +294,15 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     onEquipmentReportsChange([created]);
     onLockOntoStructuralNode(created.structuralNodeIndex);
     setEqNotice(
-      `[사용전 점검 사진 전송 완료] ${created.siteName} · ${created.equipmentLabel} 사진이 본사 안전보건실 검토대기함으로 등록되었습니다 (구체 #${created.structuralNodeIndex}).`,
+      `[기기 임시저장 완료 · 서버 미접수] ${created.siteName} · ${created.equipmentLabel} 사진을 기기에 저장했습니다. 본사 서버 접수는 확인되지 않았습니다.`,
     );
     setEqWorkActivity('');
     setEqChecklistNote('');
     setEqPhotoName('');
     setEqPhotoUrl('');
+    } catch (err) {
+      setEqError(err instanceof Error ? err.message : '사진 저장에 실패했습니다.');
+    }
   };
 
   const handleReviewEquipmentPhoto = (
@@ -357,9 +376,19 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     e: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = e.target.files?.[0];
+    const sequence = (eqResubmitReadSequence.current[submissionId] || 0) + 1;
+    eqResubmitReadSequence.current[submissionId] = sequence;
+    setEqResubmitPhotosById(prev => { const next = { ...prev }; delete next[submissionId]; return next; });
+    setEqError('');
     if (!file) return;
-    const url = await compressFieldPhotoForNexus(file);
-    setEqResubmitPhotosById(prev => ({ ...prev, [submissionId]: { name: file.name, url } }));
+    try {
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('JPG, PNG, WebP 사진을 선택해 주세요.');
+      const url = requireOperationalEquipmentPhoto(await compressFieldPhotoForNexus(file));
+      if (eqResubmitReadSequence.current[submissionId] !== sequence) return;
+      setEqResubmitPhotosById(prev => ({ ...prev, [submissionId]: { name: file.name, url } }));
+    } catch (err) {
+      if (eqResubmitReadSequence.current[submissionId] === sequence) setEqError(err instanceof Error ? err.message : '보완 사진을 읽지 못했습니다.');
+    }
   };
 
   const handleResubmitEquipmentPhoto = (item: NexusEquipmentPhotoSubmission) => {
@@ -369,6 +398,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       const updated = resubmitEquipmentPhotoByField(item.submissionId, {
         photoName: picked?.name,
         photoDataUrl: picked?.url,
+        requirePhoto: true,
         supplementNote:
           eqResubmitNotesById[item.submissionId]?.trim() ||
           '본사 지적사항 반영 보완 촬영 완료 · 안전장치 근접 확인 재전송',
@@ -382,7 +412,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       });
       onEquipmentReportsChange([...updated]);
       setEqNotice(
-        `[현장 보완 사진 본사 재전송] ${item.siteName} · ${item.equipmentLabel} 건이 본사 검토대기로 재상신되었습니다.`,
+        `[보완 사진 기기 임시저장 · 서버 미접수] ${item.siteName} · ${item.equipmentLabel} 건의 서버 접수는 확인되지 않았습니다.`,
       );
     } catch (err) {
       setEqError(err instanceof Error ? err.message : '보완 사진 재전송 중 확인이 필요합니다.');
@@ -990,15 +1020,15 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           <span>📷 점검 사진 첨부 {eqPhotoName ? `(${eqPhotoName.slice(0, 18)})` : ''}</span>
           <input
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             capture="environment"
             aria-label="건설기계 사용전 점검 사진 첨부"
             onChange={handleEquipPhotoFileChange}
           />
         </label>
         {eqPhotoUrl && <img src={eqPhotoUrl} alt="사용전 점검 사진 미리보기" className="nexus-inline-thumb" />}
-        <button type="button" className="nexus-3axis-submit" onClick={handleSubmitEquipmentPhoto}>
-          건설기계 사용전 점검 사진 본사 전송 ↗
+        <button type="button" className="nexus-3axis-submit" disabled={!eqPhotoUrl} onClick={handleSubmitEquipmentPhoto}>
+          건설기계 점검 사진 임시저장
         </button>
       </div>
     </div>
@@ -1211,9 +1241,10 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                     <button
                       type="button"
                       className="nexus-3axis-submit"
-                      onClick={() => handleResubmitEquipmentPhoto(item)}
+                      disabled={!eqResubmitPhotosById[item.submissionId]?.url}
+                       onClick={() => handleResubmitEquipmentPhoto(item)}
                     >
-                      현장 보완 사진 본사 재전송 ↗
+                      현장 보완 사진 임시저장
                     </button>
                   </div>
                 )}
@@ -1657,6 +1688,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
 
         {resolvedActiveTab === 'equipment_photo' && (
           <div className="nexus-equip-studio" aria-label="건설기계 사용전 점검 사진 스튜디오">
+            <p role="status">현재 이 업무함은 기기 저장 및 시연용입니다. 본사 서버 접수와 법정 증빙 보존은 아직 확인되지 않았습니다.</p>
             <div className="nexus-3axis-bridge-head">
               <div>
                 <span className="nexus-3axis-kicker">
