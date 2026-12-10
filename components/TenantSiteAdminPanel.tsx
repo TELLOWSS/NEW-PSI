@@ -18,9 +18,11 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
- const quizGuard=useRef<(()=>boolean)|null>(null);
+ const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null);
  const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
- useEffect(()=>registerExitGuard(()=>!quizGuard.current||quizGuard.current()),[registerExitGuard]);
+ const registerAuditGuard=useCallback((guard:()=>boolean)=>{auditGuard.current=guard;return()=>{if(auditGuard.current===guard)auditGuard.current=null;};},[]);
+ const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current());
+ useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -45,11 +47,11 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
    setSnapshot(data.result);
  };
  const refresh=async()=>{
-   if(busy||(quizGuard.current&&!quizGuard.current()))return; setBusy(true);setError('');setNotice('');setSnapshot(null);
+   if(busy||!canLeave())return; setBusy(true);setError('');setNotice('');setSnapshot(null);
    try{await read();}catch(e){fail(e);}finally{setBusy(false);}
  };
  const mutate=async(body:Record<string,unknown>)=>{
-   if(busy||!snapshot||(quizGuard.current&&!quizGuard.current()))return;setBusy(true);setError('');setNotice('');
+   if(busy||!snapshot||!canLeave())return;setBusy(true);setError('');setNotice('');
    try{
      await request({resource:'site-admin',method:'POST',body});
      setNotice('서버에서 변경을 확인했습니다. 최신 목록을 조회합니다.');
@@ -77,7 +79,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <ParticipationBindPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
-     <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerAuditGuard}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
