@@ -452,14 +452,40 @@ describe('scoped original photo receipts',()=>{
   const la=await sl('submit',scLoc,'vi',candidate2,scenarioLocalized);expect(la).toMatchObject({id:scLoc,state:'submitted',localizedHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
   expect(await sl('submit',scLoc,'vi',candidate2,scenarioLocalized)).toEqual(la);
   await expect(sl('submit',scLoc,'vi',candidate2,{...scenarioLocalized,zone:'Changed zone'})).rejects.toMatchObject({code:'23505'});
-  const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].scenarioLocalized).toBeUndefined();
+  const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].localized).toBeUndefined();
   await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
   await sl('submit',scLoc2,'vi',candidate2,scenarioLocalized);
   await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified')).rejects.toMatchObject({code:'22023'});
+  await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
+  const langVi=uuid(923),langZh=uuid(924),langExpiry=new Date(Date.now()+20*86400000).toISOString();
+  const langQual=async(op:string,id:string|null=null,safety:string|null=null,lang:string|null=null,ref:string|null=null,typ:string|null=null,expiry:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_language_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,op,id,safety,lang,ref,typ,expiry,reason])).rows[0].j;
+  await expect(langQual('submit',langVi,qHaz,'ko','SYNTH-LANGUAGE-REF','language_credential',langExpiry)).rejects.toMatchObject({code:'22023'});
+  await expect(langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',new Date(Date.now()+40*86400000).toISOString())).rejects.toMatchObject({code:'22023'});
+  const langAck=await langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',langExpiry);
+  expect(langAck).toEqual({id:langVi,state:'submitted'});expect(await langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',langExpiry)).toEqual(langAck);
+  await expect(langQual('submit',langVi,qHaz,'vi','SYNTH-OTHER-REF','language_credential',langExpiry)).rejects.toMatchObject({code:'23505'});
+  await langQual('submit',langZh,qHaz,'zh','SYNTH-LANGUAGE-ZH','documented_language_competency',langExpiry);
+  await expect(langQual('approve',langVi,null,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await who(owner);expect(await langQual('list')).toMatchObject({siteId:site,canDecide:true,definitionVersion:'scenario-language-v1-pilot'});
+  await expect(langQual('approve',langVi,null,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
+  await langQual('approve',langZh,null,null,null,null,null,'evidence_verified');
+  await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-ZH')).rejects.toMatchObject({code:'42501'});
+  await who(owner);await langQual('approve',langVi,null,null,null,null,null,'evidence_verified');
+  await who(reviewer);
+  expect(await langQual('list')).toMatchObject({canDecide:false});
+  await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-OTHER-REF')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_language_qualifications')).rejects.toMatchObject({code:'42501'});
   const locReview=await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF');expect(locReview).toMatchObject({id:scLoc,state:'approve',localizedHash:la.localizedHash});
   expect(await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toEqual(locReview);
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
   const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   await who(reviewer);await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);
   await db.exec('reset role;begin');
   try{
    await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
@@ -733,7 +759,9 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(9);expect(inv.tables).toHaveLength(28);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(10);expect(inv.tables).toHaveLength(30);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_events').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
