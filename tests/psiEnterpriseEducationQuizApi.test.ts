@@ -145,4 +145,20 @@ describe('enterprise comprehension API',()=>{
   const n=res();await handler(req,n);expect(n.json).toHaveBeenCalledWith({ok:true,result:missing});
   for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('gates reviewer qualification registration and returns only designated scope metadata',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','false');
+  const qid=id(96),query={resource:'scenario-reviewer-qualifications',site},expiresAt='2099-01-01T00:00:00Z';
+  const req={...admin,query,body:{action:'submit',id:qid,dimension:'hazard-awareness',evidenceReference:'SYNTH-REF',evidenceType:'professional_credential',expiresAt}};
+  const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');
+  for(const bad of [{...req.body,reviewerId:workerId},{...req.body,evidenceReference:'private reference'},{...req.body,evidenceType:'arbitrary'},{...req.body,dimension:'education-comprehension'},{action:'approve',id:qid,reasonCode:'qualification_withdrawn'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ack={id:qid,state:'submitted'},row={id:qid,reviewer_id:workerId,dimension:'hazard-awareness',evidence_ref:'SYNTH-REF',evidence_type:'professional_credential',expires_at:expiresAt,created_at:receivedAt,own_submission:true,state:'pending'},list={siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',rows:[row]};
+  m.rpc.mockResolvedValueOnce({data:ack}).mockResolvedValueOnce({data:{...list,rows:[{...row,certificate:'private evidence'}]}}).mockResolvedValueOnce({data:{...list,rows:[row,row]}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_reviewer_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_id:qid,p_evidence_ref:'SYNTH-REF'}));
+  const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
+  for(const status of [503,403]){const r=res();await handler(get,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
