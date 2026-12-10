@@ -54,8 +54,11 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
  const canLeaveForEdit=()=>!dirty||window.confirm('미제출 편집 내용을 지우시겠습니까?');
  const readDetail=async(p:{id:string;dimension:ScenarioDimension;sourceHash:string},signal:AbortSignal)=>{const d=await call({method:'GET',query:{site,releaseId,id:p.id,dimension:p.dimension,sourceHash:p.sourceHash}},signal);if(d?.id!==p.id||d.dimension!==p.dimension||d.sourceHash!==p.sourceHash||d.definitionVersion!=='safety-scenario-v1-pilot'||d.assessmentEnabled!==false||!sha.test(d.rubricHash)||!validScenarioRubric(p.dimension,d.rubric)||!Object.prototype.hasOwnProperty.call(states,d.state)||typeof d.ownSubmission!=='boolean'||d.opportunityCount!==d.rubric.opportunities.length)throw Error('평가 원본 미확인');return d as Detail;};
  const open=(r:Row)=>{if(!snap||!canLeaveForEdit())return;void run(async signal=>{setCheckpoint(null);setDetail(null);setReason('');setReference('');setAttest(false);setRubric(blank(dimension));const d=await readDetail({id:r.id,dimension:r.dimension,sourceHash:snap.sourceHash},signal);if(d.rubricHash!==r.rubric_hash)throw Error('원본 버전 불일치');setDetail(d);});};
- const transmit=async(p:Pending,slot:string,signal:AbortSignal)=>{
+ const validatePending=(p:Pending)=>{
   if(!valid||p.site!==site||p.releaseId!==releaseId||!uuid.test(p.requestId)||!uuid.test(p.id)||!sha.test(p.sourceHash)||!scenarioDimension(p.dimension)||!['submit','approve','reject','revoke'].includes(p.action)||(p.action==='submit'?!validScenarioRubric(p.dimension,p.rubric):(!sha.test(p.expectedHash||'')||typeof p.reason!=='string'||p.reason.trim().length<10||p.reason.length>1000||typeof p.reviewReference!=='string'||p.reviewReference.trim().length<5||p.reviewReference.length>300)))throw Error('저장된 요청 범위 또는 원본 불일치');
+ };
+ const transmit=async(p:Pending,slot:string,signal:AbortSignal)=>{
+  validatePending(p);
   const {id,dimension,sourceHash,action}=p;
   const d=await call({method:'POST',query:{site,releaseId},body:{id,dimension,sourceHash,action,...(action==='submit'?{rubric:p.rubric}:{reason:p.reason,reviewReference:p.reviewReference})}},signal);
   if(d?.id!==id||d.state!==(action==='submit'?'submitted':action)||!sha.test(d.rubricHash)||(action!=='submit'&&d.rubricHash!==p.expectedHash))throw Error('서버 접수 미확인 · 원본 보존');
@@ -68,6 +71,17 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
   void run(async signal=>{const slot=await box.save(p);if(submit&&checkpoint&&draftBox.status==='stored'){await draftBox.ack(checkpoint.slotId);setCheckpoint(null);}await transmit(p,slot,signal);});
  };
  const retry=()=>void run(async signal=>{const {payload,slotId}=await box.restore();await transmit(payload,slotId,signal);});
+ const checkReceipt=()=>void run(async signal=>{
+  if(!window.confirm('보관된 동일 요청의 과거 서버 접수 사실만 확인합니다. 새 승인이나 제출은 하지 않습니다. 계속하시겠습니까?'))return;
+  const {payload:p,slotId}=await box.restore();validatePending(p);
+  const {id,dimension,sourceHash,action}=p;
+  const d=await call({method:'POST',query:{site,releaseId},body:{id,dimension,sourceHash,action:'receipt-'+action,...(action==='submit'?{rubric:p.rubric}:{reason:p.reason,reviewReference:p.reviewReference})}},signal);
+  if(d?.id!==id||d.action!==action)throw Error('접수 확인 범위 불일치 · 보관 유지');
+  if(d.state==='not_confirmed')throw Error('동일 접수 기록 미확인 · 암호화 보관 유지');
+  if(d.state!=='received'||!sha.test(d.rubricHash)||!Number.isFinite(Date.parse(d.receivedAt))||(action!=='submit'&&d.rubricHash!==p.expectedHash))throw Error('서버 접수 증거 불일치 · 보관 유지');
+  if(!window.confirm('동일 요청의 과거 접수가 확인되었습니다. 서버 원본은 유지되며, 기기 미접수 요청만 삭제합니다. 삭제하시겠습니까?')){setNotice('과거 서버 접수 확인 · 기기 보관 유지');return;}
+  await box.ack(slotId);if(alive.current){reset();setNotice('과거 서버 접수 확인 완료 · 현재 승인 상태는 목록에서 재확인하세요.');}
+ });
  const edit=(patch:Partial<ScenarioRubric>)=>setRubric(r=>({...r,...patch}));
  const change=(i:number,patch:Partial<ScenarioRubric['opportunities'][number]>)=>setRubric(r=>({...r,opportunities:r.opportunities.map((x,j)=>i===j?{...x,...patch}:x)}));
  const live=!!snap&&!snap.revoked&&Date.parse(snap.expiresAt)>Date.now(),disabled=busy||box.status!=='empty';
@@ -77,7 +91,7 @@ export default function SafetyScenarioAdminPanel({sites,userId,tenantId,request,
   <label className="block text-sm">교육 배포 UUID<input aria-label="시나리오 배포 UUID" className={input} disabled={busy} maxLength={36} value={release} onChange={e=>{if(canLeave()){reset();setRelease(e.target.value);}}}/></label>
   <button type="button" className={button} disabled={!valid||busy} onClick={load}>평가 기준 목록 조회</button>
   {error&&<p role="alert" className="text-sm text-red-700 break-words">{error}</p>}{notice&&<p role="status" className="text-sm">{notice}</p>}
-  {valid&&<SafetyOutboxControls box={box} busy={busy} onRetry={retry} allowNew={!!snap}/>}
+  {valid&&<><SafetyOutboxControls box={box} busy={busy} onRetry={retry} allowNew={!!snap}/>{box.status==='stored'&&<button type="button" className={button+' w-full'} disabled={busy||!box.canRetry} onClick={checkReceipt}>과거 동일 요청 접수 사실 확인</button>}</>}
   {valid&&<details className="space-y-2 rounded border p-3"><summary className="cursor-pointer font-bold text-sm">미제출 시나리오 초안 암호화 보관</summary><p className="text-xs">초안 1건 수동 저장 · 제출 요청과 분리 · 암호 분실 또는 브라우저 데이터 삭제 시 복구 불가</p><p className="text-sm">{draftBox.status==='stored'?'보관된 시나리오 초안 1건 · 서버 미제출':draftBox.status==='empty'?'보관된 시나리오 초안 없음':'초안 보관 상태 확인 필요'}</p>{(draftBox.status==='stored'||(draftBox.status==='empty'&&!!snap&&!detail))&&<label className="block text-sm">시나리오 초안 복구 암호<input aria-label="시나리오 초안 복구 암호" type="password" autoComplete="new-password" maxLength={256} className={input} value={draftBox.pass} disabled={busy} onChange={e=>draftBox.setPass(e.target.value)}/></label>}{draftBox.status==='empty'&&!!snap&&!detail&&<><label className="block text-sm">시나리오 초안 복구 암호 확인<input aria-label="시나리오 초안 복구 암호 확인" type="password" autoComplete="new-password" maxLength={256} className={input} value={draftBox.confirm} disabled={busy} onChange={e=>draftBox.setConfirm(e.target.value)}/></label><button type="button" className={button} disabled={busy||!draftBox.canSave||box.status!=='empty'||!live||!dirty} onClick={saveDraft}>미제출 시나리오 초안 저장</button></>}{draftBox.status==='stored'&&<><button type="button" className={button} disabled={busy||!draftBox.canRetry||box.status!=='empty'||!live||!!detail} onClick={()=>restoreDraft()}>시나리오 초안 복원</button><button type="button" className={button} disabled={busy||!draftBox.canRetry||box.status!=='empty'} onClick={()=>restoreDraft(true)}>보관 시나리오 초안 삭제</button></>}<button type="button" className={button} disabled={busy||draftBox.status==='checking'} onClick={()=>{void draftBox.refresh().catch(e=>setError(e.message));}}>시나리오 초안 상태 확인</button></details>}
   {snap&&<><details><summary className="cursor-pointer text-sm">교육 원문 및 승인 기준</summary><p className="whitespace-pre-wrap break-words text-sm">{snap.sourceTextKo}</p><p className="break-all text-xs">{snap.sourceHash}</p></details>
    <p className="text-xs">{live?'작성·검수 가능':'배포 종료 또는 회수 · 신규 작성 및 승인 불가'}</p>
