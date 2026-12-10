@@ -285,13 +285,17 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       requirePhoto: true,
       uploadedBy: eqUploadedBy.trim() || '현장 안전관리자',
     });
-    enqueueNexusOfflineMutation({
+    const queued = enqueueNexusOfflineMutation({
       kind: 'equipment_photo',
       siteId: created.siteId,
       recordId: created.submissionId,
       summary: `${created.siteName} · ${created.equipmentLabel} 사용전 사진`,
     });
     onEquipmentReportsChange([created]);
+    if (!queued.persisted) {
+      setEqError('사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 기기 저장공간을 확인하고 기존 기록을 보존해 주세요.');
+      return;
+    }
     onLockOntoStructuralNode(created.structuralNodeIndex);
     setEqNotice(
       `[기기 임시저장 완료 · 서버 미접수] ${created.siteName} · ${created.equipmentLabel} 사진을 기기에 저장했습니다. 본사 서버 접수는 확인되지 않았습니다.`,
@@ -318,6 +322,10 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         reviewNote: eqReviewNotesById[item.submissionId],
       });
       onEquipmentReportsChange([...updated]);
+      if (!queued.persisted) {
+        setEqError('보완 사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 기존 기록을 보존하고 저장공간을 확인해 주세요.');
+        return;
+      }
       setEqNotice(
         decision === 'hq_verified_for_ceo'
           ? `[본사 적합 확인] ${item.siteName} · ${item.equipmentLabel} 사진이 대표이사·경영진 보고 대상에 편입되었습니다.`
@@ -404,7 +412,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           '본사 지적사항 반영 보완 촬영 완료 · 안전장치 근접 확인 재전송',
         resubmittedBy: `${boundSiteMeta.shortLabel} 안전관리자`,
       });
-      enqueueNexusOfflineMutation({
+      const queued = enqueueNexusOfflineMutation({
         kind: 'equipment_photo',
         siteId: item.siteId,
         recordId: item.submissionId,
