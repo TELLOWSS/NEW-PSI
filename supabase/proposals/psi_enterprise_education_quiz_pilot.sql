@@ -870,4 +870,139 @@ grant execute on function psi_enterprise_private.safety_scenario_qualification_r
 create function public.psi_enterprise_safety_scenario_qualification_receipt(p_tenant uuid,p_site uuid,p_id uuid,p_action text,p_mode text,p_audit uuid,p_purpose text,p_dimension text,p_evidence_ref text,p_evidence_type text,p_expires_at timestamptz,p_reason_code text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_qualification_receipt(p_tenant,p_site,p_id,p_action,p_mode,p_audit,p_purpose,p_dimension,p_evidence_ref,p_evidence_type,p_expires_at,p_reason_code) $fn$;
 revoke all on function public.psi_enterprise_safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_safety_scenario_qualification_receipt(uuid,uuid,uuid,text,text,uuid,text,text,text,text,timestamptz,text) to authenticated;
+
+-- PHASE 05-7C3F3D1: immutable localized scenario evidence; no worker-facing grants or scoring.
+create table psi_enterprise_private.safety_scenario_localizations(
+ tenant_id uuid not null,release_id uuid not null,scenario_id uuid not null,id uuid not null,
+ language text not null check(language in ('vi','zh','th','km','uz','id','mn','ru','my','kk','bn')),
+ source_hash text not null check(source_hash ~ '^[0-9a-f]{64}$'),
+ rubric_hash text not null check(rubric_hash ~ '^[0-9a-f]{64}$'),
+ translation_id uuid not null,translation_hash text not null check(translation_hash ~ '^[0-9a-f]{64}$'),
+ localized jsonb not null,localized_hash text not null check(localized_hash=encode(pg_catalog.sha256(convert_to(localized::text,'UTF8')),'hex')),
+ author_id uuid not null references auth.users(id),created_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,scenario_id,id),
+ foreign key(tenant_id,release_id,scenario_id) references psi_enterprise_private.safety_scenario_sets(tenant_id,release_id,id) on delete restrict,
+ foreign key(tenant_id,release_id,translation_id) references psi_enterprise_private.education_translation_candidates(tenant_id,release_id,id) on delete restrict
+);
+create table psi_enterprise_private.safety_scenario_localization_events(
+ tenant_id uuid not null,release_id uuid not null,scenario_id uuid not null,localization_id uuid not null,revision int not null,
+ action text not null,actor_id uuid not null references auth.users(id),
+ qualification_id uuid,language_evidence_ref text,
+ reason_code text not null check(reason_code in ('equivalence_verified','equivalence_insufficient','version_withdrawn')),
+ occurred_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,scenario_id,localization_id,revision),
+ foreign key(tenant_id,release_id,scenario_id,localization_id) references psi_enterprise_private.safety_scenario_localizations(tenant_id,release_id,scenario_id,id) on delete restrict,
+ foreign key(tenant_id,qualification_id) references psi_enterprise_private.safety_scenario_reviewer_qualifications(tenant_id,id) on delete restrict,
+ check((revision=1 and qualification_id is not null and language_evidence_ref is not null and language_evidence_ref ~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$' and ((action='approve' and reason_code='equivalence_verified') or (action='reject' and reason_code='equivalence_insufficient'))) or
+ (revision=2 and action='revoke' and reason_code='version_withdrawn' and qualification_id is null and language_evidence_ref is null))
+);
+alter table psi_enterprise_private.safety_scenario_localizations enable row level security;
+alter table psi_enterprise_private.safety_scenario_localizations force row level security;
+alter table psi_enterprise_private.safety_scenario_localization_events enable row level security;
+alter table psi_enterprise_private.safety_scenario_localization_events force row level security;
+revoke all on psi_enterprise_private.safety_scenario_localizations,psi_enterprise_private.safety_scenario_localization_events from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.validate_scenario_localization(p_rubric jsonb,p_localized jsonb) returns boolean
+language plpgsql immutable set search_path='' as $fn$
+declare k text;v jsonb;o jsonb;i int:=0;j int;choice jsonb;prompts text[]:=array[]::text[];opts text[];
+begin
+ if jsonb_typeof(p_rubric) is distinct from 'object' or jsonb_typeof(p_rubric->'opportunities') is distinct from 'array' or jsonb_typeof(p_localized) is distinct from 'object' or octet_length(p_localized::text)>50000 then return false;end if;
+ if not(p_localized ?& array['task','zone','scenario','opportunities']) or (p_localized-array['task','zone','scenario','opportunities'])<>'{}'::jsonb then return false;end if;
+ foreach k in array array['task','zone','scenario'] loop
+  if jsonb_typeof(p_localized->k) is distinct from 'string' or char_length(btrim(p_localized->>k))<2 or char_length(p_localized->>k)>(case when k='scenario' then 2000 else 300 end) then return false;end if;
+ end loop;
+ if jsonb_typeof(p_localized->'opportunities') is distinct from 'array' then return false;end if;
+ if jsonb_array_length(p_localized->'opportunities')<>jsonb_array_length(p_rubric->'opportunities') or jsonb_array_length(p_localized->'opportunities') not between 1 and 20 then return false;end if;
+ for v in select value from jsonb_array_elements(p_localized->'opportunities') loop
+  o:=p_rubric->'opportunities'->i;
+  if jsonb_typeof(v) is distinct from 'object' or not(v ?& array['code','prompt','choices']) or (v-array['code','prompt','choices'])<>'{}'::jsonb then return false;end if;
+  if jsonb_typeof(v->'code') is distinct from 'string' or v->>'code' is distinct from o->>'code' or jsonb_typeof(v->'prompt') is distinct from 'string' or char_length(btrim(v->>'prompt'))<5 or char_length(v->>'prompt')>500 or btrim(v->>'prompt')=any(prompts) then return false;end if;
+  prompts:=array_append(prompts,btrim(v->>'prompt'));
+  if jsonb_typeof(v->'choices') is distinct from 'array' then return false;end if;
+  if jsonb_array_length(v->'choices')<>jsonb_array_length(o->'choices') then return false;end if;
+  j:=0;opts:=array[]::text[];
+  for choice in select value from jsonb_array_elements(v->'choices') loop
+   if jsonb_typeof(choice) is distinct from 'object' or not(choice ?& array['index','text']) or (choice-array['index','text'])<>'{}'::jsonb then return false;end if;
+   if jsonb_typeof(choice->'index') is distinct from 'number' or choice->>'index' is distinct from j::text or jsonb_typeof(choice->'text') is distinct from 'string' or char_length(btrim(choice->>'text'))<1 or char_length(choice->>'text')>300 or btrim(choice->>'text')=any(opts) then return false;end if;
+   opts:=array_append(opts,btrim(choice->>'text'));j:=j+1;
+  end loop;i:=i+1;
+ end loop;
+ return true;
+end $fn$;
+revoke all on function psi_enterprise_private.validate_scenario_localization(jsonb,jsonb) from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; lh text;
+begin
+ if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
+ -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
+ material:=psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'read',p_scenario,p_dimension,p_source);
+ select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release and id=p_scenario;
+ if p_rubric_hash is distinct from c.rubric_hash then raise exception 'Canonical rubric conflict' using errcode='40001';end if;
+ base_current:=material->>'state'='approve' and material->>'reviewStatus'='current' and exists(
+  select 1 from public.psi_tenant_education_releases r join public.psi_tenant_training_drafts d on d.tenant_id=r.tenant_id and d.id=r.draft_id and d.revision=r.draft_revision and d.worker_ids=r.worker_ids
+  join public.psi_tenant_memberships m on m.tenant_id=r.tenant_id and m.user_id=r.created_by and m.status='active' and m.role in ('owner','admin')
+  where r.tenant_id=p_tenant and r.id=p_release and not r.revoked and r.expires_at>clock_timestamp());
+ if p_op='list' then
+  if p_id is not null or p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('scenarioId',p_scenario,'rubricHash',p_rubric_hash,'canonicalCurrent',base_current,'assessmentEnabled',false,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+   select q.id,q.language,q.translation_id,q.translation_hash,q.localized_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state
+   from psi_enterprise_private.safety_scenario_localizations q left join lateral(select action from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.scenario_id=q.scenario_id and z.localization_id=q.id order by z.revision desc limit 1) ev on true
+   where q.tenant_id=p_tenant and q.release_id=p_release and q.scenario_id=p_scenario order by q.created_at desc,q.id limit 201)x),'[]'::jsonb));
+ end if;
+ if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
+ select * into l from psi_enterprise_private.safety_scenario_localizations where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and id=p_id;
+ if p_op<>'submit' and l.id is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if l.id is not null and (l.rubric_hash<>p_rubric_hash or l.source_hash<>p_source or l.localized_hash<>encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') or not psi_enterprise_private.validate_scenario_localization(c.rubric,l.localized)) then raise exception 'Localization conflict' using errcode='40001';end if;
+ select x.* into tr from psi_enterprise_private.education_translation_candidates x join psi_enterprise_private.education_translation_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.candidate_id=x.id and a.action='approve' and a.actor_id<>x.author_id
+ where x.tenant_id=p_tenant and x.release_id=p_release and x.id=(case when p_op='submit' then p_translation else l.translation_id end)
+ and x.language=(case when p_op='submit' then p_language else l.language end) and x.source_hash=p_source
+ and x.body_hash=encode(pg_catalog.sha256(convert_to(x.body,'UTF8')),'hex')
+ and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.candidate_id=x.id and z.action='revoke');
+ select * into e from psi_enterprise_private.safety_scenario_localization_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and localization_id=p_id order by revision desc limit 1;
+ if p_op='read' then
+  if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid read' using errcode='22023';end if;
+  eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id);
+  return jsonb_build_object('id',p_id,'scenarioId',p_scenario,'language',l.language,'sourceHash',p_source,'rubricHash',p_rubric_hash,'translationId',l.translation_id,'translationHash',l.translation_hash,'localizedHash',l.localized_hash,'localized',l.localized,'state',coalesce(e.action,'pending'),'ownSubmission',l.author_id=actor,'reviewEligible',eligible,'assessmentEnabled',false,'languageEvidenceReference',e.language_evidence_ref,'reasonCode',e.reason_code);
+ end if;
+ if p_op in ('submit','approve') and (not base_current or tr.id is null) then raise exception 'Current canonical and approved education translation required' using errcode='40001';end if;
+ if p_op='submit' then
+  if p_language is null or p_language not in ('vi','zh','th','km','uz','id','mn','ru','my','kk','bn') or p_translation is null or p_reason_code is not null or p_language_ref is not null or not psi_enterprise_private.validate_scenario_localization(c.rubric,p_localized) then raise exception 'Invalid localization' using errcode='22023';end if;
+  lh:=encode(pg_catalog.sha256(convert_to(p_localized::text,'UTF8')),'hex');
+  if l.id is not null then
+   if l.author_id<>actor or l.language<>p_language or l.translation_id<>p_translation or l.translation_hash<>tr.body_hash or l.localized is distinct from p_localized or l.localized_hash<>lh then raise exception 'Conflict' using errcode='23505';end if;
+  else
+   if (select count(*) from psi_enterprise_private.safety_scenario_localizations where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario)>=200 then raise exception 'Limit' using errcode='23514';end if;
+   insert into psi_enterprise_private.safety_scenario_localizations(tenant_id,release_id,scenario_id,id,language,source_hash,rubric_hash,translation_id,translation_hash,localized,localized_hash,author_id)
+   values(p_tenant,p_release,p_scenario,p_id,p_language,p_source,p_rubric_hash,p_translation,tr.body_hash,p_localized,lh,actor);
+  end if;
+  return jsonb_build_object('id',p_id,'state','submitted','localizedHash',lh);
+ end if;
+ if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is null or not ((p_op='approve' and p_reason_code='equivalence_verified') or (p_op='reject' and p_reason_code='equivalence_insufficient') or (p_op='revoke' and p_reason_code='version_withdrawn')) then raise exception 'Invalid review' using errcode='22023';end if;
+ if p_op in ('approve','reject') then
+  if p_language_ref is null or p_language_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$' then raise exception 'Language competency evidence required' using errcode='22023';end if;
+  if actor=l.author_id or actor=c.author_id then raise exception 'Independent review required' using errcode='42501';end if;
+ else
+  if p_language_ref is not null then raise exception 'Invalid withdrawal' using errcode='22023';end if;
+ end if;
+ if e.action=p_op and e.actor_id=actor and e.reason_code=p_reason_code and e.language_evidence_ref is not distinct from p_language_ref then return jsonb_build_object('id',p_id,'state',p_op,'localizedHash',l.localized_hash);end if;
+ if (p_op in ('approve','reject') and e.revision is not null) or (p_op='revoke' and e.action is distinct from 'approve') then raise exception 'Conflict' using errcode='40001';end if;
+ if p_op in ('approve','reject') then
+  select q.id into qualification from psi_enterprise_private.safety_scenario_reviewer_qualifications q where q.tenant_id=p_tenant and q.site_id=p_site and q.reviewer_id=actor and q.dimension=p_dimension and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,actor,q.id) order by q.created_at desc,q.id limit 1;
+  if qualification is null then raise exception 'Current safety qualification required' using errcode='42501';end if;
+ end if;
+ if p_op='approve' then
+  if l.translation_hash is distinct from tr.body_hash then raise exception 'Translation conflict' using errcode='40001';end if;
+  if exists(select 1 from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve' where x.tenant_id=p_tenant and x.release_id=p_release and x.scenario_id=p_scenario and x.language=l.language and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke')) then raise exception 'Withdraw prior localization first' using errcode='40001';end if;
+ end if;
+ insert into psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision,action,actor_id,qualification_id,language_evidence_ref,reason_code)
+ values(p_tenant,p_release,p_scenario,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,qualification,p_language_ref,p_reason_code);
+ return jsonb_build_object('id',p_id,'state',p_op,'localizedHash',l.localized_hash);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) to authenticated;
+create function public.psi_enterprise_scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_admin(p_tenant,p_site,p_release,p_scenario,p_dimension,p_source,p_rubric_hash,p_op,p_id,p_language,p_translation,p_localized,p_reason_code,p_language_ref) $fn$;
+revoke all on function public.psi_enterprise_scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) to authenticated;
 commit;
