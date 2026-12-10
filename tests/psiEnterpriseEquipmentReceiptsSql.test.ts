@@ -17,6 +17,9 @@ beforeAll(async()=>{
  db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql','proposals/psi_enterprise_scoped_accounts_pilot.sql','proposals/psi_enterprise_equipment_receipts_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
+ // Synthetic Storage metadata schema: policy evaluation only, no object service calls.
+ await db.exec("create schema storage; create table storage.buckets(id text primary key,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(bucket_id text not null,name text not null,primary key(bucket_id,name)); alter table storage.objects enable row level security; alter table storage.objects force row level security; grant usage on schema storage to anon,authenticated; grant select,insert,update,delete on storage.objects to anon,authenticated; create policy existing_permissive on storage.objects for all to anon,authenticated using(true) with check(true); insert into storage.buckets values('psi-enterprise-equipment-originals',false,20971520,array['image/jpeg','image/png']);");
+ await db.exec(await readFile('supabase/proposals/psi_enterprise_equipment_storage_staging.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -59,4 +62,30 @@ describe('scoped original photo receipts',()=>{
   expect((await db.query('select * from psi_enterprise_private.equipment_check_events')).rows).toHaveLength(4);
   expect((await db.query('select original from psi_enterprise_private.equipment_check_events where original is not null')).rows).toHaveLength(2);
  });
+ it('reserves large originals only for the assigned field actor; staging never issues a receipt',async()=>{
+  const request=uuid(200),check=uuid(201),bucket='psi-enterprise-equipment-originals';
+  const reserve=async(s=site,bytes=3145728,digest='a'.repeat(64))=>(await db.query<{j:any}>("select public.psi_enterprise_equipment_reserve_upload($1,$2,$3,$4,0,'submit','image/jpeg',$5,$6) j",[tenant,s,check,request,bytes,digest])).rows[0].j;
+  await who(hq);await expect(reserve()).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(reserve(siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(reserve(site,2097152)).rejects.toMatchObject({code:'22023'});
+  const r=await reserve();
+  expect(r).toMatchObject({requestId:request,bucket,path:tenant+'/'+site+'/'+field+'/'+request+'/original',state:'reserved_not_received'});
+  expect(await reserve()).toEqual(r);
+  await expect(reserve(site,3145728,'b'.repeat(64))).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('insert into storage.objects values($1,$2)',[bucket,'unreserved/original'])).rejects.toMatchObject({code:'42501'});
+  await who(fieldB);await expect(db.query('insert into storage.objects values($1,$2)',[bucket,r.path])).rejects.toMatchObject({code:'42501'});
+  await who(field);await db.query('insert into storage.objects values($1,$2)',[bucket,r.path]);
+  expect((await db.query('select * from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([]);
+  await db.query("update storage.objects set name='tampered' where bucket_id=$1",[bucket]);
+  await db.query('delete from storage.objects where bucket_id=$1',[bucket]);
+  await db.query("insert into storage.objects values('unrelated-bucket','existing-policy-still-works')");
+  expect((await db.query("select * from storage.objects where bucket_id='unrelated-bucket'")).rows).toHaveLength(1);
+  await who(exec);expect((await db.query('select * from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([]);
+  await db.exec('reset role;set role anon');
+  await expect(db.query('insert into storage.objects values($1,$2)',[bucket,'anon/original'])).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role');
+  expect((await db.query('select name from storage.objects where bucket_id=$1',[bucket])).rows).toEqual([{name:r.path}]);
+  expect((await db.query('select * from psi_enterprise_private.equipment_check_events where request_id=$1',[request])).rows).toEqual([]);
+ });
+
 });
