@@ -291,3 +291,12 @@
 - components/QuizComprehensionPanel.tsx + TenantSiteAdminPanel: 지정 기업 관리자 화면 내 별도 접이식 패널, 현장·교육 배포 선택, 교육이해도/평가 응답률 별도 카드 및 meter, 결측 수, 출처/버전/조회 시각, N/A 사유 6개. 새 조회/범위 변경/오프라인/백그라운드/접기/60초 경과 시 화면 수치 제거, 취소된 요청 generation guard, 401/403 화면 초기화. 모바일 320~1440 대응, 44/48px 입력·조회. API default OFF 유지. 경영진 일반 계정/전사 합산 미연결.
 - tests/quizComprehensionMetric.test.ts: 개인정보 필드 제외, N/A 수치 미노출, 잘못된 산술/범위/상태/날짜/표본 검증. scripts/verify-enterprise-quiz-browser.mjs: 실제 컴포넌트 합성 브라우저 정상 60.0%/66.7%/결측5, 6개 N/A, 잘못된 수치, 범위 변경/offline/권한 거부, 320/390/768/1440 viewport. 신규 CI 미확인.
 - 다음 PHASE 05-7C3C: 신규 CI 우선 확인, 승인 회수/종료/결측/중앙 차단/교차 배포 재식별 추가 검증, 경영진 접근권한 및 제한 집계 설계(필요 시 수치 미공개). 운영 지표 정의·개인정보 정책 승인 전 실제 rollout 금지. 이후 나머지 5지표 객관적 증거 모델·PHASE 06 2기업/15현장 격리 검증. main/Production/운영 DB/Auth 변경 없음.
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3C 경영진·일반 본사 교육평가 검토 현황
+- 직전 d9302e8: recovery 48630907197, release 48630906890, equipment 48630907174, safety 48630906871, mobile 48630907002 PASS. company-wide 48630907053 cancelled(신규 커밋으로 취소); 전체 최신 CI 재확인 필요.
+- 기존 미적용 quiz SQL에 quiz_review_overview(p_audience) + invoker wrapper: verified auth, 실제 scoped HQ/executive role 및 active site, 중앙 pause/target block, tenant/site binding. 종료된 미회수 배포 + 일치하는 원문/대상 revision + 독립 승인 기준 문항이 존재하는지 여부만 조회. 응답·대상자 테이블 미참조, 배포 UUID/개인/정답/집계 수치 없음. 타 역할의 배정은 빈 목록, 잘못된 role 거부. 차단 현장 미노출. 신규 영속 테이블 없음.
+- lib/server/tenantEducationQuiz.ts, api/saas/access.ts, utils/tenantWorkspaceRequest.ts: quiz-review-overview GET only, 기존 flags + 별도 PSI_ENTERPRISE_QUIZ_REVIEW_OVERVIEW_ENABLED 기본 OFF, tenant header 및 임의 필터 거부, server-auth scope, exact DTO/중복 검증.
+- components/QuizReviewOverview.tsx + pages/TenantAccess.tsx: 근로자 참여 모듈 내 HQ/executive 배정 현장 검토 상태 접이식 화면, 응답률·점수·총합 대신 N/A 표시. 허용 배정 범위를 재검증, 잘못된 범위/통신 단절/화면 접기/백그라운드/60초/역할 변경에 기존 결과 제거. 순위·개인 기록 노출 금지.
+- SQL 테스트: 실제 역할 배정, 다른 역할/계정 조회 빈 결과, 종료/회수 상태, 답안 점수 불일치·번역 회수 시 상세 지표 N/A, 검토 상태는 응답 증거 미참조를 검증. API 및 브라우저 QA: 추가 필드 제거, 역할/현장 위조, 정상/미확인/오프라인, 320~1440px. 신규 CI 미확인.
+- 교차 배포 소표본 차분 위험 때문에 경영진 수치 미공개로 결정. 실제 지정관리자 상세 수치의 중첩 배포 재식별 방지/최소 표본 승인, 중앙 pause/target block의 신규 endpoint 특화 시험 및 2기업/15현장 실증은 잔여. RLS 공식 문서 확인, changelog.md 접근 실패. 운영 SQL/Auth/secret/main/Production 변경 없음.
+- 다음 PHASE 05-7C3D: 신규 CI 검증·수정, 중앙 차단·중복 집단 정책 설계 및 검증, 6대 지표의 객관적 데이터 준비상태(N/A) 연계. 위험인지도·실천참여도·보호구수칙·보고·작업중지 지표는 근거 모델부터 준비하고 추정 점수 금지. PHASE 06 운영 승인 전 격리 실증.
