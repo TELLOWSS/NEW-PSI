@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
 import EducationQuizAdminPanel from './EducationQuizAdminPanel';
 import {TranslationAdminPanel} from './EducationTranslationPanels';
@@ -11,11 +11,15 @@ type Assignment = { site_id:string; user_id:string; work_role:string; active:boo
 type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[] };
 const labels:Record<string,string> = { field:'현장관리자', hq:'본사관리자', executive:'경영진', reviewer:'현장 계정', admin:'기업 관리자', viewer:'조회 계정', owner:'기업 책임자' };
 const allowed:Record<string,string> = { reviewer:'field', admin:'hq', viewer:'executive' };
-export default function TenantSiteAdminPanel({request,onAccessLost}:{
+export default function TenantSiteAdminPanel({request,onAccessLost,accountId,tenantId,registerExitGuard}:{
+ accountId:string;tenantId:string;registerExitGuard:(guard:()=>boolean)=>()=>void;
  key?:string;
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
+ const quizGuard=useRef<(()=>boolean)|null>(null);
+ const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
+ useEffect(()=>registerExitGuard(()=>!quizGuard.current||quizGuard.current()),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -40,11 +44,11 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
    setSnapshot(data.result);
  };
  const refresh=async()=>{
-   if(busy)return; setBusy(true);setError('');setNotice('');setSnapshot(null);
+   if(busy||(quizGuard.current&&!quizGuard.current()))return; setBusy(true);setError('');setNotice('');setSnapshot(null);
    try{await read();}catch(e){fail(e);}finally{setBusy(false);}
  };
  const mutate=async(body:Record<string,unknown>)=>{
-   if(busy||!snapshot)return;setBusy(true);setError('');setNotice('');
+   if(busy||!snapshot||(quizGuard.current&&!quizGuard.current()))return;setBusy(true);setError('');setNotice('');
    try{
      await request({resource:'site-admin',method:'POST',body});
      setNotice('서버에서 변경을 확인했습니다. 최신 목록을 조회합니다.');
@@ -71,7 +75,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
      <TenantScopedAccountPanel request={request} sites={snapshot.sites} onAccessLost={onAccessLost} />
      <ParticipationBindPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
-     <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
