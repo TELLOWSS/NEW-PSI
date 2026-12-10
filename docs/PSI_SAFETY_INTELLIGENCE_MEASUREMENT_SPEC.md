@@ -105,3 +105,9 @@
 - 번역 승인/반려는 한국어 및 번역 작성자 제외, 현재 안전 자격뿐 아니라 해당 언어의 유효한 독립 승인 자격과 입력한 내부 증빙 참조의 정확한 일치 필요. localization event에 safety qualification_id 및 language_qualification_id 동시 고정. 언어 또는 안전 자격 회수/만료 시 기존 번역의 reviewEligible=false, 기존 이력은 유지. 현재 상태 계산이며 임시 계정 차단 해제에 따른 자동 복구를 영속 보류하는 기능은 별도 후속. 검수 자격 재등록은 새 ID이므로 기존 승인 이력을 자동 대체하지 않는다.
 - scenario-language-qualifications GET/POST API 및 route/client, 기존 flags + PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED 기본 OFF, 서버 owner 결정 제한/최소 DTO. 실제 자격증 진위, 언어능력 자동 판정 및 번역 의미 동등성 자동 인증 아님. 승인 시 담당자의 실물 증빙 확인 필요. UI 및 번역 관리 API, 암호화 outbox/초안, 별도 영속 재검토·접수 감사 및 실제 근로자 배포는 미구현.
 - recovery v10 30 tables: 언어 자격과 이벤트 원본 및 역사적 안전·언어 자격 연결, 독립 승인/유효기간/회수 검증. v9 이하 거부. 운영 DB 미적용.
+
+## PHASE 05-7C3F3D2B1 — 언어 자격 관리자 UI 및 다국어 시나리오 API
+- ScenarioLanguageQualificationPanel: 활성 현장과 본인 승인 안전 자격 선택, 11개 언어/증빙 유형/내부 참조/종료일 등록, 지정 owner 독립 승인·반려, owner/본인 회수. 목록에는 역사 상태와 현재 유효성 분리. 상위 안전 자격 목록의 승인/만료 정보는 조회 시점 후보이며 최종 판단은 서버. 실제 언어 능력 자동 인증 아님.
+- scenario-language-qualification 별도 계정/기업/현장 hq-only encrypted outbox. 동일 등록/결정 요청 명시 저장 후 전송, 정확한 id/state ACK 이후 exact slot 삭제, 오류/오프라인/권한 변화 시 유지. 미제출 편집 초안·상태 변경 뒤 과거 접수 감사 복구는 미지원. 상위 이탈 guard 연결.
+- scenario-localizations GET list/read 및 POST submit/approve/reject/revoke, 기존 flags+PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED 기본 OFF. 서버 유도 기업 context, 정확한 site/release/scenario/dimension/sourceHash/rubricHash, bounded content와 DTO, 정답 필드 금지, 선택지 index 고정. utils/safetyScenarioLocalization.ts는 독립 구조 검증 및 canonical을 제공한 경우 기회 code/개수/선택지 개수 대조, 빈 번역 양식 생성. 서버 SQL은 실제 canonical 및 교육 번역 버전/독립 자격을 재검증한다. API는 실제 의미 동등성을 판정하지 않는다.
+- UI 번역 작성·원문 비교·검수 및 암호화 제출/초안은 별도 후속. 실제 근로자 평가 배포·점수 없음. recovery v10 30 tables 유지.
