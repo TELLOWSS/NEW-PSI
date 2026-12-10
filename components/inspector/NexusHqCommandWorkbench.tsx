@@ -322,10 +322,6 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         reviewNote: eqReviewNotesById[item.submissionId],
       });
       onEquipmentReportsChange([...updated]);
-      if (!queued.persisted) {
-        setEqError('보완 사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 기존 기록을 보존하고 저장공간을 확인해 주세요.');
-        return;
-      }
       setEqNotice(
         decision === 'hq_verified_for_ceo'
           ? `[본사 적합 확인] ${item.siteName} · ${item.equipmentLabel} 사진이 대표이사·경영진 보고 대상에 편입되었습니다.`
@@ -419,6 +415,10 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         summary: `[보완 재전송] ${item.siteName} · ${item.equipmentLabel}`,
       });
       onEquipmentReportsChange([...updated]);
+      if (!queued.persisted) {
+        setEqError('보완 사진은 기기에 저장되었지만 전송대기 등록에 실패했습니다. 기존 기록을 보존하고 저장공간을 확인해 주세요.');
+        return;
+      }
       setEqNotice(
         `[보완 사진 기기 임시저장 · 서버 미접수] ${item.siteName} · ${item.equipmentLabel} 건의 서버 접수는 확인되지 않았습니다.`,
       );
