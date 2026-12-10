@@ -381,6 +381,15 @@ begin
  from psi_enterprise_private.education_quiz_responses a join psi_enterprise_private.participation_targets t on t.tenant_id=a.tenant_id and t.release_id=a.release_id and t.worker_id=a.worker_id
  where a.tenant_id=p_tenant and a.release_id=p_release and a.quiz_id=c.id and t.site_id=p_site;
  if n_invalid>0 then return base||jsonb_build_object('state','evidence_invalid');end if;
+ -- Conservative pilot hold: another bound release in this tenant shares a worker or account.
+ -- Includes expired/revoked and other-site releases; never exposes the overlapping identity/count.
+ -- Does not erase previously viewed results or guarantee anonymization; operational policy approval required.
+ if exists(
+  select 1 from psi_enterprise_private.participation_targets a
+  join psi_enterprise_private.participation_targets b on b.tenant_id=a.tenant_id and b.release_id<>a.release_id
+    and (b.worker_id=a.worker_id or b.user_id=a.user_id)
+  where a.tenant_id=p_tenant and a.release_id=p_release
+ ) then return base||jsonb_build_object('state','suppressed');end if;
  -- Pilot policy: suppress all counts and score for small cohorts or extreme results.
  -- No group filters or live repeated score queries. Thresholds require privacy/measurement approval.
  if n_targets<10 or n_responses<10 or n_correct_people<5 or n_incorrect_people<5 or n_correct<5 or n_questions-n_correct<5 or (n_targets>n_responses and n_targets-n_responses<5)
