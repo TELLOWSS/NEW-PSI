@@ -135,9 +135,9 @@ export default function TenantAccess() {
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {selected && !handoffOnly && !siteAdminOnly && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && !handoffOnly && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && !siteAdminOnly && <TenantWorkersPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
-            {selected && !handoffOnly && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
+            {selected && !handoffOnly && !siteAdminOnly && <TenantTrainingDraftsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {error && <p role="alert" className="mt-4 text-sm leading-6 text-red-700">{error}</p>}
         </section>
