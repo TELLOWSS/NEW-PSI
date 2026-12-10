@@ -363,6 +363,20 @@ describe('scoped original photo receipts',()=>{
   expect((await riskRead(site,response)).history.at(-1).action).toBe('confirm');
   await who(owner);await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);await who(user);await expect(read()).rejects.toMatchObject({code:'42501'});
   await who(field);expect((await summary()).rows[0].received_count).toBe(1);
+  await db.exec('reset role');
+  const sourceSql=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+  const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
+  const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
+  const inv=await snapshot();
+  expect(inv.tenantId).toBe(tenant);expect(inv.tables).toHaveLength(13);
+  expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A changed record in a restored test snapshot must change the supplemental digest.
+  await db.query("update psi_enterprise_private.participation_action_events set note='Synthetic changed restore note' where tenant_id=$1 and release_id=$2 and revision=7",[tenant,release]);
+  const changed=await snapshot();
+  expect(changed.tables.find((v:any)=>v.name==='participation_action_events').digest).not.toBe(inv.tables.find((v:any)=>v.name==='participation_action_events').digest);
+
  });
 
 });
