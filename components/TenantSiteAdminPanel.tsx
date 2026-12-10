@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import TenantInvitePanel from './TenantInvitePanel';
 import { TenantWorkspaceRequestError, type TenantWorkspaceRequestOptions } from '../utils/tenantWorkspaceRequest';
 type Site = { id:string; name:string; active:boolean };
 type Member = { user_id:string; role:string };
@@ -55,13 +56,14 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
  };
  return <section className="mt-6 space-y-4 rounded-xl border border-slate-300 p-4" aria-label="본사 현장 및 계정관리">
    <h2 className="text-lg font-bold">본사 현장·계정 관리센터</h2>
-   <p className="text-sm text-slate-600">승인된 기업 운영자만 서버에 현장을 개설하고 기존 개인 기업 계정의 현장 소속을 배정·회수할 수 있습니다. 신규 로그인 계정 발급 및 초대는 아직 지원하지 않습니다.</p>
+   <p className="text-sm text-slate-600">승인된 기업 운영자만 서버에 현장을 개설하고 기존 개인 기업 계정의 현장 소속을 배정·회수할 수 있습니다. 초대 수락은 별도의 격리 검증 및 접근권 승인 전까지 대기 상태로 유지됩니다.</p>
    <button type="button" onClick={()=>void refresh()} disabled={busy} className="min-h-11 rounded-lg bg-indigo-700 px-4 text-white disabled:opacity-50">{busy?'처리 중…':'서버 현장·계정 목록 확인'}</button>
    {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
    {notice&&<p role="status" className="text-sm text-emerald-800">{notice}</p>}
    {snapshot&&<>
      <div className="grid grid-cols-2 gap-2 text-sm"><p>활성 현장 <b>{snapshot.sites.filter(s=>s.active).length}</b>개</p><p>현장 권한 배정 <b>{snapshot.assignments.filter(a=>a.active).length}</b>건</p></div>
      <ul className="max-h-64 space-y-2 overflow-auto">{snapshot.sites.map(s=><li key={s.id} className="rounded-lg border p-2 text-sm"><b>{s.name}</b> · {s.active?'운영 중':'비활성'}<p className="break-all text-xs text-slate-600">현장 ID: {s.id}</p></li>)}</ul>
+     <TenantInvitePanel request={request} sites={snapshot.sites.filter(s=>s.active)} onAccessLost={onAccessLost} />
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
