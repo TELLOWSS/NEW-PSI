@@ -396,4 +396,43 @@ grant execute on function psi_enterprise_private.quiz_comprehension_summary(uuid
 create function public.psi_enterprise_quiz_comprehension_summary(p_tenant uuid,p_site uuid,p_release uuid) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_comprehension_summary(p_tenant,p_site,p_release) $fn$;
 revoke all on function public.psi_enterprise_quiz_comprehension_summary(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_quiz_comprehension_summary(uuid,uuid,uuid) to authenticated;
+
+-- PHASE 05-7C3C: executive/HQ operational review status, not a comprehension score.
+-- Intentionally reads NO target/response rows. No cohort size, release identifiers or cross-site totals.
+create function psi_enterprise_private.quiz_review_overview(p_audience text) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); result jsonb;
+begin
+ if actor is null or p_audience is null or p_audience not in ('hq','executive') then raise exception 'Forbidden' using errcode='42501';end if;
+ if not exists(select 1 from auth.users u where u.id=actor and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=statement_timestamp())) then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 then raise exception 'Overview paused' using errcode='55000';end if;
+ with eligible as materialized (
+  select distinct i.tenant_id,i.site_id,t.name tenant_name,s.name site_name
+  from psi_enterprise_private.scoped_accounts a join psi_enterprise_private.account_invites i on i.id=a.invite_id
+  join public.psi_tenants t on t.id=i.tenant_id join public.psi_tenant_sites s on s.tenant_id=i.tenant_id and s.id=i.site_id
+  where i.accepted_by=actor and i.work_role=p_audience and psi_enterprise_private.equipment_actor(i.tenant_id,i.site_id)=p_audience
+ ), visible as materialized (
+  select * from eligible v where not psi_creator_private.command_target_blocked(actor,v.tenant_id,v.site_id)
+ ), statuses as (
+  select v.tenant_id,v.site_id,v.tenant_name,v.site_name,
+  case when exists (
+   select 1 from psi_enterprise_private.participation_releases b
+   join public.psi_tenant_education_releases r on r.tenant_id=b.tenant_id and r.id=b.release_id
+   join public.psi_tenant_training_drafts d on d.tenant_id=r.tenant_id and d.id=r.draft_id and d.revision=r.draft_revision and d.worker_ids=r.worker_ids
+   join psi_enterprise_private.education_quiz_sets q on q.tenant_id=r.tenant_id and q.release_id=r.id and q.source_hash=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')
+   join psi_enterprise_private.education_quiz_events e on e.tenant_id=q.tenant_id and e.release_id=q.release_id and e.quiz_id=q.id and e.action='approve' and e.actor_id<>q.author_id and e.occurred_at<=r.expires_at
+   where b.tenant_id=v.tenant_id and b.site_id=v.site_id and not r.revoked and r.expires_at<=statement_timestamp()
+   and not exists(select 1 from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id and z.action='revoke')
+  ) then 'review_candidate' else 'no_candidate' end review_state
+  from visible v
+ )
+ select jsonb_build_object('audience',p_audience,'definitionVersion','quiz-review-v1-pilot','asOf',statement_timestamp(),
+ 'rows',coalesce((select jsonb_agg(to_jsonb(x) order by x.tenant_id,x.site_id) from (select * from statuses order by tenant_id,site_id limit 201)x),'[]'::jsonb)) into result;
+ return result;
+end $fn$;
+revoke all on function psi_enterprise_private.quiz_review_overview(text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.quiz_review_overview(text) to authenticated;
+create function public.psi_enterprise_quiz_review_overview(p_audience text) returns jsonb language sql stable security invoker set search_path='' as $fn$ select psi_enterprise_private.quiz_review_overview(p_audience) $fn$;
+revoke all on function public.psi_enterprise_quiz_review_overview(text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_quiz_review_overview(text) to authenticated;
 commit;
