@@ -362,11 +362,46 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);
   await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review',null)).rejects.toMatchObject({code:'22023'});
   expect(await scenario('read')).toMatchObject({state:'pending',ownSubmission:false,opportunityCount:1,assessmentEnabled:false,rubric:hazard});
+  // Independently approved qualifications bind the reviewer's actual account, site and dimension.
+  const qHaz=uuid(897),qStop=uuid(898),qExpiry=new Date(Date.now()+30*86400000).toISOString();
+  const qual=async(op:string,id:string|null=null,dimension:string|null=null,evidenceRef:string|null=null,evidenceType:string|null=null,expiry:string|null=null,reason:string|null=null,s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_reviewer_admin($1,$2,$3,$4,$5,$6,$7,$8,$9) j',[t,s,op,id,dimension,evidenceRef,evidenceType,expiry,reason])).rows[0].j;
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  for(const bad of [field,hq,exec,user]){await who(bad);await expect(qual('list')).rejects.toMatchObject({code:'42501'});}
+  await who(reviewer);
+  await expect(qual('submit',qHaz,'hazard-awareness','bad reference','professional_credential',qExpiry)).rejects.toMatchObject({code:'22023'});
+  await expect(qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential','2000-01-01T00:00:00Z')).rejects.toMatchObject({code:'22023'});
+  const qAck=await qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential',qExpiry);
+  expect(qAck).toEqual({id:qHaz,state:'submitted'});
+  expect(await qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential',qExpiry)).toEqual(qAck);
+  await expect(qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-B','professional_credential',qExpiry)).rejects.toMatchObject({code:'23505'});
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await qual('submit',qStop,'stop-work-sensitivity','SYNTH-QUAL-B','documented_competency',qExpiry);
+  await who(owner);
+  const qRows=await qual('list');expect(qRows.rows).toHaveLength(2);expect(qRows.rows.every((x:any)=>x.reviewer_id===reviewer&&!x.own_submission&&x.state==='pending')).toBe(true);
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteOther,other)).rejects.toMatchObject({code:'42501'});
+  expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
+  expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
+  await who(reviewer);await expect(scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await who(owner);await qual('approve',qStop,null,null,null,null,'evidence_verified');
+  await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_reviewer_qualifications')).rejects.toMatchObject({code:'42501'});
   const approved=await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');expect(approved).toMatchObject({state:'approve',rubricHash:ha.rubricHash});
   expect(await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual(approved);
   await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'40001'});
   expect(await scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
   await scenario('revoke',hazardId,'hazard-awareness',null,'Withdraw synthetic prior version','SYNTH-REVOKE-REF');
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   await who(reviewer);await db.exec('savepoint denied_qual');await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_qual;release savepoint denied_qual');
+  }finally{await db.exec('reset role;rollback');}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_reviewer_qualifications set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where tenant_id=$1 and id=$2",[tenant,qHaz]);
+   await who(reviewer);await db.exec('savepoint expired_qual');await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint expired_qual;release savepoint expired_qual');
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);
   expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
   expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
   expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({id:hazardId,action:'approve',state:'received',rubricHash:ha.rubricHash,receivedAt:expect.any(String)});
@@ -603,7 +638,9 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(5);expect(inv.tables).toHaveLength(22);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(6);expect(inv.tables).toHaveLength(24);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_qualifications').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_receipt_audits').count).toBe(7);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_sets').count).toBe(3);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_events').count).toBe(4);
