@@ -127,4 +127,22 @@ describe('enterprise comprehension API',()=>{
   const missing=res();await handler(req,missing);expect(missing.json).toHaveBeenCalledWith({ok:true,result:{id:quizId,action,state:'not_confirmed'}});
   for(const status of [503,403]){const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(status);}
  });
+
+ it('requires explicit delegated receipt approval and only returns metadata verification',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_RECEIPT_CHECK_ENABLED','false');
+  const auditId=id(90),rubricHash='a'.repeat(64),query={resource:'scenario-receipt-check',site,releaseId};
+  const req={...admin,query,body:{auditId,scenarioId:quizId,dimension:'hazard-awareness',action:'approve',rubricHash,purpose:'access_revoked'}};
+  const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_RECEIPT_CHECK_ENABLED','true');
+  const method=res();await handler({...req,method:'GET'},method);expect(method.status).toHaveBeenCalledWith(405);
+  for(const bad of [{...req.body,workerId},{...req.body,reason:'private reason'},{...req.body,rubricHash:'bad'},{...req.body,purpose:'self_recovery'},{...req.body,dimension:'education-comprehension'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const result={auditId,scenarioId:quizId,action:'approve',state:'received',verification:'metadata_only',receivedAt,checkedAt:receivedAt};
+  const missing={...result,state:'not_confirmed',receivedAt:null};
+  m.rpc.mockResolvedValueOnce({data:{...result,rubric:{secret:'not exposed'},actorId:workerId,reason:'private'}}).mockResolvedValueOnce({data:missing}).mockResolvedValueOnce({data:{...result,verification:'exact_request'}}).mockResolvedValueOnce({data:{...result,scenarioId:id(99)}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_receipt_check',{p_tenant:tenant,p_site:site,p_release:releaseId,p_audit:auditId,p_scenario:quizId,p_dimension:'hazard-awareness',p_action:'approve',p_hash:rubricHash,p_purpose:'access_revoked'});
+  const n=res();await handler(req,n);expect(n.json).toHaveBeenCalledWith({ok:true,result:missing});
+  for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
