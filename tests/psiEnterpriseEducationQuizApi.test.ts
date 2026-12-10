@@ -99,4 +99,22 @@ describe('enterprise comprehension API',()=>{
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_review_overview',{p_audience:'executive'});
   for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('enforces scenario opt-in, scope, rubric shape and independent-review evidence contract',async()=>{
+  enable();const dimension='hazard-awareness',rubric={task:'합성 작업',zone:'합성 구간',sourceRef:'SYNTH-REF',scenario:'합성 상황',opportunities:[{code:'FALL_01',criterion:'합성 위험 확인 기준',prompt:'중요 위험요인은 무엇인가?',choices:['추락 위험','위험 없음'],correctIndex:0,expectedAction:'identify_critical_hazard'}]};
+  const query={resource:'safety-scenarios',site,releaseId},req={...admin,query,body:{action:'submit',id:quizId,dimension,sourceHash,rubric}};
+  vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');
+  for(const bad of [{...req.body,score:100},{...req.body,rubric:{...rubric,opportunities:[{...rubric.opportunities[0],correctIndex:-1}]}},{...req.body,dimension:'stop-work-sensitivity'},{action:'approve',id:quizId,dimension,sourceHash,reason:'Independent synthetic review'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const rubricHash='b'.repeat(64),ack={id:quizId,state:'submitted',rubricHash},row={id:quizId,dimension,rubric_hash:rubricHash,created_at:receivedAt,own_submission:true,state:'pending',opportunity_count:1};
+  const list={siteId:site,releaseId,definitionVersion:'safety-scenario-v1-pilot',sourceHash,sourceTextKo:source,expiresAt:receivedAt,revoked:false,assessmentEnabled:false,rows:[row]};
+  const detail={id:quizId,dimension,definitionVersion:'safety-scenario-v1-pilot',sourceHash,rubricHash,rubric,state:'pending',ownSubmission:true,reviewReference:null,reviewReason:null,opportunityCount:1,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...ack,actorId:workerId}}).mockResolvedValueOnce({data:{...list,rows:[{...row,rubric,workerId}]}}).mockResolvedValueOnce({data:{...detail,workerId}}).mockResolvedValueOnce({data:{...detail,assessmentEnabled:true}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_id:quizId,p_rubric:rubric}));
+  const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
+  const detailReq={...get,query:{...query,id:quizId,dimension,sourceHash}};const d=res();await handler(detailReq,d);expect(d.json).toHaveBeenCalledWith({ok:true,result:detail});
+  const malformed=res();await handler(detailReq,malformed);expect(malformed.status).toHaveBeenCalledWith(503);
+  const denied=res();await handler(detailReq,denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
 });
