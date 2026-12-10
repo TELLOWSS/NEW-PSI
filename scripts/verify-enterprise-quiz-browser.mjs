@@ -135,10 +135,18 @@ try{
  await page.goto(base+'?role=overview');await page.getByText('교육이해도 · 다현장 검토 현황',{exact:true}).click();
  await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await page.getByText('종료된 승인 평가 검토 대상 있음',{exact:true}).waitFor();
  assert.equal(await page.getByText(workerId,{exact:false}).count(),0);assert.equal(await page.getByText(releaseId,{exact:false}).count(),0);assert.equal(await page.getByText('교육이해도 수치: N/A · 별도 공개 승인 필요',{exact:true}).count(),1);
+ const readiness=page.getByTestId('psi-measurement-readiness');
+ await readiness.waitFor();assert.equal(await readiness.locator('details').count(),6);
+ assert.equal(await readiness.getByText('N/A',{exact:true}).count(),6);
+ await readiness.getByTestId('psi-evidence-hazard-awareness').locator('summary').click();
+ await readiness.getByText('분모 기준: 확정 중요 위험요인 수',{exact:true}).waitFor();
+ await readiness.getByTestId('psi-evidence-hazard-awareness').locator('summary').click();
+ await readiness.getByText('승인 평가 검토 대상 있음',{exact:true}).waitFor();
+
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overview overflow '+width);}
- overviewState='no_candidate';await button('교육평가 검토 현황 조회').click();await page.getByText('현재 확인된 검토 대상 없음',{exact:true}).waitFor();
+ overviewState='no_candidate';await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').getByText('현재 확인된 검토 대상 없음',{exact:true}).waitFor();await readiness.getByText('현재 확인된 검토 대상 없음',{exact:true}).waitFor();
  overviewState='foreign';await button('교육평가 검토 현황 조회').click();await page.getByRole('alert').waitFor();assert.equal(await page.getByTestId('quiz-review-overview').count(),0);
- overviewState='review_candidate';await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await context.setOffline(true);await page.getByTestId('quiz-review-overview').waitFor({state:'detached'});await context.setOffline(false);
+ overviewState='review_candidate';await button('교육평가 검토 현황 조회').click();await page.getByTestId('quiz-review-overview').waitFor();await context.setOffline(true);await page.getByTestId('quiz-review-overview').waitFor({state:'detached'});await readiness.getByText('서버 검토 상태 미확인',{exact:true}).waitFor();await context.setOffline(false);
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
