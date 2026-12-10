@@ -20,6 +20,7 @@ export default function WorkerTenantEducation() {
  const participationGuard=useRef<(()=>boolean)|null>(null);
  const registerParticipationGuard=useCallback((guard:()=>boolean)=>{participationGuard.current=guard;return()=>{if(participationGuard.current===guard)participationGuard.current=null;};},[]);
  const [ready,setReady]=useState(false),[signedIn,setSignedIn]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [userId,setUserId]=useState('');
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[education,setEducation]=useState<WorkerEducation|null>(null);
  useEffect(()=>{
   if(!education)return;
@@ -38,17 +39,18 @@ export default function WorkerTenantEducation() {
   client.current=instance;setReady(true);
   return()=>{generation.current++;abort.current?.abort();instance.auth.stopAutoRefresh();client.current=null;};
  },[link]);
- async function signOut(){if(participationGuard.current&&!participationGuard.current())return;generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
+ async function signOut(){if(participationGuard.current&&!participationGuard.current())return;generation.current++;abort.current?.abort();pending.current=false;setBusy(false);setEducation(null);setUserId('');setPassword('');setSignedIn(false);setError('');await client.current?.auth.signOut({scope:'local'}).catch(()=>undefined);}
  async function load(signIn=false){
   if(!link||!client.current||pending.current||(!signIn&&participationGuard.current&&!participationGuard.current()))return;
   pending.current=true;const ticket=++generation.current,controller=new AbortController();abort.current=controller;
   setBusy(true);setError('');setEducation(null);const instance=client.current;
   try{
    if(signIn){const result=await instance.auth.signInWithPassword({email:email.trim(),password});if(ticket!==generation.current)return;if(result.error)throw new Error('이메일과 비밀번호를 확인해 주세요.');setSignedIn(true);}
-   const result=await requestTenantWorkspace(async()=>{const {data}=await instance.auth.getSession();return data.session?.access_token||null;},()=>generation.current,undefined,{resource:'worker-education',query:link,signal:controller.signal});
-   if(ticket===generation.current)setEducation(result.education);
+   const verified=await instance.auth.getUser();if(ticket!==generation.current)return;if(verified.error||!verified.data.user?.id)throw new TenantWorkspaceRequestError('다시 로그인해 주세요.',401,'SESSION_INVALID');const identity=verified.data.user.id;
+   const result=await requestTenantWorkspace(async()=>{const {data}=await instance.auth.getSession();return data.session?.user.id===identity?data.session.access_token:null;},()=>generation.current,undefined,{resource:'worker-education',query:link,signal:controller.signal});
+   if(ticket===generation.current){setUserId(identity);setEducation(result.education);}
   }catch(cause){if(ticket!==generation.current||controller.signal.aborted)return;
-   if(cause instanceof TenantWorkspaceRequestError&&cause.status===401){setSignedIn(false);void instance.auth.signOut({scope:'local'}).catch(()=>undefined);}
+   if(cause instanceof TenantWorkspaceRequestError&&cause.status===401){setSignedIn(false);setUserId('');void instance.auth.signOut({scope:'local'}).catch(()=>undefined);}
    setError(cause instanceof Error?cause.message:'교육을 열람할 수 없습니다. 관리자에게 문의해 주세요.');
   }finally{if(ticket===generation.current){pending.current=false;abort.current=null;setPassword('');setBusy(false);}}
  }
@@ -62,8 +64,8 @@ export default function WorkerTenantEducation() {
     <label className="block font-semibold">{ui.password}<input type="password" autoComplete="current-password" required disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} className="mt-2 block w-full rounded-lg border p-3 text-base"/></label>
     <button disabled={busy||!ready} className="min-h-12 w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy?ui.busy:ui.login}</button>
    </form>:<div className="mt-4 flex flex-wrap gap-3"><button disabled={busy} onClick={()=>void load()} className="min-h-12 rounded-lg border px-4 py-3 font-semibold">{ui.reload}</button><button onClick={()=>void signOut()} className="min-h-12 rounded-lg border px-4 py-3">{ui.logout}</button></div>}
-   {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p>{link&&<ApprovedWorkerTranslation key={link.releaseId+':'+language} link={link} language={language} sourceText={education.sourceTextKo} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.access_token||null;},()=>generation.current,undefined,options)}/>}</article>}
-   {education&&link&&<WorkerParticipationPanel key={link.releaseId+':'+link.workerId} link={link} language={language} registerExitGuard={registerParticipationGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.access_token||null;},()=>generation.current,undefined,options)}/>}
+   {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p>{link&&<ApprovedWorkerTranslation key={link.releaseId+':'+language} link={link} language={language} sourceText={education.sourceTextKo} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}</article>}
+   {education&&link&&userId&&<WorkerParticipationPanel key={userId+':'+link.releaseId+':'+link.workerId} userId={userId} link={link} language={language} registerExitGuard={registerParticipationGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
    {error&&<div role="alert" className="mt-4 leading-7 text-red-700">{language==='ko'?error:<>{ui.error}<details className="text-sm" lang="ko"><summary className="cursor-pointer">관리자 확인 · 한국어 상세</summary>{error}</details></>}</div>}
   </>}
  </div></main>;
