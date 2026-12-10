@@ -94,6 +94,7 @@ describe('Connected Subpages Decision-First Brief & Global Sunlight Mode', () =>
     });
     vi.stubGlobal('document', { documentElement: rootElement });
     vi.stubGlobal('window', {
+      localStorage: globalThis.localStorage,
       dispatchEvent: vi.fn(),
       matchMedia: vi.fn().mockReturnValue({ matches: false }),
     });
