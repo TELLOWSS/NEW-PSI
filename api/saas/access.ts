@@ -11,6 +11,7 @@ import tenantEquipmentCommand from '../../lib/server/tenantEquipmentCommand.js';
 import tenantEquipmentStorage from '../../lib/server/tenantEquipmentStorage.js';
 import tenantEquipmentReceipts from '../../lib/server/tenantEquipmentReceipts.js';
 import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
+import tenantInviteDelivery from '../../lib/server/tenantInviteDelivery.js';
 import tenantAccountInvites from '../../lib/server/tenantAccountInvites.js';
 import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
 
@@ -27,6 +28,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'equipment-storage') return tenantEquipmentStorage(req, res);
     if (req.query?.resource === 'equipment-receipts') return tenantEquipmentReceipts(req, res);
     if (req.query?.resource === 'scoped-directory' || req.query?.resource === 'scoped-account-admin') return tenantScopedAccounts(req, res);
+    if (req.query?.resource === 'account-invite-delivery') return tenantInviteDelivery(req,res);
     if (req.query?.resource === 'account-invites' || req.query?.resource === 'account-invite-accept') return tenantAccountInvites(req, res);
     if (req.query?.resource === 'site-admin') return tenantSiteAdmin(req, res);
     if (req.query?.resource === 'role-handoff') return tenantRoleHandoff(req, res);
