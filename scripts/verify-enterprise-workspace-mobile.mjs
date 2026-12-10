@@ -48,7 +48,7 @@ try{
  await button('대기 건 순차 전송').click();await page.getByText(/서버 접수 확인 · 서버 접수/).waitFor();
  await page.getByText(/미접수 또는 접수 확인 대기 0 \/ 20건/).waitFor();
  await button('내 기록').click();await page.getByText(/내 점검기록 및 보완 요청 · 1건/).click();await page.getByRole('button',{name:/Synthetic crane/}).waitFor();
- await page.goto(base+'?role=hq');await page.getByText('Synthetic HQ',{exact:true}).waitFor();assert.equal(await page.getByText('Synthetic executive',{exact:true}).count(),0);await page.getByRole('button',{name:'알림 확인',exact:true}).waitFor();
+ await page.goto(base+'?role=hq');await page.getByText('Synthetic HQ',{exact:true}).first().waitFor();assert.equal(await page.getByText('Synthetic executive',{exact:true}).count(),0);await page.getByRole('button',{name:'알림 확인',exact:true}).waitFor();
  await page.goto(base+'?role=executive');await page.getByText('Synthetic executive',{exact:true}).waitFor();assert.equal(await page.getByText('Synthetic HQ',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'알림 확인',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'현장 검토 업무함',exact:true}).count(),0);await page.getByText('75%',{exact:true}).waitFor();
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'executive overflow '+width);}
  assert.deepEqual(errors,[]);console.log('PASS synthetic mobile entry, original preview, draft retention, offline queue and verified replay, isolated HQ/executive rendering and viewport checks');
