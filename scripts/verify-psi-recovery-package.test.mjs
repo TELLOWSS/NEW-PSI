@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdtemp,writeFile,mkdir,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
-import {verifyPackage,compareRestoredPackages,validateInventory} from './verify-psi-recovery-package.mjs';
+import {verifyPackage,compareRestoredPackages,validateInventory,validateSafetyInventory,compareSafetyInventories} from './verify-psi-recovery-package.mjs';
 const id=n=>'ee100000-0000-4000-8000-'+String(n).padStart(12,'0');
 const tenant=id(1),site=id(2),actor=id(3),check=id(4),request=id(5);
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -37,4 +37,23 @@ test('rejects missing revisions, other-tenant object paths, duplicate events and
  assert.throws(()=>validateInventory({...inventory,events:[inventory.events[0],inventory.events[0]]},tenant),/duplicate/);
  const a=await fixture(t),b=await fixture(t,{...inventory,checks:[{...inventory.checks[0],recordHash:'c'.repeat(64)}]});
  await assert.rejects(compareRestoredPackages(a.root,a.digest,b.root,b.digest),/inventory does not match/);
+});
+
+const safetyNames=['safety_work_records','safety_work_events','participation_releases','participation_targets','participation_responses','participation_action_events','participation_action_originals','education_translation_candidates','education_translation_events','education_releases','training_drafts','worker_accounts','workers'];
+const safety={version:1,tenantId:tenant,capturedAt,tables:safetyNames.map((name,i)=>({name,count:i,digest:hash(name)}))};
+async function safetyFixture(t,data=safety){
+ const root=await mkdtemp(join(tmpdir(),'psi-safety-recovery-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const bytes=Buffer.from(JSON.stringify(data));await writeFile(join(root,'safety-inventory.json'),bytes);return {root,digest:hash(bytes)};
+}
+test('compares all supplemental safety tables independent of ordering and capture time',async t=>{
+ const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,capturedAt:'2026-12-10T11:10:00.000Z',tables:[...safety.tables].reverse()});
+ const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest);assert.equal(ok.status,'supplemental_safety_inventory_match');assert.equal(ok.databaseRestoreVerified,false);assert.equal(ok.tables.length,13);
+ await assert.rejects(compareSafetyInventories(a.root,'0'.repeat(64),b.root,b.digest),/digest mismatch/);
+});
+test('rejects incomplete, duplicated, foreign or altered safety inventories',async t=>{
+ assert.throws(()=>validateSafetyInventory({...safety,tables:safety.tables.slice(1)}),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...safety,tables:[safety.tables[0],...safety.tables.slice(0,-1)]}),/Invalid/);
+ const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,tables:safety.tables.map(x=>x.name==='participation_action_originals'?{...x,digest:'a'.repeat(64)}:x)});
+ await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest),/inventory mismatch/);
+ const foreign=await safetyFixture(t,{...safety,tenantId:id(99)});await assert.rejects(compareSafetyInventories(a.root,a.digest,foreign.root,foreign.digest),/inventory mismatch/);
 });
