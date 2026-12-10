@@ -6,6 +6,7 @@ import tenantSafetyActions from '../../lib/server/tenantSafetyActions.js';
 import tenantEvidenceReceipts from '../../lib/server/tenantEvidenceReceipts.js';
 import tenantRoleHandoff from '../../lib/server/tenantRoleHandoff.js';
 import tenantNexusSiteRead from '../../lib/server/tenantNexusSiteRead.js';
+import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
 import tenantAccountInvites from '../../lib/server/tenantAccountInvites.js';
 import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
 
@@ -17,6 +18,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'education-releases') return tenantEducationReleases(req, res);
     if (req.query?.resource === 'workers') return tenantWorkers(req, res);
     if (req.query?.resource === 'training-drafts') return tenantTrainingDrafts(req, res);
+    if (req.query?.resource === 'scoped-directory' || req.query?.resource === 'scoped-account-admin') return tenantScopedAccounts(req, res);
     if (req.query?.resource === 'account-invites' || req.query?.resource === 'account-invite-accept') return tenantAccountInvites(req, res);
     if (req.query?.resource === 'site-admin') return tenantSiteAdmin(req, res);
     if (req.query?.resource === 'role-handoff') return tenantRoleHandoff(req, res);
