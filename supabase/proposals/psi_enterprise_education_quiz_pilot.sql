@@ -326,7 +326,7 @@ grant execute on function public.psi_enterprise_quiz_receipt_check(uuid,uuid,uui
 create function psi_enterprise_private.quiz_comprehension_summary(p_tenant uuid,p_site uuid,p_release uuid) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.education_quiz_sets%rowtype;
- n_targets bigint; n_responses bigint; n_correct bigint; n_questions bigint; n_invalid bigint; n_versions bigint;
+ n_targets bigint; n_responses bigint; n_correct bigint; n_questions bigint; n_invalid bigint; n_versions bigint; n_correct_people bigint; n_incorrect_people bigint;
  base jsonb; t_now timestamptz;
 begin
  if actor is null or p_tenant is null or p_site is null or p_release is null then raise exception 'Forbidden' using errcode='42501';end if;
@@ -360,7 +360,7 @@ begin
  if n_targets<>cardinality(r.worker_ids) or exists(select 1 from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release and (t.site_id<>p_site or not(t.worker_id=any(r.worker_ids)))) then return base||jsonb_build_object('state','evidence_invalid');end if;
  -- Closed immutable target cohort, one response per canonical version. Prior-version responses never counted.
  -- If any current-version response loses its translation approval, suppress the ENTIRE score (no subset differencing).
- select count(*),coalesce(sum(a.correct_count),0),coalesce(sum(a.question_count),0),count(*) filter(where
+ select count(*),coalesce(sum(a.correct_count),0),coalesce(sum(a.question_count),0),count(*) filter(where a.correct_count>0),count(*) filter(where a.correct_count<a.question_count),count(*) filter(where
   a.actor_id is distinct from t.user_id or a.received_at>r.expires_at or a.received_at< c.created_at
   or not exists(select 1 from psi_enterprise_private.education_quiz_events e where e.tenant_id=a.tenant_id and e.release_id=a.release_id and e.quiz_id=a.quiz_id and e.action='approve' and e.occurred_at<=a.received_at)
   or a.question_count<>jsonb_array_length(c.questions)
@@ -377,13 +377,13 @@ begin
    and not exists(select 1 from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=l.tenant_id and z.release_id=l.release_id and z.quiz_id=l.quiz_id and z.localization_id=l.id and z.action='revoke')
    and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=tr.tenant_id and z.release_id=tr.release_id and z.candidate_id=tr.id and z.action='revoke')
   )))
- into n_responses,n_correct,n_questions,n_invalid
+ into n_responses,n_correct,n_questions,n_correct_people,n_incorrect_people,n_invalid
  from psi_enterprise_private.education_quiz_responses a join psi_enterprise_private.participation_targets t on t.tenant_id=a.tenant_id and t.release_id=a.release_id and t.worker_id=a.worker_id
  where a.tenant_id=p_tenant and a.release_id=p_release and a.quiz_id=c.id and t.site_id=p_site;
  if n_invalid>0 then return base||jsonb_build_object('state','evidence_invalid');end if;
  -- Pilot policy: suppress all counts and score for small cohorts or extreme results.
  -- No group filters or live repeated score queries. Thresholds require privacy/measurement approval.
- if n_targets<10 or n_responses<10 or n_correct<5 or n_questions-n_correct<5 or (n_targets>n_responses and n_targets-n_responses<5)
+ if n_targets<10 or n_responses<10 or n_correct_people<5 or n_incorrect_people<5 or n_correct<5 or n_questions-n_correct<5 or (n_targets>n_responses and n_targets-n_responses<5)
  then return base||jsonb_build_object('state','suppressed');end if;
  return base||jsonb_build_object('state','available','quizId',c.id,'sourceHash',c.source_hash,
  'targetCount',n_targets,'responseCount',n_responses,'missingCount',n_targets-n_responses,
