@@ -49,7 +49,7 @@ begin
  select * into prev from psi_enterprise_private.participation_action_events where tenant_id=p_tenant and release_id=p_release and response_id=p_response order by revision desc limit 1;
  if coalesce(prev.revision,0)<>p_expected then raise exception 'Revision conflict' using errcode='40001';end if;
  if (p_action='report' and coalesce(prev.state,'pending') not in ('pending','returned')) or (p_action in ('confirm','return') and prev.state is distinct from 'reported') or (p_action='reopen' and prev.state is distinct from 'confirmed') then raise exception 'Invalid transition' using errcode='40001';end if;
- if p_action<>'report' and prev.actor_id=actor then raise exception 'Independent review required' using errcode='42501';end if;
+ if p_action in ('confirm','return') and prev.actor_id=actor then raise exception 'Independent review required' using errcode='42501';end if;
  next_state:=case p_action when 'report' then 'reported' when 'confirm' then 'confirmed' else 'returned' end;
  insert into psi_enterprise_private.participation_action_events(tenant_id,release_id,response_id,revision,request_id,actor_id,action,state,note) values(p_tenant,p_release,p_response,p_expected+1,p_request,actor,p_action,next_state,btrim(p_note)) returning * into existing;
  return jsonb_build_object('responseId',p_response,'requestId',p_request,'revision',existing.revision,'state',existing.state,'receivedAt',existing.occurred_at);
