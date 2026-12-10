@@ -204,6 +204,18 @@ begin
  v:=psi_enterprise_private.participation_worker(p_release,p_worker);
  if v->>'state'='not_enabled' then return jsonb_build_object('state','unavailable');end if;
  select tenant_id,encode(pg_catalog.sha256(convert_to(source_text_ko,'UTF8')),'hex') into t,h from public.psi_tenant_education_releases where id=p_release;
+ -- Reconcile an already committed exact request even if its quiz/translation is no longer approved.
+ -- The existing active education, worker identity, account revision and site gate above remains mandatory.
+ -- Never create an answer against a withdrawn version; only return the immutable receipt.
+ if p_request is not null then
+  select x.* into r from psi_enterprise_private.education_quiz_responses x
+  where x.tenant_id=t and x.release_id=p_release and x.worker_id=p_worker and x.request_id=p_request;
+  if found then
+   if r.actor_id is distinct from auth.uid() or r.quiz_id is distinct from p_quiz or r.language is distinct from p_language
+    or r.localization_id is distinct from p_localization or r.answers is distinct from p_answers then raise exception 'Conflict' using errcode='23505';end if;
+   return jsonb_build_object('state','received','quizId',r.quiz_id,'requestId',r.request_id,'receivedAt',r.received_at,'language',r.language,'localizationId',r.localization_id);
+  end if;
+ end if;
  select x.* into c from psi_enterprise_private.education_quiz_sets x join psi_enterprise_private.education_quiz_events e on e.tenant_id=x.tenant_id and e.release_id=x.release_id and e.quiz_id=x.id and e.action='approve'
  where x.tenant_id=t and x.release_id=p_release and x.source_hash=h and not exists(select 1 from psi_enterprise_private.education_quiz_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.quiz_id=x.id and z.action='revoke');
  if not found then
