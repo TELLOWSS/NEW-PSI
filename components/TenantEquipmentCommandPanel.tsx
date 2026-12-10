@@ -7,7 +7,7 @@ const scope=(row:{tenant_id:string;site_id:string})=>row.tenant_id+':'+row.site_
 const date=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpenSite}:{key?:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void;onOpenSite:(key:string)=>void}){
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[filter,setFilter]=useState(''),[automatic,setAutomatic]=useState(true);
- const [announcement,setAnnouncement]=useState('');const alive=useRef(true),locked=useRef(false),controller=useRef<AbortController|null>(null),previous=useRef<number|null>(null);
+ const [announcement,setAnnouncement]=useState(''),[now,setNow]=useState(Date.now());const alive=useRef(true),locked=useRef(false),controller=useRef<AbortController|null>(null),previous=useRef<number|null>(null);
  const latest=useRef({request,onAccessLost});latest.current={request,onAccessLost};
  const fail=(e:unknown)=>{
   if(!alive.current)return;
@@ -36,14 +36,13 @@ export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpen
  };
  useEffect(()=>{alive.current=true;void run();return()=>{alive.current=false;controller.current?.abort();};},[]);
  useEffect(()=>{
-  if(!automatic)return;
-  const refresh=()=>{if(document.visibilityState==='visible')void run();};
+  const refresh=()=>{if(automatic&&document.visibilityState==='visible')void run();};
   const offline=()=>{controller.current?.abort();setSnapshot(null);previous.current=null;setAnnouncement('');setError('오프라인 · 서버 현황 확인 불가');};
-  const timer=window.setInterval(refresh,30000);window.addEventListener('online',refresh);window.addEventListener('offline',offline);document.addEventListener('visibilitychange',refresh);
-  return()=>{window.clearInterval(timer);window.removeEventListener('online',refresh);window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',refresh);};
+  const timer=automatic?window.setInterval(refresh,30000):undefined;window.addEventListener('online',refresh);window.addEventListener('offline',offline);document.addEventListener('visibilitychange',refresh);
+  return()=>{if(timer!==undefined)window.clearInterval(timer);window.removeEventListener('online',refresh);window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',refresh);};
  },[automatic]);
  // Even manual mode must never represent cached counts as a current live state.
- const [now,setNow]=useState(Date.now());useEffect(()=>{const t=window.setInterval(()=>setNow(Date.now()),5000);return()=>window.clearInterval(t);},[]);
+ useEffect(()=>{const t=window.setInterval(()=>setNow(Date.now()),5000);return()=>window.clearInterval(t);},[]);
  const fresh=!!snapshot&&Number.isFinite(Date.parse(snapshot.asOf))&&Math.abs(now-Date.parse(snapshot.asOf))<=90000;
  const sites=fresh?snapshot!.sites.filter(s=>!filter||s.tenant_id===filter):[];
  const notices=fresh?snapshot!.notices.filter(n=>sites.some(s=>scope(s)===scope(n))):[];
