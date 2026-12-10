@@ -357,10 +357,12 @@ begin
  where q.tenant_id=p_tenant and q.release_id=p_release and q.source_hash=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')
  and not exists(select 1 from psi_enterprise_private.education_quiz_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.quiz_id=q.id and z.action='revoke');
  select count(*) into n_targets from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release and t.site_id=p_site;
+ if n_targets<>cardinality(r.worker_ids) or exists(select 1 from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release and (t.site_id<>p_site or not(t.worker_id=any(r.worker_ids)))) then return base||jsonb_build_object('state','evidence_invalid');end if;
  -- Closed immutable target cohort, one response per canonical version. Prior-version responses never counted.
  -- If any current-version response loses its translation approval, suppress the ENTIRE score (no subset differencing).
  select count(*),coalesce(sum(a.correct_count),0),coalesce(sum(a.question_count),0),count(*) filter(where
   a.actor_id is distinct from t.user_id or a.received_at>r.expires_at or a.received_at< c.created_at
+  or not exists(select 1 from psi_enterprise_private.education_quiz_events e where e.tenant_id=a.tenant_id and e.release_id=a.release_id and e.quiz_id=a.quiz_id and e.action='approve' and e.occurred_at<=a.received_at)
   or a.question_count<>jsonb_array_length(c.questions)
   or a.correct_count<>(select count(*) from jsonb_array_elements(c.questions) with ordinality as x(question,i) where x.question->'correctIndex'=a.answers->((x.i-1)::int))
   or exists(select 1 from jsonb_array_elements(c.questions) with ordinality as x(question,i) where
@@ -368,8 +370,8 @@ begin
      or case when coalesce((a.answers->((x.i-1)::int))::text,'') ~ '^[0-3]$' then ((a.answers->((x.i-1)::int))::text)::int>=jsonb_array_length(x.question->'choices') else true end)
   or (a.language<>'ko' and not exists(
    select 1 from psi_enterprise_private.education_quiz_localizations l
-   join psi_enterprise_private.education_quiz_localization_events le on le.tenant_id=l.tenant_id and le.release_id=l.release_id and le.quiz_id=l.quiz_id and le.localization_id=l.id and le.action='approve' and le.actor_id<>l.author_id and le.occurred_at<=a.received_at
-   join psi_enterprise_private.education_translation_candidates tr on tr.tenant_id=l.tenant_id and tr.release_id=l.release_id and tr.id=l.translation_id and tr.language=l.language and tr.body_hash=l.translation_hash and tr.source_hash=c.source_hash
+   join psi_enterprise_private.education_quiz_localization_events le on le.tenant_id=l.tenant_id and le.release_id=l.release_id and le.quiz_id=l.quiz_id and le.localization_id=l.id and le.action='approve' and le.actor_id<>l.author_id and le.actor_id<>c.author_id and le.occurred_at<=a.received_at
+   join psi_enterprise_private.education_translation_candidates tr on tr.tenant_id=l.tenant_id and tr.release_id=l.release_id and tr.id=l.translation_id and tr.language=l.language and tr.body_hash=l.translation_hash and tr.source_hash=c.source_hash and tr.body_hash=encode(pg_catalog.sha256(convert_to(tr.body,'UTF8')),'hex')
    join psi_enterprise_private.education_translation_events te on te.tenant_id=tr.tenant_id and te.release_id=tr.release_id and te.candidate_id=tr.id and te.action='approve' and te.actor_id<>tr.author_id and te.occurred_at<=a.received_at
    where l.tenant_id=a.tenant_id and l.release_id=a.release_id and l.quiz_id=a.quiz_id and l.id=a.localization_id and l.language=a.language
    and not exists(select 1 from psi_enterprise_private.education_quiz_localization_events z where z.tenant_id=l.tenant_id and z.release_id=l.release_id and z.quiz_id=l.quiz_id and z.localization_id=l.id and z.action='revoke')
