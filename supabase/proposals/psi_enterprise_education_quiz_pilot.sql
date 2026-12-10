@@ -563,7 +563,7 @@ alter table psi_enterprise_private.safety_scenario_events add check((action in (
 
 create function psi_enterprise_private.safety_scenario_reviewer_admin(p_tenant uuid,p_site uuid,p_op text,p_id uuid,p_dimension text,p_evidence_ref text,p_evidence_type text,p_expires_at timestamptz,p_reason_code text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); q psi_enterprise_private.safety_scenario_reviewer_qualifications%rowtype; e psi_enterprise_private.safety_scenario_reviewer_events%rowtype;
+declare actor uuid:=auth.uid(); q psi_enterprise_private.safety_scenario_reviewer_qualifications%rowtype; e psi_enterprise_private.safety_scenario_reviewer_events%rowtype; authority boolean;
 begin
  if actor is null or p_tenant is null or p_site is null or p_op is null or p_op not in ('list','submit','approve','reject','revoke') or (p_op<>'list' and p_id is null) then raise exception 'Forbidden' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
@@ -574,13 +574,15 @@ begin
  if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
  perform 1 from public.psi_tenant_sites s where s.tenant_id=p_tenant and s.id=p_site and s.active for share;
  if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select exists(select 1 from public.psi_tenant_memberships where tenant_id=p_tenant and user_id=actor and status='active' and role='owner') into authority;
+ if p_op in ('approve','reject') and not authority then raise exception 'Owner qualification decision required' using errcode='42501';end if;
  if p_op='list' then
   if p_id is not null or p_dimension is not null or p_evidence_ref is not null or p_evidence_type is not null or p_expires_at is not null or p_reason_code is not null then raise exception 'Invalid list' using errcode='22023';end if;
-  return jsonb_build_object('siteId',p_site,'definitionVersion','scenario-reviewer-v1-pilot','rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
+  return jsonb_build_object('siteId',p_site,'definitionVersion','scenario-reviewer-v1-pilot','canDecide',authority,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
    select a.id,a.reviewer_id,a.dimension,a.evidence_ref,a.evidence_type,a.expires_at,a.created_at,(a.reviewer_id=actor) own_submission,
    case when ev.action='revoke' then 'revoke' when ev.action='reject' then 'reject' when a.expires_at<=clock_timestamp() then 'expired' else coalesce(ev.action,'pending') end state
    from psi_enterprise_private.safety_scenario_reviewer_qualifications a left join lateral(select action from psi_enterprise_private.safety_scenario_reviewer_events where tenant_id=a.tenant_id and qualification_id=a.id order by revision desc limit 1) ev on true
-   where a.tenant_id=p_tenant and a.site_id=p_site order by a.created_at desc,a.id limit 501)x),'[]'::jsonb));
+   where a.tenant_id=p_tenant and a.site_id=p_site and (authority or a.reviewer_id=actor) order by a.created_at desc,a.id limit 501)x),'[]'::jsonb));
  end if;
  select * into q from psi_enterprise_private.safety_scenario_reviewer_qualifications where tenant_id=p_tenant and id=p_id;
  if p_op='submit' then
@@ -594,7 +596,7 @@ begin
   end if;
   return jsonb_build_object('id',p_id,'state','submitted');
  end if;
- if q.id is null or q.site_id<>p_site then raise exception 'Forbidden' using errcode='42501';end if;
+ if q.id is null or q.site_id<>p_site or (not authority and q.reviewer_id<>actor) then raise exception 'Forbidden' using errcode='42501';end if;
  if p_dimension is not null or p_evidence_ref is not null or p_evidence_type is not null or p_expires_at is not null or p_reason_code is null or not ((p_op='approve' and p_reason_code='evidence_verified') or (p_op='reject' and p_reason_code='evidence_insufficient') or (p_op='revoke' and p_reason_code in ('qualification_withdrawn','scope_changed'))) then raise exception 'Invalid review' using errcode='22023';end if;
  if p_op in ('approve','reject') and q.reviewer_id=actor then raise exception 'Independent qualification review required' using errcode='42501';end if;
  select * into e from psi_enterprise_private.safety_scenario_reviewer_events where tenant_id=p_tenant and qualification_id=p_id order by revision desc limit 1;
@@ -617,6 +619,23 @@ create function public.psi_enterprise_safety_scenario_reviewer_admin(p_tenant uu
 revoke all on function public.psi_enterprise_safety_scenario_reviewer_admin(uuid,uuid,text,uuid,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_safety_scenario_reviewer_admin(uuid,uuid,text,uuid,text,text,text,timestamptz,text) to authenticated;
 
+-- Current eligibility is separate from immutable historical approval evidence.
+create function psi_enterprise_private.scenario_qualification_current(p_tenant uuid,p_site uuid,p_dimension text,p_reviewer uuid,p_qualification uuid) returns boolean
+language sql stable security definer set search_path='' as $fn$
+ select exists(
+  select 1 from psi_enterprise_private.safety_scenario_reviewer_qualifications q
+  join psi_enterprise_private.safety_scenario_reviewer_events a on a.tenant_id=q.tenant_id and a.qualification_id=q.id and a.action='approve' and a.actor_id<>q.reviewer_id
+  join public.psi_enterprise_provisioners g on g.tenant_id=q.tenant_id and g.user_id=q.reviewer_id and g.active
+  join public.psi_tenant_memberships m on m.tenant_id=g.tenant_id and m.user_id=g.user_id and m.status='active' and m.role in ('owner','admin')
+  join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=statement_timestamp())
+  where q.tenant_id=p_tenant and q.site_id=p_site and q.dimension=p_dimension and q.reviewer_id=p_reviewer
+   and (p_qualification is null or q.id=p_qualification) and q.expires_at>statement_timestamp()
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_reviewer_events z where z.tenant_id=q.tenant_id and z.qualification_id=q.id and z.action='revoke')
+   and not psi_creator_private.command_target_blocked(q.reviewer_id,p_tenant,p_site)
+ )
+$fn$;
+revoke all on function psi_enterprise_private.scenario_qualification_current(uuid,uuid,text,uuid,uuid) from public,anon,authenticated,service_role;
+
 create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text; receipt_result jsonb; qualification uuid;
@@ -636,8 +655,10 @@ begin
  if p_op='list' then
   if p_id is not null or p_dimension is not null or p_source is not null or p_rubric is not null or p_reason is not null or p_review_ref is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('releaseId',p_release,'siteId',p_site,'definitionVersion','safety-scenario-v1-pilot','sourceHash',h,'sourceTextKo',r.source_text_ko,'expiresAt',r.expires_at,'revoked',r.revoked,'assessmentEnabled',false,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select q.id,q.dimension,q.rubric_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state,jsonb_array_length(q.rubric->'opportunities') opportunity_count
-   from psi_enterprise_private.safety_scenario_sets q left join lateral(select action from psi_enterprise_private.safety_scenario_events where tenant_id=q.tenant_id and release_id=q.release_id and scenario_id=q.id order by revision desc limit 1) ev on true
+   select q.id,q.dimension,q.rubric_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state,jsonb_array_length(q.rubric->'opportunities') opportunity_count,
+   case when ev.action='approve' then case when ev.qualification_id is not null and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,q.dimension,ev.actor_id,ev.qualification_id) then 'current' else 'recheck_required' end else 'not_applicable' end review_status,
+   (coalesce(ev.action,'pending')='pending' and q.author_id<>actor and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,q.dimension,actor,null)) can_review
+   from psi_enterprise_private.safety_scenario_sets q left join lateral(select action,actor_id,qualification_id from psi_enterprise_private.safety_scenario_events where tenant_id=q.tenant_id and release_id=q.release_id and scenario_id=q.id order by revision desc limit 1) ev on true
    where q.tenant_id=p_tenant and q.release_id=p_release and q.site_id=p_site and q.source_hash=h order by q.created_at desc,q.id limit 101)x),'[]'::jsonb));
  end if;
  if p_source is distinct from h then raise exception 'Source conflict' using errcode='40001';end if;
@@ -685,13 +706,16 @@ begin
  select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id order by revision desc limit 1;
  if p_op='read' then
   if p_rubric is not null or p_reason is not null or p_review_ref is not null then raise exception 'Invalid' using errcode='22023';end if;
-  return jsonb_build_object('id',p_id,'dimension',c.dimension,'definitionVersion',c.definition_version,'sourceHash',h,'rubricHash',c.rubric_hash,'rubric',c.rubric,'state',coalesce(e.action,'pending'),'ownSubmission',c.author_id=actor,'reviewReference',e.review_ref,'reviewReason',e.reason,'opportunityCount',jsonb_array_length(c.rubric->'opportunities'),'assessmentEnabled',false);
+  return jsonb_build_object('id',p_id,'dimension',c.dimension,'definitionVersion',c.definition_version,'sourceHash',h,'rubricHash',c.rubric_hash,'rubric',c.rubric,'state',coalesce(e.action,'pending'),'ownSubmission',c.author_id=actor,'reviewReference',e.review_ref,'reviewReason',e.reason,'opportunityCount',jsonb_array_length(c.rubric->'opportunities'),'assessmentEnabled',false,
+   'reviewStatus',case when e.action='approve' then case when e.qualification_id is not null and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,c.dimension,e.actor_id,e.qualification_id) then 'current' else 'recheck_required' end else 'not_applicable' end,
+   'canReview',(coalesce(e.action,'pending')='pending' and c.author_id<>actor and psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,c.dimension,actor,null)));
  end if;
  if p_rubric is not null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 1000 or p_review_ref is null or char_length(btrim(p_review_ref)) not between 5 and 300 then raise exception 'Invalid review' using errcode='22023';end if;
  if p_op in ('approve','reject') and c.author_id=actor then raise exception 'Independent review required' using errcode='42501';end if;
  if e.action=p_op and e.actor_id=actor and e.reason=btrim(p_reason) and e.review_ref=btrim(p_review_ref) then return jsonb_build_object('id',p_id,'state',p_op,'rubricHash',c.rubric_hash);end if;
  if (p_op in ('approve','reject') and e.revision is not null) or (p_op='revoke' and e.action is distinct from 'approve') then raise exception 'Conflict' using errcode='40001';end if;
  if p_op in ('approve','reject') then
+  if not psi_enterprise_private.scenario_qualification_current(p_tenant,p_site,p_dimension,actor,null) then raise exception 'Active independent reviewer qualification required' using errcode='42501';end if;
   select q.id into qualification from psi_enterprise_private.safety_scenario_reviewer_qualifications q
   join psi_enterprise_private.safety_scenario_reviewer_events a on a.tenant_id=q.tenant_id and a.qualification_id=q.id and a.action='approve' and a.actor_id<>actor
   where q.tenant_id=p_tenant and q.site_id=p_site and q.reviewer_id=actor and q.dimension=p_dimension and q.expires_at>clock_timestamp()
