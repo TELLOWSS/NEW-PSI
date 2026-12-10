@@ -1,0 +1,33 @@
+name: PSI enterprise safety outbox browser QA
+on:
+  pull_request:
+    paths:
+      - 'utils/enterpriseSafetyOutbox.ts'
+      - 'components/SafetyOutboxControls.tsx'
+      - 'components/TenantSafetyWorkPanel.tsx'
+      - 'components/WorkerParticipationPanel.tsx'
+      - 'components/ParticipationRiskActions.tsx'
+      - 'pages/WorkerTenantEducation.tsx'
+      - 'scripts/verify-enterprise-safety-outbox.mjs'
+      - '.github/workflows/enterprise-safety-outbox.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: enterprise-safety-outbox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  encrypted-safety-outbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/verify-enterprise-safety-outbox.mjs
