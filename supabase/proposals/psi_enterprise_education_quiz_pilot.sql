@@ -510,9 +510,29 @@ revoke all on function psi_enterprise_private.validate_safety_scenario(text,json
 alter table psi_enterprise_private.safety_scenario_sets add constraint safety_scenario_rubric_shape check(psi_enterprise_private.validate_safety_scenario(dimension,rubric));
 alter table psi_enterprise_private.safety_scenario_sets add constraint safety_scenario_rubric_digest check(rubric_hash=encode(pg_catalog.sha256(convert_to(rubric::text,'UTF8')),'hex'));
 
+-- PHASE 05-7C3F3: minimal historical receipt-check audits. No rubric, answer, reason text or target identity.
+create table psi_enterprise_private.safety_scenario_receipt_audits(
+ tenant_id uuid not null,site_id uuid not null,release_id uuid not null,id uuid not null,
+ actor_id uuid not null references auth.users(id),scenario_id uuid not null,
+ dimension text not null check(dimension in ('hazard-awareness','stop-work-sensitivity')),
+ action text not null check(action in ('submit','approve','reject','revoke')),
+ mode text not null check(mode in ('self_exact','delegated_metadata')),
+ purpose text not null check(purpose in ('self_recovery','ack_lost','access_revoked','release_expired','version_withdrawn')),
+ rubric_hash text check(rubric_hash ~ '^[0-9a-f]{64}$'),
+ outcome text not null check(outcome in ('received','not_confirmed')),
+ received_at timestamptz,checked_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,id),
+ foreign key(tenant_id,site_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,site_id,release_id) on delete restrict,
+ check((outcome='received' and received_at is not null) or (outcome='not_confirmed' and received_at is null)),
+ check((mode='self_exact' and purpose='self_recovery') or (mode='delegated_metadata' and purpose<>'self_recovery' and rubric_hash is not null))
+);
+alter table psi_enterprise_private.safety_scenario_receipt_audits enable row level security;
+alter table psi_enterprise_private.safety_scenario_receipt_audits force row level security;
+revoke all on psi_enterprise_private.safety_scenario_receipt_audits from public,anon,authenticated,service_role;
+
 create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text;
+declare actor uuid:=auth.uid(); r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; e psi_enterprise_private.safety_scenario_events%rowtype; h text; rh text; receipt_result jsonb;
 begin
  if actor is null or p_tenant is null or p_site is null or p_release is null or p_op is null or p_op not in ('list','submit','read','approve','reject','revoke','receipt-submit','receipt-approve','receipt-reject','receipt-revoke') or (p_op<>'list' and (p_id is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity'))) then raise exception 'Invalid or forbidden' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
@@ -548,16 +568,19 @@ begin
   else
    if p_rubric is not null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 1000 or p_review_ref is null or char_length(btrim(p_review_ref)) not between 5 and 300 then raise exception 'Invalid receipt input' using errcode='22023';end if;
   end if;
-  if c.id is null or c.site_id<>p_site or c.dimension<>p_dimension or c.source_hash<>h or c.rubric_hash is distinct from encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') or not psi_enterprise_private.validate_safety_scenario(c.dimension,c.rubric) then
-   return jsonb_build_object('id',p_id,'action',substr(p_op,9),'state','not_confirmed');
+  if (select count(*) from psi_enterprise_private.safety_scenario_receipt_audits where tenant_id=p_tenant)>=100000 then raise exception 'Audit limit' using errcode='23514';end if;
+  receipt_result:=jsonb_build_object('id',p_id,'action',substr(p_op,9),'state','not_confirmed');
+  if c.id is not null and c.site_id=p_site and c.dimension=p_dimension and c.source_hash=h and c.rubric_hash=encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') and psi_enterprise_private.validate_safety_scenario(c.dimension,c.rubric) then
+   if p_op='receipt-submit' then
+    if c.author_id=actor and c.rubric=p_rubric then receipt_result:=jsonb_build_object('id',p_id,'action','submit','state','received','rubricHash',c.rubric_hash,'receivedAt',c.created_at);end if;
+   else
+    select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id and action=substr(p_op,9) and actor_id=actor and reason=btrim(p_reason) and review_ref=btrim(p_review_ref);
+    if found then receipt_result:=jsonb_build_object('id',p_id,'action',e.action,'state','received','rubricHash',c.rubric_hash,'receivedAt',e.occurred_at);end if;
+   end if;
   end if;
-  if p_op='receipt-submit' then
-   if c.author_id<>actor or c.rubric is distinct from p_rubric then return jsonb_build_object('id',p_id,'action','submit','state','not_confirmed');end if;
-   return jsonb_build_object('id',p_id,'action','submit','state','received','rubricHash',c.rubric_hash,'receivedAt',c.created_at);
-  end if;
-  select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id and action=substr(p_op,9) and actor_id=actor and reason=btrim(p_reason) and review_ref=btrim(p_review_ref);
-  if not found then return jsonb_build_object('id',p_id,'action',substr(p_op,9),'state','not_confirmed');end if;
-  return jsonb_build_object('id',p_id,'action',e.action,'state','received','rubricHash',c.rubric_hash,'receivedAt',e.occurred_at);
+  insert into psi_enterprise_private.safety_scenario_receipt_audits(tenant_id,site_id,release_id,id,actor_id,scenario_id,dimension,action,mode,purpose,rubric_hash,outcome,received_at)
+  values(p_tenant,p_site,p_release,gen_random_uuid(),actor,p_id,p_dimension,substr(p_op,9),'self_exact','self_recovery',receipt_result->>'rubricHash',receipt_result->>'state',(receipt_result->>'receivedAt')::timestamptz);
+  return receipt_result;
  end if;
  if p_op='submit' then
   if p_reason is not null or p_review_ref is not null or not psi_enterprise_private.validate_safety_scenario(p_dimension,p_rubric) then raise exception 'Invalid rubric' using errcode='22023';end if;
@@ -591,4 +614,40 @@ grant execute on function psi_enterprise_private.safety_scenario_admin(uuid,uuid
 create function public.psi_enterprise_safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,p_op,p_id,p_dimension,p_source,p_rubric,p_reason,p_review_ref) $fn$;
 revoke all on function public.psi_enterprise_safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_safety_scenario_admin(uuid,uuid,uuid,text,uuid,text,text,jsonb,text,text) to authenticated;
+
+-- Delegated metadata-only check: never confirms another person's exact local request.
+create function psi_enterprise_private.safety_scenario_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_dimension text,p_action text,p_hash text,p_purpose text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); a psi_enterprise_private.safety_scenario_receipt_audits%rowtype; receipt_at timestamptz;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_audit is null or p_scenario is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' or p_purpose is null or p_purpose not in ('ack_lost','access_revoked','release_expired','version_withdrawn') then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from psi_enterprise_private.participation_releases b join public.psi_tenant_sites s on s.tenant_id=b.tenant_id and s.id=b.site_id and s.active
+ where b.tenant_id=p_tenant and b.site_id=p_site and b.release_id=p_release for share of b,s;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select * into a from psi_enterprise_private.safety_scenario_receipt_audits where tenant_id=p_tenant and id=p_audit;
+ if found then
+  if a.mode<>'delegated_metadata' or a.actor_id<>actor or a.site_id<>p_site or a.release_id<>p_release or a.scenario_id<>p_scenario or a.dimension<>p_dimension or a.action<>p_action or a.rubric_hash<>p_hash or a.purpose<>p_purpose then raise exception 'Conflict' using errcode='23505';end if;
+ else
+  if (select count(*) from psi_enterprise_private.safety_scenario_receipt_audits where tenant_id=p_tenant)>=100000 then raise exception 'Audit limit' using errcode='23514';end if;
+  select case when p_action='submit' then q.created_at else e.occurred_at end into receipt_at
+  from psi_enterprise_private.safety_scenario_sets q
+  left join psi_enterprise_private.safety_scenario_events e on e.tenant_id=q.tenant_id and e.release_id=q.release_id and e.scenario_id=q.id and e.action=p_action
+  where q.tenant_id=p_tenant and q.site_id=p_site and q.release_id=p_release and q.id=p_scenario and q.dimension=p_dimension and q.rubric_hash=p_hash
+   and q.rubric_hash=encode(pg_catalog.sha256(convert_to(q.rubric::text,'UTF8')),'hex') and psi_enterprise_private.validate_safety_scenario(q.dimension,q.rubric);
+  insert into psi_enterprise_private.safety_scenario_receipt_audits(tenant_id,site_id,release_id,id,actor_id,scenario_id,dimension,action,mode,purpose,rubric_hash,outcome,received_at)
+  values(p_tenant,p_site,p_release,p_audit,actor,p_scenario,p_dimension,p_action,'delegated_metadata',p_purpose,p_hash,case when receipt_at is null then 'not_confirmed' else 'received' end,receipt_at) returning * into a;
+ end if;
+ return jsonb_build_object('auditId',a.id,'scenarioId',a.scenario_id,'action',a.action,'state',a.outcome,'receivedAt',a.received_at,'checkedAt',a.checked_at,'verification','metadata_only');
+end $fn$;
+revoke all on function psi_enterprise_private.safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) to authenticated;
+create function public.psi_enterprise_safety_scenario_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_dimension text,p_action text,p_hash text,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.safety_scenario_receipt_check(p_tenant,p_site,p_release,p_audit,p_scenario,p_dimension,p_action,p_hash,p_purpose) $fn$;
+revoke all on function public.psi_enterprise_safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_safety_scenario_receipt_check(uuid,uuid,uuid,uuid,uuid,text,text,text,text) to authenticated;
 commit;
