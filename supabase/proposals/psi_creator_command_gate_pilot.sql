@@ -31,12 +31,13 @@ language plpgsql stable security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); result jsonb;
 begin
  if actor is null then raise exception 'Forbidden' using errcode='42501'; end if;
- with scopes as materialized (
+ with eligible_scopes as materialized (
   select distinct i.tenant_id,i.site_id,t.name tenant_name,s.name site_name,i.work_role
   from psi_enterprise_private.scoped_accounts a join psi_enterprise_private.account_invites i on i.id=a.invite_id
   join public.psi_tenants t on t.id=i.tenant_id join public.psi_tenant_sites s on s.tenant_id=i.tenant_id and s.id=i.site_id
   where i.accepted_by=actor and i.work_role in ('hq','executive') and psi_enterprise_private.equipment_actor(i.tenant_id,i.site_id)=i.work_role
-   and not psi_creator_private.command_target_blocked(actor,i.tenant_id,i.site_id)
+ ), scopes as materialized (
+  select * from eligible_scopes e where not psi_creator_private.command_target_blocked(actor,e.tenant_id,e.site_id)
  ), notices as materialized (
   select e.tenant_id,e.site_id,e.check_id,e.request_id,e.revision,e.received_at
   from scopes s join psi_enterprise_private.equipment_check_events e on e.tenant_id=s.tenant_id and e.site_id=s.site_id
@@ -54,7 +55,7 @@ begin
  select jsonb_build_object('asOf',statement_timestamp(),
   'sites',coalesce((select jsonb_agg(to_jsonb(x) order by x.tenant_name,x.site_name,x.site_id) from (select * from totals order by tenant_name,site_name,site_id limit 201)x),'[]'::jsonb),
   'notices',coalesce((select jsonb_agg(to_jsonb(n) order by n.received_at,n.tenant_id,n.site_id,n.request_id) from (select * from notices order by received_at,tenant_id,site_id,request_id limit 50)n),'[]'::jsonb),
-  'unreadTotal',(select count(*) from notices)) into result;
+  'unreadTotal',(select count(*) from notices),'restrictedSites',(select count(*) from eligible_scopes)-(select count(*) from scopes)) into result;
  return result;
 end $$;
 
