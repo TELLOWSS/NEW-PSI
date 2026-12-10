@@ -76,6 +76,20 @@ export default async function tenantEducationQuiz(req:any,res:any){
    }
    const reference=(v:any)=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{4,79}$/.test(v);
    const types=['professional_credential','documented_competency'];
+   if(!read&&['receipt-submit','receipt-approve','receipt-reject','receipt-revoke','delegate-receipt'].includes(op)){
+    if(process.env.PSI_ENTERPRISE_SCENARIO_QUALIFICATION_RECEIPT_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUALIFICATION_RECEIPT_NOT_READY',message:'검수 자격 접수 감사는 운영 승인 전입니다.'});
+    const delegated=op==='delegate-receipt',action=delegated?b.event:op.slice(8),isSubmit=action==='submit';
+    if(delegated){
+     if(!keys(b,['action','id','event','auditId','purpose'])||!['submit','approve','reject','revoke'].includes(action)||!['ack_lost','access_revoked','qualification_changed'].includes(b.purpose))return invalid();
+    }else if(!keys(b,isSubmit?['action','id','dimension','evidenceReference','evidenceType','expiresAt']:['action','id','reasonCode']))return invalid();
+    if(!delegated&&(isSubmit?(!scenarioDimension(b.dimension)||!reference(b.evidenceReference)||!types.includes(b.evidenceType)||!stamp(b.expiresAt)):!((action==='approve'&&b.reasonCode==='evidence_verified')||(action==='reject'&&b.reasonCode==='evidence_insufficient')||(action==='revoke'&&['qualification_withdrawn','scope_changed'].includes(b.reasonCode)))))return invalid();
+    const qualificationId=id(b.id),auditId=delegated?id(b.auditId):null,mode=delegated?'metadata_only':'self_exact';
+    const c=await requireTenantContext(req,delegated?['owner']:['owner','admin']);
+    const {data,error}=await c.client.rpc('psi_enterprise_safety_scenario_qualification_receipt',{p_tenant:c.tenantId,p_site:site,p_id:qualificationId,p_action:action,p_mode:mode,p_audit:auditId,p_purpose:delegated?b.purpose:'self_recovery',p_dimension:!delegated&&isSubmit?b.dimension:null,p_evidence_ref:!delegated&&isSubmit?b.evidenceReference:null,p_evidence_type:!delegated&&isSubmit?b.evidenceType:null,p_expires_at:!delegated&&isSubmit?b.expiresAt:null,p_reason_code:!delegated&&!isSubmit?b.reasonCode:null});
+    if(error)rpcError(error);
+    if(!isId(data?.auditId)||(delegated&&data.auditId!==auditId)||data.qualificationId!==qualificationId||data.action!==action||data.verification!==mode||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?(!stamp(data.receivedAt)||Date.parse(data.receivedAt)>Date.parse(data.checkedAt)):data.receivedAt!==null))return unavailable();
+    return res.status(200).json({ok:true,result:{auditId:data.auditId,qualificationId,action,verification:mode,state:data.state,receivedAt:data.receivedAt,checkedAt:data.checkedAt}});
+   }
    if(!read&&(!['submit','approve','reject','revoke'].includes(op)||!keys(b,submit?['action','id','dimension','evidenceReference','evidenceType','expiresAt']:['action','id','reasonCode'])))return invalid();
    const qualificationId=read?null:id(b.id);
    if(submit&&(!scenarioDimension(b.dimension)||!reference(b.evidenceReference)||!types.includes(b.evidenceType)||!stamp(b.expiresAt)))return invalid();
