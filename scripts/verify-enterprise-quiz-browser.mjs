@@ -15,16 +15,16 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
  import React from 'react';import {createRoot} from 'react-dom/client';import '../styles.css';
- import ScenarioAudit from '../components/ScenarioReceiptCheckPanel';import Scenario from '../components/SafetyScenarioAdminPanel';import Overview from '../components/QuizReviewOverview';import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
+ import ReviewerQualification from '../components/ScenarioReviewerQualificationPanel';import ScenarioAudit from '../components/ScenarioReceiptCheckPanel';import Scenario from '../components/SafetyScenarioAdminPanel';import Overview from '../components/QuizReviewOverview';import Metric from '../components/QuizComprehensionPanel';import Audit from '../components/QuizReceiptCheckPanel';import Admin from '../components/EducationQuizAdminPanel';import Worker from '../components/WorkerQuizPanel';
  import {TenantWorkspaceRequestError} from '../utils/tenantWorkspaceRequest';
  const role=new URLSearchParams(location.search).get('role')||'author';
  const request=async(o:any)=>{const r=await fetch('/qa-quiz',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role,...o}),signal:o.signal});const d=await r.json();if(!r.ok)throw new TenantWorkspaceRequestError(d.message||'Synthetic failure',r.status,d.code||'SYNTH');return d;};
- createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role==='scenario-audit'?<ScenarioAudit registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role.startsWith('scenario-')?<Scenario userId={role==='scenario-author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='overview'?<Overview audience="executive" sites={[{tenant_id:"${id(9)}",site_id:"${site}"}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
+ createRoot(document.getElementById('root')!).render(<main className="mx-auto max-w-3xl p-2">{role.startsWith('qualification-')?<ReviewerQualification registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='scenario-audit'?<ScenarioAudit registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role.startsWith('scenario-')?<Scenario userId={role==='scenario-author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='overview'?<Overview audience="executive" sites={[{tenant_id:"${id(9)}",site_id:"${site}"}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='metric'?<Metric sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='audit'?<Audit sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>:role==='worker'?<Worker userId="${userId}" link={{releaseId:"${releaseId}",workerId:"${workerId}"}} language="vi" sourceText={${JSON.stringify(source)}} request={request} registerExitGuard={()=>()=>{}}/>:<Admin userId={role==='author'?"${userId}":"${id(8)}"} tenantId="${id(9)}" registerExitGuard={()=>()=>{}} sites={[{id:"${site}",name:'Synthetic site',active:true}]} request={request} onAccessLost={()=>{throw Error('unexpected access loss')}}/>}</main>);
  `);
  server=await createServer({configFile:false,plugins:[react()],server:{host:'127.0.0.1',port:0,strictPort:true}});await server.listen();
  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+'/'+basename(dir)+'/index.html';
@@ -39,6 +39,19 @@ try{
    assert.equal(o.role,'overview');assert.equal(o.method,'GET');assert.deepEqual(q,{audience:'executive'});
    const row={tenant_id:id(9),site_id:overviewState==='foreign'?id(99):site,tenant_name:'Synthetic enterprise',site_name:'Synthetic site',review_state:overviewState==='foreign'?'review_candidate':overviewState,correctCount:1,workerId,releaseId};
    return ok({audience:'executive',definitionVersion:'quiz-review-v1-pilot',asOf:stamp,rows:[row]});
+  }
+  if(o.resource==='scenario-reviewer-qualifications'){
+   assert.equal(q.site,site);assert.deepEqual(Object.keys(q),['site']);
+   const own=o.role==='qualification-self';
+   if(!post)return ok({siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',rows:qualification?[{...qualification,own_submission:own}]:[]});
+   if(b.action==='submit'){
+    assert.ok(own);assert.equal(b.evidenceReference,'SYNTH-QUAL-A');assert.equal(b.dimension,'hazard-awareness');
+    qualification={id:b.id,reviewer_id:id(8),dimension:b.dimension,evidence_ref:b.evidenceReference,evidence_type:b.evidenceType,expires_at:b.expiresAt,created_at:stamp,state:'pending'};
+    return ok({id:b.id,state:'submitted'});
+   }
+   assert.equal(own,false);assert.equal(b.id,qualification.id);
+   assert.equal(b.reasonCode,b.action==='approve'?'evidence_verified':'qualification_withdrawn');
+   qualification.state=b.action;return ok({id:b.id,state:b.action});
   }
   assert.equal(q.releaseId,releaseId);
   if(o.resource==='worker-quiz'){
@@ -187,6 +200,15 @@ try{
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'scenario overflow '+width);}
  await button('시나리오 독립 검수 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioAttempts,1);
  await scenarioOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await button('과거 동일 요청 접수 사실 확인').click();await page.getByRole('alert').filter({hasText:'동일 접수 기록 미확인'}).waitFor();await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-scenario-passphrase');await button('과거 동일 요청 접수 사실 확인').click();await page.getByText('과거 서버 접수 확인 완료 · 현재 승인 상태는 목록에서 재확인하세요.',{exact:true}).waitFor();assert.equal(scenarioAttempts,1);assert.equal(scenarioReceiptChecks,2);
+ const qualOpen=async role=>{await page.goto(base+'?role='+role);await page.getByText('시나리오 독립 검수자 자격 관리',{exact:true}).click();await page.getByLabel('검수자 자격 현장',{exact:true}).selectOption(site);};
+ await qualOpen('qualification-self');
+ await page.getByLabel('검수 자격 증빙 참조',{exact:true}).fill('SYNTH-QUAL-A');
+ await page.getByLabel('검수 자격 종료일',{exact:true}).fill(new Date(Date.now()+30*86400000).toISOString().slice(0,10));
+ await button('본인 검수 자격 등록 요청').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();
+ await button('검수자 자격 목록 조회').click();await page.getByText('위험인지도 · 검수 대기 · 본인',{exact:true}).waitFor();assert.equal(await button('자격 승인').count(),0);
+ await qualOpen('qualification-approver');await button('검수자 자격 목록 조회').click();await button('자격 승인').waitFor();
+ for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'qualification overflow '+width);}
+ await button('자격 승인').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualification.state,'approve');
  await scenarioOpen('scenario-reviewer');await page.getByRole('button',{name:new RegExp(scenarioRow.id)}).click();await page.getByText('기존 검수 근거:',{exact:false}).count();
  await page.getByLabel('검수 근거·자격 확인 문서 참조',{exact:true}).fill('SYNTH-EXPERT-REF');await page.getByLabel('검수 사유',{exact:true}).fill('Independent synthetic review');await page.getByRole('checkbox').check();
  await page.getByLabel('새 복구 암호 / New recovery passphrase',{exact:true}).fill('synthetic-review-passphrase');await page.getByLabel('복구 암호 확인 / Confirm passphrase',{exact:true}).fill('synthetic-review-passphrase');
@@ -202,6 +224,7 @@ try{
  await button('동일 시나리오 감사 재확인').click();await page.getByText('과거 서버 행위 기록 확인 · 메타데이터 한정',{exact:true}).waitFor();assert.equal(scenarioAuditAttempts,2);assert.equal(scenarioRow.state,'approve');
  assert.equal(await page.getByText('Independent synthetic review',{exact:true}).count(),0);
  await page.getByLabel('감사 시나리오 UUID',{exact:true}).fill('');assert.equal(await page.getByRole('status').count(),0);
+ await qualOpen('qualification-approver');await button('검수자 자격 목록 조회').click();await button('자격 회수').click();await page.getByText('서버 처리 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(qualification.state,'revoke');assert.equal(scenarioRow.state,'approve');
  assert.deepEqual(errors,[]);console.log('PASS synthetic quiz admin canonical/localized review, worker approved language, mobile layout, lost and mismatched ACK retention, exact receipt recovery after withdrawal');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
