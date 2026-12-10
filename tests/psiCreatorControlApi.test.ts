@@ -39,4 +39,14 @@ describe('creator control API',()=>{
   const good=res();await handler(req,good);expect(good.json).toHaveBeenCalledWith({ok:true,result:ack});
  });
 
+ it('binds target and original restriction when requesting independent approval',async()=>{
+  enable();const target='e9900000-0000-4000-8000-000000000003',original='e9900000-0000-4000-8000-000000000004';
+  const body={...base.body,action:'account_restore',targetKind:'account',targetId:target,restoreOf:original};
+  const bad=res();await handler({...base,body:{...body,restoreOf:undefined}},bad);expect(bad.status).toHaveBeenCalledWith(400);expect(m.rpc).not.toHaveBeenCalled();
+  m.rpc.mockResolvedValueOnce({data:{id,state:'request_recorded'},error:null});
+  const ok=res();await handler({...base,body},ok);
+  expect(m.rpc).toHaveBeenCalledWith('psi_creator_control',expect.objectContaining({p_target_kind:'account',p_target_id:target,p_restore_of:original,p_tenant:tenant}));
+  expect(ok.status).toHaveBeenCalledWith(200);
+ });
+
 });
