@@ -158,6 +158,7 @@ begin
   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'revoked');
   return jsonb_build_object('id',p_id,'state','revoked');
  elsif p_op='execute' then
+  if r.action not in ('account_suspend','account_restore','maintenance_enable','maintenance_disable','feature_pause','feature_resume') then raise exception 'Execution not supported' using errcode='42501'; end if;
   if not exists(select 1 from psi_creator_private.config where singleton and enabled and command_gate_installed) then raise exception 'Command gate not installed' using errcode='55000'; end if;
   if r.action in ('account_suspend','account_restore') then
    if not exists(select 1 from psi_creator_private.config where singleton and target_gate_installed) or role<>'creator' or r.actor_id<>actor or r.session_id<>sid or r.kind<>'tenant' or r.approved_at is null or r.revoked_at is not null or r.expires_at<=stamp or not psi_creator_private.scope_allowed(r.approver_id,'approver','tenant',r.tenant_id) then raise exception 'Forbidden' using errcode='42501'; end if;
