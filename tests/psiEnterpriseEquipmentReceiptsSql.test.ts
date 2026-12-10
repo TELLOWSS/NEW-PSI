@@ -377,7 +377,9 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);await expect(quizAdmin('approve',quiz2,null,'Independent review notes')).rejects.toMatchObject({code:'40001'});
   await quizAdmin('revoke',quiz,null,'Withdraw prior quiz approval');
   await who(user);expect(await quizWorker()).toEqual({state:'unavailable'});
-  await expect(quizWorker(quiz,quizReq,[0])).rejects.toMatchObject({code:'40001'});
+  expect(await quizWorker(quiz,quizReq,[0])).toEqual(quizAck);
+  await expect(quizWorker(quiz,quizReq,[1])).rejects.toMatchObject({code:'23505'});
+  await expect(quizWorker(quiz,uuid(746),[0])).rejects.toMatchObject({code:'40001'});
   await who(reviewer);await quizAdmin('approve',quiz2,null,'Independent review notes');
   const localization=uuid(743),loc2=uuid(744),reqLoc=uuid(745);
   const locQuestions=[{prompt:'Cần làm gì trước tiên?',choices:['Dừng việc và báo cáo','Tiếp tục làm việc']}];
@@ -409,7 +411,10 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);await expect(locAdmin('approve',loc2,null,null,null,'Reviewed meaning and choice ordering')).rejects.toMatchObject({code:'40001'});
   await translate('revoke',candidate2,source,null,null,'Withdraw translated material');
   await who(user);expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
-  await expect(quizWorker(quiz2,reqLoc,[0],'vi',localization)).rejects.toMatchObject({code:'40001'});
+  expect(await quizWorker(quiz2,reqLoc,[0],'vi',localization)).toEqual(locAck);
+  await expect(quizWorker(quiz2,reqLoc,[1],'vi',localization)).rejects.toMatchObject({code:'23505'});
+  await expect(quizWorker(quiz2,uuid(747),[0],'vi',localization)).rejects.toMatchObject({code:'40001'});
+  await who(exec);await expect(quizWorker(quiz2,reqLoc,[0],'vi',localization)).rejects.toMatchObject({code:'42501'});
   await db.exec('reset role');
   expect((await db.query('select correct_count,question_count,language from psi_enterprise_private.education_quiz_responses order by language')).rows).toEqual([{correct_count:1,question_count:1,language:'ko'},{correct_count:1,question_count:1,language:'vi'}]);
   // Apply the evidence upgrade after exercising the previous text-only version.
