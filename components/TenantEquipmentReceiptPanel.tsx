@@ -10,7 +10,7 @@ const actions:Record<string,string>={submit:'최초 접수',resubmit:'보완 접
 const fileToBase64=(file:File):Promise<string>=>new Promise((resolve,reject)=>{
  const r=new FileReader();r.onerror=()=>reject(new Error('원본 사진 읽기 실패'));r.onabort=r.onerror;r.onload=()=>{if(typeof r.result!=='string'||!r.result.includes(','))reject(new Error('사진 파일 확인 필요'));else resolve(r.result.slice(r.result.indexOf(',')+1));};r.readAsDataURL(file);
 });
-export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,workRole,request,onAccessLost,registerExitGuard}:{key?:string;siteId:string;tenantId:string;userId:string;workRole:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void;registerExitGuard:(guard:()=>boolean)=>()=>void}){
+export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,workRole,request,transferOriginal,onAccessLost,registerExitGuard}:{key?:string;siteId:string;tenantId:string;userId:string;workRole:string;request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;transferOriginal:(operation:'upload'|'download',path:string,blob?:Blob)=>Promise<Blob|null>;onAccessLost:(e:TenantWorkspaceRequestError)=>void;registerExitGuard:(guard:()=>boolean)=>()=>void}){
  const [items,setItems]=useState<Item[]|null>(null),[summary,setSummary]=useState<{submitted:number;returned:number;reviewed:number}|null>(null);
  const [selected,setSelected]=useState<Item|null>(null),[history,setHistory]=useState<EventRow[]>([]);
  const [equipment,setEquipment]=useState(''),[note,setNote]=useState(''),[file,setFile]=useState<File|null>(null),[fileKey,setFileKey]=useState(0);
@@ -27,7 +27,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
  },[userId,tenantId,siteId,workRole]);
  useEffect(()=>registerExitGuard(()=>!locked.current&&(!(file||note.trim()||equipment.trim())||window.confirm('저장하지 않은 입력은 사라집니다. 원본 사진을 별도 보존하셨습니까?'))),[registerExitGuard,file,note,equipment]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(locked.current||(file||note.trim()||equipment.trim())){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[file,note,equipment]);
- const call=async(options:TenantWorkspaceRequestOptions)=>request({...options,resource:'equipment-receipts',query:{site:siteId,...options.query},signal:controller.current?.signal});
+ const call=async(options:TenantWorkspaceRequestOptions)=>request({...options,resource:options.resource||'equipment-receipts',query:{site:siteId,...options.query},signal:controller.current?.signal});
  const fail=(e:unknown)=>{
   if(!alive.current)return;
   retryAllowed.current=!(e instanceof TenantWorkspaceRequestError)||e.status===503||e.status===502||e.status===504;
@@ -46,7 +46,22 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   if(!slot||!scopeKey)throw new Error('암호화 기기 저장을 먼저 완료해야 합니다.');
   const latest=await syncQueue();if(latest.head?.slotId!==slot.slotId)throw new Error('대기열 순서가 변경되었습니다. 보관함을 다시 확인하세요.');
   if(navigator.onLine===false){retryAllowed.current=true;setOutboxNotice('기기 암호화 보관 완료 · 오프라인 상태로 서버 미접수');return;}
-  const data=await call({method:'POST',body:p});
+  let data:any;
+  const raw=p.base64?Uint8Array.from(atob(p.base64),c=>c.charCodeAt(0)):null;
+  if(raw&&raw.length>2097152){
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw))).map(x=>x.toString(16).padStart(2,'0')).join('');
+   const {base64,...meta}=p;
+   const body={...meta,bytes:raw.length,sha256:hash};
+   const reservation=await call({method:'POST',resource:'equipment-storage',body:{...body,operation:'reserve'}});
+   const path=tenantId.toLowerCase()+'/'+siteId.toLowerCase()+'/'+userId.toLowerCase()+'/'+p.requestId.toLowerCase()+'/original';
+   if(reservation.result.bucket!=='psi-enterprise-equipment-originals'||reservation.result.path!==path||reservation.result.requestId!==p.requestId||reservation.result.state!=='reserved_not_received')throw new Error('원본 저장 예약을 확인하지 못했습니다.');
+   if(!alive.current)return;
+   setOutboxNotice('대용량 원본 업로드 · 아직 서버 접수 전');
+   // If upload response is lost or the immutable path already exists, finalization verifies actual bytes.
+   try{await transferOriginal('upload',path,new Blob([raw],{type:p.media}));}catch{if(!alive.current)return;setOutboxNotice('업로드 결과 미확인 · 서버 원본 확인 중');}
+   if(!alive.current)return;
+   data=await call({method:'POST',resource:'equipment-storage',body:{...body,operation:'finalize'}});
+  }else data=await call({method:'POST',body:p});
   if(!alive.current)return;
   if(!await matchesEquipmentReceipt(p,data.result))throw new Error('서버 접수번호 또는 원본 해시를 확인하지 못했습니다.');
   if(!alive.current)return;
@@ -67,7 +82,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   const withFile=action==='submit'||action==='resubmit';
   const p:Payload={id:action==='submit'?crypto.randomUUID():selected!.id,requestId:crypto.randomUUID(),expected:action==='submit'?0:selected!.revision,action,note:note.trim(),...(action==='submit'?{equipment:equipment.trim()}:{})};
   if(withFile){
-   if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size<8||file.size>2097152)throw new Error('JPEG 또는 PNG 원본 사진 2MiB 이하만 등록할 수 있습니다. 큰 원본은 삭제하지 말고 별도 보존하세요.');
+   if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size<8||file.size>20971520)throw new Error('JPEG 또는 PNG 원본 사진 20MiB 이하만 등록할 수 있습니다. 큰 원본은 삭제하지 말고 별도 보존하세요.');
    p.media=file.type;p.base64=await fileToBase64(file);
   }
   if(!alive.current)return;
@@ -116,7 +131,13 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   const data=await call({method:'GET',query:{id:selected.id,revision:String(row.revision)}});
   if(!alive.current)return;
   const r=data.result;if(r.role!==workRole||r.sha256!==row.sha256||r.media!==row.media)throw new Error('원본과 이력의 해시가 일치하지 않습니다.');
-  const bytes=Uint8Array.from(atob(r.base64),(c)=>c.charCodeAt(0));
+  let bytes:Uint8Array<ArrayBuffer>;
+  if(r.bucket==='psi-enterprise-equipment-originals'){
+   if(typeof r.path!=='string'||!r.path.startsWith(tenantId.toLowerCase()+'/'+siteId.toLowerCase()+'/')||!Number.isInteger(r.bytes)||r.bytes<=2097152||r.bytes>20971520)throw new Error('원본 저장 경로를 확인하지 못했습니다.');
+   const blob=await transferOriginal('download',r.path);
+   if(!blob||blob.size!==r.bytes)throw new Error('원본 크기를 확인하지 못했습니다.');
+   bytes=new Uint8Array(await blob.arrayBuffer());
+  }else bytes=Uint8Array.from(atob(r.base64),(c)=>c.charCodeAt(0));
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');
   if(hash!==row.sha256)throw new Error('다운로드 원본의 무결성을 확인할 수 없습니다.');
   if(!alive.current)return;
@@ -126,7 +147,7 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
  const upload=workRole==='field'&&(!selected||(selected.state==='returned'&&queuedCount===0));
  return <section className="mt-4 space-y-3 rounded-xl border p-4" aria-label="장비 사용전 점검 서버 업무함">
   <h2 className="font-bold">장비 사용전 점검 · 서버 업무함</h2>
-  <p className="text-xs text-slate-600">시험 기능 · 원본 JPEG/PNG 2MiB 이하 · 범위별 최대 20건 순차 보관. 개인 전용 기기에서만 암호화 보관하세요. 로그인 비밀번호와 다른 복구 암호가 필요합니다. 브라우저 저장소 삭제·분실에 대비해 원본 파일을 별도 보존하세요. 본사 검토는 장비 사용 승인이나 법정 점검을 대체하지 않습니다.</p>
+  <p className="text-xs text-slate-600">시험 기능 · 원본 JPEG/PNG 20MiB 이하(대용량은 별도 서버 승인 필요) · 범위별 최대 20건 순차 보관. 개인 전용 기기에서만 암호화 보관하세요. 로그인 비밀번호와 다른 복구 암호가 필요합니다. 브라우저 저장소 삭제·분실에 대비해 원본 파일을 별도 보존하세요. 본사 검토는 장비 사용 승인이나 법정 점검을 대체하지 않습니다.</p>
   <button type="button" disabled={busy||!!pending} onClick={()=>{if(discardDraft())void run(refresh);}} className="min-h-11 rounded border px-3">서버 최신 기록 조회</button>
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {receipt&&<div role="status" className="space-y-1 rounded border p-3 text-sm"><b>서버 접수 확인 · {status[receipt.state]}</b><p className="break-all">접수번호 {receipt.requestId}</p><p>서버 시각 {receipt.receivedAt} · 이력 {receipt.revision}</p>{receipt.sha256&&<p className="break-all text-xs">원본 SHA-256: {receipt.sha256}</p>}</div>}
