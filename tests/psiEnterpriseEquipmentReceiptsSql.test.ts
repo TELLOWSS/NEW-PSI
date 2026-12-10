@@ -26,6 +26,9 @@ beforeAll(async()=>{
  await db.exec(await readFile('supabase/proposals/psi_creator_control_pilot.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_creator_command_gate_pilot.sql','utf8'));
  await db.exec(await readFile('supabase/proposals/psi_enterprise_safety_work_pilot.sql','utf8'));
+ await db.exec('alter table auth.users add column deleted_at timestamptz');
+ for(const f of ['20260930010000_tenant_training_drafts.sql','20260930020000_tenant_training_audience.sql','20260930030000_tenant_education_release.sql'])await db.exec(await readFile('supabase/migrations/'+f,'utf8'));
+ await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_participation_pilot.sql','utf8'));
  const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
  for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -257,6 +260,33 @@ describe('scoped original photo receipts',()=>{
   expect(x.rows.find((v:any)=>v.category==='risk')).toMatchObject({site_id:site,work_role:'executive',reviewed:1,submitted:0,returned:0});
   expect(JSON.stringify(x)).not.toContain('Initial risk note');expect(JSON.stringify(x)).not.toContain('Synthetic safety record');
   await who(field);expect((await overview()).rows).toEqual([]);
+ });
+
+ it('binds verified worker account snapshot and accepts one personal response, with site-only aggregate counts',async()=>{
+  const user=uuid(701),worker=uuid(702),draft=uuid(703),req=uuid(704),response=uuid(705);
+  await db.exec('reset role');
+  await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'participation@example.test',now())",[user]);
+  await who(owner);
+  await db.query("insert into public.psi_tenant_workers(tenant_id,id,name,worker_code,trade) values($1,$2,'Synthetic worker','P-1','Test')",[tenant,worker]);
+  await db.query("insert into public.psi_tenant_training_drafts(tenant_id,id,title,site_name,source_text_ko,worker_ids) values($1,$2,'Synthetic education','Site A','합성 교육',array[$3::uuid])",[tenant,draft,worker]);
+  await db.query("select public.psi_link_worker_account($1,$2,'participation@example.test',0)",[tenant,worker]);
+  const release=(await db.query<any>("select (public.psi_publish_tenant_education($1,$2,1,$3,24)).id as id",[tenant,draft,req])).rows[0].id;
+  const bind=async(s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_participation_bind($1,$2,$3) j',[t,s,release])).rows[0].j;
+  const read=async()=>(await db.query<any>('select public.psi_enterprise_participation_worker($1,$2) j',[release,worker])).rows[0].j;
+  const submit=async(task='Synthetic task',request=response)=>(await db.query<any>('select public.psi_enterprise_participation_worker($1,$2,$3,$4,$5,$6,$7,$8) j',[release,worker,request,task,'Synthetic hazard','high','Synthetic control','Synthetic commitment'])).rows[0].j;
+  const summary=async(s=site)=>(await db.query<any>('select public.psi_enterprise_participation_summary($1,$2) j',[tenant,s])).rows[0].j;
+  await who(user);expect(await read()).toEqual({state:'not_enabled'});await expect(submit()).rejects.toMatchObject({code:'42501'});
+  await who(hq);await expect(bind()).rejects.toMatchObject({code:'42501'});
+  await who(owner);await expect(bind(siteB)).rejects.toMatchObject({code:'42501'});await expect(bind(siteOther,other)).rejects.toMatchObject({code:'42501'});
+  expect(await bind()).toEqual({state:'bound',releaseId:release,siteId:site,targetCount:1});expect(await bind()).toMatchObject({targetCount:1});
+  await who(field);await expect(read()).rejects.toMatchObject({code:'42501'});
+  await who(user);expect(await read()).toEqual({state:'open'});const ack=await submit();expect(ack).toMatchObject({state:'received',requestId:response});expect(await submit()).toEqual(ack);expect(await read()).toEqual(ack);
+  await expect(submit('Different task')).rejects.toMatchObject({code:'23505'});await expect(submit('Synthetic task',uuid(706))).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('select * from psi_enterprise_private.participation_responses')).rejects.toMatchObject({code:'42501'});
+  await who(hq);expect((await summary()).rows).toEqual([expect.objectContaining({target_count:1,received_count:1,high_count:1})]);await expect(summary(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(exec);const result=await summary();expect(result.role).toBe('executive');expect(JSON.stringify(result)).not.toContain('Synthetic hazard');expect(JSON.stringify(result)).not.toContain(worker);
+  await who(owner);await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);await who(user);await expect(read()).rejects.toMatchObject({code:'42501'});
+  await who(field);expect((await summary()).rows[0].received_count).toBe(1);
  });
 
 });
