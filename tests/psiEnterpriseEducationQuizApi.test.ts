@@ -189,4 +189,20 @@ describe('enterprise comprehension API',()=>{
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_qualification_receipt',expect.objectContaining({p_mode:'metadata_only',p_audit:auditId,p_purpose:'access_revoked',p_reason_code:null}));
   for(const status of [503,503,403]){const r=res();await handler(delegated,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('requires approved feature gates and exact language qualification metadata',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');
+  const languageId=id(96),qualificationId=id(97),query={resource:'scenario-language-qualifications',site},expiresAt='2099-01-01T00:00:00Z';
+  const req={...admin,query,body:{action:'submit',id:languageId,qualificationId,language:'vi',evidenceReference:'SYNTH-LANG-REF',evidenceType:'language_credential',expiresAt}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','true');
+  for(const bad of [{...req.body,language:'ko'},{...req.body,qualificationId:'bad'},{...req.body,reviewerId:workerId},{...req.body,evidenceReference:'private evidence'},{...req.body,evidenceType:'arbitrary'},{action:'approve',id:languageId,reasonCode:'scope_changed'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ack={id:languageId,state:'submitted'},row={id:languageId,qualification_id:qualificationId,reviewer_id:workerId,dimension:'hazard-awareness',language:'vi',evidence_ref:'SYNTH-LANG-REF',evidence_type:'language_credential',expires_at:expiresAt,created_at:receivedAt,own_submission:true,state:'pending',current:false},list={siteId:site,definitionVersion:'scenario-language-v1-pilot',canDecide:false,rows:[row]};
+  m.rpc.mockResolvedValueOnce({data:ack}).mockResolvedValueOnce({data:{...list,rows:[{...row,certificate:'private evidence'}]}}).mockResolvedValueOnce({data:{...list,rows:[{...row,own_submission:false}]}}).mockResolvedValueOnce({data:{...list,rows:[{...row,current:true}]}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_language_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_id:languageId,p_qualification:qualificationId,p_language:'vi',p_ref:'SYNTH-LANG-REF'}));
+  const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
+  for(const status of [503,503,403]){const r=res();await handler(get,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
