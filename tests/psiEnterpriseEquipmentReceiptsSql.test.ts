@@ -1,0 +1,62 @@
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+import { afterAll,beforeAll,describe,expect,it } from 'vitest';
+const uuid=(n:number)=>'e9400000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [tenant,other,site,siteB,siteOther,owner,field,hq,exec,fieldB,record]=Array.from({length:11},(_,i)=>uuid(i+1));
+const photo='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XKp0AAAAASUVORK5CYII=';
+const hash=createHash('sha256').update(Buffer.from(photo,'base64')).digest('hex');
+let db:PGlite;
+const who=async(user:string)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);};
+const write=async(action:string,expected:number,request:string,opts:{s?:string;t?:string;id?:string;file?:string;note?:string}={})=>{
+ const withFile=action==='submit'||action==='resubmit';
+ return (await db.query<{j:any}>('select public.psi_enterprise_equipment_write($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[opts.t||tenant,opts.s||site,opts.id||record,request,expected,action,action==='submit'?'펌프카 001':null,opts.note||'합성 점검 기록',withFile?'image/png':null,withFile?(opts.file||photo):null])).rows[0].j;
+};
+const read=async(s=site,id:string|null=null,rev:number|null=null,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_read($1,$2,$3,$4) j',[t,s,id,rev])).rows[0].j;
+beforeAll(async()=>{
+ db=new PGlite();
+ await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
+ for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql','proposals/psi_enterprise_scoped_accounts_pilot.sql','proposals/psi_enterprise_equipment_receipts_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
+ const members=[[owner,'owner@example.test'],[field,'field@example.test'],[hq,'hq@example.test'],[exec,'exec@example.test'],[fieldB,'fieldb@example.test']];
+ for(const [id,email] of members)await db.query('insert into auth.users values($1,$2,now())',[id,email]);
+ await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
+ await db.query("insert into public.psi_tenant_memberships(tenant_id,user_id,role) values($1,$2,'owner')",[tenant,owner]);
+ await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'Site A'),($1,$3,'Site B'),($4,$5,'Site C')",[tenant,site,siteB,other,siteOther]);
+ await db.query('insert into public.psi_enterprise_provisioners values($1,$2,true)',[tenant,owner]);
+ for(const [idx,user,email,s,role] of [[1,field,'field@example.test',site,'field'],[2,hq,'hq@example.test',site,'hq'],[3,exec,'exec@example.test',site,'executive'],[4,fieldB,'fieldb@example.test',siteB,'field']] as const){
+  await who(owner);
+  const digest=String(idx).repeat(64);
+  const inv=(await db.query<{j:any}>("select public.psi_enterprise_invite_admin($1,'issue',$2,$3,$4,$5,'test invite',null) j",[tenant,s,email,role,digest])).rows[0].j.id;
+  await who(user);await db.query('select public.psi_enterprise_invite_accept($1)',[digest]);
+  await who(owner);await db.query("select public.psi_enterprise_scope_admin($1,'activate',$2,'test scope')",[tenant,inv]);
+ }
+},30000);
+afterAll(async()=>{if(db)await db.close()});
+describe('scoped original photo receipts',()=>{
+ it('persists originals and immutable revisions, verifies idempotency, denies cross-site and executive detail',async()=>{
+  await who(field);
+  await expect(write('submit',0,uuid(100),{s:siteB})).rejects.toMatchObject({code:'42501'});
+  await expect(write('submit',0,uuid(100),{t:other,s:siteOther})).rejects.toMatchObject({code:'42501'});
+  await expect(write('submit',0,uuid(100),{file:'eHh4eHh4eHg='})).rejects.toMatchObject({code:'22023'});
+  const receipt=await write('submit',0,uuid(100));
+  expect(receipt).toMatchObject({id:record,requestId:uuid(100),revision:1,state:'submitted',sha256:hash});
+  expect(await write('submit',0,uuid(100))).toEqual(receipt);
+  await expect(write('submit',0,uuid(100),{note:'변경 요청'})).rejects.toMatchObject({code:'23505'});
+  await expect(write('review',1,uuid(101))).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select original from psi_enterprise_private.equipment_check_events')).rejects.toMatchObject({code:'42501'});
+  await who(fieldB);await expect(read(site,record,1)).rejects.toMatchObject({code:'42501'});
+  await who(exec);expect(await read()).toEqual({role:'executive',summary:{submitted:1,returned:0,reviewed:0}});
+  await expect(read(site,record,1)).rejects.toMatchObject({code:'42501'});
+  await who(hq);expect(await read(site,record,1)).toMatchObject({base64:photo,sha256:hash});
+  expect(await write('return',1,uuid(102))).toMatchObject({revision:2,state:'returned',sha256:null});
+  await expect(write('review',1,uuid(103))).rejects.toMatchObject({code:'40001'});
+  await who(field);expect(await write('resubmit',2,uuid(104))).toMatchObject({revision:3,state:'submitted',sha256:hash});
+  expect(await read(site,record,1)).toMatchObject({base64:photo,sha256:hash});
+  await who(hq);expect(await write('review',3,uuid(105))).toMatchObject({revision:4,state:'reviewed'});
+  expect((await read(site,record)).history.map((x:any)=>x.revision)).toEqual([4,3,2,1]);
+  await who(exec);expect((await read()).summary).toEqual({submitted:0,returned:0,reviewed:1});
+  await db.exec('reset role');
+  expect((await db.query('select * from psi_enterprise_private.equipment_check_events')).rows).toHaveLength(4);
+  expect((await db.query('select original from psi_enterprise_private.equipment_check_events where original is not null')).rows).toHaveLength(2);
+ });
+});
