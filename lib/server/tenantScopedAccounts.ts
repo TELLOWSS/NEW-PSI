@@ -1,3 +1,4 @@
+import {parseWorkspaceAssignments} from '../../utils/scopedWorkspaceNavigation.js';
 import {authenticateTenantUser,requireTenantContext,sendTenantError,TenantAccessError} from './tenantAuth.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid=():never=>{throw new TenantAccessError(400,'SCOPE_INPUT','현장 배정 요청을 확인해 주세요.');};
@@ -12,6 +13,7 @@ export default async function tenantScopedAccounts(req:any,res:any){
   }
   let data:any,error:any,action='list',inviteId:string|null=null;
   if(directory){
+   if(req.headers?.['x-psi-tenant-id']!==undefined)return invalid();
    const c=await authenticateTenantUser(req);
    ({data,error}=await c.client.rpc('psi_enterprise_scope_directory',{}));
   }else{
@@ -35,7 +37,8 @@ export default async function tenantScopedAccounts(req:any,res:any){
   const rows=directory?data?.assignments:data?.accounts;
   if(directory||action==='list'){
    if(!Array.isArray(rows)||rows.length>200)throw new TenantAccessError(503,'SCOPE_UNAVAILABLE','현장 소속 목록을 확인할 수 없습니다.');
-   return res.status(200).json({ok:true,result:directory?{assignments:rows}:{accounts:rows}});
+   if(directory){let assignments;try{assignments=parseWorkspaceAssignments(rows);}catch{throw new TenantAccessError(503,'SCOPE_UNAVAILABLE','현장 소속 목록을 확인할 수 없습니다.');}return res.status(200).json({ok:true,result:{assignments}});}
+   return res.status(200).json({ok:true,result:{accounts:rows}});
   }
   if(data?.id!==inviteId||data?.state!==(action==='activate'?'active':'revoked'))throw new TenantAccessError(503,'SCOPE_UNAVAILABLE','처리 결과를 확인할 수 없습니다.');
   return res.status(200).json({ok:true,result:{id:data.id,state:data.state}});
