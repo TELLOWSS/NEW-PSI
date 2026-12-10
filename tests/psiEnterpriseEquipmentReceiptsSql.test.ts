@@ -485,6 +485,12 @@ describe('scoped original photo receipts',()=>{
    expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
    await who(reviewer);await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
   }finally{await db.exec('reset role;rollback');}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_language_qualifications set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where tenant_id=$1 and id=$2",[tenant,langVi]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   await db.exec('savepoint lang_expired');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_expired;release savepoint lang_expired');
+  }finally{await db.exec('reset role;rollback');}
   await who(reviewer);
   await db.exec('reset role;begin');
   try{
