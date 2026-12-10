@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 const labels:Record<string,string>={risk:'위험성평가',tbm:'TBM',education:'안전교육',submitted:'본사 검토대기',returned:'보완 요청',reviewed:'본사 검토 완료',submit:'최초 접수',resubmit:'보완 재상신',return:'보완 요청',review:'검토 완료'};
 const categories=['risk','tbm','education'] as const;
@@ -9,8 +10,9 @@ type Payload={id:string;requestId:string;expected:number;action:string;note:stri
 type Request=(o:TenantWorkspaceRequestOptions)=>Promise<any>;
 const today=()=>new Date(Date.now()+9*60*60*1000).toISOString().slice(0,10);
 const stamp=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-export default function TenantSafetyWorkPanel({siteId,workRole,request,onAccessLost,registerExitGuard}:{key?:string;siteId:string;workRole:'field'|'hq';request:Request;onAccessLost:(e:TenantWorkspaceRequestError)=>void;registerExitGuard:(guard:()=>boolean)=>()=>void}){
+export default function TenantSafetyWorkPanel({userId,tenantId,siteId,workRole,request,onAccessLost,registerExitGuard}:{key?:string;userId:string;tenantId:string;siteId:string;workRole:'field'|'hq';request:Request;onAccessLost:(e:TenantWorkspaceRequestError)=>void;registerExitGuard:(guard:()=>boolean)=>()=>void}){
  const [rows,setRows]=useState<Row[]|null>(null),[selected,setSelected]=useState<Row|null>(null),[history,setHistory]=useState<Event[]>([]),[category,setCategory]=useState<Category>('risk'),[date,setDate]=useState(today),[title,setTitle]=useState(''),[note,setNote]=useState(''),[pending,setPending]=useState<Payload|null>(null),[receipt,setReceipt]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[filter,setFilter]=useState('all');
+ const box=useSafetyOutbox<Payload>({userId,tenantId,siteId,kind:'safety-work',role:workRole});
  const alive=useRef(true),locked=useRef(false),controller=useRef<AbortController|null>(null),latest=useRef({request,onAccessLost});latest.current={request,onAccessLost};
  const guard=useRef<()=>boolean>(()=>true);
  guard.current=()=>!locked.current&&(!pending&&!title.trim()&&!note.trim()||window.confirm('아직 접수가 확인되지 않은 작성 내용 또는 요청이 있습니다. 화면을 나가면 이 기기에서 잃을 수 있습니다. 이동하시겠습니까?'));
@@ -27,12 +29,15 @@ export default function TenantSafetyWorkPanel({siteId,workRole,request,onAccessL
  const load=async()=>{const r=await call({});if(!alive.current)return;if(r.result?.role!==workRole||!Array.isArray(r.result.records)){setRows(null);throw Error('서버 역할 또는 기록 확인 필요');}setRows(r.result.records);};
  useEffect(()=>{void run(load);},[]);
  const inspect=(row:Row)=>{if(pending||busy||((note.trim()||title.trim())&&!window.confirm('작성 중인 내용을 지우고 선택한 기록을 열겠습니까?')))return;void run(async()=>{const r=await call({query:{id:row.id}});if(!alive.current)return;const h:Event[]=r.result?.history;if(r.result?.role!==workRole||!Array.isArray(h)||h.at(-1)?.revision!==row.revision||h.at(-1)?.state!==row.state){setRows(null);setSelected(null);setHistory([]);throw Error('기록이 변경되었습니다. 다시 조회하세요.');}setSelected(row);setHistory(h);setTitle('');setNote('');});};
- const send=(p:Payload)=>void run(async()=>{setPending(p);const r=await call({method:'POST',body:p});if(!alive.current)return;
+ const transmit=async(p:Payload,slotId:string)=>{setPending(p);if(!navigator.onLine)throw Error('기기 암호화 보관 완료 · 서버 미접수');const r=await call({method:'POST',body:p});if(!alive.current)return;
   const state=p.action==='review'?'reviewed':p.action==='return'?'returned':'submitted';
   if(r.result?.id!==p.id||r.result?.requestId!==p.requestId||r.result?.revision!==p.expected+1||r.result?.state!==state||!Number.isFinite(Date.parse(r.result?.receivedAt)))throw Error('서버 접수 확인 실패 · 동일 요청으로 재확인하세요.');
+  await box.ack(slotId);if(!alive.current)return;
   setReceipt('서버 기록 확정 · '+labels[state]+' · '+stamp(r.result.receivedAt)+' · 접수번호 '+p.requestId);setPending(null);setNote('');setTitle('');setSelected(null);setHistory([]);await load();
- });
- const submit=(action:string)=>{if(busy||pending||note.trim().length<2)return;
+ };
+ const send=(p:Payload)=>void run(async()=>{const slot=await box.save(p);if(alive.current)await transmit(p,slot);});
+ const retry=()=>void run(async()=>{const saved=await box.restore();if(alive.current)await transmit(saved.payload,saved.slotId);});
+ const submit=(action:string)=>{if(busy||pending||!box.canSave||note.trim().length<2)return;
   if(action==='submit'){if(title.trim().length<2||!date)return;send({id:crypto.randomUUID(),requestId:crypto.randomUUID(),expected:0,action,note:note.trim(),category,workDate:date,title:title.trim()});}
   else if(selected&&((workRole==='field'&&action==='resubmit'&&selected.state==='returned')||(workRole==='hq'&&['review','return'].includes(action)&&selected.state==='submitted'))&&window.confirm('선택한 기록에 '+labels[action]+'을 서버에 기록하시겠습니까?'))send({id:selected.id,requestId:crypto.randomUUID(),expected:selected.revision,action,note:note.trim()});
  };
@@ -41,12 +46,13 @@ export default function TenantSafetyWorkPanel({siteId,workRole,request,onAccessL
  <h2 className="font-bold">위험성평가 · TBM · 안전교육</h2><p className="text-xs text-slate-600">현장관리자 작성 내용을 서버에 접수하고 본사가 검토합니다. 이 기록은 법정 위험성평가 원본, 교육 이수·서명, 근로자 직접 참여를 대체하지 않습니다. 기존 기기 자료는 자동 이관하지 않습니다.</p>
  {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
  {receipt&&<p role="status" className="break-all rounded border p-2 text-xs">{receipt}</p>}
- {pending&&<div className="space-y-2 rounded border p-3 text-sm"><b>서버 접수 미확인</b><p>현재 화면에만 작성 요청을 보존합니다. 오프라인 영속 보관은 지원하지 않습니다.</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>send(pending)} className="min-h-11 rounded border px-3">동일 요청 재확인</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm('서버에서 실제 처리됐을 수 있습니다. 요청을 지우기 전 본사에 접수번호를 확인하세요. 현재 미확인 요청을 닫겠습니까?')){setPending(null);setNote('');setTitle('');setSelected(null);setHistory([]);setRows(null);void run(load);}}} className="ml-2 min-h-11 underline">미확인 요청 닫기</button></div>}
+ <SafetyOutboxControls box={box} busy={busy} onRetry={retry}/>
+ {pending&&<p className="break-all text-xs">암호화 보관된 요청 · {pending.requestId}</p>}
  {selected&&<div className="space-y-2 rounded border p-3 text-sm"><b className="break-words">{labels[selected.category]} · {selected.title}</b><p>{selected.work_date} · {labels[selected.state]}</p>{history.map(h=><div key={h.revision} className="border-t pt-2"><p className="text-xs">{h.revision}차 · {labels[h.action]} · {stamp(h.received_at)}</p><p className="whitespace-pre-wrap break-words">{h.note}</p></div>)}<button type="button" disabled={busy||!!pending} onClick={()=>{if(note.trim()&&!window.confirm('작성 중인 검토 또는 보완 내용을 지울까요?'))return;setSelected(null);setHistory([]);setNote('');}} className="min-h-11 underline">기록 닫기</button></div>}
- {canWrite&&!pending&&<div className="space-y-2 rounded border p-3">
+ {canWrite&&!pending&&box.status==='empty'&&<div className="space-y-2 rounded border p-3">
  {!selected&&<><label className="block text-sm font-semibold">업무 유형<select value={category} disabled={busy} onChange={e=>setCategory(e.target.value as Category)} className="block min-h-11 w-full rounded border p-2">{categories.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label><label className="block text-sm">작업·교육 일자<input type="date" value={date} min="2000-01-01" max="2100-12-31" disabled={busy} onChange={e=>setDate(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label><label className="block text-sm">업무 제목<input value={title} maxLength={160} disabled={busy} onChange={e=>setTitle(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label></>}
  <label className="block text-sm">{workRole==='hq'?'본사 검토·보완 의견':selected?'보완 내용':'작업 위험요인·감소대책 또는 교육 실시사항'}<textarea rows={5} value={note} maxLength={4000} disabled={busy} onChange={e=>setNote(e.target.value)} className="block w-full rounded border p-2" placeholder="근로자의 성명·연락처 등 개인정보는 입력하지 마세요."/></label>
- {workRole==='field'?<button type="button" disabled={busy||note.trim().length<2||(!selected&&(!date||title.trim().length<2))} onClick={()=>submit(selected?'resubmit':'submit')} className="min-h-12 w-full rounded bg-indigo-700 p-2 font-bold text-white disabled:opacity-50">{selected?'보완 기록 재상신':'서버 업무기록 접수'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||note.trim().length<2} onClick={()=>submit('return')} className="min-h-11 rounded border px-3">보완 요청</button><button type="button" disabled={busy||note.trim().length<2} onClick={()=>submit('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white">검토 완료</button></div>}
+ {workRole==='field'?<button type="button" disabled={busy||!box.canSave||note.trim().length<2||(!selected&&(!date||title.trim().length<2))} onClick={()=>submit(selected?'resubmit':'submit')} className="min-h-12 w-full rounded bg-indigo-700 p-2 font-bold text-white disabled:opacity-50">{selected?'보완 기록 재상신':'서버 업무기록 접수'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!box.canSave||note.trim().length<2} onClick={()=>submit('return')} className="min-h-11 rounded border px-3">보완 요청</button><button type="button" disabled={busy||!box.canSave||note.trim().length<2} onClick={()=>submit('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white">검토 완료</button></div>}
  </div>}
  <button type="button" disabled={busy||!!pending} onClick={()=>{if((title.trim()||note.trim())&&!window.confirm('작성 중인 내용을 지우고 다시 조회하시겠습니까?'))return;void run(async()=>{setSelected(null);setHistory([]);setTitle('');setNote('');setRows(null);await load();});}} className="min-h-11 rounded border px-3">서버 기록 다시 조회</button>
  <label className="block text-sm">기록 유형<select value={filter} onChange={e=>setFilter(e.target.value)} className="block min-h-11 w-full rounded border p-2"><option value="all">전체</option>{categories.map(k=><option value={k} key={k}>{labels[k]}</option>)}</select></label>
