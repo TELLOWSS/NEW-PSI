@@ -381,6 +381,23 @@ describe('scoped original photo receipts',()=>{
    await who(reviewer);expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'received'});
   }finally{await db.exec('reset role;rollback');}
   await who(owner);
+  const delegate=async(auditId=uuid(893),action='approve',digest=ha.rubricHash,s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9) j',[t,s,release,auditId,hazardId,'hazard-awareness',action,digest,'access_revoked'])).rows[0].j;
+  const da=await delegate();expect(da).toMatchObject({auditId:uuid(893),scenarioId:hazardId,action:'approve',state:'received',verification:'metadata_only',receivedAt:expect.any(String),checkedAt:expect.any(String)});
+  expect(Object.keys(da).sort()).toEqual(['action','auditId','checkedAt','receivedAt','scenarioId','state','verification']);
+  expect(await delegate()).toEqual(da);
+  await expect(delegate(uuid(893),'submit')).rejects.toMatchObject({code:'23505'});
+  expect(await delegate(uuid(894),'approve','0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(delegate(uuid(895),'approve',ha.rubricHash,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(delegate(uuid(895),'approve',ha.rubricHash,siteOther,other)).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(delegate()).rejects.toMatchObject({code:'23505'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await delegate(uuid(895))).toMatchObject({state:'received',verification:'metadata_only'});
+   await who(reviewer);await db.exec('savepoint denied_audit');await expect(delegate(uuid(896))).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_audit;release savepoint denied_audit');
+  }finally{await db.exec('reset role;rollback');}
+  await who(owner);await expect(db.query('select * from psi_enterprise_private.safety_scenario_receipt_audits')).rejects.toMatchObject({code:'42501'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(delegate(uuid(896))).rejects.toMatchObject({code:'42501'});}
   await who(user);await expect(scenario('read')).rejects.toMatchObject({code:'42501'});
   await expect(db.query('select * from psi_enterprise_private.safety_scenario_sets')).rejects.toMatchObject({code:'42501'});
   const quiz=uuid(740),quiz2=uuid(741),quizReq=uuid(742);
@@ -586,7 +603,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(4);expect(inv.tables).toHaveLength(21);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(5);expect(inv.tables).toHaveLength(22);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_receipt_audits').count).toBe(7);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_sets').count).toBe(3);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_events').count).toBe(4);
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_receipt_audits').count).toBe(2);
