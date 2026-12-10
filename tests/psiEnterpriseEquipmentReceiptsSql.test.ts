@@ -394,6 +394,30 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);expect(await qual('list')).toMatchObject({canDecide:false});await expect(scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
   await who(owner);await qual('approve',qStop,null,null,null,null,'evidence_verified');
   await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_reviewer_qualifications')).rejects.toMatchObject({code:'42501'});
+  // Qualification receipt evidence is historical, not proof of current authorization.
+  const qReceipt=async(action:string,mode:string,aid:string|null,purpose:string,ref:string|null=null,dim:string|null=null,typ:string|null=null,expiry:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_qualification_receipt($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) j',[tenant,s,qHaz,action,mode,aid,purpose,dim,ref,typ,expiry,reason])).rows[0].j;
+  const qSelf=await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry);expect(qSelf).toMatchObject({qualificationId:qHaz,action:'submit',verification:'self_exact',state:'received',receivedAt:expect.any(String)});
+  expect(await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-B','hazard-awareness','professional_credential',qExpiry)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await expect(qReceipt('approve','metadata_only',uuid(910),'access_revoked')).rejects.toMatchObject({code:'42501'});
+  await who(owner);
+  expect(await qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).toMatchObject({state:'received',verification:'self_exact'});
+  expect(await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry)).toMatchObject({state:'not_confirmed'});
+  const qa=await qReceipt('approve','metadata_only',uuid(910),'access_revoked');expect(qa).toMatchObject({auditId:uuid(910),qualificationId:qHaz,verification:'metadata_only',state:'received'});
+  expect(Object.keys(qa).sort()).toEqual(['action','auditId','checkedAt','qualificationId','receivedAt','state','verification']);
+  expect(await qReceipt('approve','metadata_only',uuid(910),'access_revoked')).toEqual(qa);
+  await expect(qReceipt('revoke','metadata_only',uuid(910),'access_revoked')).rejects.toMatchObject({code:'23505'});
+  expect(await qReceipt('reject','metadata_only',uuid(911),'access_revoked')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(qReceipt('approve','metadata_only',uuid(910),'access_revoked',null,null,null,null,null,siteB)).rejects.toMatchObject({code:'23505'});
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect(await qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).toMatchObject({state:'received'});
+   await db.exec('reset role');await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await qReceipt('approve','metadata_only',uuid(912),'access_revoked')).toMatchObject({state:'received'});
+   await who(reviewer);await db.exec('savepoint qdenied');await expect(qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint qdenied;release savepoint qdenied');
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_qualification_audits')).rejects.toMatchObject({code:'42501'});
   const approved=await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');expect(approved).toMatchObject({state:'approve',rubricHash:ha.rubricHash});
   expect(await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual(approved);
   await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'40001'});
@@ -674,7 +698,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(7);expect(inv.tables).toHaveLength(25);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(8);expect(inv.tables).toHaveLength(26);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_recheck_holds').count).toBe(0);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_events').count).toBe(2);
