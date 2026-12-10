@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
+import {TranslationAdminPanel} from './EducationTranslationPanels';
 import {ParticipationBindPanel} from './TenantParticipationPanels';
 import TenantInvitePanel from './TenantInvitePanel';
 import { TenantWorkspaceRequestError, type TenantWorkspaceRequestOptions } from '../utils/tenantWorkspaceRequest';
@@ -68,6 +69,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
      <TenantInvitePanel request={request} sites={snapshot.sites.filter(s=>s.active)} onAccessLost={onAccessLost} />
      <TenantScopedAccountPanel request={request} sites={snapshot.sites} onAccessLost={onAccessLost} />
      <ParticipationBindPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
