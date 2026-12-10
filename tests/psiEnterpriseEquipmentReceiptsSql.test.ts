@@ -438,6 +438,15 @@ describe('scoped original photo receipts',()=>{
    await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp(),draft_revision=(select revision from public.psi_tenant_training_drafts where tenant_id=$1 and id=$4) where tenant_id=$1 and id=$2",[tenant,release,cohort,draft]);
    await who(owner);const available=await metric();expect(available).toMatchObject({state:'available',targetCount:10,responseCount:10,missingCount:0,correctCount:5,questionCount:10,comprehensionPercent:50,coveragePercent:100,quizId:quiz2,sourceHash:source});
    expect(JSON.stringify(available)).not.toContain(worker);expect(available.answers).toBeUndefined();
+   // Overlap with even a revoked, other-site bound release suppresses all numeric output.
+   await db.exec('reset role;savepoint overlapping_cohort');
+   const duplicateRelease=uuid(880);
+   await db.query("insert into public.psi_tenant_education_releases(tenant_id,id,request_id,draft_id,draft_revision,title,site_name,source_text_ko,worker_ids,duration_hours,expires_at,revoked,created_by) select tenant_id,$3,$4,draft_id,draft_revision,title,'Site B',source_text_ko,array[$5::uuid],duration_hours,expires_at,true,created_by from public.psi_tenant_education_releases where tenant_id=$1 and id=$2",[tenant,release,duplicateRelease,uuid(881),worker]);
+   await db.query("insert into psi_enterprise_private.participation_releases(tenant_id,site_id,release_id,bound_by) values($1,$2,$3,$4)",[tenant,siteB,duplicateRelease,owner]);
+   await db.query("insert into psi_enterprise_private.participation_targets(tenant_id,site_id,release_id,worker_id,user_id,account_revision) values($1,$2,$3,$4,$5,1)",[tenant,siteB,duplicateRelease,worker,user]);
+   await who(owner);const overlap=await metric();expect(overlap.state).toBe('suppressed');expect(overlap.targetCount).toBeUndefined();expect(overlap.correctCount).toBeUndefined();expect(JSON.stringify(overlap)).not.toContain(duplicateRelease);
+   await db.exec('reset role;rollback to savepoint overlapping_cohort;release savepoint overlapping_cohort');
+   await who(owner);expect(await metric()).toMatchObject({state:'available',comprehensionPercent:50});
    await who(exec);const overview=await reviewOverview();expect(overview.rows).toEqual([statusRow('review_candidate')]);expect(Object.keys(overview.rows[0]).sort()).toEqual(['review_state','site_id','site_name','tenant_id','tenant_name']);expect(JSON.stringify(overview)).not.toContain(release);expect(JSON.stringify(overview)).not.toContain(worker);
    await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('review_candidate')]);
    await db.exec('reset role');
