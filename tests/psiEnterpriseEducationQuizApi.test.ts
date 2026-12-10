@@ -85,4 +85,18 @@ describe('enterprise comprehension API',()=>{
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_comprehension_summary',{p_tenant:tenant,p_site:site,p_release:releaseId});
   for(const status of [503,503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('limits executive review status to authenticated assigned-site metadata',async()=>{
+  enable();const req={method:'GET',headers:{},query:{resource:'quiz-review-overview',audience:'executive'}};
+  const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_QUIZ_REVIEW_OVERVIEW_ENABLED','true');
+  for(const bad of [{...req,query:{...req.query,audience:'field'}},{...req,query:{...req.query,site}},{...req,headers:{'x-psi-tenant-id':tenant}}]){const r=res();await handler(bad,r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const row={tenant_id:tenant,site_id:site,tenant_name:'Synthetic enterprise',site_name:'Synthetic site',review_state:'review_candidate'};
+  const result={audience:'executive',definitionVersion:'quiz-review-v1-pilot',asOf:receivedAt,rows:[row]};
+  m.rpc.mockResolvedValueOnce({data:{...result,rows:[{...row,correctCount:1,workerId,releaseId}]}}).mockResolvedValueOnce({data:{...result,rows:[row,row]}}).mockResolvedValueOnce({data:{...result,audience:'hq'}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const good=res();await handler(req,good);expect(good.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_review_overview',{p_audience:'executive'});
+  for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
