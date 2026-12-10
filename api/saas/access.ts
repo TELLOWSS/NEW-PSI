@@ -11,6 +11,7 @@ import tenantEquipmentCommand from '../../lib/server/tenantEquipmentCommand.js';
 import tenantEquipmentStorage from '../../lib/server/tenantEquipmentStorage.js';
 import tenantEquipmentReceipts from '../../lib/server/tenantEquipmentReceipts.js';
 import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
+import tenantSafetyWork from '../../lib/server/tenantSafetyWork.js';
 import tenantInviteDelivery from '../../lib/server/tenantInviteDelivery.js';
 import tenantAccountInvites from '../../lib/server/tenantAccountInvites.js';
 import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
@@ -26,6 +27,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'creator-control') return creatorControl(req, res);
     if (req.query?.resource === 'equipment-command') return tenantEquipmentCommand(req, res);
     if (req.query?.resource === 'equipment-storage') return tenantEquipmentStorage(req, res);
+    if (req.query?.resource === 'safety-work' || req.query?.resource === 'safety-work-overview') return tenantSafetyWork(req,res);
     if (req.query?.resource === 'equipment-receipts') return tenantEquipmentReceipts(req, res);
     if (req.query?.resource === 'scoped-directory' || req.query?.resource === 'scoped-account-admin') return tenantScopedAccounts(req, res);
     if (req.query?.resource === 'account-invite-delivery') return tenantInviteDelivery(req,res);
