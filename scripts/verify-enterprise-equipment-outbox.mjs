@@ -27,14 +27,17 @@ try{
   let denied=false,overwrite=false,mismatch=false;
   try{await m.openEquipmentRequest(first.key,e,'synthetic-wrong-password');}catch{denied=true;}
   const decoded=await m.openEquipmentRequest(first.key,e,'synthetic-test-passphrase');
-  try{await m.addEquipmentOutbox({...e,slotId:crypto.randomUUID()});}catch{overwrite=true;}
+  try{await m.addEquipmentOutbox(e);}catch{overwrite=true;}
+  const second=await m.sealEquipmentRequest(first.key,{...decoded,id:crypto.randomUUID(),requestId:crypto.randomUUID()},'synthetic-test-passphrase');await m.addEquipmentOutbox(second);
   try{await m.acknowledgeEquipmentOutbox(first.key,crypto.randomUUID());}catch{mismatch=true;}
   const preserved=(await m.readEquipmentOutbox(first.key)).slotId===first.slotId;
   await m.acknowledgeEquipmentOutbox(first.key,first.slotId);
-  return {denied,overwrite,mismatch,preserved,decoded,cleared:(await m.readEquipmentOutbox(first.key))===null};
+  const nextHead=await m.getEquipmentOutboxState(first.key);const fifo=nextHead.count===1&&nextHead.head.slotId===second.slotId;
+  await m.acknowledgeEquipmentOutbox(first.key,second.slotId);
+  return {denied,overwrite,mismatch,preserved,decoded,fifo,cleared:(await m.readEquipmentOutbox(first.key))===null};
  },first);
  assert.deepEqual(recovered.decoded,first.payload);
- for(const flag of ['denied','overwrite','mismatch','preserved','cleared'])assert.equal(recovered[flag],true,flag);
- console.log('PASS encrypted IndexedDB close/reopen, wrong passphrase, no overwrite, exact-slot ACK removal');
+ for(const flag of ['denied','overwrite','mismatch','preserved','fifo','cleared'])assert.equal(recovered[flag],true,flag);
+ console.log('PASS encrypted IndexedDB close/reopen, wrong passphrase, no overwrite, FIFO and exact-slot ACK removal');
  await context.close();
 }finally{await browser?.close();await new Promise(r=>server.close(r));}
