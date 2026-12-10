@@ -61,6 +61,22 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='quiz-review-overview'){
+   if(process.env.PSI_ENTERPRISE_QUIZ_REVIEW_OVERVIEW_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUIZ_OVERVIEW_NOT_READY',message:'교육이해도 경영진 현황은 운영 승인 전입니다.'});
+   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','audience'])||!['hq','executive'].includes(q.audience)||req.headers?.['x-psi-tenant-id']!==undefined)return invalid();
+   const c=await authenticateTenantUser(req);
+   const {data,error}=await c.client.rpc('psi_enterprise_quiz_review_overview',{p_audience:q.audience});
+   if(error)rpcError(error);
+   if(data?.audience!==q.audience||data.definitionVersion!=='quiz-review-v1-pilot'||!stamp(data.asOf)||!Array.isArray(data.rows)||data.rows.length>200)return unavailable();
+   const seen=new Set<string>();
+   const rows=data.rows.map((r:any)=>{
+    if(!isId(r?.tenant_id)||!isId(r?.site_id)||!str(r.tenant_name,1,200)||!str(r.site_name,1,200)||!['review_candidate','no_candidate'].includes(r.review_state))return unavailable();
+    const k=r.tenant_id+':'+r.site_id;if(seen.has(k))return unavailable();seen.add(k);
+    return {tenant_id:r.tenant_id,site_id:r.site_id,tenant_name:r.tenant_name,site_name:r.site_name,review_state:r.review_state};
+   });
+   return res.status(200).json({ok:true,result:{audience:q.audience,definitionVersion:'quiz-review-v1-pilot',asOf:data.asOf,rows}});
+  }
   if(resource==='quiz-comprehension'){
    if(process.env.PSI_ENTERPRISE_QUIZ_COMPREHENSION_ENABLED!=='true')return res.status(503).json({ok:false,code:'QUIZ_METRIC_NOT_READY',message:'교육이해도 지표는 운영 승인 전입니다.'});
    if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
