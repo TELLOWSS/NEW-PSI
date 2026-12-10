@@ -107,9 +107,9 @@ describe('enterprise comprehension API',()=>{
   vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');
   for(const bad of [{...req.body,score:100},{...req.body,rubric:{...rubric,opportunities:[{...rubric.opportunities[0],correctIndex:-1}]}},{...req.body,dimension:'stop-work-sensitivity'},{action:'approve',id:quizId,dimension,sourceHash,reason:'Independent synthetic review'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
   expect(m.rpc).not.toHaveBeenCalled();
-  const rubricHash='b'.repeat(64),ack={id:quizId,state:'submitted',rubricHash},row={id:quizId,dimension,rubric_hash:rubricHash,created_at:receivedAt,own_submission:true,state:'pending',opportunity_count:1};
+  const rubricHash='b'.repeat(64),ack={id:quizId,state:'submitted',rubricHash},row={id:quizId,dimension,rubric_hash:rubricHash,created_at:receivedAt,own_submission:true,state:'pending',opportunity_count:1,review_status:'not_applicable',can_review:false};
   const list={siteId:site,releaseId,definitionVersion:'safety-scenario-v1-pilot',sourceHash,sourceTextKo:source,expiresAt:receivedAt,revoked:false,assessmentEnabled:false,rows:[row]};
-  const detail={id:quizId,dimension,definitionVersion:'safety-scenario-v1-pilot',sourceHash,rubricHash,rubric,state:'pending',ownSubmission:true,reviewReference:null,reviewReason:null,opportunityCount:1,assessmentEnabled:false};
+  const detail={id:quizId,dimension,definitionVersion:'safety-scenario-v1-pilot',sourceHash,rubricHash,rubric,state:'pending',ownSubmission:true,reviewReference:null,reviewReason:null,opportunityCount:1,assessmentEnabled:false,reviewStatus:'not_applicable',canReview:false};
   m.rpc.mockResolvedValueOnce({data:{...ack,actorId:workerId}}).mockResolvedValueOnce({data:{...list,rows:[{...row,rubric,workerId}]}}).mockResolvedValueOnce({data:{...detail,workerId}}).mockResolvedValueOnce({data:{...detail,assessmentEnabled:true}}).mockResolvedValueOnce({error:{code:'42501'}});
   const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_id:quizId,p_rubric:rubric}));
   const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
@@ -154,7 +154,7 @@ describe('enterprise comprehension API',()=>{
   vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');
   for(const bad of [{...req.body,reviewerId:workerId},{...req.body,evidenceReference:'private reference'},{...req.body,evidenceType:'arbitrary'},{...req.body,dimension:'education-comprehension'},{action:'approve',id:qid,reasonCode:'qualification_withdrawn'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
   expect(m.rpc).not.toHaveBeenCalled();
-  const ack={id:qid,state:'submitted'},row={id:qid,reviewer_id:workerId,dimension:'hazard-awareness',evidence_ref:'SYNTH-REF',evidence_type:'professional_credential',expires_at:expiresAt,created_at:receivedAt,own_submission:true,state:'pending'},list={siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',rows:[row]};
+  const ack={id:qid,state:'submitted'},row={id:qid,reviewer_id:workerId,dimension:'hazard-awareness',evidence_ref:'SYNTH-REF',evidence_type:'professional_credential',expires_at:expiresAt,created_at:receivedAt,own_submission:true,state:'pending'},list={siteId:site,definitionVersion:'scenario-reviewer-v1-pilot',canDecide:true,rows:[row]};
   m.rpc.mockResolvedValueOnce({data:ack}).mockResolvedValueOnce({data:{...list,rows:[{...row,certificate:'private evidence'}]}}).mockResolvedValueOnce({data:{...list,rows:[row,row]}}).mockResolvedValueOnce({error:{code:'42501'}});
   const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_reviewer_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_id:qid,p_evidence_ref:'SYNTH-REF'}));
