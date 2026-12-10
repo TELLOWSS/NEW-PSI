@@ -18,7 +18,7 @@ function validate(p:unknown):EquipmentPendingPayload{
  if(!v||!uuid.test(v.id)||!uuid.test(v.requestId)||!Number.isInteger(v.expected)||v.expected<0||v.expected>=2147483647||!['submit','resubmit','return','review'].includes(v.action)||typeof v.note!=='string'||v.note.trim().length<2||v.note.length>1500)throw new Error('복구 요청 형식이 올바르지 않습니다.');
  const upload=v.action==='submit'||v.action==='resubmit';
  if(v.action==='submit'?(v.expected!==0||typeof v.equipment!=='string'||v.equipment.trim().length<2||v.equipment.length>160):(v.expected===0||v.equipment!==undefined))throw new Error('복구 요청의 이력을 확인하세요.');
- if(upload?(!['image/jpeg','image/png'].includes(v.media||'')||typeof v.base64!=='string'||v.base64.length>2796204||!/^[A-Za-z0-9+/]+={0,2}$/.test(v.base64)):(v.media!==undefined||v.base64!==undefined))throw new Error('복구 사진 형식을 확인하세요.');
+ if(upload?(!['image/jpeg','image/png'].includes(v.media||'')||typeof v.base64!=='string'||v.base64.length>27962028||!/^[A-Za-z0-9+/]+={0,2}$/.test(v.base64)):(v.media!==undefined||v.base64!==undefined))throw new Error('복구 사진 형식을 확인하세요.');
  return v;
 }
 const aad=(scopeKey:string,slotId:string)=>encoder.encode(JSON.stringify(['psi-equipment-outbox-v1',scopeKey,slotId]));
@@ -34,7 +34,7 @@ export async function sealEquipmentRequest(scopeKey:string,payload:EquipmentPend
  return {scopeKey,version:1,slotId,salt,iv,ciphertext};
 }
 export async function openEquipmentRequest(scopeKey:string,envelope:EquipmentQueueEnvelope,pass:string):Promise<EquipmentPendingPayload>{
- if(envelope.scopeKey!==scopeKey||envelope.version!==1||!uuid.test(envelope.slotId)||envelope.salt.length!==16||envelope.iv.length!==12||envelope.ciphertext.byteLength>2810000)throw new Error('저장된 요청의 범위를 확인할 수 없습니다.');
+ if(envelope.scopeKey!==scopeKey||envelope.version!==1||!uuid.test(envelope.slotId)||envelope.salt.length!==16||envelope.iv.length!==12||envelope.ciphertext.byteLength>28000000)throw new Error('저장된 요청의 범위를 확인할 수 없습니다.');
  try{
   const key=await derive(pass,envelope.salt);
   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:envelope.iv,additionalData:aad(scopeKey,envelope.slotId)},key,envelope.ciphertext);
