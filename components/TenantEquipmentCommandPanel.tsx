@@ -22,7 +22,7 @@ export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpen
   const data:Snapshot=response.result;
   if(!data||!Array.isArray(data.sites)||!Array.isArray(data.notices)||!Number.isSafeInteger(data.unreadTotal))throw new Error('서버 현황 형식 확인 필요');
   if(previous.current===null||data.unreadTotal>previous.current)setAnnouncement(data.unreadTotal?'현재 미확인 접수 알림 '+data.unreadTotal+'건':'미확인 접수 알림 없음');
-  previous.current=data.unreadTotal;setSnapshot(data);
+  previous.current=data.unreadTotal;setNow(Date.now());setSnapshot(data);
  };
  const run=async(notice?:Notice)=>{
   if(locked.current||!alive.current)return;
@@ -59,12 +59,12 @@ export default function TenantEquipmentCommandPanel({request,onAccessLost,onOpen
   {fresh&&<>
    <label className="block text-sm">기업 범위<select value={filter} onChange={e=>setFilter(e.target.value)} className="block min-h-11 w-full rounded border p-2"><option value="">배정된 모든 기업</option>{companies.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
    <div className="grid grid-cols-2 gap-2 text-sm">
-    {([['본사 검토 대기',total.submitted],['보완 요청',total.returned],['검토 완료',total.reviewed],['개인 미확인 알림',total.unread]] as const).map(([label,n])=><div key={label} className="rounded border p-3"><p className="text-xs text-slate-600">{label}</p><b className="text-xl tabular-nums">{n}</b></div>)}
+    {([['본사 검토 대기',total.submitted],['보완 요청',total.returned],['검토 완료',total.reviewed],...(sites.some(s=>s.work_role==='hq')?[['개인 미확인 알림',total.unread]]:[])] as [string,number][]).map(([label,n])=><div key={label} className="rounded border p-3"><p className="text-xs text-slate-600">{label}</p><b className="text-xl tabular-nums">{n}</b></div>)}
    </div>
    <p className="text-sm font-semibold">배정 현장 {sites.length}개</p>
    {sites.length===0&&<p className="text-sm text-slate-600">통합관제 배정 현장이 없습니다.</p>}
    <ul className="space-y-2">{sites.map(s=><li key={scope(s)} className="rounded border p-3 text-sm"><p className="text-xs text-slate-600">{s.tenant_name} · {s.work_role==='hq'?'본사':'경영진'}</p><b>{s.site_name}</b><p>검토대기 {s.submitted} · 보완 {s.returned} · 완료 {s.reviewed}{s.work_role==='hq'?' · 알림 '+s.unread:''}</p><button type="button" onClick={()=>onOpenSite(scope(s))} className="min-h-11 underline">해당 현장 업무함</button></li>)}</ul>
-   {sites.some(s=>s.work_role==='hq')&&<div className="space-y-2"><h3 className="font-bold text-sm">미확인 접수 알림</h3><p className="text-xs text-slate-600">수락·재상신 이력 기준. 알림 확인은 본사 점검 검토 완료와 별개입니다. 전체 미확인 {total.unread}건 중 서버가 제공한 최대 50건 표시.</p>
+   {sites.some(s=>s.work_role==='hq')&&<div className="space-y-2"><h3 className="font-bold text-sm">미확인 접수 알림</h3><p className="text-xs text-slate-600">최초 접수·재상신 이력 기준. 알림 확인은 본사 점검 검토 완료와 별개입니다. 전체 미확인 {total.unread}건 중 서버가 제공한 최대 50건 표시.</p>
    {notices.map(n=><div key={scope(n)+':'+n.request_id} className="space-y-1 rounded border p-3 text-sm"><b>{sites.find(s=>scope(s)===scope(n))?.site_name}</b><p>서버 접수 · 이력 {n.revision}</p><p className="text-xs">{date(n.received_at)}</p><p className="break-all text-xs">접수번호 {n.request_id}</p><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>onOpenSite(scope(n))} className="min-h-11 rounded border px-3">현장 업무함 열기</button><button type="button" disabled={busy} onClick={()=>void run(n)} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">알림 확인</button></div></div>)}
    {!notices.length&&<p className="text-xs">{total.unread?'선택 기업 알림은 현재 50건 범위 밖에 있습니다. 앞선 알림을 확인하면 다음 알림이 표시됩니다.':'미확인 알림 없음'}</p>}</div>}
   </>}
