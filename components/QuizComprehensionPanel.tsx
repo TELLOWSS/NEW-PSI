@@ -12,7 +12,7 @@ export default function QuizComprehensionPanel({sites,request,onAccessLost}:{sit
  const valid=sites.some(s=>s.active&&s.id===site)&&uuid.test(release.trim());
  const invalidate=()=>{generation.current++;ctrl.current?.abort();ctrl.current=null;setMetric(null);setBusy(false);setError('');};
  useEffect(()=>()=>{generation.current++;ctrl.current?.abort();},[]);
- useEffect(()=>{if(!valid)invalidate();},[valid]);
+ useEffect(()=>{if(!valid){generation.current++;ctrl.current?.abort();ctrl.current=null;setMetric(null);setBusy(false);}},[valid]);
  // Read-only snapshot; hide on offline, page background, or expiration. No cached score or automatic polling.
  useEffect(()=>{
   const clear=()=>invalidate();const hidden=()=>{if(document.visibilityState!=='visible')clear();};
@@ -32,7 +32,7 @@ export default function QuizComprehensionPanel({sites,request,onAccessLost}:{sit
   }catch(e){if(ticket===generation.current){setMetric(null);setError(e instanceof Error?e.message:'서버 집계 미확인');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){setSite('');setRelease('');if(e.status===401)onAccessLost(e);}}}
   finally{window.clearTimeout(timer);if(ticket===generation.current){setBusy(false);ctrl.current=null;}}
  };
- return <details className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer font-bold">교육이해도 · 본사 증거 기반 집계</summary>
+ return <details className="space-y-3 rounded-lg border p-3" onToggle={e=>{if(!e.currentTarget.open)invalidate();}}><summary className="cursor-pointer font-bold">교육이해도 · 본사 증거 기반 집계</summary>
   <p className="text-sm">종료된 교육 배포의 집계만 확인합니다. 교육이수율, 현장 안전 수준 또는 개인 능력을 의미하지 않습니다.</p>
   <div className="grid gap-2 sm:grid-cols-2">
    <label className="block min-w-0 text-sm">현장<select aria-label="교육이해도 현장" className={input} value={site} onChange={e=>{invalidate();setSite(e.target.value);}}><option value="">현장 선택</option>{sites.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
