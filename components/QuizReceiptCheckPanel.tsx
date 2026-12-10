@@ -4,10 +4,12 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const purposes=[['ack_lost','접수 응답 유실'],['release_expired','교육 배포 만료'],['access_revoked','계정 접근권한 회수'],['version_withdrawn','평가·번역 승인 회수']];
 type Query={site:string;releaseId:string;requestId:string;purpose:string;auditId:string};
 type Receipt={auditId:string;requestId:string;state:'received'|'not_found';receivedAt:string|null;checkedAt:string};
-export default function QuizReceiptCheckPanel({sites,request,onAccessLost}:{sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
+export default function QuizReceiptCheckPanel({sites,request,onAccessLost,registerExitGuard}:{registerExitGuard?:(guard:()=>boolean)=>()=>void;sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
  const [site,setSite]=useState(''),[release,setRelease]=useState(''),[requestId,setRequestId]=useState(''),[purpose,setPurpose]=useState('ack_lost'),[pending,setPending]=useState<Query|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),alive=useRef(false),ctrl=useRef<AbortController|null>(null);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;ctrl.current?.abort();};},[]);
+ useEffect(()=>registerExitGuard?.(()=>!lock.current&&(!pending||window.confirm('접수 확인 결과 미확인 상태입니다. 감사번호를 기록한 후 이동하시겠습니까?'))),[registerExitGuard,pending]);
+ useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(lock.current||pending){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[pending]);
  const valid=sites.some(s=>s.id===site&&s.active)&&uuid.test(release.trim())&&uuid.test(requestId.trim());
  const clear=()=>{setReceipt(null);setError('');setPending(null);};
  const run=async(p:Query)=>{if(lock.current||!alive.current)return;lock.current=true;setBusy(true);setPending(p);setReceipt(null);setError('');const c=new AbortController();ctrl.current=c;const timer=window.setTimeout(()=>c.abort(),20000);
