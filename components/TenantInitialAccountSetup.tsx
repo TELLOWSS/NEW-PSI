@@ -1,18 +1,17 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {requestTenantWorkspace} from '../utils/tenantWorkspaceRequest';
+function readInviteHash(){const p=new URLSearchParams(typeof location==='undefined'?'':location.hash.slice(1)),v=p.getAll('token_hash');return v.length===1&&/^[A-Za-z0-9_-]{32,256}$/.test(v[0])&&p.get('type')==='invite'?v[0]:'';}
 export default function TenantInitialAccountSetup(){
- const client=useRef<SupabaseClient|null>(null),generation=useRef(0),locked=useRef(false),identity=useRef(''),hash=useRef('');
+ const client=useRef<SupabaseClient|null>(null),generation=useRef(0),locked=useRef(false),identity=useRef(''),hash=useRef(readInviteHash());
  const [ready,setReady]=useState(false),[stage,setStage]=useState<'verify'|'password'|'code'|'done'>('verify'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[confirm,setConfirm]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{
   // Fragment is not sent to the server. Remove it from browser history before interactive work.
-  const p=new URLSearchParams(location.hash.slice(1));const values=p.getAll('token_hash');
-  hash.current=values.length===1&&/^[A-Za-z0-9_-]{32,256}$/.test(values[0])&&p.get('type')==='invite'?values[0]:'';
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   const url=import.meta.env.VITE_SUPABASE_URL||import.meta.env.NEXT_PUBLIC_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY||import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if(!url||!key||!hash.current){setError('올바른 신규 인증 메일 링크를 다시 열어 주세요. 기존 계정은 일반 로그인으로 이용하세요.');return;}
   const c=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});client.current=c;setReady(true);
-  return()=>{generation.current++;hash.current='';identity.current='';c.auth.stopAutoRefresh();client.current=null;};
+  return()=>{generation.current++;identity.current='';c.auth.stopAutoRefresh();client.current=null;};
  },[]);
  const run=async(fn:(ticket:number,c:SupabaseClient)=>Promise<void>)=>{
   if(locked.current||!client.current)return;locked.current=true;const ticket=generation.current;setBusy(true);setError('');
