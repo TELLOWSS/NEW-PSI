@@ -52,4 +52,21 @@ describe('enterprise comprehension API',()=>{
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_worker',{p_release:releaseId,p_worker:workerId,p_language:'vi',p_quiz:quizId,p_request:requestId,p_localization:localizationId,p_answers:[0]});
   for(const status of [503,503,409]){const r=res();await handler(submit,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('keeps receipt reconciliation separately disabled and validates audited minimal lookup',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_QUIZ_RECEIPT_CHECK_ENABLED','false');
+  const auditId=id(10),check={...admin,query:{resource:'quiz-receipt-check',site,releaseId},body:{auditId,requestId,purpose:'access_revoked'}};
+  const off=res();await handler(check,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_QUIZ_RECEIPT_CHECK_ENABLED','true');
+  const get=res();await handler({...check,method:'GET'},get);expect(get.status).toHaveBeenCalledWith(405);
+  for(const b of [{...check.body,workerId},{...check.body,answers:[0]},{...check.body,purpose:'arbitrary reason'}]){const bad=res();await handler({...check,body:b},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const found={auditId,requestId,state:'received',receivedAt,checkedAt:receivedAt};
+  m.rpc.mockResolvedValueOnce({data:{...found,workerId,answers:[0],correct_count:1}}).mockResolvedValueOnce({data:{...found,auditId:id(11)}}).mockResolvedValueOnce({data:{...found,state:'not_found',receivedAt:null}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(check,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:found});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_receipt_check',{p_tenant:tenant,p_site:site,p_release:releaseId,p_id:auditId,p_request:requestId,p_purpose:'access_revoked'});
+  const mismatch=res();await handler(check,mismatch);expect(mismatch.status).toHaveBeenCalledWith(503);
+  const none=res();await handler(check,none);expect(none.json).toHaveBeenCalledWith({ok:true,result:{...found,state:'not_found',receivedAt:null}});
+  const denied=res();await handler(check,denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
 });
