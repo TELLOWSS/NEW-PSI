@@ -369,6 +369,18 @@ describe('scoped original photo receipts',()=>{
   await scenario('revoke',hazardId,'hazard-awareness',null,'Withdraw synthetic prior version','SYNTH-REVOKE-REF');
   expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
   expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({id:hazardId,action:'approve',state:'received',rubricHash:ha.rubricHash,receivedAt:expect.any(String)});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Different synthetic review','SYNTH-EXPERT-REF')).toEqual({id:hazardId,action:'approve',state:'not_confirmed'});
+  await who(owner);expect(await scenario('receipt-submit',hazardId,'hazard-awareness',hazard)).toMatchObject({id:hazardId,action:'submit',state:'received',rubricHash:ha.rubricHash});
+  expect(await scenario('receipt-submit',hazardId,'hazard-awareness',{...hazard,zone:'변경된 구간'})).toEqual({id:hazardId,action:'submit',state:'not_confirmed'});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual({id:hazardId,action:'approve',state:'not_confirmed'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_tenant_education_releases set expires_at=clock_timestamp(),revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);expect(await scenario('receipt-submit',hazardId,'hazard-awareness',hazard)).toMatchObject({state:'received'});
+   await who(reviewer);expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'received'});
+  }finally{await db.exec('reset role;rollback');}
+  await who(owner);
   await who(user);await expect(scenario('read')).rejects.toMatchObject({code:'42501'});
   await expect(db.query('select * from psi_enterprise_private.safety_scenario_sets')).rejects.toMatchObject({code:'42501'});
   const quiz=uuid(740),quiz2=uuid(741),quizReq=uuid(742);
