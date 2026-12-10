@@ -410,6 +410,13 @@ describe('scoped original photo receipts',()=>{
 
   // Closed-cohort metric: permission and open period gate, then synthetic immutable cohort in rollback-only transaction.
   const metric=async(s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_quiz_comprehension_summary($1,$2,$3) j',[t,s,release])).rows[0].j;
+  const reviewOverview=async(audience='executive')=>(await db.query<any>('select public.psi_enterprise_quiz_review_overview($1) j',[audience])).rows[0].j;
+  const statusRow=(state:string)=>({tenant_id:tenant,site_id:site,tenant_name:expect.any(String),site_name:expect.any(String),review_state:state});
+  await who(exec);expect(await reviewOverview()).toMatchObject({audience:'executive',definitionVersion:'quiz-review-v1-pilot',rows:[statusRow('no_candidate')]});
+  expect((await reviewOverview('hq')).rows).toEqual([]);
+  await expect(reviewOverview('field')).rejects.toMatchObject({code:'42501'});
+  await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('no_candidate')]);expect((await reviewOverview()).rows).toEqual([]);
+  for(const denied of [field,fieldB,owner,user]){await who(denied);expect((await reviewOverview()).rows).toEqual([]);}
   await who(owner);expect(await metric()).toMatchObject({state:'open',definitionVersion:'comprehension-v1-pilot'});
   await expect(metric(siteB)).rejects.toMatchObject({code:'42501'});await expect(metric(siteOther,other)).rejects.toMatchObject({code:'42501'});
   for(const denied of [field,hq,exec,user]){await who(denied);await expect(metric()).rejects.toMatchObject({code:'42501'});}
@@ -431,13 +438,18 @@ describe('scoped original photo receipts',()=>{
    await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp(),draft_revision=(select revision from public.psi_tenant_training_drafts where tenant_id=$1 and id=$4) where tenant_id=$1 and id=$2",[tenant,release,cohort,draft]);
    await who(owner);const available=await metric();expect(available).toMatchObject({state:'available',targetCount:10,responseCount:10,missingCount:0,correctCount:5,questionCount:10,comprehensionPercent:50,coveragePercent:100,quizId:quiz2,sourceHash:source});
    expect(JSON.stringify(available)).not.toContain(worker);expect(available.answers).toBeUndefined();
+   await who(exec);const overview=await reviewOverview();expect(overview.rows).toEqual([statusRow('review_candidate')]);expect(Object.keys(overview.rows[0]).sort()).toEqual(['review_state','site_id','site_name','tenant_id','tenant_name']);expect(JSON.stringify(overview)).not.toContain(release);expect(JSON.stringify(overview)).not.toContain(worker);
+   await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('review_candidate')]);
    await db.exec('reset role');
    await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=0 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
    await who(owner);expect(await metric()).toMatchObject({state:'evidence_invalid'});
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('review_candidate')]); // no response evidence used
+
    await db.exec('reset role');
    await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=1 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
    await db.query("update public.psi_tenant_education_releases set revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
    await who(owner);expect(await metric()).toMatchObject({state:'revoked'});
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('no_candidate')]);
   }finally{await db.exec('reset role;rollback');}
   await who(owner);await locAdmin('submit',loc2,'vi',candidate2,locQuestions);
   await who(reviewer);await expect(locAdmin('approve',loc2,null,null,null,'Reviewed meaning and choice ordering')).rejects.toMatchObject({code:'40001'});
