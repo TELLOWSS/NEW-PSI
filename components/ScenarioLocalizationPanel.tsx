@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {blankScenarioLocalization,validScenarioLocalization,scenarioLanguage,type ScenarioLocalization} from '../utils/safetyScenarioLocalization';
-import {validScenarioRubric,type ScenarioRubric,type ScenarioDimension} from '../utils/safetyScenarioRubric';
+import {type ScenarioRubric,type ScenarioDimension} from '../utils/safetyScenarioRubric';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 const languages:Record<string,string>={vi:'베트남어',zh:'중국어',th:'태국어',km:'캄보디아어',uz:'우즈베크어',id:'인도네시아어',mn:'몽골어',ru:'러시아어',my:'미얀마어',kk:'카자흐어',bn:'벵골어'};
 const labels:Record<string,string>={pending:'검수 대기',approve:'승인',reject:'반려',revoke:'회수'};
@@ -19,7 +19,7 @@ type Qualification={id:string;language:string;evidence_ref:string;expires_at:str
 type Detail={id:string;language:string;translationId:string;translationHash:string;localizedHash:string;localized:ScenarioLocalization;state:string;ownSubmission:boolean;reviewEligible:boolean};
 type Pending={requestId:string;scope:Scope;body:Record<string,any>;translationHash:string;expectedHash?:string};
 function validPending(p:any,scope:Scope,rubric:ScenarioRubric):p is Pending{
- if(!p||!id(p.requestId)||!same(p.scope,scope)||!hash(p.translationHash)||!p.body||!id(p.body.id))return false;
+ if(!p||!['body,requestId,scope,translationHash','body,expectedHash,requestId,scope,translationHash'].includes(Object.keys(p).sort().join(','))||!id(p.requestId)||!same(p.scope,scope)||!hash(p.translationHash)||!p.body||!id(p.body.id))return false;
  const b=p.body,keys=Object.keys(b).sort().join(',');
  if(b.action==='submit')return keys==='action,id,language,localized,translationId'&&scenarioLanguage(b.language)&&id(b.translationId)&&validScenarioLocalization(b.localized,rubric)&&p.expectedHash===undefined;
  return hash(p.expectedHash)&&(b.action==='revoke'?keys==='action,id,reasonCode'&&b.reasonCode==='version_withdrawn':keys==='action,id,languageEvidenceReference,reasonCode'&&ref(b.languageEvidenceReference)&&((b.action==='approve'&&b.reasonCode==='equivalence_verified')||(b.action==='reject'&&b.reasonCode==='equivalence_insufficient')));
