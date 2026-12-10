@@ -11,6 +11,7 @@ import tenantEquipmentCommand from '../../lib/server/tenantEquipmentCommand.js';
 import tenantEquipmentStorage from '../../lib/server/tenantEquipmentStorage.js';
 import tenantEquipmentReceipts from '../../lib/server/tenantEquipmentReceipts.js';
 import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
+import tenantParticipationActions from '../../lib/server/tenantParticipationActions.js';
 import tenantParticipation from '../../lib/server/tenantParticipation.js';
 import tenantSafetyWork from '../../lib/server/tenantSafetyWork.js';
 import tenantInviteDelivery from '../../lib/server/tenantInviteDelivery.js';
@@ -20,6 +21,7 @@ import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
 export default async function handler(req: any, res: any) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Authorization, X-PSI-Tenant-ID');
+    if (['participation-actions','participation-action-overview'].includes(req.query?.resource)) return tenantParticipationActions(req,res);
     if (['participation-bind','worker-participation','participation-summary'].includes(req.query?.resource)) return tenantParticipation(req,res);
     if (req.query?.resource === 'worker-education') return workerEducation(req, res);
     if (req.query?.resource === 'worker-accounts') return tenantWorkerAccounts(req, res);
