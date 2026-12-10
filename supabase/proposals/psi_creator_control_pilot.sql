@@ -55,13 +55,14 @@ create function psi_creator_private.control(p_op text,p_id uuid default null,p_k
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); claims jsonb:=auth.jwt(); sid uuid; role text; r psi_creator_private.requests%rowtype; stamp timestamptz:=clock_timestamp(); result jsonb;
 begin
- if not exists(select 1 from psi_creator_private.config where singleton and enabled) then raise exception 'Disabled' using errcode='55000'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(73840192041);
+ stamp:=clock_timestamp();
+ if not exists(select 1 from psi_creator_private.config where singleton and enabled for share) then raise exception 'Disabled' using errcode='55000'; end if;
  if actor is null or claims->>'aal' is distinct from 'aal2' or coalesce(claims->>'session_id','') !~ '^[0-9a-fA-F-]{36}$' then raise exception 'MFA required' using errcode='42501'; end if;
  begin sid:=(claims->>'session_id')::uuid; exception when invalid_text_representation then raise exception 'Forbidden' using errcode='42501'; end;
  if not psi_creator_private.session_active(actor,sid) then raise exception 'Session inactive' using errcode='42501'; end if;
  if not exists(select 1 from jsonb_array_elements(case when jsonb_typeof(claims->'amr')='array' then claims->'amr' else '[]'::jsonb end) a where a->>'method'='totp' and case when jsonb_typeof(a->'timestamp')='number' then (a->>'timestamp')::numeric between extract(epoch from stamp)-300 and extract(epoch from stamp) else false end) then raise exception 'Fresh TOTP required' using errcode='42501'; end if;
- -- Serialize control-plane mutations; role checks, grant checks, and audit commit together.
- perform pg_catalog.pg_advisory_xact_lock(73840192041);
+ -- Control-plane authorization and audit commit under the same transaction lock.
  select operator_role into role from psi_creator_private.operators where user_id=actor and active for share;
  if role is null then raise exception 'Forbidden' using errcode='42501'; end if;
  if p_op='list' then
