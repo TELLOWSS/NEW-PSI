@@ -96,7 +96,7 @@ begin
     case when revoked_at is not null then 'revoked' when approved_at is null and requested_at<stamp-interval '15 minutes' then 'request_expired' when approved_at is null then 'pending' when expires_at<=stamp then 'expired' when exists(select 1 from psi_creator_private.control_executions e where e.request_id=q.id) then 'executed' else 'approved' end as state
     from psi_creator_private.requests q where ((role='creator' and q.actor_id=actor) or role='approver') and psi_creator_private.scope_allowed(actor,role,q.kind,q.tenant_id) order by requested_at desc,id limit 101)x),'[]'::jsonb));
  end if;
- if p_id is null or p_op is null or p_op not in ('request','approve','revoke','diagnose','execute') then raise exception 'Invalid' using errcode='22023'; end if;
+ if p_id is null or p_op is null or p_op not in ('request','approve','revoke','diagnose','execute','audit') then raise exception 'Invalid' using errcode='22023'; end if;
  if p_op='request' then
   if role<>'creator' or not psi_creator_private.scope_allowed(actor,role,p_kind,p_tenant) then raise exception 'Forbidden' using errcode='42501'; end if;
   if p_incident is null or p_reason is null or p_action is null then raise exception 'Invalid' using errcode='22023'; end if;
@@ -112,7 +112,10 @@ begin
  if p_kind is not null or p_tenant is not null or p_action is not null or p_incident is not null or p_reason is not null then raise exception 'Invalid' using errcode='22023'; end if;
  select * into r from psi_creator_private.requests where id=p_id for update;
  if not found or not psi_creator_private.scope_allowed(actor,role,r.kind,r.tenant_id) then raise exception 'Forbidden' using errcode='42501'; end if;
- if p_op='approve' then
+ if p_op='audit' then
+  if role='creator' and r.actor_id<>actor then raise exception 'Forbidden' using errcode='42501'; end if;
+  return jsonb_build_object('id',p_id,'state','audit_read','events',coalesce((select jsonb_agg(to_jsonb(e) order by e.recorded_at desc,e.id) from (select id,actor_id,event,recorded_at from psi_creator_private.audit where request_id=p_id order by recorded_at desc,id limit 101)e),'[]'::jsonb));
+ elsif p_op='approve' then
   if role<>'approver' or actor=r.actor_id or r.revoked_at is not null or r.approved_at is not null or r.requested_at<stamp-interval '15 minutes' or not psi_creator_private.scope_allowed(r.actor_id,'creator',r.kind,r.tenant_id) or not psi_creator_private.session_active(r.actor_id,r.session_id) then raise exception 'Forbidden' using errcode='42501'; end if;
   update psi_creator_private.requests set approver_id=actor,approved_at=stamp,expires_at=stamp+interval '60 minutes' where id=p_id;
   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'approved');
