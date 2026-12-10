@@ -6,6 +6,7 @@ import tenantSafetyActions from '../../lib/server/tenantSafetyActions.js';
 import tenantEvidenceReceipts from '../../lib/server/tenantEvidenceReceipts.js';
 import tenantRoleHandoff from '../../lib/server/tenantRoleHandoff.js';
 import tenantNexusSiteRead from '../../lib/server/tenantNexusSiteRead.js';
+import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
 
 export default async function handler(req: any, res: any) {
     res.setHeader('Cache-Control', 'no-store');
@@ -15,6 +16,7 @@ export default async function handler(req: any, res: any) {
     if (req.query?.resource === 'education-releases') return tenantEducationReleases(req, res);
     if (req.query?.resource === 'workers') return tenantWorkers(req, res);
     if (req.query?.resource === 'training-drafts') return tenantTrainingDrafts(req, res);
+    if (req.query?.resource === 'site-admin') return tenantSiteAdmin(req, res);
     if (req.query?.resource === 'role-handoff') return tenantRoleHandoff(req, res);
     if (req.query?.resource === 'actions') return tenantSafetyActions(req, res);
     if (req.query?.resource === 'evidence-receipts') return tenantEvidenceReceipts(req, res);
