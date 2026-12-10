@@ -601,9 +601,9 @@ try {
   await page.screenshot({ path: resolve(outDir, 'nexus-v7-conflict-diff-1440.png'), fullPage: false });
   await conflictDrawer.getByRole('button', { name: '양측 내용 병합 반영' }).first().click();
   recordCheck(
-    'UX-7 Conflict Diff Drawer resolves merge choice and clears pending queue to 0',
+    'UX-7 conflict resolution stays pending until server receipt',
     (await root.locator('.nexus-conflict-drawer').count()) === 0 &&
-    (await root.locator('.nexus-live-sync-bar').getByText('전송 대기 0건').count()) === 1,
+    (await root.locator('.nexus-live-sync-bar').getByText('전송 대기 0건').count()) === 0,
   );
 
   await root.getByRole('button', { name: '전원 서명·이수 100% 완료 확인' }).first().click();
