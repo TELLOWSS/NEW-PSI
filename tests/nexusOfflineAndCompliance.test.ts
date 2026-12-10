@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildNexusComplianceBundle, buildStoreZipArchive } from '../utils/nexusComplianceBundle';
 import {
   readExecutiveTrainingCampaigns,
@@ -23,6 +23,23 @@ describe('Offline Underground Queue, Handwritten 12-Lang Signatures & SAPA Compl
   beforeEach(() => {
     resetNexusOfflineQueue();
     writeExecutiveTrainingCampaigns([]);
+  });
+
+  it('reports a queue write failure without replacing previously persisted pending records', () => {
+    const stored = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: vi.fn((key: string, value: string) => { stored.set(key, value); }),
+    };
+    vi.stubGlobal('window', { localStorage: storage, dispatchEvent: vi.fn() });
+    try {
+      const first = enqueueNexusOfflineMutation({ kind: 'equipment_photo', recordId: 'EQ-FIRST', summary: '기존 기록' });
+      expect(first.persisted).toBe(true);
+      storage.setItem.mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+      const second = enqueueNexusOfflineMutation({ kind: 'equipment_photo', recordId: 'EQ-NEXT', summary: '실패 기록' });
+      expect(second.persisted).toBe(false);
+      expect(readNexusOfflineQueue().map(row => row.recordId)).toEqual(['EQ-FIRST']);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('preserves every pending record above the former 200-entry cap', () => {
