@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import {largeEquipmentEnabled} from './tenantEquipmentStorage.js';
 import { authenticateTenantUser, sendTenantError, TenantAccessError } from './tenantAuth.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest=/^[0-9a-f]{64}$/;
@@ -25,6 +26,15 @@ export default async function tenantEquipmentReceipts(req:any,res:any){
    const id=req.query?.id===undefined?null:key(req.query.id);
    const rev=req.query?.revision===undefined?null:typeof req.query.revision==='string'&&/^\d{1,10}$/.test(req.query.revision)?revision(Number(req.query.revision)):invalid();
    if(rev!==null&&(!id||rev===0))return invalid();
+   if(rev!==null&&largeEquipmentEnabled()){
+    const descriptor=await c.client.rpc('psi_enterprise_equipment_storage_descriptor',{p_tenant:tenant,p_site:site,p_id:id,p_revision:rev});
+    if(descriptor.error)fail(descriptor.error);
+    const d=descriptor.data;
+    if(d!==null&&d!==undefined){
+     if(!['field','hq'].includes(d.role)||d.bucket!=='psi-enterprise-equipment-originals'||typeof d.path!=='string'||!d.path.startsWith(tenant+'/'+site+'/')||!/^([0-9a-f-]{36}\/){4}original$/.test(d.path)||!['image/jpeg','image/png'].includes(d.media)||!digest.test(d.sha256)||!Number.isInteger(d.bytes)||d.bytes<=2097152||d.bytes>20971520)fail(null);
+     return res.status(200).json({ok:true,result:{role:d.role,media:d.media,sha256:d.sha256,bucket:d.bucket,path:d.path,bytes:d.bytes}});
+    }
+   }
    const {data,error}=await c.client.rpc('psi_enterprise_equipment_read',{p_tenant:tenant,p_site:site,p_id:id,p_revision:rev});
    if(error)fail(error);
    if(!data||!['field','hq','executive'].includes(data.role))fail(null);
