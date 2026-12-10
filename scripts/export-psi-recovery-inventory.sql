@@ -3,6 +3,8 @@
 -- Sensitive operational metadata: encrypt off-site; do not publish or commit outputs.
 -- READ ONLY. No backup or restore executed by this script.
 begin isolation level repeatable read read only;
+set local timezone='UTC';
+set local datestyle='ISO, YMD';
 select set_config('psi.recovery_tenant_id', :'tenant_id', true) \gset
 do $fn$
 declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid;
