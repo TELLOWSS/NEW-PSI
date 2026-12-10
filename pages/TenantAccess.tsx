@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import TenantInitialAccountSetup from '../components/TenantInitialAccountSetup';
 import CreatorControlAccess from '../components/CreatorControlAccess';
+import TenantSafetyWorkPanel,{TenantSafetyWorkOverview} from '../components/TenantSafetyWorkPanel';
 import TenantEquipmentCommandPanel from '../components/TenantEquipmentCommandPanel';
 import TenantEquipmentReceiptPanel from '../components/TenantEquipmentReceiptPanel';
 import TenantSiteAdminPanel from '../components/TenantSiteAdminPanel';
@@ -26,6 +27,7 @@ function TenantAccessWorkspace() {
     const scopedOnly = new URLSearchParams(window.location.search).get('workspace') === 'scoped';
     const [scopedSites,setScopedSites]=useState<WorkspaceAssignment[]>([]);
     const [workspaceRole,setWorkspaceRole]=useState<WorkspaceRole|''>('');
+    const [workModule,setWorkModule]=useState<'equipment'|'safety'>('equipment');
     const [scopedSelection,setScopedSelection]=useState('');
     const [scopedUserId,setScopedUserId]=useState('');
     const inviteOnly = new URLSearchParams(window.location.search).get('workspace') === 'invite';
@@ -81,7 +83,7 @@ function TenantAccessWorkspace() {
     const signOut = async () => {
         if ((handoffOnly || scopedOnly) && exitGuard.current && !exitGuard.current()) return;
         generation.current += 1;
-        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false); setScopedSites([]); setScopedSelection(''); setWorkspaceRole(''); setScopedUserId('');
+        setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false); setScopedSites([]); setScopedSelection(''); setWorkspaceRole(''); setWorkModule('equipment'); setScopedUserId('');
         await clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
     };
 
@@ -151,15 +153,16 @@ function TenantAccessWorkspace() {
     const allowedRoles=availableWorkspaceRoles(scopedSites);
     const visibleSites=workspaceSites(scopedSites,workspaceRole);
     const scopedSite=selectWorkspaceSite(scopedSites,workspaceRole,scopedSelection);
-    const chooseWorkspaceRole=(role:WorkspaceRole)=>{if(!allowedRoles.includes(role)||role===workspaceRole||busy||(exitGuard.current&&!exitGuard.current()))return;generation.current++;setWorkspaceRole(role);const sites=workspaceSites(scopedSites,role);setScopedSelection(role==='field'&&sites.length===1?assignmentKey(sites[0]):'');};
+    const chooseWorkspaceRole=(role:WorkspaceRole)=>{if(!allowedRoles.includes(role)||role===workspaceRole||busy||(exitGuard.current&&!exitGuard.current()))return;generation.current++;setWorkspaceRole(role);setWorkModule('equipment');const sites=workspaceSites(scopedSites,role);setScopedSelection(role==='field'&&sites.length===1?assignmentKey(sites[0]):'');};
     const scopedAccessLost=(cause:TenantWorkspaceRequestError)=>{setScopedSites([]);setScopedSelection('');setWorkspaceRole('');loseAccess(cause);};
     const scopedToken=async()=>{const client=clientRef.current;if(!client)return null;const {data}=await client.auth.getSession();return data.session?.user.id===scopedUserId?data.session.access_token:null;};
-    const openScopedSite=(key:string)=>{if(!selectWorkspaceSite(scopedSites,workspaceRole,key)||busy)return;if(scopedSelection!==key){if(exitGuard.current&&!exitGuard.current())return;generation.current+=1;setScopedSelection(key);}window.requestAnimationFrame(()=>document.getElementById('scoped-equipment-workspace')?.scrollIntoView({block:'start',behavior:'smooth'}));};
+    const chooseWorkModule=(module:'equipment'|'safety')=>{if(module===workModule||busy||(exitGuard.current&&!exitGuard.current()))return;generation.current++;setWorkModule(module);};
+    const openScopedSite=(key:string)=>{if(!selectWorkspaceSite(scopedSites,workspaceRole,key)||busy)return;if(scopedSelection!==key){if(exitGuard.current&&!exitGuard.current())return;generation.current+=1;setScopedSelection(key);}window.requestAnimationFrame(()=>document.getElementById('scoped-site-workspace')?.scrollIntoView({block:'start',behavior:'smooth'}));};
     return <main className="min-h-screen bg-slate-100 px-2 py-4 text-slate-900 sm:px-4 sm:py-12">
         <section className={`mx-auto ${selected || (scopedOnly&&signedIn&&(workspaceRole==='hq'||workspaceRole==='executive')) ? 'max-w-5xl' : 'max-w-lg'} rounded-2xl bg-white p-3 shadow-sm sm:p-8`} aria-labelledby="tenant-access-title">
             <p className="text-sm font-bold text-indigo-700">PSI</p>
             <h1 id="tenant-access-title" className="mt-2 text-2xl font-bold">{scopedOnly ? (signedIn&&workspaceRole?'PSI · '+WORKSPACE_LABELS[workspaceRole]:'PSI 개인계정 업무환경') : inviteOnly ? '개인계정 초대 수락' : siteAdminOnly ? '본사 현장·계정 관리' : handoffOnly ? '역할별 증빙 업무함' : '기업 계정 확인'}</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600">{scopedOnly ? (signedIn&&workspaceRole?(workspaceRole==='field'?'배정 현장의 점검 등록과 보완 요청을 확인하세요.':workspaceRole==='hq'?'배정 현장 접수·검토 및 알림을 확인하세요.':'배정 현장 검토현황을 조회합니다. 원본과 개인 알림은 제공하지 않습니다.'):'승인된 개인계정으로 로그인하세요. 서버에서 배정한 업무권한만 이용할 수 있습니다. 장비점검 시험판입니다.') : inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 계정은 본사에서 발급한 인증 메일로 본인 비밀번호를 먼저 설정하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
+            <p className="mt-3 text-sm leading-6 text-slate-600">{scopedOnly ? (signedIn&&workspaceRole?(workspaceRole==='field'?'배정 현장의 점검 등록과 보완 요청을 확인하세요.':workspaceRole==='hq'?'배정 현장 접수·검토 및 알림을 확인하세요.':'배정 현장 검토현황을 조회합니다. 원본과 개인 알림은 제공하지 않습니다.'):'승인된 개인계정으로 로그인하세요. 서버에서 배정한 업무권한만 이용할 수 있습니다. 장비점검 및 안전업무 서버 시험판입니다.') : inviteOnly ? '이메일 인증을 완료한 개인 계정으로 로그인한 뒤 본사에서 받은 초대 코드를 입력하세요. 신규 계정은 본사에서 발급한 인증 메일로 본인 비밀번호를 먼저 설정하세요.' : handoffOnly ? '개인 기업 계정으로 로그인하면 배정된 현장과 역할의 증빙만 볼 수 있습니다.' : '개인 계정으로 로그인하여 소속 기업과 이용 권한을 확인하세요.'}</p>
             {!signedIn ? <form onSubmit={signIn} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">이메일
                     <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} disabled={busy} className="mt-2 block w-full rounded-lg border border-slate-300 p-3" />
@@ -178,11 +181,13 @@ function TenantAccessWorkspace() {
                 </div>
                 {allowedRoles.length>1&&<nav aria-label="서버 배정 업무 선택" className="grid gap-2" style={{gridTemplateColumns:'repeat('+allowedRoles.length+',minmax(0,1fr))'}}>{allowedRoles.map(role=><button key={role} type="button" aria-pressed={workspaceRole===role} disabled={busy} onClick={()=>chooseWorkspaceRole(role)} className={'min-h-11 rounded-lg border p-2 text-sm font-semibold '+(workspaceRole===role?'bg-indigo-700 text-white':'bg-white')}>{WORKSPACE_LABELS[role]}</button>)}</nav>}
                 {!workspaceRole&&<p className="rounded border p-3 text-sm">{allowedRoles.length?'배정된 업무를 선택하세요. 선택은 화면을 바꿀 뿐 권한을 추가하지 않습니다.':'활성 배정이 없습니다. 본사 담당자에게 확인하세요.'}</p>}
-                {(workspaceRole==='hq'||workspaceRole==='executive')&&<TenantEquipmentCommandPanel key={scopedUserId+':'+workspaceRole} audience={workspaceRole} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,undefined,options)} onAccessLost={scopedAccessLost} onOpenSite={openScopedSite}/>}
+                {workspaceRole&&<nav aria-label="서버 업무 모듈" className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} aria-pressed={workModule==='equipment'} onClick={()=>chooseWorkModule('equipment')} className={'min-h-12 rounded border p-2 text-sm font-bold '+(workModule==='equipment'?'bg-indigo-700 text-white':'bg-white')}>장비점검</button><button type="button" disabled={busy} aria-pressed={workModule==='safety'} onClick={()=>chooseWorkModule('safety')} className={'min-h-12 rounded border p-2 text-sm font-bold '+(workModule==='safety'?'bg-indigo-700 text-white':'bg-white')}>위험성평가 · TBM · 교육</button></nav>}
+                {(workspaceRole==='hq'||workspaceRole==='executive')&&workModule==='safety'&&<TenantSafetyWorkOverview key={scopedUserId+':'+workspaceRole} audience={workspaceRole} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,undefined,options)} onAccessLost={scopedAccessLost} onOpenSite={openScopedSite}/>}
+                {(workspaceRole==='hq'||workspaceRole==='executive')&&workModule==='equipment'&&<TenantEquipmentCommandPanel key={scopedUserId+':'+workspaceRole} audience={workspaceRole} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,undefined,options)} onAccessLost={scopedAccessLost} onOpenSite={openScopedSite}/>}
                 {workspaceRole==='field'&&<div className="space-y-1"><label className="block text-sm font-bold">작업 현장<select value={scopedSelection} disabled={busy} onChange={e=>openScopedSite(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border bg-white p-2"><option value="" disabled>배정 현장 선택</option>{visibleSites.map(row=><option key={assignmentKey(row)} value={assignmentKey(row)}>{row.tenant_name} · {row.site_name}</option>)}</select></label>{scopedSite&&<p className="text-xs text-slate-600">등록 대상: {scopedSite.tenant_name} · {scopedSite.site_name}</p>}</div>}
                 {workspaceRole==='hq'&&<details className="rounded-lg border p-2"><summary className="cursor-pointer py-2 text-sm font-bold">현장별 검토 업무함 · {visibleSites.length}개</summary><label className="block text-sm">배정 현장<select value={scopedSelection} disabled={busy} onChange={e=>openScopedSite(e.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border p-2"><option value="" disabled>현장 선택</option>{visibleSites.map(row=><option key={assignmentKey(row)} value={assignmentKey(row)}>{row.tenant_name} · {row.site_name}</option>)}</select></label><p className="mt-2 text-xs text-slate-600">통합관제 제한 중에도 현장별 원본 검토는 유지됩니다.</p></details>}
                 {workspaceRole==='executive'&&<p className="text-xs text-slate-600">경영진 화면은 통합 집계 전용입니다. 다른 역할의 메뉴와 상세 증빙을 표시하지 않습니다.</p>}
-                {scopedSite&&workspaceRole!=='executive'&&<div id="scoped-equipment-workspace"><TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} tenantId={scopedSite.tenant_id} userId={scopedUserId} workRole={scopedSite.work_role} transferOriginal={async(operation,path,blob)=>{
+                {scopedSite&&workspaceRole!=='executive'&&<div id="scoped-site-workspace">{workModule==='safety'?<TenantSafetyWorkPanel key={scopedSelection} siteId={scopedSite.site_id} workRole={workspaceRole==='hq'?'hq':'field'} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/>:<TenantEquipmentReceiptPanel key={scopedSelection} siteId={scopedSite.site_id} tenantId={scopedSite.tenant_id} userId={scopedUserId} workRole={scopedSite.work_role} transferOriginal={async(operation,path,blob)=>{
                     const client=clientRef.current,ticket=generation.current;
                     if(!client||!path.startsWith(scopedSite.tenant_id.toLowerCase()+'/'+scopedSite.site_id.toLowerCase()+'/'))throw new Error('현장 저장 경로 확인 필요');
                     const {data}=await client.auth.getSession();
@@ -197,7 +202,7 @@ function TenantAccessWorkspace() {
                     const result=await bucket.download(path);
                     if(result.error||generation.current!==ticket||!result.data)throw new Error('원본 다운로드 미확인');
                     return result.data;
-                }} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/></div>}
+                }} request={options=>requestTenantWorkspace(scopedToken,()=>generation.current,scopedSite.tenant_id,options)} onAccessLost={scopedAccessLost} registerExitGuard={registerExitGuard}/>}</div>}
             </div> : inviteOnly ? <div className="mt-6 space-y-3">
                 {inviteAccepted ? <p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-900">이메일 확인 및 초대 수락 완료. 현장 접근권 승인 대기 상태입니다. 아직 현장 자료에 접근할 수 없습니다.</p> : <form onSubmit={acceptInvite} className="space-y-3">
                     <label className="block text-sm font-semibold">일회용 초대 코드<input type="password" autoComplete="off" required maxLength={43} value={inviteToken} onChange={e=>setInviteToken(e.target.value)} className="mt-2 min-h-11 w-full rounded-lg border p-3" /></label>
