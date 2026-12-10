@@ -25,4 +25,5 @@ revoke all on function psi_enterprise_private.equipment_command_snapshot(),psi_e
 grant execute on function psi_enterprise_private.equipment_command_snapshot(),psi_enterprise_private.equipment_notice_ack(uuid,uuid,uuid) to authenticated;
 create or replace function public.psi_enterprise_equipment_command_snapshot() returns jsonb language sql stable security invoker set search_path='' as $fn$ select psi_enterprise_private.equipment_command_snapshot() $fn$;
 create or replace function public.psi_enterprise_equipment_notice_ack(p_tenant uuid,p_site uuid,p_request uuid) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.equipment_notice_ack(p_tenant,p_site,p_request) $fn$;
+update psi_creator_private.config set command_gate_installed=true where singleton;
 commit;
