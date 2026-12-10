@@ -20,6 +20,11 @@ describe('encrypted safety work outbox',()=>{
   expect(await safetyScopeKey(draft)).not.toBe(adminKey);
   const scenario:SafetyOutboxScope={...admin,kind:'scenario-admin'};
   expect(await safetyScopeKey(scenario)).not.toBe(adminKey);
+  const scenarioDraft:SafetyOutboxScope={...scenario,kind:'scenario-draft'};
+  expect(await safetyScopeKey(scenarioDraft)).not.toBe(await safetyScopeKey(scenario));
+  expect(await safetyScopeKey(scenarioDraft)).not.toBe(await safetyScopeKey(draft));
+  await expect(safetyScopeKey({...scenarioDraft,role:'field'})).rejects.toThrow();
+  await expect(safetyScopeKey({...scenarioDraft,releaseId:undefined})).rejects.toThrow();
   expect(await safetyScopeKey(scenario)).not.toBe(await safetyScopeKey(draft));
   await expect(safetyScopeKey({...scenario,role:'field'})).rejects.toThrow();
   await expect(safetyScopeKey({...scenario,releaseId:undefined})).rejects.toThrow();
