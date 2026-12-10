@@ -11,7 +11,7 @@ const accept=async(hash:string)=>(await db.query<{j:any}>('select public.psi_ent
 beforeAll(async()=>{
  db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
- for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
+ for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql','proposals/psi_enterprise_invite_delivery_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
  for(const [i,email,verified] of [[owner,'owner@example.test',true],[admin,'admin@example.test',true],[invitee,'field@example.test',true],[wrong,'wrong@example.test',true],[unverified,'pending@example.test',false]] as const)
   await db.query('insert into auth.users values($1,$2,case when $3::boolean then now() else null end)',[i,email,verified]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
@@ -50,4 +50,28 @@ describe('staged account invite boundary',()=>{
   await who(unverified);
   await expect(accept('b'.repeat(64))).rejects.toMatchObject({code:'42501'});
  });
+ it('claims only new identities under the original issuer and never grants enterprise access',async()=>{
+  await who(owner);
+  const first=await adminCall('issue',site,'new-user@example.test','field','c'.repeat(64),'New synthetic account');
+  const existing=await adminCall('issue',site,'wrong@example.test','field','d'.repeat(64),'Existing synthetic identity');
+  const attempt=uuid(800);
+  const claim=async(i:string,actor=owner,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_invite_delivery_claim($1,$2,$3,$4) j',[t,i,actor,attempt])).rows[0].j;
+  const finish=async(state:string)=>(await db.query<{j:any}>('select public.psi_enterprise_invite_delivery_finish($1,$2,$3,$4,$5) j',[tenant,first.id,owner,attempt,state])).rows[0].j;
+  await expect(claim(first.id)).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role;set role service_role');
+  await expect(claim(first.id,admin)).rejects.toMatchObject({code:'42501'});
+  await expect(claim(first.id,owner,other)).rejects.toMatchObject({code:'42501'});
+  await expect(claim(existing.id)).rejects.toMatchObject({code:'23505'});
+  expect(await claim(first.id)).toEqual({inviteId:first.id,attemptId:attempt,email:'new-user@example.test'});
+  await expect(claim(first.id)).rejects.toMatchObject({code:'23505'});
+  expect(await finish('unconfirmed')).toEqual({inviteId:first.id,state:'unconfirmed'});
+  await expect(finish('provider_accepted')).rejects.toMatchObject({code:'42501'});
+  await who(owner);
+  const list=(await db.query<{j:any}>('select public.psi_enterprise_invite_delivery_list($1) j',[tenant])).rows[0].j;
+  expect(list.deliveries).toEqual([expect.objectContaining({invite_id:first.id,state:'unconfirmed'})]);
+  expect(JSON.stringify(list)).not.toContain('new-user@example.test');
+  await expect(db.query('select * from psi_enterprise_private.invite_deliveries')).rejects.toMatchObject({code:'42501'});
+  await who(wrong);await expect(db.query('select public.psi_enterprise_invite_delivery_list($1)',[tenant])).rejects.toMatchObject({code:'42501'});
+ });
+
 });
