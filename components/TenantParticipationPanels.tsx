@@ -1,0 +1,23 @@
+import React,{useRef,useState} from 'react';
+import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
+type Request=(o:TenantWorkspaceRequestOptions)=>Promise<any>;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function ParticipationBindPanel({sites,request,onAccessLost}:{sites:{id:string;name:string;active:boolean}[];request:Request;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
+ const [site,setSite]=useState(''),[release,setRelease]=useState(''),[error,setError]=useState(''),[result,setResult]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false);
+ const bind=async()=>{if(lock.current||!sites.some(s=>s.id===site&&s.active)||!uuid.test(release.trim())||!window.confirm('교육의 대상자 명단과 해당 현장을 확인했습니까? 연결 후 대상 개인계정과 현장 변경은 허용하지 않습니다.'))return;lock.current=true;setBusy(true);setResult('');setError('');
+ try{const r=await request({resource:'participation-bind',method:'POST',body:{siteId:site,releaseId:release.trim()}});if(r.result?.state!=='bound'||r.result?.siteId!==site||r.result?.releaseId!==release.trim().toLowerCase()||!Number.isInteger(r.result?.targetCount))throw Error('연결 미확인');setResult('서버 연결 확인 · 최초 지정 대상 '+r.result.targetCount+'명 · 기존 개인 교육 링크에서 참여 가능');}
+ catch(e){if(e instanceof TenantWorkspaceRequestError&&e.status===401)onAccessLost(e);else setError(e instanceof Error?e.message:'서버 연결 미확인');}finally{lock.current=false;setBusy(false);}};
+ return <details className="space-y-2 rounded-lg border p-3"><summary className="cursor-pointer font-bold">근로자 5단계 참여 교육 연결</summary><p className="text-xs">기존 교육관리에서 배포한 교육의 ID를 입력하고 실제 현장과 대상자 명단을 확인하세요. 기존 승인된 배포만 연결되며 교육 현장명과 등록 현장명이 정확히 일치해야 합니다.</p>
+ <label className="block text-sm">현장<select value={site} disabled={busy} onChange={e=>{setSite(e.target.value);setResult('');}} className="block min-h-11 w-full rounded border p-2"><option value="">현장 선택</option>{sites.filter(s=>s.active).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+ <label className="block text-sm">기존 교육 배포 UUID<input value={release} maxLength={36} disabled={busy} onChange={e=>{setRelease(e.target.value);setResult('');}} className="block min-h-11 w-full rounded border p-2"/></label>
+ <button type="button" disabled={busy||!site||!uuid.test(release.trim())} onClick={()=>void bind()} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">현장 참여 교육 연결</button>
+ {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{result&&<p role="status" className="text-sm">{result}</p>}</details>;
+}
+type Row={release_id:string;title:string;expires_at:string;revoked:boolean;target_count:number;received_count:number;high_count:number};
+export function ParticipationSummaryPanel({siteId,role,request,onAccessLost}:{key?:string;siteId:string;role:'field'|'hq'|'executive';request:Request;onAccessLost:(e:TenantWorkspaceRequestError)=>void}){
+ const [rows,setRows]=useState<Row[]|null>(null),[asOf,setAsOf]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
+ const refresh=async()=>{if(lock.current)return;lock.current=true;setBusy(true);setRows(null);setAsOf('');setError('');
+ try{const r=await request({resource:'participation-summary',query:{site:siteId}});if(r.result?.role!==role||!Array.isArray(r.result.rows)||!Number.isFinite(Date.parse(r.result.asOf)))throw Error('집계 범위 미확인');setRows(r.result.rows);setAsOf(r.result.asOf);}
+ catch(e){if(e instanceof TenantWorkspaceRequestError&&e.status===401)onAccessLost(e);else setError(e instanceof Error?e.message:'참여 집계 미확인');}finally{lock.current=false;setBusy(false);}};
+ return <section className="space-y-2 rounded-xl border p-3"><h2 className="font-bold">근로자 5단계 참여 현황</h2><p className="text-xs">최초 배정 대상 대비 접수된 자기기입 응답 수입니다. 배정 변경·회수·만료 이후에도 이미 접수된 이력은 포함됩니다. 교육 이수율·현장 전체 인원 대비 참여율·PSI 안전지능 점수가 아닙니다.</p><button type="button" disabled={busy} onClick={()=>void refresh()} className="min-h-11 rounded border px-3">현장 참여 현황 조회</button>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{rows&&<><p className="text-xs">마지막 서버 조회: {new Date(asOf).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} · 실시간 현황 아님</p>{rows.length===0?<p className="text-sm">연결된 교육 배포 없음</p>:rows.map(r=><div key={r.release_id} className="rounded border p-2 text-sm"><b className="break-words">{r.title}</b><p>{r.revoked?'배포 회수':Date.parse(r.expires_at)<=Date.now()?'배포 기간 종료':'배포 기간 내'} · {r.received_count}/{r.target_count}명 ({(100*r.received_count/r.target_count).toFixed(1)}%)</p><p>자기기입 위험등급 상: {r.high_count}건</p></div>)}</>}</section>;
+}
