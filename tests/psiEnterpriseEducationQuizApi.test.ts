@@ -1,0 +1,55 @@
+import {createHash} from 'node:crypto';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import handler from '../lib/server/tenantEducationQuiz';
+const m=vi.hoisted(()=>({principal:vi.fn(),context:vi.fn(),rpc:vi.fn()}));
+vi.mock('../lib/server/tenantAuth.js',async original=>({...await original<typeof import('../lib/server/tenantAuth')>(),authenticateTenantUser:m.principal,requireTenantContext:m.context}));
+const id=(n:number)=>'e9910000-0000-4000-8000-'+String(n).padStart(12,'0');
+const tenant=id(1),site=id(2),releaseId=id(3),workerId=id(4),quizId=id(5),requestId=id(6),localizationId=id(7),translationId=id(8);
+const source='합성 교육 원문',sourceHash=createHash('sha256').update(source).digest('hex'),receivedAt='2026-12-10T12:00:00.000Z';
+const prompt={prompt:'안전 작업 전 확인할 사항은?',choices:['작업 전 위험요인 확인','확인 생략']};
+const canonical={...prompt,correctIndex:0,sourceReference:'합성 교육 시험 근거'};
+const admin={method:'POST',headers:{'x-psi-tenant-id':tenant},query:{resource:'education-quizzes',site,releaseId},body:{action:'submit',id:quizId,sourceHash,questions:[canonical]}};
+const worker={method:'GET',headers:{},query:{resource:'worker-quiz',releaseId,workerId,language:'vi'}};
+const open={state:'open',quizId,language:'vi',localizationId,sourceHash,questions:[prompt]};
+const receipt={state:'received',quizId,requestId,receivedAt,language:'vi',localizationId};
+const enable=()=>{for(const k of ['PSI_ENTERPRISE_QUIZ_ENABLED','PSI_ENTERPRISE_TRANSLATIONS_ENABLED','PSI_ENTERPRISE_PARTICIPATION_ENABLED','PSI_ENTERPRISE_SCOPED_ACCOUNTS_ENABLED','PSI_ENTERPRISE_INVITES_ENABLED','PSI_ENTERPRISE_SITE_ADMIN_ENABLED'])vi.stubEnv(k,'true');m.principal.mockResolvedValue({client:{rpc:m.rpc}});m.context.mockResolvedValue({tenantId:tenant,client:{rpc:m.rpc}});};
+function res(){const r={status:vi.fn(),json:vi.fn(),setHeader:vi.fn()};r.status.mockReturnValue(r);return r;}
+afterEach(()=>{vi.unstubAllEnvs();vi.resetAllMocks()});
+describe('enterprise comprehension API',()=>{
+ it('defaults off and rejects forged identity, scores and invalid question structure',async()=>{
+  vi.stubEnv('PSI_ENTERPRISE_QUIZ_ENABLED','false');const off=res();await handler(admin,off);expect(off.status).toHaveBeenCalledWith(503);
+  enable();for(const b of [{...admin.body,tenantId:tenant},{...admin.body,approved:true},{...admin.body,questions:[{...canonical,correctIndex:2}]},{...admin.body,questions:[{...canonical,choices:['같음','같음']}]},{...admin.body,questions:[canonical,canonical]}]){const r=res();await handler({...admin,body:b},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+ });
+ it('uses server-derived tenant and checks exact review receipt',async()=>{
+  enable();const ack={id:quizId,state:'submitted'};
+  m.rpc.mockResolvedValueOnce({data:{...ack,actorId:id(9)}}).mockResolvedValueOnce({data:{...ack,id:id(9)}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const r=res();await handler(admin,r);expect(r.json).toHaveBeenCalledWith({ok:true,result:ack});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_source:sourceHash,p_questions:[canonical]}));
+  const bad=res();await handler(admin,bad);expect(bad.status).toHaveBeenCalledWith(503);
+  const denied=res();await handler({...admin,body:{action:'approve',id:quizId,sourceHash,reason:'Independent synthetic review'}},denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
+ it('lists canonical versions only after verifying the source digest and metadata',async()=>{
+  enable();const get={...admin,method:'GET',body:undefined};
+  const data={releaseId,sourceHash,sourceTextKo:source,expiresAt:receivedAt,revoked:false,rows:[{id:quizId,state:'pending',created_at:receivedAt,own_submission:true,question_count:1,author_id:id(9)}]};
+  m.rpc.mockResolvedValueOnce({data}).mockResolvedValueOnce({data:{...data,sourceTextKo:'altered'}});
+  const ok=res();await handler(get,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:{...data,rows:[{id:quizId,state:'pending',created_at:receivedAt,own_submission:true,question_count:1}]}});
+  const bad=res();await handler(get,bad);expect(bad.status).toHaveBeenCalledWith(503);
+ });
+ it('does not permit answer keys in translated submissions or worker projections',async()=>{
+  enable();const translated={...admin,query:{resource:'quiz-localizations',site,releaseId,quizId,sourceHash},body:{action:'submit',id:localizationId,language:'vi',translationId,questions:[canonical]}};
+  const bad=res();await handler(translated,bad);expect(bad.status).toHaveBeenCalledWith(400);
+  m.rpc.mockResolvedValueOnce({data:{...open,questions:[canonical]}}).mockResolvedValueOnce({data:{...open,correct_count:1}});
+  const leaked=res();await handler(worker,leaked);expect(leaked.status).toHaveBeenCalledWith(503);
+  const ok=res();await handler(worker,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:open});
+  const overridden=res();await handler({...worker,headers:{'x-psi-tenant-id':tenant}},overridden);expect(overridden.status).toHaveBeenCalledWith(400);
+ });
+ it('requires exact submission version, language and request receipt; never returns individual score',async()=>{
+  enable();const submit={...worker,method:'POST',body:{quizId,requestId,localizationId,answers:[0]}};
+  const malformed=res();await handler({...submit,body:{...submit.body,correct_count:1}},malformed);expect(malformed.status).toHaveBeenCalledWith(400);
+  m.rpc.mockResolvedValueOnce({data:{...receipt,correct_count:1}}).mockResolvedValueOnce({data:{...receipt,requestId:id(9)}}).mockResolvedValueOnce({data:{...receipt,localizationId:id(9)}}).mockResolvedValueOnce({error:{code:'40001'}});
+  const ok=res();await handler(submit,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:receipt});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_quiz_worker',{p_release:releaseId,p_worker:workerId,p_language:'vi',p_quiz:quizId,p_request:requestId,p_localization:localizationId,p_answers:[0]});
+  for(const status of [503,503,409]){const r=res();await handler(submit,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
+});
