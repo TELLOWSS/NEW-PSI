@@ -356,6 +356,9 @@ describe('scoped original photo receipts',()=>{
   await expect(scenario('submit',stopId,'stop-work-sensitivity',hazard)).rejects.toMatchObject({code:'22023'});
   await scenario('submit',stopId,'stop-work-sensitivity',stop);
   await scenario('submit',replacementId,'hazard-awareness',{...hazard,zone:'대체 합성 구간'});
+  const listScenarios=async(s=site)=>(await db.query<any>("select public.psi_enterprise_safety_scenario_admin($1,$2,$3,'list',null,null,null) j",[tenant,s,release])).rows[0].j;
+  const listed=await listScenarios();expect(listed).toMatchObject({siteId:site,releaseId:release,sourceHash:source,assessmentEnabled:false,definitionVersion:'safety-scenario-v1-pilot'});expect(listed.rows).toHaveLength(3);expect(listed.rows.every((row:any)=>row.own_submission&&row.opportunity_count===1&&row.rubric===undefined&&row.author_id===undefined)).toBe(true);
+  await expect(listScenarios(siteB)).rejects.toMatchObject({code:'42501'});
   await who(reviewer);
   await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review',null)).rejects.toMatchObject({code:'22023'});
   expect(await scenario('read')).toMatchObject({state:'pending',ownSubmission:false,opportunityCount:1,assessmentEnabled:false,rubric:hazard});
