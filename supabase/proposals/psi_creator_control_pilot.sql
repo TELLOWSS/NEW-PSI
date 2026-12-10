@@ -3,7 +3,7 @@ begin;
 create schema psi_creator_private;
 revoke all on schema psi_creator_private from public,anon,authenticated,service_role;
 grant usage on schema psi_creator_private to authenticated;
-create table psi_creator_private.config(singleton boolean primary key default true check(singleton),enabled boolean not null default false);
+create table psi_creator_private.config(singleton boolean primary key default true check(singleton),enabled boolean not null default false,command_gate_installed boolean not null default false);
 insert into psi_creator_private.config values(true,false);
 create table psi_creator_private.operators(
  user_id uuid primary key references auth.users(id) on delete restrict,
@@ -70,7 +70,7 @@ $fn$;
 create function psi_creator_private.command_pauses() returns jsonb language sql stable security definer set search_path='' as $fn$
  select coalesce(jsonb_agg(jsonb_build_object('mode',c.mode,'requestId',r.id,'until',r.expires_at) order by c.mode),'[]'::jsonb)
  from psi_creator_private.command_control c join psi_creator_private.requests r on r.id=c.pause_request
- where exists(select 1 from psi_creator_private.config where singleton and enabled)
+ where exists(select 1 from psi_creator_private.config where singleton and enabled and command_gate_installed)
  and r.revoked_at is null and r.approved_at is not null and r.expires_at>statement_timestamp()
  and psi_creator_private.scope_allowed(r.actor_id,'creator','system',null)
  and psi_creator_private.scope_allowed(r.approver_id,'approver','system',null)
@@ -126,6 +126,7 @@ begin
   insert into psi_creator_private.audit(request_id,actor_id,session_id,event) values(p_id,actor,sid,'revoked');
   return jsonb_build_object('id',p_id,'state','revoked');
  elsif p_op='execute' then
+  if not exists(select 1 from psi_creator_private.config where singleton and enabled and command_gate_installed) then raise exception 'Command gate not installed' using errcode='55000'; end if;
   if role<>'creator' or r.actor_id<>actor or r.session_id<>sid or r.kind<>'system' or r.action not in ('maintenance_enable','maintenance_disable','feature_pause','feature_resume') or r.approved_at is null or r.revoked_at is not null or r.expires_at<=stamp or not psi_creator_private.scope_allowed(r.approver_id,'approver','system',null) then raise exception 'Forbidden' using errcode='42501'; end if;
   mode_key:=case when r.action in ('maintenance_enable','maintenance_disable') then 'maintenance' else 'feature' end;
   op_key:=case when r.action in ('maintenance_enable','feature_pause') then 'pause' else 'resume' end;
