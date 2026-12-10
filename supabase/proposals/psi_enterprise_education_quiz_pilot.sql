@@ -481,7 +481,7 @@ begin
  if p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or jsonb_typeof(p_rubric) is distinct from 'object' or octet_length(p_rubric::text)>50000 then return false;end if;
  if (select count(*) from jsonb_object_keys(p_rubric))<>5 or not(p_rubric ?& array['task','zone','sourceRef','scenario','opportunities']) then return false;end if;
  foreach k in array array['task','zone','sourceRef','scenario'] loop
-  if jsonb_typeof(p_rubric->k) is distinct from 'string' or char_length(btrim(p_rubric->>k))<2 or char_length(p_rubric->>k)>case when k='scenario' then 2000 else 300 end then return false;end if;
+  if jsonb_typeof(p_rubric->k) is distinct from 'string' or char_length(btrim(p_rubric->>k))<2 or char_length(p_rubric->>k)>(case when k='scenario' then 2000 else 300 end) then return false;end if;
  end loop;
  if jsonb_typeof(p_rubric->'opportunities') is distinct from 'array' then return false;end if;
  n:=jsonb_array_length(p_rubric->'opportunities');if n not between 1 and 20 then return false;end if;
@@ -494,7 +494,7 @@ begin
    if jsonb_typeof(v->k) is distinct from 'string' or char_length(btrim(v->>k))<5 or char_length(v->>k)>500 then return false;end if;
   end loop;
   if btrim(v->>'prompt')=any(prompts) then return false;end if;prompts:=array_append(prompts,btrim(v->>'prompt'));
-  if jsonb_typeof(v->'expectedAction') is distinct from 'string' or v->>'expectedAction' is distinct from case when p_dimension='hazard-awareness' then 'identify_critical_hazard' else 'stop_and_report' end then return false;end if;
+  if jsonb_typeof(v->'expectedAction') is distinct from 'string' or (v->>'expectedAction') is distinct from (case when p_dimension='hazard-awareness' then 'identify_critical_hazard' else 'stop_and_report' end) then return false;end if;
   if jsonb_typeof(v->'choices') is distinct from 'array' then return false;end if;
   if jsonb_array_length(v->'choices') not between 2 and 4 or jsonb_typeof(v->'correctIndex') is distinct from 'number' or v->>'correctIndex' !~ '^[0-3]$' then return false;end if;
   if (v->>'correctIndex')::int>=jsonb_array_length(v->'choices') then return false;end if;
