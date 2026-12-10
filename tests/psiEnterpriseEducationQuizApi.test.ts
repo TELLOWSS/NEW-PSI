@@ -205,4 +205,24 @@ describe('enterprise comprehension API',()=>{
   const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
   for(const status of [503,503,403]){const r=res();await handler(get,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('gates scenario localization and projects only exact source-bound review metadata',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','true');
+  const locId=id(96),rubricHash='a'.repeat(64),localizedHash='b'.repeat(64),translationHash='c'.repeat(64),dimension='hazard-awareness';
+  const localized={task:'Cong viec',zone:'Khu vuc',scenario:'Tinh huong',opportunities:[{code:'FALL_01',prompt:'Nguy co la gi?',choices:[{index:0,text:'Nga cao'},{index:1,text:'Khong nguy co'}]}]};
+  const query={resource:'scenario-localizations',site,releaseId,scenarioId:quizId,dimension,sourceHash,rubricHash};
+  const req={...admin,query,body:{action:'submit',id:locId,language:'vi',translationId,localized}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','true');
+  for(const bad of [{...req.body,language:'ko'},{...req.body,localized:{...localized,correctIndex:0}},{...req.body,localized:{...localized,opportunities:[{...localized.opportunities[0],choices:[{index:1,text:'Nga cao'},{index:0,text:'Khong nguy co'}]}]}},{action:'approve',id:locId,reasonCode:'equivalence_verified'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ack={id:locId,state:'submitted',localizedHash},row={id:locId,language:'vi',translation_id:translationId,translation_hash:translationHash,localized_hash:localizedHash,created_at:receivedAt,own_submission:true,state:'pending'},list={scenarioId:quizId,rubricHash,canonicalCurrent:true,assessmentEnabled:false,rows:[row]};
+  const detail={id:locId,scenarioId:quizId,sourceHash,rubricHash,language:'vi',translationId,translationHash,localizedHash,localized,state:'pending',ownSubmission:true,reviewEligible:false,assessmentEnabled:false,languageEvidenceReference:null,reasonCode:null};
+  m.rpc.mockResolvedValueOnce({data:ack}).mockResolvedValueOnce({data:{...list,rows:[{...row,localized,actorId:workerId}]}}).mockResolvedValueOnce({data:{...detail,actorId:workerId}}).mockResolvedValueOnce({data:{...detail,assessmentEnabled:true}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_rubric_hash:rubricHash,p_id:locId,p_localized:localized}));
+  const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
+  const read={...get,query:{...query,id:locId}};const d=res();await handler(read,d);expect(d.json).toHaveBeenCalledWith({ok:true,result:detail});
+  for(const status of [503,403]){const r=res();await handler(read,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
