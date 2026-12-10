@@ -7,6 +7,7 @@ type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[] };
 const labels:Record<string,string> = { field:'현장관리자', hq:'본사관리자', executive:'경영진', reviewer:'현장 계정', admin:'기업 관리자', viewer:'조회 계정', owner:'기업 책임자' };
 const allowed:Record<string,string> = { reviewer:'field', admin:'hq', viewer:'executive' };
 export default function TenantSiteAdminPanel({request,onAccessLost}:{
+ key?:string;
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
