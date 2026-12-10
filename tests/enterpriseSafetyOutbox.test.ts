@@ -16,6 +16,11 @@ describe('encrypted safety work outbox',()=>{
   await expect(safetyScopeKey({...quiz,tenantId:id(2)})).rejects.toThrow();
   const admin:SafetyOutboxScope={kind:'quiz-admin',role:'hq',userId:id(1),tenantId:id(2),siteId:id(3),releaseId:id(4)};
   const adminKey=await safetyScopeKey(admin);
+  const draft:SafetyOutboxScope={...admin,kind:'quiz-draft'};
+  expect(await safetyScopeKey(draft)).not.toBe(adminKey);
+  expect(await safetyScopeKey({...draft,userId:id(8)})).not.toBe(await safetyScopeKey(draft));
+  await expect(safetyScopeKey({...draft,role:'field'})).rejects.toThrow();
+  await expect(safetyScopeKey({...draft,releaseId:undefined})).rejects.toThrow();
   expect(adminKey).not.toBe(await safetyScopeKey({...scope,role:'hq'}));
   for(const other of [{...admin,userId:id(9)},{...admin,tenantId:id(9)},{...admin,siteId:id(9)},{...admin,releaseId:id(9)}])expect(await safetyScopeKey(other)).not.toBe(adminKey);
   await expect(safetyScopeKey({...admin,role:'field'})).rejects.toThrow();
