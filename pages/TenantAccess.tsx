@@ -83,7 +83,7 @@ function TenantAccessWorkspace() {
     };
 
     const signOut = async () => {
-        if ((handoffOnly || scopedOnly) && exitGuard.current && !exitGuard.current()) return;
+        if ((handoffOnly || scopedOnly || siteAdminOnly) && exitGuard.current && !exitGuard.current()) return;
         generation.current += 1;
         setMemberships([]); setSelected(null); setPassword(''); setSignedIn(false); setError(''); setBusy(false); setInviteToken(''); setInviteAccepted(false); setScopedSites([]); setScopedSelection(''); setWorkspaceRole(''); setWorkModule('equipment'); setScopedUserId('');
         await clientRef.current?.auth.signOut({ scope: 'local' }).catch(() => undefined);
@@ -141,7 +141,7 @@ function TenantAccessWorkspace() {
     };
 
     const selectTenant = async (membership: Membership) => {
-        if (handoffOnly && (selected?.tenantId === membership.tenant_id || (exitGuard.current && !exitGuard.current()))) return;
+        if ((handoffOnly || siteAdminOnly) && (selected?.tenantId === membership.tenant_id || (exitGuard.current && !exitGuard.current()))) return;
         const ticket = ++generation.current;
         setBusy(true); setSelected(null); setError('');
         try {
@@ -227,7 +227,7 @@ function TenantAccessWorkspace() {
                 <p className="font-bold">{selected.name} · {roleNames[selected.role]}</p>
                 <p>{handoffOnly ? '업무함은 기업 계정에 실제로 배정된 역할과 현장만 표시합니다.' : '현재 기업의 조치 기록·근로자 명단·교육 초안을 확인합니다.'} {handoffOnly ? '작성 중 기업을 바꾸거나 로그아웃하면 먼저 확인합니다. 나가기로 선택하면 열린 기록과 입력이 지워집니다.' : '기업을 바꾸거나 로그아웃하면 열린 기록과 입력 내용이 지워집니다.'}</p>
             </div>}
-            {selected && siteAdminOnly && (['owner','admin'].includes(selected.role) ? <TenantSiteAdminPanel key={`${selected.userId}:${selected.tenantId}`} request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} /> : <p role="alert" className="mt-4 text-sm text-red-700">본사 관리권한이 필요한 화면입니다.</p>)}
+            {selected && siteAdminOnly && (['owner','admin'].includes(selected.role) ? <TenantSiteAdminPanel key={`${selected.userId}:${selected.tenantId}`} accountId={selected.userId} tenantId={selected.tenantId} registerExitGuard={registerExitGuard} request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} /> : <p role="alert" className="mt-4 text-sm text-red-700">본사 관리권한이 필요한 화면입니다.</p>)}
             {selected && handoffOnly && <TenantRoleHandoffPanel key={`${selected.userId}:${selected.tenantId}`} companyRole={selected.role} registerExitGuard={registerExitGuard}
                 request={options => requestTenantWorkspace(getAccessToken, () => generation.current, selected.tenantId, options)} onAccessLost={loseAccess} />}
             {selected && !handoffOnly && !siteAdminOnly && <TenantSafetyActionsPanel key={`${selected.userId}:${selected.tenantId}`} role={selected.role}
