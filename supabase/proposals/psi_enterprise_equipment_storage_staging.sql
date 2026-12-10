@@ -38,12 +38,12 @@ begin
  select * into rec from psi_enterprise_private.equipment_upload_reservations where tenant_id=p_tenant and site_id=p_site and request_id=p_request;
  if found then
   if rec.actor_id<>actor or rec.check_id<>p_id or rec.expected_revision<>p_expected or rec.action<>p_action or rec.media<>p_media or rec.byte_count<>p_bytes or rec.declared_sha256<>p_sha256 then raise exception 'Reservation conflict' using errcode='23505'; end if;
-  if rec.expires_at<=clock_timestamp() then raise exception 'Reservation expired; preserve original for controlled recovery' using errcode='40001'; end if;
+  if rec.expires_at<=clock_timestamp() and not exists(select 1 from psi_enterprise_private.equipment_check_events e where e.tenant_id=p_tenant and e.site_id=p_site and e.request_id=p_request and e.actor_id=actor and e.sha256=p_sha256) then raise exception 'Reservation expired; preserve original for controlled recovery' using errcode='40001'; end if;
  else
   if exists(select 1 from psi_enterprise_private.equipment_check_events where tenant_id=p_tenant and site_id=p_site and request_id=p_request) then raise exception 'Receipt conflict' using errcode='23505'; end if;
   if p_action='resubmit' and not exists(select 1 from psi_enterprise_private.equipment_checks where tenant_id=p_tenant and site_id=p_site and id=p_id and revision=p_expected and state='returned' and created_by=actor) then raise exception 'Forbidden' using errcode='42501'; end if;
   if p_action='submit' and exists(select 1 from psi_enterprise_private.equipment_checks where tenant_id=p_tenant and site_id=p_site and id=p_id) then raise exception 'Receipt conflict' using errcode='23505'; end if;
-  if (select count(*) from psi_enterprise_private.equipment_upload_reservations where tenant_id=p_tenant and site_id=p_site and actor_id=actor and expires_at>clock_timestamp())>=20 then raise exception 'Reservation limit' using errcode='23514'; end if;
+  if (select count(*) from psi_enterprise_private.equipment_upload_reservations where tenant_id=p_tenant and site_id=p_site and actor_id=actor and expires_at>clock_timestamp() and not exists(select 1 from psi_enterprise_private.equipment_check_events e where e.tenant_id=equipment_upload_reservations.tenant_id and e.site_id=equipment_upload_reservations.site_id and e.request_id=equipment_upload_reservations.request_id))>=20 then raise exception 'Reservation limit' using errcode='23514'; end if;
   insert into psi_enterprise_private.equipment_upload_reservations(tenant_id,site_id,request_id,check_id,actor_id,expected_revision,action,media,byte_count,declared_sha256,object_path)
   values(p_tenant,p_site,p_request,p_id,actor,p_expected,p_action,p_media,p_bytes,p_sha256,p_tenant::text||'/'||p_site::text||'/'||actor::text||'/'||p_request::text||'/original') returning * into rec;
  end if;
