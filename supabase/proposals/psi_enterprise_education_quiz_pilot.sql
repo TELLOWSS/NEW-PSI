@@ -449,6 +449,7 @@ grant execute on function public.psi_enterprise_quiz_review_overview(text) to au
 create table psi_enterprise_private.safety_scenario_sets(
  tenant_id uuid not null,site_id uuid not null,release_id uuid not null,id uuid not null,
  dimension text not null check(dimension in ('hazard-awareness','stop-work-sensitivity')),
+ definition_version text not null default 'safety-scenario-v1-pilot' check(definition_version='safety-scenario-v1-pilot'),
  source_hash text not null check(source_hash ~ '^[0-9a-f]{64}$'),
  rubric jsonb not null,rubric_hash text not null check(rubric_hash ~ '^[0-9a-f]{64}$'),
  author_id uuid not null references auth.users(id),created_at timestamptz not null default clock_timestamp(),
@@ -506,6 +507,8 @@ begin
  return true;
 end $fn$;
 revoke all on function psi_enterprise_private.validate_safety_scenario(text,jsonb) from public,anon,authenticated,service_role;
+alter table psi_enterprise_private.safety_scenario_sets add constraint safety_scenario_rubric_shape check(psi_enterprise_private.validate_safety_scenario(dimension,rubric));
+alter table psi_enterprise_private.safety_scenario_sets add constraint safety_scenario_rubric_digest check(rubric_hash=encode(pg_catalog.sha256(convert_to(rubric::text,'UTF8')),'hex'));
 
 create function psi_enterprise_private.safety_scenario_admin(p_tenant uuid,p_site uuid,p_release uuid,p_op text,p_id uuid,p_dimension text,p_source text,p_rubric jsonb default null,p_reason text default null,p_review_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
@@ -546,7 +549,7 @@ begin
  select * into e from psi_enterprise_private.safety_scenario_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_id order by revision desc limit 1;
  if p_op='read' then
   if p_rubric is not null or p_reason is not null or p_review_ref is not null then raise exception 'Invalid' using errcode='22023';end if;
-  return jsonb_build_object('id',p_id,'dimension',c.dimension,'sourceHash',h,'rubricHash',c.rubric_hash,'rubric',c.rubric,'state',coalesce(e.action,'pending'),'ownSubmission',c.author_id=actor,'reviewReference',e.review_ref,'reviewReason',e.reason,'opportunityCount',jsonb_array_length(c.rubric->'opportunities'),'assessmentEnabled',false);
+  return jsonb_build_object('id',p_id,'dimension',c.dimension,'definitionVersion',c.definition_version,'sourceHash',h,'rubricHash',c.rubric_hash,'rubric',c.rubric,'state',coalesce(e.action,'pending'),'ownSubmission',c.author_id=actor,'reviewReference',e.review_ref,'reviewReason',e.reason,'opportunityCount',jsonb_array_length(c.rubric->'opportunities'),'assessmentEnabled',false);
  end if;
  if p_rubric is not null or p_reason is null or char_length(btrim(p_reason)) not between 10 and 1000 or p_review_ref is null or char_length(btrim(p_review_ref)) not between 5 and 300 then raise exception 'Invalid review' using errcode='22023';end if;
  if p_op in ('approve','reject') and c.author_id=actor then raise exception 'Independent review required' using errcode='42501';end if;
