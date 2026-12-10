@@ -42,6 +42,7 @@ describe('Equipment Pre-Use Photo Report & Sovereign Executive Bento Metrics', (
     const photoDataUrl = 'data:image/png;base64,aGVsbG8=';
     for (let i = 0; i < 61; i++) submitEquipmentPhotoReport({ ...input, photoDataUrl });
     expect(readEquipmentPhotoSubmissions()).toHaveLength(61);
+    expect(new Set(readEquipmentPhotoSubmissions().map(r => r.submissionId)).size).toBe(61);
     const first = readEquipmentPhotoSubmissions()[0];
     expect(() => resubmitEquipmentPhotoByField(first.submissionId, { supplementNote: '보완', requirePhoto: true, photoDataUrl })).toThrow(/보완 요청/);
   });
