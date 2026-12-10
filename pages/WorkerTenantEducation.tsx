@@ -49,7 +49,7 @@ export default function WorkerTenantEducation() {
   }finally{if(ticket===generation.current){pending.current=false;abort.current=null;setPassword('');setBusy(false);}}
  }
  return <main lang={language} className="min-h-screen bg-slate-100 px-2 py-4 sm:px-4 sm:py-8"><div className="mx-auto max-w-3xl rounded-xl bg-white p-3 shadow-sm sm:p-6">
-  <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="min-w-0 break-words text-xl font-bold sm:text-2xl">{ui.title}</h1></header>
+  <header className="flex items-center gap-3"><PsiBrandMark decorative className="h-9 w-9 shrink-0"/><h1 className="min-w-0 break-words text-2xl font-bold">{ui.title}</h1></header>
   <label className="mt-3 block text-sm font-semibold">언어 / Language<select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)} className="mt-1 block min-h-12 w-full rounded-lg border p-2 text-base">{workerUiLanguages.map(l=><option key={l.code} value={l.code} lang={l.code}>{l.label}</option>)}</select></label>
   {!link?<p role="alert" className="mt-4">{ui.badLink}</p>:<>
    <p className="mt-3 leading-7 text-slate-600">{ui.intro}</p>
