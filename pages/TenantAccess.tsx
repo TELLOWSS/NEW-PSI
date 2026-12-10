@@ -167,6 +167,7 @@ function TenantAccessWorkspace() {
                 </label>
                 <button disabled={busy || !ready} className="w-full rounded-lg bg-indigo-700 p-3 font-bold text-white disabled:opacity-50">{busy ? '확인 중…' : '로그인'}</button>
                 <p className="text-xs leading-5 text-slate-500">계정 발급과 비밀번호 재설정은 운영 관리자에게 문의해 주세요. 이 화면을 새로 열면 다시 로그인해야 합니다.</p>
+                {scopedOnly&&<details className="rounded-lg border p-3 text-sm"><summary className="cursor-pointer font-semibold">처음 이용하거나 다른 업무로 접속하십니까?</summary><div className="mt-2 space-y-2"><a className="block min-h-11 rounded border p-2" href="/saas/access?workspace=invite">본사에서 받은 초대 코드 수락</a><a className="block min-h-11 rounded border p-2" href="/saas/access?workspace=site-admin">본사 현장·계정 개설 (별도 승인 계정)</a><p className="text-xs text-slate-600">근로자는 배포받은 개인 교육 링크·QR을 이용하세요. 교육 식별정보가 없는 일반 로그인으로 다른 근로자 교육을 조회할 수 없습니다.</p></div></details>}
             </form> : scopedOnly ? <div className="mt-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-slate-50 p-2 text-xs">
                   <span>서버 배정 권한 · {scopedSites.length}개 현장</span>
