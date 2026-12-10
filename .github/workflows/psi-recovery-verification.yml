@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/verify-psi-recovery-package*.mjs'
       - 'scripts/export-psi-recovery-inventory.sql'
+      - 'scripts/export-psi-safety-recovery-inventory.sql'
       - '.github/workflows/psi-recovery-verification.yml'
   workflow_dispatch:
 permissions:
