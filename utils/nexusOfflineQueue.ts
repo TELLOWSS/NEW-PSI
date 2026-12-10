@@ -98,10 +98,10 @@ let flushInFlightPromise: Promise<{
 
 export const writeNexusOfflineQueue = (entries: readonly NexusOfflineMutationEntry[]): boolean => {
   // Never discard unacknowledged mutations to meet a fixed display limit.
-  memoryOfflineQueue = [...entries];
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem(NEXUS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(memoryOfflineQueue));
+      window.localStorage.setItem(NEXUS_OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(entries));
+      memoryOfflineQueue = [...entries];
       emitOfflineQueueUpdated();
       return true;
     } catch (error) {
@@ -115,6 +115,7 @@ export const writeNexusOfflineQueue = (entries: readonly NexusOfflineMutationEnt
       return false;
     }
   }
+  memoryOfflineQueue = [...entries];
   return true;
 };
 
@@ -126,7 +127,7 @@ export const enqueueNexusOfflineMutation = (
     summary: string;
   },
   nowIso = new Date().toISOString(),
-): { queue: NexusOfflineMutationEntry[]; entry: NexusOfflineMutationEntry } => {
+): { queue: NexusOfflineMutationEntry[]; entry: NexusOfflineMutationEntry; persisted: boolean } => {
   const entry: NexusOfflineMutationEntry = {
     queueId: `NXQ-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     kind: input.kind,
@@ -141,8 +142,8 @@ export const enqueueNexusOfflineMutation = (
     item => !(item.kind === entry.kind && item.siteId === entry.siteId && item.recordId === entry.recordId && item.status === 'pending' && !item.localResolution),
   );
   const next = [entry, ...current];
-  writeNexusOfflineQueue(next);
-  return { queue: next, entry };
+  const persisted = writeNexusOfflineQueue(next);
+  return { queue: persisted ? next : readNexusOfflineQueue(), entry, persisted };
 };
 
 export const getPendingOfflineQueueCount = (): number =>
@@ -362,10 +363,11 @@ export const resolveOfflineSyncConflict = (
   });
 
   const persisted = writeNexusOfflineQueue(next);
+  const actualQueue = persisted ? next : readNexusOfflineQueue();
   return {
-    queue: next,
-    resolvedEntry,
-    remainingPendingCount: next.filter(i => i.status !== 'synced').length,
+    queue: actualQueue,
+    resolvedEntry: persisted ? resolvedEntry : null,
+    remainingPendingCount: actualQueue.filter(i => i.status !== 'synced').length,
     resolutionNotice: !resolvedEntry ? '해결할 충돌 기록이 없습니다.' : persisted ? `${tag} "${conflict.title}" 건의 해결안을 기기에 보관했습니다. 서버 접수 대기 중입니다.` : '기기 저장 실패: 해결안을 다시 확인하고 보관해 주세요.',
   };
 };
