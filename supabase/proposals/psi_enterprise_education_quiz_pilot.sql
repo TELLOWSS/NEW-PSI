@@ -988,11 +988,11 @@ begin
  if p_op='list' then
   if p_id is not null or p_qualification is not null or p_language is not null or p_ref is not null or p_type is not null or p_expiry is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('siteId',p_site,'definitionVersion','scenario-language-v1-pilot','canDecide',authority,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select l.id,l.qualification_id,q.reviewer_id,q.dimension,l.language,l.evidence_ref,l.evidence_type,l.expires_at,l.created_at,(q.reviewer_id=actor) own_submission,
-   coalesce(ev.action,'pending') state,psi_enterprise_private.scenario_language_current(p_tenant,p_site,q.dimension,q.reviewer_id,q.id,l.language,l.id) current
-   from psi_enterprise_private.safety_scenario_language_qualifications l join psi_enterprise_private.safety_scenario_reviewer_qualifications q on q.tenant_id=l.tenant_id and q.id=l.qualification_id
-   left join lateral(select action from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=l.tenant_id and z.language_qualification_id=l.id order by revision desc limit 1) ev on true
-   where l.tenant_id=p_tenant and q.site_id=p_site and (authority or q.reviewer_id=actor) order by l.created_at desc,l.id limit 1001)x),'[]'::jsonb));
+   select lang_row.id,lang_row.qualification_id,parent_row.reviewer_id,parent_row.dimension,lang_row.language,lang_row.evidence_ref,lang_row.evidence_type,lang_row.expires_at,lang_row.created_at,(parent_row.reviewer_id=actor) own_submission,
+   coalesce(ev.action,'pending') state,psi_enterprise_private.scenario_language_current(p_tenant,p_site,parent_row.dimension,parent_row.reviewer_id,parent_row.id,lang_row.language,lang_row.id) current
+   from psi_enterprise_private.safety_scenario_language_qualifications lang_row join psi_enterprise_private.safety_scenario_reviewer_qualifications parent_row on parent_row.tenant_id=lang_row.tenant_id and parent_row.id=lang_row.qualification_id
+   left join lateral(select action from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=lang_row.tenant_id and z.language_qualification_id=lang_row.id order by revision desc limit 1) ev on true
+   where lang_row.tenant_id=p_tenant and parent_row.site_id=p_site and (authority or parent_row.reviewer_id=actor) order by lang_row.created_at desc,lang_row.id limit 1001)x),'[]'::jsonb));
  end if;
  select * into l from psi_enterprise_private.safety_scenario_language_qualifications where tenant_id=p_tenant and id=p_id;
  if p_op='submit' then
