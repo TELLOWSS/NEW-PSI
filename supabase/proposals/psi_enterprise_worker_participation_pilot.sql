@@ -79,11 +79,13 @@ begin
  join public.psi_tenant_worker_accounts a on a.tenant_id=x.tenant_id and a.worker_id=x.worker_id and a.user_id=x.user_id and a.revision=x.account_revision and a.active
  join public.psi_tenant_workers w on w.tenant_id=a.tenant_id and w.id=a.worker_id and w.active
  join public.psi_tenant_sites s on s.tenant_id=x.tenant_id and s.id=x.site_id and s.active
- where x.tenant_id=tenant and x.release_id=p_release and x.worker_id=p_worker and x.user_id=auth.uid() for share of a,w,s;
+ join auth.users u on u.id=a.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp()) and lower(u.email)=a.email
+ where x.tenant_id=tenant and x.release_id=p_release and x.worker_id=p_worker and x.user_id=auth.uid() for share of a,w,s,u;
  if not found then
   if p_request is null and not exists(select 1 from psi_enterprise_private.participation_releases where tenant_id=tenant and release_id=p_release) then return jsonb_build_object('state','not_enabled');end if;
   raise exception 'Forbidden' using errcode='42501';
  end if;
+ material:=public.psi_read_worker_education(p_release,p_worker);
  if p_request is null then
   if p_task is not null or p_hazard is not null or p_grade is not null or p_measure is not null or p_commitment is not null then raise exception 'Invalid' using errcode='22023';end if;
   select * into e from psi_enterprise_private.participation_responses where tenant_id=tenant and release_id=p_release and worker_id=p_worker;
