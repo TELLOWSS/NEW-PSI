@@ -172,4 +172,21 @@ describe('enterprise comprehension API',()=>{
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_reviewer_admin',{p_tenant:tenant,p_site:site,p_op:'hold-recheck',p_id:null,p_dimension:null,p_evidence_ref:null,p_evidence_type:null,p_expires_at:null,p_reason_code:null});
   for(const status of [503,503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
+
+ it('separates exact qualification recovery from delegated metadata and strips private evidence',async()=>{
+  enable();vi.stubEnv('PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','true');vi.stubEnv('PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','true');
+  const qualificationId=id(96),auditId=id(97),query={resource:'scenario-reviewer-qualifications',site};
+  const req={...admin,query,body:{action:'receipt-approve',id:qualificationId,reasonCode:'evidence_verified'}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_QUALIFICATION_RECEIPT_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_QUALIFICATION_RECEIPT_ENABLED','true');
+  const delegated={...req,body:{action:'delegate-receipt',id:qualificationId,event:'approve',auditId,purpose:'access_revoked'}};
+  for(const bad of [{...req.body,actorId:workerId},{...req.body,reasonCode:'scope_changed'},{...delegated.body,evidenceReference:'SYNTH-REF'},{...delegated.body,purpose:'self_recovery'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
+  const exact={auditId,qualificationId,action:'approve',verification:'self_exact',state:'received',receivedAt,checkedAt:receivedAt},meta={...exact,verification:'metadata_only'};
+  m.rpc.mockResolvedValueOnce({data:{...exact,evidenceReference:'SYNTH-REF',actorId:workerId}}).mockResolvedValueOnce({data:{...meta,reviewerId:workerId}}).mockResolvedValueOnce({data:exact}).mockResolvedValueOnce({data:{...meta,qualificationId:id(99)}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const self=res();await handler(req,self);expect(self.json).toHaveBeenCalledWith({ok:true,result:exact});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_qualification_receipt',expect.objectContaining({p_tenant:tenant,p_site:site,p_id:qualificationId,p_mode:'self_exact',p_audit:null,p_reason_code:'evidence_verified'}));
+  const owner=res();await handler(delegated,owner);expect(owner.json).toHaveBeenCalledWith({ok:true,result:meta});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_safety_scenario_qualification_receipt',expect.objectContaining({p_mode:'metadata_only',p_audit:auditId,p_purpose:'access_revoked',p_reason_code:null}));
+  for(const status of [503,503,403]){const r=res();await handler(delegated,r);expect(r.status).toHaveBeenCalledWith(status);}
+ });
 });
