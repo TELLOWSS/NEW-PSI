@@ -23,6 +23,12 @@ afterAll(async()=>{if(db)await db.close()});
 describe('independent scoped account activation',()=>{
  it('blocks broad tenant membership and direct legacy reads; only the approved sites appear',async()=>{
   await who(owner);
+  await db.query("insert into public.psi_tenant_actions(tenant_id,title,site_name,description) values($1,'Restricted action','Site B','Synthetic legacy data')",[tenant]);
+  await db.query("insert into public.psi_tenant_workers(tenant_id,name,worker_code,trade) values($1,'Restricted worker','W-B','Formwork')",[tenant]);
+  await db.query("insert into public.psi_tenant_training_drafts(tenant_id,title,site_name,source_text_ko) values($1,'Restricted training','Site B','Synthetic training')",[tenant]);
+  expect((await db.query('select * from public.psi_tenant_actions')).rows).toHaveLength(1);
+  expect((await db.query('select * from public.psi_tenant_workers')).rows).toHaveLength(1);
+  expect((await db.query('select * from public.psi_tenant_training_drafts')).rows).toHaveLength(1);
   const first=await invite(a,'field@example.test','field','a'.repeat(64));
   const second=await invite(b,'exec@example.test','executive','b'.repeat(64));
   await expect(invoke('activate',first)).rejects.toMatchObject({code:'42501'});
