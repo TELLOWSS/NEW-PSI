@@ -35,6 +35,12 @@ describe('encrypted safety work outbox',()=>{
   for(const x of [{...loc,userId:id(9)},{...loc,tenantId:id(9)},{...loc,siteId:id(9)},{...loc,releaseId:id(9)}])expect(await safetyScopeKey(x)).not.toBe(await safetyScopeKey(loc));
   await expect(safetyScopeKey({...loc,role:'field'})).rejects.toThrow();
   await expect(safetyScopeKey({...loc,releaseId:undefined})).rejects.toThrow();
+  const locDraft:SafetyOutboxScope={...loc,kind:'scenario-localization-draft'};
+  expect(await safetyScopeKey(locDraft)).not.toBe(await safetyScopeKey(loc));
+  expect(await safetyScopeKey(locDraft)).not.toBe(await safetyScopeKey(scenarioDraft));
+  for(const x of [{...locDraft,userId:id(9)},{...locDraft,tenantId:id(9)},{...locDraft,siteId:id(9)},{...locDraft,releaseId:id(9)}])expect(await safetyScopeKey(x)).not.toBe(await safetyScopeKey(locDraft));
+  await expect(safetyScopeKey({...locDraft,role:'field'})).rejects.toThrow();
+  await expect(safetyScopeKey({...locDraft,releaseId:undefined})).rejects.toThrow();
   await expect(safetyScopeKey({...qual,role:'field'})).rejects.toThrow();
   await expect(safetyScopeKey({...qual,releaseId:id(4)})).rejects.toThrow();
   expect(await safetyScopeKey(scenarioDraft)).not.toBe(await safetyScopeKey(draft));
