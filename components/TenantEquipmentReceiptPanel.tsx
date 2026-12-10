@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {equipmentQueueScopeKey,sealEquipmentRequest,openEquipmentRequest,readEquipmentOutbox,addEquipmentOutbox,acknowledgeEquipmentOutbox,matchesEquipmentReceipt,type EquipmentPendingPayload,type EquipmentQueueEnvelope} from '../utils/enterpriseEquipmentOutbox';
+import {equipmentQueueScopeKey,sealEquipmentRequest,openEquipmentRequest,getEquipmentOutboxState,addEquipmentOutbox,acknowledgeEquipmentOutbox,matchesEquipmentReceipt,type EquipmentPendingPayload,type EquipmentQueueEnvelope} from '../utils/enterpriseEquipmentOutbox';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 type Item={id:string;equipment:string;state:string;revision:number;created_at:string};
 type EventRow={revision:number;action:string;state:string;note:string;media:string|null;sha256:string|null;received_at:string};
@@ -15,18 +15,18 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
  const [selected,setSelected]=useState<Item|null>(null),[history,setHistory]=useState<EventRow[]>([]);
  const [equipment,setEquipment]=useState(''),[note,setNote]=useState(''),[file,setFile]=useState<File|null>(null),[fileKey,setFileKey]=useState(0);
  const [pending,setPending]=useState<Payload|null>(null),[receipt,setReceipt]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [outbox,setOutbox]=useState<EquipmentQueueEnvelope|null>(null),[scopeKey,setScopeKey]=useState(''),[outboxReady,setOutboxReady]=useState(false),[pass,setPass]=useState(''),[confirmPass,setConfirmPass]=useState(''),[autoRetry,setAutoRetry]=useState(false),[outboxNotice,setOutboxNotice]=useState('');
+ const [outbox,setOutbox]=useState<EquipmentQueueEnvelope|null>(null),[queuedCount,setQueuedCount]=useState(0),[scopeKey,setScopeKey]=useState(''),[outboxReady,setOutboxReady]=useState(false),[pass,setPass]=useState(''),[confirmPass,setConfirmPass]=useState(''),[autoRetry,setAutoRetry]=useState(false),[outboxNotice,setOutboxNotice]=useState('');
  const currentSlot=useRef<EquipmentQueueEnvelope|null>(null),retryAllowed=useRef(false);
  const alive=useRef(true),controller=useRef<AbortController|null>(null),locked=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;controller.current?.abort();};},[]);
  useEffect(()=>{
   if(workRole==='executive'){setOutboxReady(true);return;}
   let valid=true;setOutboxReady(false);
-  void (async()=>{try{const k=await equipmentQueueScopeKey({userId,tenantId,siteId,role:workRole});const row=await readEquipmentOutbox(k);if(valid){setScopeKey(k);setOutbox(row);currentSlot.current=row;setOutboxReady(true);}}catch(e){if(valid)setError(e instanceof Error?e.message:'암호화 저장소 확인 실패');}})();
+  void (async()=>{try{const k=await equipmentQueueScopeKey({userId,tenantId,siteId,role:workRole});const q=await getEquipmentOutboxState(k);if(valid){setScopeKey(k);setOutbox(q.head);setQueuedCount(q.count);currentSlot.current=null;setOutboxReady(true);}}catch(e){if(valid)setError(e instanceof Error?e.message:'암호화 저장소 확인 실패');}})();
   return()=>{valid=false;};
  },[userId,tenantId,siteId,workRole]);
- useEffect(()=>registerExitGuard(()=>!locked.current&&(!(file||note.trim()||equipment.trim())||!!currentSlot.current||window.confirm('저장하지 않은 입력은 사라집니다. 원본 사진을 별도 보존하셨습니까?')),[registerExitGuard,file,note,equipment]);
- useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(locked.current||(!currentSlot.current&&(file||note.trim()||equipment.trim()))){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[file,note,equipment]);
+ useEffect(()=>registerExitGuard(()=>!locked.current&&(!(file||note.trim()||equipment.trim())||window.confirm('저장하지 않은 입력은 사라집니다. 원본 사진을 별도 보존하셨습니까?'))),[registerExitGuard,file,note,equipment]);
+ useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(locked.current||(file||note.trim()||equipment.trim())){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[file,note,equipment]);
  const call=async(options:TenantWorkspaceRequestOptions)=>request({...options,resource:'equipment-receipts',query:{site:siteId,...options.query},signal:controller.current?.signal});
  const fail=(e:unknown)=>{
   if(!alive.current)return;
@@ -40,9 +40,11 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
  };
  const refresh=async()=>{const data=await call({method:'GET'});if(!alive.current)return;if(data.result.role!==workRole)throw new Error('서버에서 역할이 변경되었습니다. 소속을 다시 확인하세요.');setItems(data.result.items||null);setSummary(data.result.summary||null);setSelected(null);setHistory([]);};
  const inspect=async(row:Item)=>{const data=await call({method:'GET',query:{id:row.id}});if(!alive.current)return;if(data.result.role!==workRole)throw new Error('역할 변경을 확인하세요.');setSelected(row);setHistory(data.result.history);};
+ const syncQueue=async()=>{const q=await getEquipmentOutboxState(scopeKey);if(alive.current){setOutbox(q.head);setQueuedCount(q.count);}return q;};
  const deliver=async(p:Payload)=>{
   const slot=currentSlot.current;
   if(!slot||!scopeKey)throw new Error('암호화 기기 저장을 먼저 완료해야 합니다.');
+  const latest=await syncQueue();if(latest.head?.slotId!==slot.slotId)throw new Error('대기열 순서가 변경되었습니다. 보관함을 다시 확인하세요.');
   if(navigator.onLine===false){retryAllowed.current=true;setOutboxNotice('기기 암호화 보관 완료 · 오프라인 상태로 서버 미접수');return;}
   const data=await call({method:'POST',body:p});
   if(!alive.current)return;
@@ -51,12 +53,13 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   setReceipt(data.result);retryAllowed.current=false;
   try{await acknowledgeEquipmentOutbox(scopeKey,slot.slotId);}catch(e){setOutboxNotice('서버 접수는 확인됐지만 기기 보관 정리에 실패했습니다. 동일 요청 재확인으로 정리하세요.');throw e;}
   if(!alive.current)return;
-  currentSlot.current=null;setOutbox(null);setOutboxNotice('');setPending(null);setFile(null);setFileKey(v=>v+1);setNote('');setEquipment('');
+  currentSlot.current=null;setPending(null);setOutboxNotice('');await syncQueue();
   // Receipt has already been confirmed. A failed list refresh is not a failed write.
   try{await refresh();}catch(e){fail(e);}
  };
  const prepare=(action:Payload['action'])=>void run(async()=>{
-  if(pending||currentSlot.current||!outboxReady||!scopeKey)throw new Error('기존 미접수 기록을 먼저 복구하고 서버 접수를 확인하세요.');
+  if(pending||currentSlot.current||!outboxReady||!scopeKey)throw new Error('진행 중인 요청을 먼저 보관하거나 서버 접수를 확인하세요.');
+  if(action!=='submit'&&queuedCount>0)throw new Error('보완·검토는 기존 대기열을 먼저 처리하세요.');
   if(pass.length<12||pass!==confirmPass)throw new Error('개인 전용 기기에서 별도 복구 암호 12자 이상을 입력하고 확인하세요.');
   if(note.trim().length<2)throw new Error('점검 또는 검토 내용을 입력하세요.');
   if(action==='submit'&&equipment.trim().length<2)throw new Error('장비명과 식별번호를 입력하세요.');
@@ -71,25 +74,28 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   const envelope=await sealEquipmentRequest(scopeKey,p,pass);
   if(!alive.current)return;
   try{await addEquipmentOutbox(envelope);}catch(e){
-   const existing=await readEquipmentOutbox(scopeKey);if(alive.current&&existing){currentSlot.current=existing;setOutbox(existing);}throw e;
+   await syncQueue();throw e;
   }
   if(!alive.current)return;
-  currentSlot.current=envelope;setOutbox(envelope);setPass('');setConfirmPass('');setReceipt(null);setPending(p);setFile(null);setFileKey(v=>v+1);setNote('');setEquipment('');setOutboxNotice('기기 암호화 보관 완료 · 서버 접수 확인 전');await deliver(p);
+  setPass('');setConfirmPass('');setReceipt(null);setFile(null);setFileKey(v=>v+1);setNote('');setEquipment('');setOutboxNotice('기기 암호화 보관 완료 · 서버 접수 확인 전');
+  const q=await syncQueue();if(!alive.current)return;
+  if(q.head?.slotId===envelope.slotId){currentSlot.current=envelope;setPending(p);await deliver(p);}else{setOutboxNotice('추가 보관 완료 · 앞선 요청부터 전송하세요.');}
  });
  const recover=()=>void run(async()=>{
-  if(!scopeKey||!outbox||!currentSlot.current)return;
-  const latest=await readEquipmentOutbox(scopeKey);
+  if(!scopeKey||!outbox||pending)return;
+  const latest=(await syncQueue()).head;
   if(!latest||latest.slotId!==outbox.slotId)throw new Error('다른 탭에서 대기열이 변경되었습니다. 다시 접속하여 확인하세요.');
   const p=await openEquipmentRequest(scopeKey,latest,pass);
   if(!alive.current)return;
   if(workRole==='field'?!['submit','resubmit'].includes(p.action):!['return','review'].includes(p.action))throw new Error('현재 계정 역할과 저장된 요청이 다릅니다.');
-  setPending(p);setPass('');setConfirmPass('');setOutboxNotice('동일 요청 복구 완료 · 서버 미확인');retryAllowed.current=true;
+  currentSlot.current=latest;setPending(p);setPass('');setConfirmPass('');setOutboxNotice('동일 요청 복구 완료 · 서버 미확인');retryAllowed.current=true;
  });
  useEffect(()=>{
   if(!autoRetry||!pending)return;
   const online=()=>{if(retryAllowed.current&&!locked.current)void run(()=>deliver(pending));};
   window.addEventListener('online',online);return()=>window.removeEventListener('online',online);
  },[autoRetry,pending,scopeKey,siteId,userId]);
+ const park=()=>{if(!currentSlot.current||locked.current)return;currentSlot.current=null;setPending(null);retryAllowed.current=false;setOutboxNotice('암호화 보관 유지 · 다음 신규 점검을 등록할 수 있습니다.');};
  const download=(row:EventRow)=>void run(async()=>{
   if(!selected||!row.media||!row.sha256)return;
   const data=await call({method:'GET',query:{id:selected.id,revision:String(row.revision)}});
@@ -102,32 +108,32 @@ export default function TenantEquipmentReceiptPanel({siteId,tenantId,userId,work
   const url=URL.createObjectURL(new Blob([bytes],{type:r.media}));const a=document.createElement('a');a.href=url;a.download='PSI-'+selected.id+'-r'+row.revision+(r.media==='image/png'?'.png':'.jpg');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
  const discardDraft=()=>{if((file||note.trim()||equipment.trim())&&!window.confirm('현재 작성 중인 내용을 지우시겠습니까? 원본 사진은 기기에 별도로 보존해 주세요.'))return false;setFile(null);setFileKey(v=>v+1);setNote('');setEquipment('');return true;};
- const upload=workRole==='field'&&(!selected||selected.state==='returned');
+ const upload=workRole==='field'&&(!selected||(selected.state==='returned'&&queuedCount===0));
  return <section className="mt-4 space-y-3 rounded-xl border p-4" aria-label="장비 사용전 점검 서버 업무함">
   <h2 className="font-bold">장비 사용전 점검 · 서버 업무함</h2>
-  <p className="text-xs text-slate-600">시험 기능 · 원본 JPEG/PNG 2MiB 이하. 개인 전용 기기에서만 암호화 보관하세요. 로그인 비밀번호와 다른 복구 암호가 필요합니다. 브라우저 저장소 삭제·분실에 대비해 원본 파일을 별도 보존하세요. 본사 검토는 장비 사용 승인이나 법정 점검을 대체하지 않습니다.</p>
-  <button type="button" disabled={busy||!!outbox||!!pending} onClick={()=>{if(discardDraft())void run(refresh);}} className="min-h-11 rounded border px-3">서버 최신 기록 조회</button>
+  <p className="text-xs text-slate-600">시험 기능 · 원본 JPEG/PNG 2MiB 이하 · 범위별 최대 20건 순차 보관. 개인 전용 기기에서만 암호화 보관하세요. 로그인 비밀번호와 다른 복구 암호가 필요합니다. 브라우저 저장소 삭제·분실에 대비해 원본 파일을 별도 보존하세요. 본사 검토는 장비 사용 승인이나 법정 점검을 대체하지 않습니다.</p>
+  <button type="button" disabled={busy||!!pending} onClick={()=>{if(discardDraft())void run(refresh);}} className="min-h-11 rounded border px-3">서버 최신 기록 조회</button>
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {receipt&&<div role="status" className="space-y-1 rounded border p-3 text-sm"><b>서버 접수 확인 · {status[receipt.state]}</b><p className="break-all">접수번호 {receipt.requestId}</p><p>서버 시각 {receipt.receivedAt} · 이력 {receipt.revision}</p>{receipt.sha256&&<p className="break-all text-xs">원본 SHA-256: {receipt.sha256}</p>}</div>}
   {workRole!=='executive'&&<div className="space-y-2 rounded border p-3">
    <h3 className="font-bold text-sm">암호화 미접수 보관함</h3>
-   <p className="text-xs">{!outboxReady?'기기 저장소 확인 필요':outbox?'미접수 또는 접수 확인 대기 1건':'미접수 보관 0건'} · 계정·기업·현장·역할별 분리 · 자동삭제 없음</p>
+   <p className="text-xs">{!outboxReady?'기기 저장소 확인 필요':'미접수 또는 접수 확인 대기 '+queuedCount+' / 20건'} · 계정·기업·현장·역할별 분리 · 자동삭제 없음</p>
    {outboxNotice&&<p role="status" className="text-sm">{outboxNotice}</p>}
    {outboxReady&&!pending&&<label className="block text-sm">별도 복구 암호 (12자 이상)<input type="password" autoComplete="new-password" disabled={busy} value={pass} maxLength={256} onChange={e=>setPass(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label>}
-   {outboxReady&&!outbox&&!pending&&<label className="block text-sm">복구 암호 확인<input type="password" autoComplete="new-password" disabled={busy} value={confirmPass} maxLength={256} onChange={e=>setConfirmPass(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label>}
+   {outboxReady&&!pending&&<label className="block text-sm">복구 암호 확인<input type="password" autoComplete="new-password" disabled={busy} value={confirmPass} maxLength={256} onChange={e=>setConfirmPass(e.target.value)} className="block min-h-11 w-full rounded border p-2"/></label>}
    {outbox&&!pending&&<button type="button" disabled={busy||pass.length<12} onClick={recover} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">암호화 요청 복구</button>}
-   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRetry} onChange={e=>setAutoRetry(e.target.checked)}/>이 화면에서 복구된 요청의 통신 재연결 시 자동 재시도</label>
-   {pending&&<><p role="status" className="text-sm font-bold">기기 보관 · 서버 미확인</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>void run(()=>deliver(pending))} className="min-h-11 rounded bg-indigo-700 px-3 text-white">동일 요청 서버 재확인</button></>}
-   <p className="text-xs text-slate-600">화면 종료 시 복구 암호는 보관하지 않습니다. 암호 분실 시 복구할 수 없습니다. 서버 접수 확인 전에는 보관 요청을 삭제할 수 없습니다.</p>
+   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoRetry} onChange={e=>setAutoRetry(e.target.checked)}/>현재 복구한 요청의 통신 재연결 시 자동 재시도</label>
+   {pending&&<><p role="status" className="text-sm font-bold">기기 보관 · 서버 미확인</p><p className="break-all text-xs">{pending.requestId}</p><button type="button" disabled={busy} onClick={()=>void run(()=>deliver(pending))} className="min-h-11 rounded bg-indigo-700 px-3 text-white">동일 요청 서버 재확인</button><button type="button" disabled={busy} onClick={park} className="ml-2 min-h-11 rounded border px-3">보관 후 다음 등록</button></>}
+   <p className="text-xs text-slate-600">가장 먼저 저장한 요청부터 복구합니다. 동일한 별도 복구 암호 사용을 권장합니다. 화면 종료 시 복구 암호는 보관하지 않습니다. 암호 분실 시 복구할 수 없습니다. 서버 접수 확인 전에는 보관 요청을 삭제할 수 없습니다.</p>
   </div>}
   {summary&&<div className="grid grid-cols-3 gap-2 text-sm"><p>본사 검토 대기 <b>{summary.submitted}</b></p><p>보완 요청 <b>{summary.returned}</b></p><p>검토 완료 <b>{summary.reviewed}</b></p></div>}
-  {items&&<ul className="max-h-80 space-y-2 overflow-auto">{items.map(row=><li key={row.id}><button type="button" disabled={busy||!!outbox||!!pending} onClick={()=>{if(discardDraft())void run(()=>inspect(row));}} className="w-full rounded-lg border p-3 text-left text-sm"><b>{row.equipment}</b><p>{status[row.state]} · 이력 {row.revision}</p></button></li>)}</ul>}
-  {selected&&<div className="space-y-2 rounded border p-3"><h3 className="font-bold">{selected.equipment} · {status[selected.state]}</h3><button type="button" disabled={busy||!!outbox||!!pending} onClick={()=>{if(discardDraft()){setSelected(null);setHistory([]);}}} className="min-h-11 underline">기록 닫기</button>{history.map(row=><div key={row.revision} className="space-y-1 border-t pt-2 text-sm"><b>{row.revision} · {actions[row.action]}</b><p>{row.note}</p><p className="text-xs">{row.received_at}</p>{row.media&&<button type="button" disabled={busy||!!outbox||!!pending} onClick={()=>download(row)} className="min-h-11 underline">원본 사진 다운로드</button>}</div>)}</div>}
-  {(upload||(workRole==='hq'&&selected?.state==='submitted'))&&<div className="space-y-2 rounded-lg border p-3">
-   {workRole==='field'&&!selected&&<label className="block text-sm">장비명·식별번호<input disabled={busy||!!outbox||!!pending} value={equipment} onChange={e=>setEquipment(e.target.value)} maxLength={160} className="block w-full min-h-11 rounded border p-2"/></label>}
-   <label className="block text-sm">{workRole==='hq'?'검토·보완 사유':'사용전 점검 내용'}<textarea disabled={busy||!!outbox||!!pending} value={note} onChange={e=>setNote(e.target.value)} maxLength={1500} className="block w-full rounded border p-2"/></label>
-   {upload&&<label className="block text-sm">원본 점검 사진<input key={fileKey} type="file" disabled={busy||!!outbox||!!pending} accept="image/jpeg,image/png" onChange={e=>setFile(e.target.files?.[0]||null)} className="block w-full min-h-11"/></label>}
-   {upload?<button type="button" disabled={busy||!!outbox||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||!file||note.trim().length<2||(!selected&&equipment.trim().length<2)} onClick={()=>prepare(selected?'resubmit':'submit')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">{selected?'보완 원본 서버 전송':'점검 원본 서버 전송'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!!outbox||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">검토 기록</button><button type="button" disabled={busy||!!outbox||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('return')} className="min-h-11 rounded border px-3 disabled:opacity-50">보완 요청</button></div>}
+  {items&&<ul className="max-h-80 space-y-2 overflow-auto">{items.map(row=><li key={row.id}><button type="button" disabled={busy||!!pending} onClick={()=>{if(discardDraft())void run(()=>inspect(row));}} className="w-full rounded-lg border p-3 text-left text-sm"><b>{row.equipment}</b><p>{status[row.state]} · 이력 {row.revision}</p></button></li>)}</ul>}
+  {selected&&<div className="space-y-2 rounded border p-3"><h3 className="font-bold">{selected.equipment} · {status[selected.state]}</h3><button type="button" disabled={busy||!!pending} onClick={()=>{if(discardDraft()){setSelected(null);setHistory([]);}}} className="min-h-11 underline">기록 닫기</button>{history.map(row=><div key={row.revision} className="space-y-1 border-t pt-2 text-sm"><b>{row.revision} · {actions[row.action]}</b><p>{row.note}</p><p className="text-xs">{row.received_at}</p>{row.media&&<button type="button" disabled={busy||!!pending} onClick={()=>download(row)} className="min-h-11 underline">원본 사진 다운로드</button>}</div>)}</div>}
+  {(upload||(workRole==='hq'&&selected?.state==='submitted'&&queuedCount===0))&&<div className="space-y-2 rounded-lg border p-3">
+   {workRole==='field'&&!selected&&<label className="block text-sm">장비명·식별번호<input disabled={busy||!!pending} value={equipment} onChange={e=>setEquipment(e.target.value)} maxLength={160} className="block w-full min-h-11 rounded border p-2"/></label>}
+   <label className="block text-sm">{workRole==='hq'?'검토·보완 사유':'사용전 점검 내용'}<textarea disabled={busy||!!pending} value={note} onChange={e=>setNote(e.target.value)} maxLength={1500} className="block w-full rounded border p-2"/></label>
+   {upload&&<label className="block text-sm">원본 점검 사진<input key={fileKey} type="file" disabled={busy||!!pending} accept="image/jpeg,image/png" onChange={e=>setFile(e.target.files?.[0]||null)} className="block w-full min-h-11"/></label>}
+   {upload?<button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||!file||note.trim().length<2||(!selected&&equipment.trim().length<2)} onClick={()=>prepare(selected?'resubmit':'submit')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">{selected?'보완 원본 서버 전송':'점검 원본 서버 전송'}</button>:<div className="flex flex-wrap gap-2"><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('review')} className="min-h-11 rounded bg-indigo-700 px-3 text-white disabled:opacity-50">검토 기록</button><button type="button" disabled={busy||!!pending||!outboxReady||pass.length<12||pass!==confirmPass||note.trim().length<2} onClick={()=>prepare('return')} className="min-h-11 rounded border px-3 disabled:opacity-50">보완 요청</button></div>}
   </div>}
  </section>;
 }
