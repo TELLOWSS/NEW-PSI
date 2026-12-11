@@ -5,15 +5,15 @@ import {workerUiLanguages,workerEducationUi} from '../utils/workerEducationUi';
 import {parseWorkerLinkCandidate,type WorkerLinkCandidate} from '../utils/workerScenarioCandidate';
 import {parseWorkerLanguagePending,prepareWorkerLanguagePending,workerLanguageBody,parseWorkerLanguageAck,parseWorkerLanguageReceipt,type WorkerLanguagePending} from '../utils/workerLanguageSelection';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
-type Props={key?:string;parentBusy:boolean;onBusy:(v:boolean)=>void;userId:string;accessId:string;language:string;candidate:WorkerLinkCandidate|null;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
+type Props={key?:string;parentBusy:boolean;onBusy:(v:boolean)=>void;onProofLost:()=>void;userId:string;accessId:string;language:string;candidate:WorkerLinkCandidate|null;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
 const btn='min-h-12 w-full rounded-lg border px-3 py-3 text-base font-semibold break-words disabled:opacity-50';
-export default function WorkerLanguageSelectionPanel({userId,accessId,language,candidate,request,parentBusy,onBusy}:Props){
+export default function WorkerLanguageSelectionPanel({userId,accessId,language,candidate,request,parentBusy,onBusy,onProofLost}:Props){
  const copy=workerLanguageCopy(language),ui=workerEducationUi(language);
  const box=useSafetyOutbox<WorkerLanguagePending>({kind:'worker-language-selection',role:'worker',userId,accessId});
  const [busy,setBusy]=useState(false),[denied,setDenied]=useState(false),[status,setStatus]=useState<'success'|'uncertain'|null>(null);
  const [savedLanguage,setSavedLanguage]=useState<string|null>(null);
- const alive=useRef(false),generation=useRef(0),lock=useRef(false),abort=useRef<AbortController|null>(null);
- const latest=useRef({request,candidate,box,onBusy,parentBusy});latest.current={request,candidate,box,onBusy,parentBusy};
+ const alive=useRef(false),generation=useRef(0),lock=useRef(false),abort=useRef<AbortController|null>(null),lastConfirmed=useRef<string|null>(null);
+ const latest=useRef({request,candidate,box,onBusy,parentBusy,onProofLost});latest.current={request,candidate,box,onBusy,parentBusy,onProofLost};
  const invalidate=()=>{generation.current++;abort.current?.abort();latest.current.box.setPass('');latest.current.box.setConfirm('');setSavedLanguage(null);setStatus(null);};
  useEffect(()=>{
   alive.current=true;
@@ -39,7 +39,7 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   const r=await latest.current.request({resource:'scenario-worker-link',method:'GET',query:{accessId,language:p.language},signal});
   guard(signal,ticket);
   const fresh=parseWorkerLinkCandidate(r.result,accessId,p.language,Date.now(),expected);
-  if(!fresh||fresh.languageSelectionEnabled!==true)throw Error('unavailable');
+  if(!fresh||fresh.languageSelectionEnabled!==true){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();throw Error('unavailable');}
   return fresh;
  };
  const transmit=async(p:WorkerLanguagePending,slotId:string,receiptOnly:boolean,signal:AbortSignal,ticket:number,expected?:WorkerLinkCandidate)=>{
@@ -54,11 +54,12 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   const r=parseWorkerLanguageReceipt(await call(p,'receipt',signal,ticket),p);
   if(!r||r.state!=='received'||(recordedAt!==undefined&&r.recordedAt!==recordedAt)){setStatus('uncertain');return;}
   // Historical confirmation is not authorization to re-submit or to open an assessment.
+  lastConfirmed.current=p.language;
   if(receiptOnly&&!window.confirm(copy.cleanup)){setSavedLanguage(p.language);setStatus('success');return;}
   guard(signal,ticket);await box.ack(slotId);guard(signal,ticket);setSavedLanguage(p.language);setStatus('success');
  };
  const save=()=>{
-  if(!current||!box.canSave||busy||parentBusy||denied||lock.current||savedLanguage===current.selectedLanguage)return;
+  if(!current||!box.canSave||busy||parentBusy||denied||lock.current||lastConfirmed.current===current.selectedLanguage)return;
   if(!window.confirm(copy.ask+' · '+(workerUiLanguages.find(x=>x.code===current.selectedLanguage)?.label||'')))return;
   const p=prepareWorkerLanguagePending(current,accessId,crypto.randomUUID());if(!p)return;
   void run(async(signal,ticket)=>{
@@ -86,7 +87,7 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
    <p className="break-words text-xs leading-relaxed">{copy.warning}</p>
    <label className="block break-words text-sm">{copy.pass}<input data-testid="worker-language-pass" type="password" autoComplete="new-password" value={box.pass} disabled={busy||parentBusy} maxLength={256} onChange={e=>box.setPass(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
    {box.status==='empty'&&current&&<><label className="block break-words text-sm">{copy.confirm}<input data-testid="worker-language-confirm" type="password" autoComplete="new-password" value={box.confirm} disabled={busy||parentBusy} maxLength={256} onChange={e=>box.setConfirm(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
-    <button type="button" data-testid="worker-language-save" disabled={busy||parentBusy||!box.canSave||savedLanguage===current.selectedLanguage} onClick={save} className={btn+' bg-indigo-700 text-white'}>{busy?ui.busy:copy.save}</button></>}
+    <button type="button" data-testid="worker-language-save" disabled={busy||parentBusy||!box.canSave||lastConfirmed.current===current.selectedLanguage} onClick={save} className={btn+' bg-indigo-700 text-white'}>{busy?ui.busy:copy.save}</button></>}
    {box.status==='stored'&&<><button type="button" data-testid="worker-language-receipt" disabled={busy||parentBusy||!box.canRetry} onClick={()=>retry(true)} className={btn+' bg-indigo-700 text-white'}>{copy.receipt}</button>
     {current&&<button type="button" data-testid="worker-language-retry" disabled={busy||parentBusy||!box.canRetry} onClick={()=>retry(false)} className={btn+' bg-white'}>{copy.retry}</button>}</>}
   </>}
