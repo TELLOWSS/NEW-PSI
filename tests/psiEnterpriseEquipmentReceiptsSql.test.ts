@@ -559,11 +559,22 @@ describe('scoped original photo receipts',()=>{
     const link=async(op:string)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,deploymentId,worker,locator,op,op==='issue'?expiry:null])).rows[0].j;
     await who(owner);expect(await link('issue')).toMatchObject({state:'issued',id:locator});
     await who(user);
+    await db.exec('reset role');
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    const claimRestore=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
+    const lifecycleRestore=async(op:string,id:string,receipt:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,deploymentId,worker,id,op,receipt,previous,event,reason])).rows[0].j;
     const saved=[];
     for(const [req,lang] of [[uuid(971),'vi'],[uuid(972),'ko']]){
+     await who(user);
      const r=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[locator,req,lang])).rows[0].j;
      expect(r).toMatchObject({state:'recorded',requestId:req,language:lang,assessmentEnabled:false});saved.push(r);
+     const first=lang==='vi',grant=first?uuid(981):uuid(982);
+     if(!first){await claimRestore(owner);expect(await lifecycleRestore('revoke',uuid(981),null,null,uuid(984),'language_changed')).toMatchObject({state:'revoke',revision:2});}
+     await claimRestore(reviewer);expect(await lifecycleRestore('submit',grant,req,first?null:uuid(981))).toMatchObject({state:'submitted'});
+     await claimRestore(owner);expect(await lifecycleRestore('approve',grant,null,null,first?uuid(983):uuid(985),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
     }
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
     await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});
     await who(user);
     for(const r of saved){
@@ -582,6 +593,8 @@ describe('scoped original photo receipts',()=>{
     await db.exec('reset role');
     expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.participation_action_originals where tenant_id=$1',[tenant])).rows[0].n).toBe(2);
     console.info('Native isolated restore fixture seeded: approved materials, revoked QR, two exact historical receipts and two binary risk originals');
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    console.info('Native V20 fixture seeded: two immutable assessment requests and three actual lifecycle decision events');
     return;
    }
    // Native race only: install private assessment proposals in the disposable database.
