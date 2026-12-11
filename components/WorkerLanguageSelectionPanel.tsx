@@ -30,7 +30,7 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   lock.current=true;setBusy(true);latest.current.onBusy(true);setStatus(null);
   const ticket=++generation.current,c=new AbortController();abort.current=c;const timer=window.setTimeout(()=>{c.abort();if(alive.current&&ticket===generation.current){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();}},20000);
   try{guard(c.signal,ticket);await fn(c.signal,ticket);}
-  catch(e){if(alive.current&&ticket===generation.current){setStatus('uncertain');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();setDenied(true);}}}
+  catch(e){if(alive.current&&ticket===generation.current){latest.current.box.setPass('');latest.current.box.setConfirm('');setStatus('uncertain');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();setDenied(true);}}}
   finally{window.clearTimeout(timer);lock.current=false;if(alive.current){setBusy(false);latest.current.onBusy(false);if(ticket===generation.current&&c.signal.aborted)setStatus('uncertain');}}
  };
  const call=async(p:WorkerLanguagePending,action:'select'|'receipt',signal:AbortSignal,ticket:number)=>{
