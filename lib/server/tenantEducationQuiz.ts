@@ -70,6 +70,16 @@ export default async function tenantEducationQuiz(req:any,res:any){
    const site=id(q.site),release=id(q.releaseId),scenarioId=id(q.scenarioId),sourceHash=hash(q.sourceHash),rubricHash=hash(q.rubricHash);
    const b=read?{}:body(req),op=read?(list?'list':'read'):b.action,submit=op==='submit';
    const reference=(v:any)=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{4,79}$/.test(v);
+   if(!read&&['receipt-submit','receipt-approve','receipt-reject','receipt-revoke'].includes(op)){
+    const action=op.slice(8),isSubmit=action==='submit',locId=id(b.id),translationHash=hash(b.translationHash);
+    if(!keys(b,isSubmit?['action','id','translationHash','language','translationId','localized']:action==='revoke'?['action','id','translationHash','localizedHash','reasonCode']:['action','id','translationHash','localizedHash','reasonCode','languageEvidenceReference']))return invalid();
+    if(isSubmit?(!foreign(b.language)||!isId(b.translationId)||!validScenarioLocalization(b.localized)):(!isHash(b.localizedHash)||!((action==='approve'&&b.reasonCode==='equivalence_verified')||(action==='reject'&&b.reasonCode==='equivalence_insufficient')||(action==='revoke'&&b.reasonCode==='version_withdrawn'))||(action!=='revoke'&&!reference(b.languageEvidenceReference))))return invalid();
+    const c=await requireTenantContext(req,['owner','admin']);
+    const {data,error}=await c.client.rpc('psi_enterprise_scenario_localization_self_receipt',{p_tenant:c.tenantId,p_site:site,p_release:release,p_scenario:scenarioId,p_dimension:q.dimension,p_source:sourceHash,p_rubric_hash:rubricHash,p_id:locId,p_action:action,p_translation_hash:translationHash,p_localized_hash:isSubmit?null:b.localizedHash,p_language:isSubmit?b.language:null,p_translation:isSubmit?id(b.translationId):null,p_localized:isSubmit?b.localized:null,p_reason_code:isSubmit?null:b.reasonCode,p_language_ref:!isSubmit&&action!=='revoke'?b.languageEvidenceReference:null});
+    if(error)rpcError(error);
+    if(data?.id!==locId||data.action!==action||data.verification!=='self_exact'||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?(!stamp(data.receivedAt)||Date.parse(data.receivedAt)>Date.parse(data.checkedAt)):data.receivedAt!==null))return unavailable();
+    return res.status(200).json({ok:true,result:{id:locId,action,verification:'self_exact',state:data.state,receivedAt:data.receivedAt,checkedAt:data.checkedAt}});
+   }
    if(!read&&(!['submit','approve','reject','revoke'].includes(op)||!keys(b,submit?['action','id','language','translationId','localized']:op==='revoke'?['action','id','reasonCode']:['action','id','reasonCode','languageEvidenceReference'])))return invalid();
    const locId=list?null:id(read?q.id:b.id);
    if(submit&&(!foreign(b.language)||!isId(b.translationId)||!validScenarioLocalization(b.localized)))return invalid();
