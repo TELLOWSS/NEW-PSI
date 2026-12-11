@@ -493,6 +493,45 @@ describe('scoped original photo receipts',()=>{
   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
+  // Independent real-clock native fixture, no manual clock injection and no mutable
+  // candidate edits. Return before the long-window fixture used by the other jobs.
+  if(nativeMode&&process.env.PSI_NATIVE_ASSESSMENT_CLOCK==='1'){
+   await db.exec('reset role');
+   for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
+   const timing=(await db.query<{start:string;end:string}>("select (clock_timestamp()+interval '9 seconds')::text start,(clock_timestamp()+interval '14 seconds')::text end")).rows[0];
+   const cid=uuid(940),locator=uuid(961),rid=uuid(971),grant=uuid(981),decision=uuid(983);
+   await who(owner);
+   const plan=(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,site,release,replacementId,'hazard-awareness',source,scHash,timing.start,timing.end,['ko','vi']])).rows[0].j;
+   const {checkedAt,...snapshot}=plan;
+   const deployment=async(op:string,p:any=null,h:string|null=null,reason:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,cid,op,p===null?null:JSON.stringify(p),h,reason])).rows[0].j;
+   const submitted=await deployment('submit',snapshot);
+   await who(reviewer);expect(await deployment('approve',null,submitted.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'approve'});
+   await who(owner);expect((await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,cid,worker,locator,'issue',timing.start])).rows[0].j).toMatchObject({state:'issued'});
+   await who(user);expect((await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[locator,rid,'ko'])).rows[0].j).toMatchObject({state:'recorded'});
+   const claim=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
+   const lifecycle=async(op:string,receipt:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,cid,worker,grant,op,receipt,null,event,reason])).rows[0].j;
+   await claim(reviewer);expect(await lifecycle('submit',rid)).toMatchObject({state:'submitted'});
+   await claim(owner);expect(await lifecycle('approve',null,decision,'independent_access_reviewed')).toMatchObject({state:'approve'});
+   await claim(user);
+   const unavailable={state:'unavailable',assessmentEnabled:false};
+   const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[grant])).rows[0].j;
+   const preview=async()=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'ko'])).rows[0].j;
+   const waitUntil=async(at:string)=>{await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[at]);};
+   expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.start])).rows[0].ok).toBe(true);
+   expect(await preview()).toMatchObject({state:'selection_only',assessmentEnabled:false});
+   expect(await real()).toEqual(unavailable);
+   await waitUntil(timing.start);
+   expect((await db.query<{ok:boolean}>('select clock_timestamp()>=$1::timestamptz and clock_timestamp()<$2::timestamptz ok',[timing.start,timing.end])).rows[0].ok).toBe(true);
+   expect(await preview()).toEqual(unavailable);
+   expect(await real()).toMatchObject({state:'design_only',assessmentEnabled:false,language:'ko',dimension:'hazard-awareness'});
+   await waitUntil(timing.end);
+   expect(await real()).toEqual(unavailable);
+   expect(await preview()).toEqual(unavailable);
+   expect((await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,rid,'ko'])).rows[0].j).toMatchObject({state:'received',assessmentEnabled:false});
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(1);
+   console.info('PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained');
+   return;
+  }
   // Deployment preflight is read-only and pins the exact current canonical and language material.
   const plannedStart=new Date(Date.now()+3600000).toISOString(),plannedEnd=new Date(Date.now()+7200000).toISOString();
   const preflight=async(languages=['ko','vi'],s=site,h=scHash,starts=plannedStart,ends=plannedEnd)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,release,replacementId,'hazard-awareness',source,h,starts,ends,languages])).rows[0].j;
