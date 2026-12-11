@@ -22,13 +22,14 @@ export function parseWorkerCandidate(d:any,release:string,candidate:string,langu
  if(checked>now+5000||checked<=now-60000||checked>=starts||now>=starts||starts>=ends||ends-starts>7*86400000)return null;
  return {state:'selection_only',assessmentEnabled:false,releaseId:d.releaseId,candidateId:d.candidateId,dimension:d.dimension,languages:[...d.languages],selectedLanguage:language,checkedAt:d.checkedAt,startsAt:d.startsAt,endsAt:d.endsAt};
 }
-export type WorkerLinkCandidate=WorkerCandidate&{accessId:string;workerId:string;expiresAt:string};
+export type WorkerLinkCandidate=WorkerCandidate&{accessId:string;workerId:string;expiresAt:string;languageSelectionEnabled?:true};
 export function parseWorkerLinkCandidate(d:any,accessId:string,language:string|null,now=Date.now(),previous?:WorkerLinkCandidate|null):WorkerLinkCandidate|null{
  if(!d||d.accessId!==accessId.toLowerCase()||typeof d.releaseId!=='string'||!uuid.test(d.releaseId)||typeof d.candidateId!=='string'||!uuid.test(d.candidateId)||typeof d.workerId!=='string'||!uuid.test(d.workerId)||typeof d.expiresAt!=='string')return null;
  const base=parseWorkerCandidate(d,d.releaseId,d.candidateId,language,now);
  if(!base||!Number.isFinite(Date.parse(d.expiresAt))||Date.parse(d.expiresAt)<=Math.max(now,Date.parse(base.checkedAt))||Date.parse(d.expiresAt)>Date.parse(base.startsAt))return null;
  if(previous&&(previous.accessId!==d.accessId||previous.workerId!==d.workerId||previous.releaseId!==base.releaseId||previous.candidateId!==base.candidateId||previous.expiresAt!==d.expiresAt||previous.dimension!==base.dimension||previous.startsAt!==base.startsAt||previous.endsAt!==base.endsAt||JSON.stringify(previous.languages)!==JSON.stringify(base.languages)))return null;
- return {...base,accessId:d.accessId,workerId:d.workerId,expiresAt:d.expiresAt};
+ if(d.languageSelectionEnabled!==undefined&&d.languageSelectionEnabled!==true)return null;
+ return {...base,accessId:d.accessId,workerId:d.workerId,expiresAt:d.expiresAt,...(d.languageSelectionEnabled===true?{languageSelectionEnabled:true as const}:{})};
 }
 // UI labels only; never translates approved assessment content.
 const copy=[
