@@ -82,6 +82,15 @@ export default async function tenantEducationQuiz(req:any,res:any){
    const read=req.method==='GET',list=read&&q.id===undefined;
    if(!keys(q,read&&!list?['resource','site','releaseId','id']:['resource','site','releaseId']))return invalid();
    const site=id(q.site),release=id(q.releaseId),b=read?{}:body(req),op=read?(list?'list':'read'):b.action;
+   if(!read&&op==='hold-recheck'){
+    if(process.env.PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_HOLDS_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_HOLDS_NOT_READY'});
+    if(!keys(b,['action']))return invalid();
+    const c=await requireTenantContext(req,['owner']);
+    const {data,error}=await c.client.rpc('psi_enterprise_scenario_deployment_review',{p_tenant:c.tenantId,p_site:site,p_release:release,p_id:null,p_op:'hold-recheck',p_snapshot:null,p_hash:null,p_reason:null});
+    if(error)rpcError(error);
+    if(data?.siteId!==site||data.releaseId!==release||data.state!=='held'||data.assessmentEnabled!==false||!int(data.heldCount,0,200))return unavailable();
+    return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,state:'held',heldCount:data.heldCount,assessmentEnabled:false}});
+   }
    if(!read&&!['submit','approve','revoke','receipt-submit','receipt-approve','receipt-revoke'].includes(op))return invalid();
    const receipt=!read&&op.startsWith('receipt-'),action=receipt?op.slice(8):op,submit=action==='submit';
    const candidateId=list?null:id(read?q.id:b.id);
@@ -108,7 +117,9 @@ export default async function tenantEducationQuiz(req:any,res:any){
     if(!stateOk(data.state)||!isHash(data.snapshotHash)||typeof data.ownSubmission!=='boolean'||!stamp(data.createdAt)||!stamp(data.checkedAt)||Date.parse(data.checkedAt)<Date.parse(data.createdAt)||!(data.state==='pending'?data.decidedAt===null:stamp(data.decidedAt)&&Date.parse(data.decidedAt)>=Date.parse(data.createdAt)&&Date.parse(data.decidedAt)<=Date.parse(data.checkedAt))||!['withdrawn','window_ended','window_started','recheck_required','review_ready'].includes(data.eligibility))return unavailable();
     const saved=deploymentSnapshot(data.snapshot,site,release,unavailable),checked=Date.parse(data.checkedAt),starts=Date.parse(saved.startsAt),ends=Date.parse(saved.endsAt);
     if(Date.parse(data.createdAt)>=starts||(data.state==='revoke'?data.eligibility!=='withdrawn':checked>=ends?data.eligibility!=='window_ended':checked>=starts?data.eligibility!=='window_started':!['recheck_required','review_ready'].includes(data.eligibility)))return unavailable();
-    return res.status(200).json({ok:true,result:{id:candidateId,snapshot:saved,snapshotHash:data.snapshotHash,state:data.state,ownSubmission:data.ownSubmission,createdAt:data.createdAt,decidedAt:data.decidedAt,eligibility:data.eligibility,checkedAt:data.checkedAt,assessmentEnabled:false}});
+    const holdReasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed'];
+    if(!(data.holdReason===null?data.heldAt===null:holdReasons.includes(data.holdReason)&&stamp(data.heldAt)&&data.state!=='pending'&&Date.parse(data.heldAt)>=Date.parse(data.createdAt)&&Date.parse(data.heldAt)<=checked&&data.eligibility!=='review_ready'&&(data.state==='revoke'?Date.parse(data.heldAt)<=Date.parse(data.decidedAt):Date.parse(data.heldAt)>=Date.parse(data.decidedAt))))return unavailable();
+    return res.status(200).json({ok:true,result:{id:candidateId,snapshot:saved,snapshotHash:data.snapshotHash,state:data.state,ownSubmission:data.ownSubmission,createdAt:data.createdAt,decidedAt:data.decidedAt,eligibility:data.eligibility,checkedAt:data.checkedAt,holdReason:data.holdReason,heldAt:data.heldAt,assessmentEnabled:false}});
    }
    if(receipt){
     if(data.action!==action||data.verification!=='self_exact'||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?(!isHash(data.snapshotHash)||(!submit&&data.snapshotHash!==snapshotHash)||!stamp(data.receivedAt)||Date.parse(data.receivedAt)>Date.parse(data.checkedAt)):data.snapshotHash!==null||data.receivedAt!==null))return unavailable();
