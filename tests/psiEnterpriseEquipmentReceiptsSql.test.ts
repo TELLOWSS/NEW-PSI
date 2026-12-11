@@ -531,6 +531,8 @@ describe('scoped original photo receipts',()=>{
    const responseId=uuid(991),otherResponse=uuid(992);
    const writeResponse=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
    const confirm=async(id:string,digest:string)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt($1,$2,$3) j',[grant,id,digest])).rows[0].j;
+   const confirmExact=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
+   expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
    await expect(writeResponse(responseId,material.pin,answers.slice(1))).rejects.toMatchObject({code:'22023'});
    await expect(writeResponse(responseId,{...material.pin,snapshotHash:'0'.repeat(64)})).rejects.toMatchObject({code:'40001'});
    await expect(writeResponse(responseId,material.pin,answers.map((o:any,i:number)=>i===0?{...o,index:999}:o))).rejects.toMatchObject({code:'22023'});
@@ -544,9 +546,11 @@ describe('scoped original photo receipts',()=>{
    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt,assessmentEnabled:false});
    expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
    expect(await confirm(otherResponse,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
-   await claim(owner);await expect(confirm(responseId,response.responseHash)).rejects.toMatchObject({code:'42501'});
+   expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
+   expect(await confirmExact(responseId,material.pin,changed)).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await claim(owner);await expect(confirm(responseId,response.responseHash)).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});
    await who(user);await expect(db.query('select * from psi_enterprise_private.safety_scenario_assessment_responses')).rejects.toMatchObject({code:'42501'});
-   await expect(writeResponse()).rejects.toMatchObject({code:'42501'});
+   await expect(writeResponse()).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});
    await claim(user);
    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
    console.info('PASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt');
@@ -574,6 +578,7 @@ describe('scoped original photo receipts',()=>{
    expect(await real()).toEqual(unavailable);
    expect(await writeResponse()).toEqual(unavailable);
    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
+   expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
    // Normal later withdrawal preserves the original; backdated withdrawal and
    // privileged corruption are independently detected by historical integrity.
    await claim(owner);expect(await lifecycle('revoke',null,uuid(994),'access_withdrawn')).toMatchObject({state:'revoke',revision:2});
@@ -927,6 +932,23 @@ describe('scoped original photo receipts',()=>{
     expect(rows).toEqual([{id:req,previous_id:null,language_receipt_id:uuid(972)},{id:nextReq,previous_id:req,language_receipt_id:uuid(975)}]);
     expect((await db.query<any>('select request_id,revision,action from psi_enterprise_private.safety_scenario_assessment_decisions order by request_id,revision')).rows).toEqual([{request_id:req,revision:1,action:'approve'},{request_id:req,revision:2,action:'revoke'},{request_id:nextReq,revision:1,action:'approve'}]);
     console.info('PASS private assessment lifecycle: independent decision, exact replay, latest language, terminal withdrawal, linear replacement and original rows retained');
+    // SQL decision contract parity including explicit decline (one opportunity
+   // in the native real-time fixture) and missing / duplicate / extra fields.
+   await db.exec('reset role');
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_response_design.sql','utf8'));
+   const responseRubric={...hazard,opportunities:[hazard.opportunities[0],{...hazard.opportunities[0],code:'FALL_02',prompt:'추가 합성 판단 기회에서 위험요인을 확인한다.'}]};
+   const selected={code:'FALL_01',state:'selected',index:0},declined={code:'FALL_02',state:'declined'};
+   const validateDecisions=async(value:unknown)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_decisions($1,$2,$3) j',['hazard-awareness',JSON.stringify(responseRubric),JSON.stringify(value)])).rows[0].j;
+   expect(await validateDecisions([declined,selected])).toEqual([selected,declined]);
+   expect(await validateDecisions([{code:'FALL_01',state:'declined'},declined])).toEqual([{code:'FALL_01',state:'declined'},declined]);
+   for(const bad of [[],[selected],[selected,selected],[{...selected,index:0.5},declined],[{...selected,index:2},declined],[{...selected,score:100},declined],[selected,{...declined,index:0}],[selected,{...declined,code:'OTHER'}]])expect(await validateDecisions(bad)).toBeNull();
+   await claim(user);
+   const beforeStart=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[nextReq,uuid(991),JSON.stringify({}),JSON.stringify([selected,declined])])).rows[0].j;
+   expect(beforeStart).toEqual(accessUnavailable);
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+   await claim(owner);
+   console.info('PASS private assessment response decision contract: explicit decline, complete canonical order, invalid and missing denied; no pre-start original');
+
     // Three-generation chain: corrupt the oldest ancestor, not just the immediate parent.
     await who(user);expect(await selectLanguage(uuid(976),'ko')).toMatchObject({state:'recorded',language:'ko'});
     await claim(owner);expect(await lifecycle('revoke',nextReq,null,null,uuid(989),'language_changed')).toMatchObject({state:'revoke',revision:2});
