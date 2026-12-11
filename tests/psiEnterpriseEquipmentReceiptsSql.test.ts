@@ -623,16 +623,24 @@ describe('scoped original photo receipts',()=>{
    await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
    await who(user);expect(await linkRead()).toEqual(accessUnavailable);
   }finally{await db.exec('rollback');await db.exec('reset role');}
-  // Isolated C5D1 proposal: roll back both DDL and synthetic records so V18 inventory is unchanged.
+  // Install proposal only in the disposable PGlite database; keep schema for V19 recovery tests.
   await db.exec('reset role;begin');
+  await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
+  await db.exec('commit');
+  await db.exec('begin');
   try{
-   await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
    const selectLanguage=async(requestId=uuid(971),language:string|null='vi',accessId=linkId)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[accessId,requestId,language])).rows[0].j;
+   const receipt=async(requestId=uuid(971),language='vi',accessId=linkId)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[accessId,requestId,language])).rows[0].j;
    await who(user);
+   expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null,assessmentEnabled:false});
    const saved=await selectLanguage();
    expect(saved).toMatchObject({requestId:uuid(971),accessId:linkId,language:'vi',state:'recorded',assessmentEnabled:false,recordedAt:expect.any(String)});
    expect(Object.keys(saved).sort()).toEqual(['accessId','assessmentEnabled','language','recordedAt','requestId','state']);
    expect(await selectLanguage()).toEqual(saved);
+   expect(await receipt()).toMatchObject({requestId:uuid(971),accessId:linkId,language:'vi',recordedAt:saved.recordedAt,state:'received',verification:'self_exact_historical',assessmentEnabled:false});
+   expect(Object.keys(await receipt()).sort()).toEqual(['accessId','assessmentEnabled','checkedAt','language','recordedAt','requestId','state','verification']);
+   expect(await receipt(uuid(971),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await receipt(uuid(973))).toMatchObject({state:'not_confirmed',recordedAt:null});
    const ko=await selectLanguage(uuid(972),'ko');
    expect(ko).toMatchObject({requestId:uuid(972),language:'ko',state:'recorded',assessmentEnabled:false});
    expect(await selectLanguage(uuid(973),'zh')).toEqual(accessUnavailable);
@@ -648,8 +656,9 @@ describe('scoped original photo receipts',()=>{
    await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
    await deny(()=>db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set language='ko'"),'42501');
    await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
-   await who(owner);await deny(()=>selectLanguage(),'42501');
-   await who(field);await deny(()=>selectLanguage(),'42501');
+   await deny(()=>db.query('select psi_enterprise_private.scenario_worker_language_receipt_integrity($1)',[uuid(971)]),'42501');
+   await who(owner);await deny(()=>selectLanguage(),'42501');await deny(()=>receipt(),'42501');
+   await who(field);await deny(()=>selectLanguage(),'42501');await deny(()=>receipt(),'42501');
    await db.exec('reset role');
    const savedRows=(await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows;
    expect(savedRows).toHaveLength(2);
@@ -658,9 +667,25 @@ describe('scoped original photo receipts',()=>{
    await who(owner);await linkAdmin('revoke');
    await who(user);expect(await selectLanguage(uuid(974),'vi')).toEqual(accessUnavailable);
    expect(await selectLanguage()).toEqual(accessUnavailable); // current proof is not historical receipt retrieval
+   expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt,assessmentEnabled:false});
+   await db.exec('reset role;savepoint receipt_ban');
+   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(user);await deny(()=>receipt(),'42501');
+   await db.exec('reset role;rollback to savepoint receipt_ban;release savepoint receipt_ban');
+   await db.exec('savepoint receipt_pin');
+   await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set material_pin=jsonb_set(material_pin,'{localizedHash}',to_jsonb(repeat('0',64))) where request_id=$1",[uuid(971)]);
+   await who(user);expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await db.exec('reset role;rollback to savepoint receipt_pin;release savepoint receipt_pin');
    await db.exec('reset role');
    expect((await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows).toEqual(savedRows);
   }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Preserve two valid historical rows for the full V19 recovery inventory (synthetic data only).
+  await who(user);
+  for(const [req,lang] of [[uuid(971),'vi'],[uuid(972),'ko']]){
+   const result=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[linkId,req,lang])).rows[0].j;
+   expect(result).toMatchObject({state:'recorded',language:lang,assessmentEnabled:false});
+  }
+  await db.exec('reset role');
   // Automatic material revocation preserves the first causal hold and historical approval.
   await db.exec('reset role;begin');
   try{
@@ -1202,7 +1227,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(18);expect(inv.tables).toHaveLength(38);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(19);expect(inv.tables).toHaveLength(39);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_links').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
@@ -1226,6 +1252,17 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // Receipt evidence and deletion detection: integrity assertion vs. independent source digest comparison.
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set account_revision=account_revision+1 where request_id=$1",[uuid(971)]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set account_revision=account_revision-1 where request_id=$1",[uuid(971)]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  const originalReceipt=(await db.query<any>('select recorded_at::text as recorded_at from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$1',[uuid(971)])).rows[0];
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=(select expires_at from psi_enterprise_private.safety_scenario_worker_links where id=$2) where request_id=$1",[uuid(971),linkId]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  // Restore the exact timestamp through text round-trip (microseconds, not JS Date).
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=$2 where request_id=$1",[uuid(971),originalReceipt.recorded_at]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A link's original target or snapshot pin cannot be forged and still pass recovery.
   await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=repeat('0',64) where id=$1",[linkId]);
