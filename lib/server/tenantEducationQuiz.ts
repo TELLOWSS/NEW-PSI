@@ -66,6 +66,23 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-deployment-candidate'){
+   if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_CANDIDATE_NOT_READY'});
+   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash'])||!scenarioDimension(q.dimension))return invalid();
+   const site=id(q.site),release=id(q.releaseId),scenarioId=id(q.scenarioId),sourceHash=hash(q.sourceHash),rubricHash=hash(q.rubricHash),b=body(req);
+   const iso=(v:any)=>stamp(v)&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v);
+   if(!keys(b,['startsAt','endsAt','languages'])||!iso(b.startsAt)||!iso(b.endsAt)||Date.parse(b.endsAt)<=Date.parse(b.startsAt)||Date.parse(b.endsAt)-Date.parse(b.startsAt)>7*86400000||!Array.isArray(b.languages)||b.languages.length<1||b.languages.length>12||!b.languages.every(lang)||!b.languages.includes('ko')||new Set(b.languages).size!==b.languages.length)return invalid();
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_scenario_deployment_candidate',{p_tenant:c.tenantId,p_site:site,p_release:release,p_scenario:scenarioId,p_dimension:q.dimension,p_source:sourceHash,p_rubric_hash:rubricHash,p_starts:b.startsAt,p_ends:b.endsAt,p_languages:b.languages});
+   if(error)rpcError(error);
+   if(data?.siteId!==site||data.releaseId!==release||data.scenarioId!==scenarioId||data.dimension!==q.dimension||data.sourceHash!==sourceHash||data.rubricHash!==rubricHash||!stamp(data.startsAt)||!stamp(data.endsAt)||Date.parse(data.startsAt)!==Date.parse(b.startsAt)||Date.parse(data.endsAt)!==Date.parse(b.endsAt)||!stamp(data.checkedAt)||Date.parse(data.checkedAt)>Date.parse(data.startsAt)||data.state!=='candidate_only'||data.assessmentEnabled!==false||!int(data.targetCount,1,10000)||!isHash(data.cohortHash)||!Array.isArray(data.languages)||data.languages.length!==b.languages.length)return unavailable();
+   const seen=new Set<string>();const pins=data.languages.map((v:any,i:number)=>{
+    if(v?.language!==b.languages[i]||seen.has(v.language)||(v.language==='ko'?[v.localizationId,v.localizedHash,v.translationId,v.translationHash].some(x=>x!==null):!isId(v.localizationId)||!isHash(v.localizedHash)||!isId(v.translationId)||!isHash(v.translationHash)))return unavailable();
+    seen.add(v.language);return {language:v.language,localizationId:v.localizationId,localizedHash:v.localizedHash,translationId:v.translationId,translationHash:v.translationHash};
+   });
+   return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,scenarioId,dimension:q.dimension,sourceHash,rubricHash,startsAt:data.startsAt,endsAt:data.endsAt,checkedAt:data.checkedAt,state:'candidate_only',assessmentEnabled:false,targetCount:data.targetCount,cohortHash:data.cohortHash,languages:pins}});
+  }
   if(resource==='scenario-localizations'){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_LOCALIZATION_NOT_READY',message:'다국어 평가자료는 운영 승인 전입니다.'});
    const read=req.method==='GET',lineage=read&&q.view==='lineage',list=read&&q.id===undefined&&!lineage;
