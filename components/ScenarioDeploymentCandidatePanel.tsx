@@ -16,7 +16,7 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
  useEffect(()=>{
   const offline=()=>clear(true),hidden=()=>{if(document.visibilityState!=='visible')clear(true);};
   window.addEventListener('offline',offline);document.addEventListener('visibilitychange',hidden);
-  const timer=result?window.setTimeout(()=>clear(true),Math.max(0,Math.min(60000,Date.parse(result.startsAt)-Date.now()))):undefined;
+  const timer=result?window.setTimeout(()=>clear(true),Math.max(0,Math.min(60000,Date.parse(result.checkedAt)+60000-Date.now(),Date.parse(result.startsAt)-Date.now()))):undefined;
   return()=>{window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',hidden);if(timer!==undefined)window.clearTimeout(timer);};
  },[result]);
  const row=list?.rows.find(x=>x.id===scenario&&x.dimension===dimension);
@@ -43,7 +43,8 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
   const r=await request({resource:'scenario-deployment-candidate',method:'POST',query:scope,body,signal});
   if(!usable(ticket,signal))return;
   const d=parseDeploymentCandidate(r.result,scope,body);
-  if(!d||Date.parse(d.startsAt)<=Date.now())throw Error('배포 후보 범위·기간·버전 확인 불일치');
+  const receivedAt=Date.now();
+  if(!d||Date.parse(d.startsAt)<=receivedAt||Date.parse(d.checkedAt)<receivedAt-60000||Date.parse(d.checkedAt)>receivedAt+5000)throw Error('배포 후보 범위·기간·버전 확인 불일치');
   setResult(d);
  });};
  return <details ref={panel} className="min-w-0 space-y-3 rounded-lg border p-3" onToggle={e=>{if(!e.currentTarget.open)clear(true);}}>
