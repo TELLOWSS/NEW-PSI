@@ -575,6 +575,36 @@ describe('scoped original photo receipts',()=>{
    await db.query("update psi_enterprise_private.safety_scenario_deployment_candidates set snapshot=jsonb_set(snapshot,'{languages,1,localizedHash}',to_jsonb(repeat('0',64))),snapshot_hash=encode(sha256(convert_to(jsonb_set(snapshot,'{languages,1,localizedHash}',to_jsonb(repeat('0',64)))::text,'UTF8')),'hex') where tenant_id=$1 and release_id=$2 and id=$3",[tenant,release,deploymentId]);
    await who(user);expect(await workerAccess('ko')).toEqual(accessUnavailable);expect(await workerAccess('vi')).toEqual(accessUnavailable);
   }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Explicit owner-issued preview locator: not a credential and never an assessment assignment.
+  const linkId=uuid(961),linkExpiry=new Date(Date.now()+10*60000).toISOString();
+  const linkAdmin=async(op:string,id=linkId,w=worker,candidate=deploymentId,expires:string|null=op==='issue'?linkExpiry:null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,candidate,w,id,op,expires])).rows[0].j;
+  const linkRead=async(id=linkId,language:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[id,language])).rows[0].j;
+  await who(reviewer);await expect(linkAdmin('issue')).rejects.toMatchObject({code:'42501'});
+  await who(owner);await expect(linkAdmin('issue',linkId,worker,deploymentId,new Date(Date.now()-1000).toISOString())).rejects.toMatchObject({code:'40001'});
+  const issuedLink=await linkAdmin('issue');expect(issuedLink).toMatchObject({id:linkId,state:'issued',assessmentEnabled:false,issuedAt:expect.any(String)});
+  expect(Date.parse(issuedLink.expiresAt)).toBe(Date.parse(linkExpiry));
+  expect(await linkAdmin('issue')).toEqual(issuedLink);
+  await expect(linkAdmin('issue',uuid(962))).rejects.toMatchObject({code:'40001'});
+  await expect(linkAdmin('issue',linkId,uuid(999))).rejects.toMatchObject({code:'40001'});
+  await expect(linkRead()).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(linkRead()).rejects.toMatchObject({code:'42501'});
+  await who(user);const ownLink=await linkRead();expect(ownLink).toMatchObject({state:'selection_only',assessmentEnabled:false,accessId:linkId,workerId:worker,releaseId:release,candidateId:deploymentId,selectedLanguage:null,languages:['ko','vi']});
+  expect(await linkRead(linkId,'vi')).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+  expect(await linkRead(linkId,'zh')).toEqual(accessUnavailable);
+  expect(Object.keys(ownLink).sort()).toEqual(['accessId','assessmentEnabled','candidateId','checkedAt','dimension','endsAt','expiresAt','languages','releaseId','selectedLanguage','startsAt','state','workerId']);
+  await expect(linkRead(uuid(999))).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_worker_links')).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_worker_links set issued_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' where id=$1",[linkId]);
+   await who(user);expect(await linkRead()).toEqual(accessUnavailable);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const revoked=await linkAdmin('revoke');expect(revoked).toMatchObject({id:linkId,state:'revoked',assessmentEnabled:false});expect(await linkAdmin('revoke')).toEqual(revoked);
+   await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
+   await who(user);expect(await linkRead()).toEqual(accessUnavailable);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
   // Automatic material revocation preserves the first causal hold and historical approval.
   await db.exec('reset role;begin');
   try{
@@ -583,6 +613,7 @@ describe('scoped original photo receipts',()=>{
    expect(await deployment('hold-recheck',null)).toMatchObject({siteId:site,releaseId:release,state:'held',heldCount:1,assessmentEnabled:false});
    expect((await deployment('read')).heldAt).toBe(held.heldAt);
    await who(user);expect(await workerAccess('ko')).toEqual(accessUnavailable);expect(await workerAccess('vi')).toEqual(accessUnavailable);
+   expect(await linkRead()).toEqual(accessUnavailable);
    await who(reviewer);expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
    await db.exec('savepoint deployment_hold_direct_denied');await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint deployment_hold_direct_denied;release savepoint deployment_hold_direct_denied');
   }finally{await db.exec('rollback');await db.exec('reset role');}
@@ -1115,7 +1146,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(17);expect(inv.tables).toHaveLength(37);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(18);expect(inv.tables).toHaveLength(38);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_links').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
