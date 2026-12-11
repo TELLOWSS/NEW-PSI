@@ -578,12 +578,20 @@ describe('scoped original photo receipts',()=>{
   // Explicit owner-issued preview locator: not a credential and never an assessment assignment.
   const linkId=uuid(961),linkExpiry=new Date(Date.now()+10*60000).toISOString();
   const linkAdmin=async(op:string,id=linkId,w=worker,candidate=deploymentId,expires:string|null=op==='issue'?linkExpiry:null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,candidate,w,id,op,expires])).rows[0].j;
+  const linkList=async(after:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,null,$5,\'list\',null) j',[tenant,site,release,deploymentId,after])).rows[0].j;
   const linkRead=async(id=linkId,language:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[id,language])).rows[0].j;
-  await who(reviewer);await expect(linkAdmin('issue')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(linkAdmin('issue')).rejects.toMatchObject({code:'42501'});await expect(linkList()).rejects.toMatchObject({code:'42501'});
   await who(owner);await expect(linkAdmin('issue',linkId,worker,deploymentId,new Date(Date.now()-1000).toISOString())).rejects.toMatchObject({code:'40001'});
   const issuedLink=await linkAdmin('issue');expect(issuedLink).toMatchObject({id:linkId,state:'issued',assessmentEnabled:false,issuedAt:expect.any(String)});
   expect(Date.parse(issuedLink.expiresAt)).toBe(Date.parse(linkExpiry));
   expect(await linkAdmin('issue')).toEqual(issuedLink);
+  const targets=await linkList();expect(targets).toMatchObject({siteId:site,releaseId:release,candidateId:deploymentId,canIssue:true,assessmentEnabled:false,nextAfter:null});
+  expect(targets.rows.find((r:any)=>r.workerId===worker)).toMatchObject({workerId:worker,name:expect.any(String),workerCode:expect.any(String),link:{id:linkId,issuedAt:issuedLink.issuedAt,expiresAt:issuedLink.expiresAt}});
+  for(const r of targets.rows){expect(Object.keys(r).sort()).toEqual(['link','name','workerCode','workerId']);}
+  expect((await linkList(uuid(999))).rows).toEqual([]);
+  expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,linkExpiry)).toMatchObject({id:linkId,action:'issue',state:'received',verification:'self_exact',receivedAt:issuedLink.issuedAt,assessmentEnabled:false});
+  expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,new Date(Date.parse(linkExpiry)+1000).toISOString())).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await linkAdmin('receipt-revoke')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(linkAdmin('issue',uuid(962))).rejects.toMatchObject({code:'40001'});
   await expect(linkAdmin('issue',linkId,uuid(999))).rejects.toMatchObject({code:'40001'});
   await expect(linkRead()).rejects.toMatchObject({code:'42501'});
@@ -602,6 +610,7 @@ describe('scoped original photo receipts',()=>{
   await db.exec('reset role;begin');
   try{
    await who(owner);const revoked=await linkAdmin('revoke');expect(revoked).toMatchObject({id:linkId,state:'revoked',assessmentEnabled:false});expect(await linkAdmin('revoke')).toEqual(revoked);
+   expect(await linkAdmin('receipt-revoke')).toMatchObject({state:'received',receivedAt:revoked.revokedAt,action:'revoke'});expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,linkExpiry)).toMatchObject({state:'received',receivedAt:issuedLink.issuedAt});expect((await linkList()).rows.find((r:any)=>r.workerId===worker).link).toBeNull();
    await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
    await who(user);expect(await linkRead()).toEqual(accessUnavailable);
   }finally{await db.exec('rollback');await db.exec('reset role');}
