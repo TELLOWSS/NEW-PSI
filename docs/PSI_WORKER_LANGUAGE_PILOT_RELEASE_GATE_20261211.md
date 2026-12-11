@@ -47,3 +47,9 @@
 - source V19 export를 dump 전에 고정, pg_dump custom archive 생성 및 SHA-256, 빈 별도 DB(template0) 생성, pg_restore --single-transaction --exit-on-error, restored V19 별도 export, 기존 compare-safety 검증기로 39개 테이블 건수·digest 비교. 원본은 quiescent 합성 fixture.
 - restored DB에서 exact historical RPC(회수 QR, 2건) 및 RLS/ACL을 원본과 비교. 복원 DB에서만 1건 삭제→inventory 불일치, 남은 접수시각 변조→exporter 거부를 확인하고, 원본 inventory 및 dump hash 불변 확인. 합성 임시파일만 사용하며 자동 제거.
 - 본 시험은 실제 PostgreSQL 16 엔진의 물리적 dump/논리 복원 실행 검증을 목표로 한다. source/restore는 동일 격리 CI 인스턴스 내 서로 다른 DB이며, Supabase의 별도 프로젝트·스토리지 객체·실제 Auth 및 운영 역할/전사 데이터 전체 복원은 아님. 39개 테이블 중 빈 테이블이 있을 수 있다. 기존 offline verifier의 databaseRestoreVerified=false 의미를 변경하지 않는다. 신규 job PASS 및 원본 로그 확인 전 완료 처리 금지.
+
+
+## G. 복원 오류 시정 및 UI 시험 증빙 — C5D3E
+- 기준 b7572eb의 모바일 실제 job 149945115758 (run 48774011476) PASS: full two-tab UI race, one POST, exact shared encrypted winner, loser no false receipt, explicit refresh. 기준판의 release 48774011412 및 safety outbox 48774011373, recovery package 48774011421 PASS; company-wide 48774011369 후속 commit으로 취소.
+- 동일 기준 native run 48774011452: 기존 6 matrix PASS, 신규 native-isolated-restore job 149945140932 FAIL. 실제 receipt fixture 생성 성공 후 source export에서 relation psi_enterprise_private.participation_action_originals does not exist. 초기 native fixture가 위험 증빙 proposal 설치 지점 전에 종료되는 원인. 실제 dump/restore까지 도달하지 못했음.
+- 6ef0cd9: restore-only 분기에서 기존 risk evidence proposal 설치 및 실제 field report revision 6/HQ confirm revision 7 RPC로 before/after PNG 2개 기록. 39개 전체 V19 기준 유지. ca8ee79: source 및 restore 원본 2건 필수, bytes/length/digest 별도 비교. 290e9df: 다른 합성 본사/관리자 계정의 historical RPC 거부(42501) 양쪽 확인, 전체 성공 뒤에만 CI step summary에 archive hash, source/restore inventory hash, V19 fingerprint, table/row counts, 검증 범위 등록. 신규 결과 미확정. 운영 승인 체크 항목 완료 표시 없음.
