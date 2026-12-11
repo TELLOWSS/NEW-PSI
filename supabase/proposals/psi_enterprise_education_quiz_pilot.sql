@@ -1747,4 +1747,70 @@ create function public.psi_enterprise_scenario_worker_access_candidate(p_release
 revoke all on function public.psi_enterprise_scenario_worker_access_candidate(uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_worker_access_candidate(uuid,uuid,uuid,text) to authenticated;
 
+
+-- PHASE 05-7C5C1: individually authorized preview locator, never a bearer credential.
+create table psi_enterprise_private.safety_scenario_worker_links(
+ id uuid primary key,tenant_id uuid not null,site_id uuid not null,release_id uuid not null,candidate_id uuid not null,worker_id uuid not null,
+ user_id uuid not null references auth.users(id),account_revision int not null,snapshot_hash text not null check(snapshot_hash~'^[a-f0-9]{64}$'),
+ issued_by uuid not null references auth.users(id),issued_at timestamptz not null,expires_at timestamptz not null,
+ revoked_by uuid references auth.users(id),revoked_at timestamptz,
+ foreign key(tenant_id,release_id,candidate_id) references psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,release_id,id) on delete restrict,
+ foreign key(tenant_id,release_id,worker_id) references psi_enterprise_private.participation_targets(tenant_id,release_id,worker_id) on delete restrict,
+ check(expires_at>issued_at and expires_at<=issued_at+interval '24 hours'),
+ check((revoked_by is null and revoked_at is null) or (revoked_by is not null and revoked_at>=issued_at))
+);
+alter table psi_enterprise_private.safety_scenario_worker_links enable row level security;
+alter table psi_enterprise_private.safety_scenario_worker_links force row level security;
+revoke all on psi_enterprise_private.safety_scenario_worker_links from public,anon,authenticated,service_role;
+create index scenario_worker_link_scope on psi_enterprise_private.safety_scenario_worker_links(tenant_id,release_id,candidate_id,worker_id);
+create function psi_enterprise_private.scenario_worker_link_admin(p_tenant uuid,p_site uuid,p_release uuid,p_candidate uuid,p_worker uuid,p_id uuid,p_op text,p_expires timestamptz default null) returns jsonb
+language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
+declare actor uuid:=auth.uid(); l psi_enterprise_private.safety_scenario_worker_links%rowtype; t psi_enterprise_private.participation_targets%rowtype; proof jsonb; checked timestamptz;
+begin
+ if p_op is null or p_op not in ('issue','revoke') or p_id is null or p_candidate is null or p_worker is null or (p_op='issue')<>(p_expires is not null) then raise exception 'Invalid link request' using errcode='22023';end if;
+ perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'list',null,null,null);
+ if not exists(select 1 from public.psi_tenant_memberships m where m.tenant_id=p_tenant and m.user_id=actor and m.role='owner' and m.status='active') then raise exception 'Owner required' using errcode='42501';end if;
+ select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=p_id;
+ if l.id is not null and (l.tenant_id is distinct from p_tenant or l.site_id is distinct from p_site or l.release_id is distinct from p_release or l.candidate_id is distinct from p_candidate or l.worker_id is distinct from p_worker) then raise exception 'Link scope conflict' using errcode='40001';end if;
+ if p_op='revoke' then
+  if l.id is null then raise exception 'Forbidden' using errcode='42501';end if;
+  if l.revoked_at is null then update psi_enterprise_private.safety_scenario_worker_links set revoked_at=clock_timestamp(),revoked_by=actor where id=p_id returning * into l;end if;
+  return jsonb_build_object('id',l.id,'state','revoked','revokedAt',l.revoked_at,'assessmentEnabled',false);
+ end if;
+ proof:=psi_enterprise_private.scenario_deployment_review(p_tenant,p_site,p_release,p_candidate,'read',null,null,null);
+ checked:=clock_timestamp();
+ if proof->>'state' is distinct from 'approve' or proof->>'eligibility' is distinct from 'review_ready' or not isfinite(p_expires) or p_expires<=checked or p_expires>checked+interval '24 hours' or p_expires>(proof->'snapshot'->>'startsAt')::timestamptz then raise exception 'Link not eligible' using errcode='40001';end if;
+ select x.* into t from psi_enterprise_private.participation_targets x where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.worker_id=p_worker;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if l.id is not null then
+  if l.issued_by<>actor or l.expires_at<>p_expires or l.revoked_at is not null or l.snapshot_hash is distinct from proof->>'snapshotHash' or l.user_id<>t.user_id or l.account_revision<>t.account_revision then raise exception 'Link replay conflict' using errcode='40001';end if;
+ else
+  if exists(select 1 from psi_enterprise_private.safety_scenario_worker_links x where x.tenant_id=p_tenant and x.release_id=p_release and x.candidate_id=p_candidate and x.worker_id=p_worker and x.revoked_at is null and x.expires_at>checked) then raise exception 'Revoke existing link first' using errcode='40001';end if;
+  insert into psi_enterprise_private.safety_scenario_worker_links(id,tenant_id,site_id,release_id,candidate_id,worker_id,user_id,account_revision,snapshot_hash,issued_by,issued_at,expires_at) values(p_id,p_tenant,p_site,p_release,p_candidate,p_worker,t.user_id,t.account_revision,proof->>'snapshotHash',actor,checked,p_expires) returning * into l;
+ end if;
+ return jsonb_build_object('id',l.id,'state','issued','issuedAt',l.issued_at,'expiresAt',l.expires_at,'assessmentEnabled',false);
+end $fn$;
+create function psi_enterprise_private.scenario_worker_link_read(p_id uuid,p_language text default null) returns jsonb
+language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
+declare l psi_enterprise_private.safety_scenario_worker_links%rowtype; actor uuid:=auth.uid(); proof jsonb; checked timestamptz;
+begin
+ if actor is null or p_id is null then raise exception 'Forbidden' using errcode='42501';end if;
+ select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=p_id and x.user_id=actor;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ -- Same tenant lock order as worker preview and manager review. Re-read after locking.
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(l.tenant_id::text,0));
+ select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=p_id and x.user_id=actor;
+ if not found or l.revoked_at is not null or l.expires_at<=clock_timestamp() then return jsonb_build_object('state','unavailable','assessmentEnabled',false);end if;
+ proof:=psi_enterprise_private.scenario_worker_access_candidate(l.release_id,l.worker_id,l.candidate_id,p_language);
+ if proof->>'state' is distinct from 'selection_only' then return jsonb_build_object('state','unavailable','assessmentEnabled',false);end if;
+ if not exists(select 1 from psi_enterprise_private.participation_targets t join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=t.tenant_id and c.release_id=t.release_id and c.id=l.candidate_id and c.site_id=t.site_id where t.tenant_id=l.tenant_id and t.site_id=l.site_id and t.release_id=l.release_id and t.worker_id=l.worker_id and t.user_id=actor and t.account_revision=l.account_revision and c.snapshot_hash=l.snapshot_hash) then return jsonb_build_object('state','unavailable','assessmentEnabled',false);end if;
+ checked:=clock_timestamp();
+ if checked>=l.expires_at or checked>=(proof->>'startsAt')::timestamptz then return jsonb_build_object('state','unavailable','assessmentEnabled',false);end if;
+ return proof||jsonb_build_object('accessId',l.id,'workerId',l.worker_id,'expiresAt',l.expires_at);
+end $fn$;
+create function public.psi_enterprise_scenario_worker_link_admin(p_tenant uuid,p_site uuid,p_release uuid,p_candidate uuid,p_worker uuid,p_id uuid,p_op text,p_expires timestamptz default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_worker_link_admin(p_tenant,p_site,p_release,p_candidate,p_worker,p_id,p_op,p_expires) $fn$;
+create function public.psi_enterprise_scenario_worker_link_read(p_id uuid,p_language text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_worker_link_read(p_id,p_language) $fn$;
+revoke all on function psi_enterprise_private.scenario_worker_link_admin(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz),public.psi_enterprise_scenario_worker_link_admin(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz),psi_enterprise_private.scenario_worker_link_read(uuid,text),public.psi_enterprise_scenario_worker_link_read(uuid,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_worker_link_admin(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz),public.psi_enterprise_scenario_worker_link_admin(uuid,uuid,uuid,uuid,uuid,uuid,text,timestamptz),psi_enterprise_private.scenario_worker_link_read(uuid,text),public.psi_enterprise_scenario_worker_link_read(uuid,text) to authenticated;
+
 commit;
