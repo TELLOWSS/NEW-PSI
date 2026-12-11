@@ -1113,7 +1113,7 @@ create function psi_enterprise_private.scenario_localization_self_receipt(p_tena
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_sets%rowtype; l psi_enterprise_private.safety_scenario_localizations%rowtype; receipt_at timestamptz; checked_at timestamptz;
 begin
- if actor is null or p_id is null or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_translation_hash is null or p_translation_hash !~ '^[0-9a-f]{64} then raise exception 'Invalid receipt' using errcode='22023';end if;
+ if actor is null or p_id is null or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_translation_hash is null or p_translation_hash !~ '^[0-9a-f]{64}$' then raise exception 'Invalid receipt' using errcode='22023';end if;
  -- Reuse the existing canonical read gate, tenant lock and central controls. No current language qualification is needed for historical evidence.
  perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'read',p_scenario,p_dimension,p_source);
  select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and site_id=p_site and release_id=p_release and id=p_scenario and dimension=p_dimension and rubric_hash=p_rubric_hash;
@@ -1121,7 +1121,7 @@ begin
  if p_action='submit' then
   if p_language is null or p_translation is null or p_localized is null or p_localized_hash is not null or p_reason_code is not null or p_language_ref is not null or not psi_enterprise_private.validate_scenario_localization(c.rubric,p_localized) then raise exception 'Invalid receipt' using errcode='22023';end if;
  else
-  if p_localized_hash is null or p_localized_hash !~ '^[0-9a-f]{64} or p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is null or not ((p_action='approve' and p_reason_code='equivalence_verified') or (p_action='reject' and p_reason_code='equivalence_insufficient') or (p_action='revoke' and p_reason_code='version_withdrawn')) or (p_action='revoke' and p_language_ref is not null) or (p_action<>'revoke' and (p_language_ref is null or p_language_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79})) then raise exception 'Invalid receipt' using errcode='22023';end if;
+  if p_localized_hash is null or p_localized_hash !~ '^[0-9a-f]{64}$' or p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is null or not ((p_action='approve' and p_reason_code='equivalence_verified') or (p_action='reject' and p_reason_code='equivalence_insufficient') or (p_action='revoke' and p_reason_code='version_withdrawn')) or (p_action='revoke' and p_language_ref is not null) or (p_action<>'revoke' and (p_language_ref is null or p_language_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79}$')) then raise exception 'Invalid receipt' using errcode='22023';end if;
  end if;
  select * into l from psi_enterprise_private.safety_scenario_localizations where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and id=p_id and source_hash=p_source and rubric_hash=p_rubric_hash and translation_hash=p_translation_hash;
  if found and l.localized_hash=encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') and psi_enterprise_private.validate_scenario_localization(c.rubric,l.localized) then
