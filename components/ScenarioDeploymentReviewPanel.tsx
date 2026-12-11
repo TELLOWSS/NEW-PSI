@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {parseDeploymentLineage,type DeploymentLineage} from '../utils/scenarioDeploymentLineage';
 import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 import {deploymentDimensions,deploymentLanguageNames,type DeploymentCandidate} from '../utils/scenarioDeploymentCandidate';
@@ -11,8 +12,9 @@ type Props={key?:string;site:string;releaseId:string;userId:string;tenantId:stri
 export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,tenantId,candidate,request,onAccessLost,canReconcile=false,onInvalidateCandidate}:Props){
  const box=useSafetyOutbox<ReviewPending>({kind:'scenario-deployment-review',role:'hq',userId,tenantId,siteId:site,releaseId});
  const [rows,setRows]=useState<ReviewRow[]|null>(null),[detail,setDetail]=useState<ReviewDetail|null>(null),[busy,setBusy]=useState(false),[denied,setDenied]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ const [lineage,setLineage]=useState<DeploymentLineage|null>(null);
  const alive=useRef(false),lock=useRef(false),controller=useRef<AbortController|null>(null),generation=useRef(0);
- const clearView=()=>{setRows(null);setDetail(null);setNotice('');};
+ const clearView=()=>{setRows(null);setDetail(null);setLineage(null);setNotice('');};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;controller.current?.abort();};},[]);
  useEffect(()=>{
   const clear=()=>{generation.current++;controller.current?.abort();clearView();};const hidden=()=>{if(document.visibilityState!=='visible')clear();};
@@ -24,14 +26,21 @@ export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,ten
   if(!alive.current||lock.current||denied)return;lock.current=true;setBusy(true);setError('');setNotice('');
   const ticket=++generation.current,c=new AbortController();controller.current=c;const timer=window.setTimeout(()=>c.abort(),20000);
   try{await fn(c.signal,ticket);}
-  catch(e){if(alive.current&&ticket===generation.current){setDetail(null);setError(e instanceof Error?e.message:'서버 접수 미확인 · 보관 유지');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){clearView();setDenied(true);setError('배포 후보 접근권한 재확인 필요 · 암호화 기록 보존');if(e.status===401)onAccessLost(e);}}}
+  catch(e){if(alive.current&&ticket===generation.current){setDetail(null);setLineage(null);setError(e instanceof Error?e.message:'서버 접수 미확인 · 보관 유지');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){clearView();setDenied(true);setError('배포 후보 접근권한 재확인 필요 · 암호화 기록 보존');if(e.status===401)onAccessLost(e);}}}
   finally{window.clearTimeout(timer);lock.current=false;if(alive.current)setBusy(false);}
  };
  const guard=(signal:AbortSignal,ticket:number)=>{if(!alive.current||ticket!==generation.current||signal.aborted||!navigator.onLine||document.visibilityState!=='visible')throw Error('서버 확인 미완료 · 암호화 기록 보존');};
  const call=async(o:TenantWorkspaceRequestOptions,signal:AbortSignal,ticket:number)=>{guard(signal,ticket);const r=await request({...o,resource:'scenario-deployment-review',signal});guard(signal,ticket);return r.result;};
  const read=async(id:string,signal:AbortSignal,ticket:number)=>{const d=parseReviewDetail(await call({method:'GET',query:{site,releaseId,id}},signal,ticket),site,releaseId,id);if(!d)throw Error('저장 후보 원본 또는 범위 불일치');return d;};
  const load=()=>void run(async(signal,ticket)=>{clearView();const r=parseReviewList(await call({method:'GET',query:{site,releaseId}},signal,ticket),site,releaseId);if(!r)throw Error('배포 후보 목록 미확인');setRows(r);});
- const open=(r:ReviewRow)=>void run(async(signal,ticket)=>{setDetail(null);const d=await read(r.id,signal,ticket);if(d.snapshotHash!==r.snapshotHash)throw Error('후보 원본 해시 불일치');const now=Date.now();if(Date.parse(d.checkedAt)<now-60000||Date.parse(d.checkedAt)>now+5000)throw Error('현재 적격성 확인 시각 불일치');setDetail(d);});
+ const open=(r:ReviewRow)=>void run(async(signal,ticket)=>{setDetail(null);setLineage(null);const d=await read(r.id,signal,ticket);if(d.snapshotHash!==r.snapshotHash)throw Error('후보 원본 해시 불일치');const now=Date.now();if(Date.parse(d.checkedAt)<now-60000||Date.parse(d.checkedAt)>now+5000)throw Error('현재 적격성 확인 시각 불일치');setDetail(d);});
+ const openLineage=(r:ReviewRow)=>void run(async(signal,ticket)=>{
+  setDetail(null);setLineage(null);
+  const raw=await call({method:'GET',query:{site,releaseId,id:r.id,view:'lineage'}},signal,ticket);
+  const checked=parseDeploymentLineage(raw,{siteId:site,releaseId,id:r.id,dimension:r.dimension});
+  if(!checked)throw Error('배포 후보 계보 범위 또는 연결 검증 실패');
+  setLineage(checked);
+ });
  const transmit=async(p:ReviewPending,slot:string,receipt:boolean,signal:AbortSignal,ticket:number)=>{
   if(!validReviewPending(p,site,releaseId))throw Error('보관된 후보 요청 범위 불일치 · 보존');
   const a=await call({method:'POST',query:{site,releaseId},body:reviewBody(p,receipt)},signal,ticket);
@@ -78,7 +87,8 @@ export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,ten
    {fresh&&<button type="button" className={btn} disabled={busy||!box.canSave} onClick={()=>send('submit')}>검증된 배포 후보 저장 요청</button>}
    {canReconcile&&<div className="space-y-1 rounded border p-2"><p className="text-xs">기업 책임자 전용 · 선택 교육 배포의 미회수 승인 후보 재검증. 보류 해제나 실제 배포는 하지 않습니다.</p><button type="button" className={btn} disabled={busy||box.status!=='empty'} onClick={reconcile}>승인 후보 영속 재점검 기록</button></div>}
    <button type="button" className={btn} disabled={busy} onClick={load}>영속 배포 후보 목록 조회</button>
-   {rows&&<div className="space-y-2"><p className="text-xs">과거 결정 이력 · {rows.length}건 · 상세에서 현재 적격성 확인</p>{rows.map(r=><button key={r.id} type="button" className={btn+' text-left break-all'} disabled={busy} onClick={()=>open(r)}>{deploymentDimensions[r.dimension]} · {states[r.state]} · {r.id}</button>)}</div>}
+   {rows&&<div className="space-y-2"><p className="text-xs">과거 결정 이력 · {rows.length}건 · 상세에서 현재 적격성 확인</p>{rows.map(r=><div key={r.id} className="space-y-1 min-w-0"><button type="button" className={btn+' text-left break-all'} disabled={busy} onClick={()=>open(r)}>{deploymentDimensions[r.dimension]} · {states[r.state]} · {r.id}</button><button type="button" className={btn} disabled={busy} aria-label={'배포 후보 계보 조회 '+r.id} onClick={()=>openLineage(r)}>배포 후보 계보 조회</button></div>)}</div>}
+   {lineage&&<section data-testid="scenario-deployment-lineage" className="min-w-0 space-y-2 rounded-lg border p-3"><h4 className="font-bold">배포 후보 교체 계보</h4><p className="text-xs">동일 교육 배포 · {deploymentDimensions[lineage.dimension]} · {lineage.rows.length}개 버전. 과거 메타데이터이며 현재 적격성 또는 실제 배포를 보증하지 않습니다.</p>{lineage.rows.map((r,i)=><div key={r.id} className="min-w-0 space-y-1 rounded border p-2"><p className="font-bold text-sm">버전 {i+1} · {states[r.state]}{r.id===lineage.id?' · 선택 후보':''}</p><p className="break-all text-xs">후보 UUID: {r.id}</p><p className="break-all text-xs">기준 UUID: {r.scenarioId}</p><p className="break-all text-xs">선행 후보: {r.previousCandidateId||'최초 후보'}</p><p className="text-xs">제출: {fmt(r.createdAt)} KST</p>{r.approvedAt&&<p className="text-xs">승인: {fmt(r.approvedAt)} KST</p>}{r.heldAt&&<p className="text-xs">보류: {holdLabels[r.holdReason as keyof typeof holdLabels]} · {fmt(r.heldAt)} KST</p>}{r.withdrawnAt&&<p className="text-xs">회수: {fmt(r.withdrawnAt)} KST</p>}</div>)}<button type="button" className={btn} onClick={()=>setLineage(null)}>배포 후보 계보 닫기</button></section>}
    {detail&&<section data-testid="scenario-deployment-review-detail" className="min-w-0 space-y-2 rounded border p-3">
     <p className="font-bold">{states[detail.state]}</p><p className="font-bold">{eligibility[detail.eligibility]}</p>{detail.holdReason&&detail.heldAt&&<div className="rounded border p-2 text-sm"><b>{detail.state==='revoke'?'과거 보류 기록':'영속 재검토 보류'}</b><p>{holdLabels[detail.holdReason]} · {fmt(detail.heldAt)} KST</p><p className="text-xs">기존 승인 기록을 보존합니다. 새 후보가 필요하면 기존 후보를 회수하고 다시 제출·독립 승인하세요.</p></div>}<p className="text-xs">{detail.ownSubmission?'본인 작성 후보 · 자기 승인 불가':'다른 관리자 작성 후보'}</p><p className="text-sm">{detail.targetCount}명 · {detail.snapshot.languages.length}종 · {fmt(detail.startsAt)} ~ {fmt(detail.endsAt)} KST</p><p className="text-xs">재검증 시각: {fmt(detail.checkedAt)} KST · 최대 60초</p>
     <details className="min-w-0 rounded border p-2"><summary className="cursor-pointer text-sm font-bold">저장 원본 및 언어 버전</summary><p className="break-all text-xs">후보 UUID: {detail.id}</p><p className="break-all text-xs">선행 후보 UUID: {detail.previousCandidateId||'최초 후보'}</p><p className="break-all text-xs">후보 SHA-256: {detail.snapshotHash}</p><p className="break-all text-xs">교육 SHA-256: {detail.snapshot.sourceHash}</p><p className="break-all text-xs">기준 UUID: {detail.snapshot.scenarioId}</p><p className="break-all text-xs">기준 SHA-256: {detail.snapshot.rubricHash}</p><p className="break-all text-xs">대상 SHA-256: {detail.snapshot.cohortHash}</p>{detail.snapshot.languages.map(p=><div className="break-all text-xs" key={p.language}><b>{deploymentLanguageNames[p.language]}</b>{p.localizationId&&<><p>평가 번역: {p.localizationId} / {p.localizedHash}</p><p>교육 번역: {p.translationId} / {p.translationHash}</p></>}</div>)}</details>
