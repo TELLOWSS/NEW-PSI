@@ -47,7 +47,7 @@ async function safetyFixture(t,data=safety){
 }
 test('compares all supplemental safety tables independent of ordering and capture time',async t=>{
  const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,capturedAt:'2026-12-10T11:10:00.000Z',tables:[...safety.tables].reverse()});
- const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest);assert.equal(ok.status,'supplemental_safety_inventory_match');assert.equal(ok.databaseRestoreVerified,false);assert.equal(ok.tables.length,32);
+ const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest);assert.equal(ok.status,'supplemental_safety_inventory_match');assert.equal(ok.databaseRestoreVerified,false);assert.equal(ok.tables.length,34);
  await assert.rejects(compareSafetyInventories(a.root,'0'.repeat(64),b.root,b.digest),/digest mismatch/);
 });
 test('rejects incomplete, duplicated, foreign or altered safety inventories',async t=>{
@@ -64,6 +64,7 @@ test('rejects incomplete, duplicated, foreign or altered safety inventories',asy
  assert.throws(()=>validateSafetyInventory({...safety,version:10}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,version:11}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,version:12}),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...safety,version:13}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,tables:[safety.tables[0],...safety.tables.slice(0,-1)]}),/Invalid/);
  const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,tables:safety.tables.map(x=>x.name==='participation_action_originals'?{...x,digest:'a'.repeat(64)}:x)});
  await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest),/inventory mismatch/);
