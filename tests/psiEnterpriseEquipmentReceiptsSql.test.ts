@@ -544,7 +544,8 @@ describe('scoped original photo receipts',()=>{
   try{
    await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
    expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
-   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked',heldAt:expect.any(String)});
+   expect((await sl('list')).rows.find((x:any)=>x.id===scLoc)).toMatchObject({state:'approve',hold_reason:'language_revoked',held_at:expect.any(String)});
    await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
   }finally{await db.exec('reset role;rollback');}
@@ -553,6 +554,7 @@ describe('scoped original photo receipts',()=>{
    await db.query("update psi_enterprise_private.safety_scenario_language_qualifications set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where tenant_id=$1 and id=$2",[tenant,langVi]);
    await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
    await db.exec('savepoint lang_expired');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_expired;release savepoint lang_expired');
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_not_current'}]);
   }finally{await db.exec('reset role;rollback');}
   await who(reviewer);
   await db.exec('reset role;begin');
@@ -570,11 +572,18 @@ describe('scoped original photo receipts',()=>{
   }finally{await db.exec('reset role;rollback');}
   await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_localizations')).rejects.toMatchObject({code:'42501'});
 
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);await scenario('revoke',replacementId,'hazard-awareness',null,'Withdraw synthetic canonical version','SYNTH-REVOKE-REF');
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'canonical_withdrawn'}]);
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'canonical_withdrawn'});
+  }finally{await db.exec('reset role;rollback');}
   // Explicit owner reconciliation persists a hold even if temporary account restrictions are removed.
   await db.exec('reset role;begin');
   try{
    await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
    await who(owner);expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:2});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'canonical_held'}]);
    await db.exec('reset role');
    await db.query("update public.psi_enterprise_provisioners set active=true where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
    await who(owner);expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required'});
@@ -855,6 +864,11 @@ describe('scoped original photo receipts',()=>{
   await db.query("update psi_enterprise_private.participation_action_events set note='Synthetic changed restore note' where tenant_id=$1 and release_id=$2 and revision=7",[tenant,release]);
   const changed=await snapshot();
   expect(changed.tables.find((v:any)=>v.name==='participation_action_events').digest).not.toBe(inv.tables.find((v:any)=>v.name==='participation_action_events').digest);
+  // A fabricated explicit hold reason without its historical revocation must fail recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_localization_recheck_holds set reason_code='language_revoked' where tenant_id=$1 and localization_id=$2",[tenant,scLoc]);
+  try{await expect(snapshot()).rejects.toThrow('Localization recheck hold evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_localization_recheck_holds set reason_code='translation_withdrawn' where tenant_id=$1 and localization_id=$2",[tenant,scLoc]);
+  expect((await snapshot()).tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds')).toEqual(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds'));
   // A forged historical receipt timestamp must not pass recovery evidence validation.
   await db.query("update psi_enterprise_private.safety_scenario_localization_receipt_audits set received_at=received_at-interval '1 second' where tenant_id=$1 and id=$2",[tenant,uuid(930)]);
   try{await expect(snapshot()).rejects.toThrow('Localization receipt audit evidence mismatch');}finally{await db.exec('rollback');}
