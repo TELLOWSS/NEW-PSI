@@ -738,6 +738,58 @@ describe('scoped original photo receipts',()=>{
     }
     expect(await at(plannedStart)).toEqual(eligible);
     console.info('PASS private assessment design: exact independent grant, latest language, interval boundaries, denied public roles, revocation and scope tamper');
+    // Exercise actual private commands as the privileged synthetic harness with
+    // explicit auth.uid claims. No authenticated-role execute grant is added.
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    const req=uuid(982),nextReq=uuid(983),thirdReq=uuid(984),approval=uuid(985),withdrawal=uuid(986),nextApproval=uuid(987);
+    const lifecycle=async(op:string,id=req,receiptId:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,s,release,deploymentId,worker,id,op,receiptId,previous,event,reason])).rows[0].j;
+    const eventAt=async(id=req,time=plannedStart)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_at($1,$2) j',[id,time])).rows[0].j;
+    await claim(reviewer);
+    await deny(()=>lifecycle('submit',req,uuid(971)),'40001'); // stale choice
+    await deny(()=>lifecycle('submit',req,uuid(972),null,null,null,siteB),'42501');
+    const submitted=await lifecycle('submit',req,uuid(972));
+    expect(submitted).toMatchObject({id:req,state:'submitted',assessmentEnabled:false});
+    expect(await lifecycle('submit',req,uuid(972))).toEqual(submitted);
+    await deny(()=>lifecycle('submit',req,uuid(971)),'40001');
+    await deny(()=>lifecycle('submit',thirdReq,uuid(972)),'40001');
+    await deny(()=>lifecycle('approve',req,null,null,approval,'independent_access_reviewed'),'42501');
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    await deny(()=>lifecycle('submit',thirdReq,uuid(972)),'42501');
+    await claim(owner);
+    const approved=await lifecycle('approve',req,null,null,approval,'independent_access_reviewed');
+    expect(approved).toMatchObject({id:req,eventId:approval,state:'approve',revision:1,assessmentEnabled:false});
+    expect(await lifecycle('approve',req,null,null,approval,'independent_access_reviewed')).toEqual(approved);
+    await deny(()=>lifecycle('revoke',req,null,null,approval,'language_changed'),'40001');
+    await claim(user);expect(await eventAt()).toEqual(eligible);
+    expect(await eventAt(req,plannedEnd)).toEqual(accessUnavailable);
+    // New language is explicitly stored; previous grant immediately ceases to qualify.
+    await who(user);expect(await selectLanguage(uuid(975),'vi')).toMatchObject({state:'recorded',language:'vi'});
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    await claim(reviewer);await deny(()=>lifecycle('submit',nextReq,uuid(975),req),'40001');
+    await claim(owner);
+    const revoked=await lifecycle('revoke',req,null,null,withdrawal,'language_changed');
+    expect(revoked).toMatchObject({id:req,state:'revoke',revision:2,assessmentEnabled:false});
+    expect(await lifecycle('revoke',req,null,null,withdrawal,'language_changed')).toEqual(revoked);
+    // Exact historical replays do not reinstate a withdrawn request.
+    expect(await lifecycle('approve',req,null,null,approval,'independent_access_reviewed')).toEqual(approved);
+    await deny(()=>lifecycle('approve',req,null,null,uuid(988),'independent_access_reviewed'),'40001');
+    await claim(reviewer);
+    expect(await lifecycle('submit',nextReq,uuid(975),req)).toMatchObject({id:nextReq,state:'submitted'});
+    await deny(()=>lifecycle('submit',thirdReq,uuid(975),req),'40001');
+    await claim(owner);
+    await deny(()=>lifecycle('approve',nextReq,null,null,approval,'independent_access_reviewed'),'40001');
+    expect(await lifecycle('approve',nextReq,null,null,nextApproval,'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    expect(await eventAt(nextReq)).toMatchObject({state:'design_only',assessmentEnabled:false,language:'vi'});
+    await who(user);await deny(()=>eventAt(nextReq),'42501');
+    await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_assessment_requests'),'42501');
+    await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_assessment_decisions'),'42501');
+    await claim(owner);
+    const rows=(await db.query<any>('select id,previous_id,language_receipt_id from psi_enterprise_private.safety_scenario_assessment_requests order by id')).rows;
+    expect(rows).toEqual([{id:req,previous_id:null,language_receipt_id:uuid(972)},{id:nextReq,previous_id:req,language_receipt_id:uuid(975)}]);
+    expect((await db.query<any>('select request_id,revision,action from psi_enterprise_private.safety_scenario_assessment_decisions order by request_id,revision')).rows).toEqual([{request_id:req,revision:1,action:'approve'},{request_id:req,revision:2,action:'revoke'},{request_id:nextReq,revision:1,action:'approve'}]);
+    console.info('PASS private assessment lifecycle: independent decision, exact replay, latest language, terminal withdrawal, linear replacement and original rows retained');
+
    }finally{await db.exec('reset role;rollback to savepoint assessment_access_design;release savepoint assessment_access_design');}
    await who(owner);await linkAdmin('revoke');
    await who(user);expect(await selectLanguage(uuid(974),'vi')).toEqual(accessUnavailable);
