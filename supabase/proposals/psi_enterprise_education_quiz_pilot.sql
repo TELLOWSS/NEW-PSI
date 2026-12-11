@@ -1107,4 +1107,37 @@ grant execute on function psi_enterprise_private.scenario_localization_admin(uui
 create function public.psi_enterprise_scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_admin(p_tenant,p_site,p_release,p_scenario,p_dimension,p_source,p_rubric_hash,p_op,p_id,p_language,p_translation,p_localized,p_reason_code,p_language_ref) $fn$;
 revoke all on function public.psi_enterprise_scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) to authenticated;
+
+-- B3B1: historical self-exact receipt; no mutation, no content projection.
+create function psi_enterprise_private.scenario_localization_self_receipt(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_id uuid,p_action text,p_translation_hash text,p_localized_hash text,p_language text,p_translation uuid,p_localized jsonb,p_reason_code text,p_language_ref text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_sets%rowtype; l psi_enterprise_private.safety_scenario_localizations%rowtype; receipt_at timestamptz; checked_at timestamptz;
+begin
+ if actor is null or p_id is null or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_translation_hash is null or p_translation_hash !~ '^[0-9a-f]{64} then raise exception 'Invalid receipt' using errcode='22023';end if;
+ -- Reuse the existing canonical read gate, tenant lock and central controls. No current language qualification is needed for historical evidence.
+ perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'read',p_scenario,p_dimension,p_source);
+ select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and site_id=p_site and release_id=p_release and id=p_scenario and dimension=p_dimension and rubric_hash=p_rubric_hash;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_action='submit' then
+  if p_language is null or p_translation is null or p_localized is null or p_localized_hash is not null or p_reason_code is not null or p_language_ref is not null or not psi_enterprise_private.validate_scenario_localization(c.rubric,p_localized) then raise exception 'Invalid receipt' using errcode='22023';end if;
+ else
+  if p_localized_hash is null or p_localized_hash !~ '^[0-9a-f]{64} or p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is null or not ((p_action='approve' and p_reason_code='equivalence_verified') or (p_action='reject' and p_reason_code='equivalence_insufficient') or (p_action='revoke' and p_reason_code='version_withdrawn')) or (p_action='revoke' and p_language_ref is not null) or (p_action<>'revoke' and (p_language_ref is null or p_language_ref !~ '^[A-Za-z][A-Za-z0-9_-]{4,79})) then raise exception 'Invalid receipt' using errcode='22023';end if;
+ end if;
+ select * into l from psi_enterprise_private.safety_scenario_localizations where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and id=p_id and source_hash=p_source and rubric_hash=p_rubric_hash and translation_hash=p_translation_hash;
+ if found and l.localized_hash=encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') and psi_enterprise_private.validate_scenario_localization(c.rubric,l.localized) then
+  if p_action='submit' then
+   if l.author_id=actor and l.language=p_language and l.translation_id=p_translation and l.localized=p_localized then receipt_at:=l.created_at;end if;
+  elsif l.localized_hash=p_localized_hash then
+   select e.occurred_at into receipt_at from psi_enterprise_private.safety_scenario_localization_events e where e.tenant_id=p_tenant and e.release_id=p_release and e.scenario_id=p_scenario and e.localization_id=p_id and e.action=p_action and e.actor_id=actor and e.reason_code=p_reason_code and e.language_evidence_ref is not distinct from p_language_ref;
+  end if;
+ end if;
+ checked_at:=clock_timestamp();
+ return jsonb_build_object('id',p_id,'action',p_action,'verification','self_exact','state',case when receipt_at is null then 'not_confirmed' else 'received' end,'receivedAt',receipt_at,'checkedAt',checked_at);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) to authenticated;
+create function public.psi_enterprise_scenario_localization_self_receipt(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_id uuid,p_action text,p_translation_hash text,p_localized_hash text,p_language text,p_translation uuid,p_localized jsonb,p_reason_code text,p_language_ref text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_self_receipt(p_tenant,p_site,p_release,p_scenario,p_dimension,p_source,p_rubric_hash,p_id,p_action,p_translation_hash,p_localized_hash,p_language,p_translation,p_localized,p_reason_code,p_language_ref) $fn$;
+revoke all on function public.psi_enterprise_scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) to authenticated;
+
 commit;
