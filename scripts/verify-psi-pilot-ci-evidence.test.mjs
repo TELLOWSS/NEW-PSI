@@ -7,7 +7,7 @@ function fixture(){
  const runs=paths.map((p,i)=>({id:i+1,path:'.github/workflows/'+p,head_sha:sha,head_branch:branch,event:'pull_request',run_attempt:1,status:'completed',conclusion:'success'}));
  const jobs={},logs={};
  for(const r of runs){
-  const names=r.id===5?['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore'):['synthetic-job'];
+  const names=r.id===5?['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore','native-assessment-real-clock'):['synthetic-job'];
   jobs[r.id]=names.map((name,i)=>({name,id:r.id*100+i,run_id:r.id,run_attempt:1,head_sha:sha,status:'completed',conclusion:'success'}));
  }
  logs[506]=[
@@ -22,7 +22,9 @@ function fixture(){
  for(const job of jobs[5].filter(j=>/approval_first|selection_mutation_first/.test(j.name))){
   const mode=job.name.includes('(account,')?'account':'release';
   logs[job.id]='PASS native assessment lifecycle race: '+mode+' approval/mutation rollback and commit, language-first withdrawal, stale approval zero events, terminal withdrawal';
+  if(job.name.includes('selection_mutation_first'))logs[job.id]+='\nPASS native assessment mutation-first commit: '+mode+' pending approval rejected, no decision event, request preserved';
  }
+ logs[507]='PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -43,6 +45,8 @@ for(const [name,modify] of [
  ['missing restore marker',f=>{f.logs[506]='PASS native pg_dump only';}],
  ['missing V20 marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V20')).join('\n');}],
  ['missing lifecycle race marker',f=>{delete f.logs[500];}],
+ ['missing real-clock marker',f=>{delete f.logs[507];}],
+ ['missing committed mutation marker',f=>{f.logs[502]=f.logs[502].split('\n')[0];}],
  ['missing mobile marker',f=>{f.logs[300]='PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh';}],
  ['duplicate job id',f=>{f.jobs[5][1].id=f.jobs[5][0].id;}],
 ]){
