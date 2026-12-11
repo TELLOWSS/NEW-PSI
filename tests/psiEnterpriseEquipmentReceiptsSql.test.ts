@@ -691,8 +691,92 @@ describe('scoped original photo receipts',()=>{
     await claimRestore(user);
     const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[uuid(972)])).rows[0];
     const answers=material.rubric.opportunities.map((o:any,i:number)=>i===0?{code:o.code,state:'selected',index:0}:{code:o.code,state:'declined'});
-    await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[plannedStart]);
-    const original=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[uuid(982),uuid(991),JSON.stringify(material.pin),JSON.stringify(answers)])).rows[0].j;
+    // Native adapter enforces a 12s statement timeout. Keep it unchanged:
+    // bounded, short server-clock waits instead of a single ~30s statement.
+    let started=false;
+    for(let n=0;n<24;n++){
+     const timing=(await db.query<{started:boolean;open:boolean}>('select clock_timestamp()>=$1::timestamptz started,clock_timestamp()<$2::timestamptz open',[plannedStart,plannedEnd])).rows[0];
+     expect(timing.open).toBe(true);
+     if(timing.started){started=true;break;}
+     await db.query('select pg_sleep(least(2,greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.05))::double precision)',[plannedStart]);
+    }
+    expect(started).toBe(true);
+    // Real independent PostgreSQL sessions, same worker and exact version pin.
+    // No public API exposure. Confirm actual blocking, not simulated ordering.
+    const responseSql='select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j';
+    const params=(id:string,d=answers)=>[uuid(982),id,JSON.stringify(material.pin),JSON.stringify(d)];
+    const command=async(s:{query:<T=any>(sql:string,args?:unknown[])=>Promise<{rows:T[]}>},id=uuid(991),d=answers)=>(await s.query<any>(responseSql,params(id,d))).rows[0].j;
+    const outcome=(p:Promise<any>)=>p.then(value=>({ok:true,value}),error=>({ok:false,error}));
+    const competing=await nativeSession(),monitor=await nativeSession();
+    let original:any;
+    try{
+     await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+     const primaryPid=(await db.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     const competingPid=(await competing.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     expect(primaryPid).not.toBe(competingPid);
+     const blocked=async(waiting:number,blocker:number)=>{
+      for(let n=0;n<80;n++){
+       const r=(await monitor.query<{ok:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) ok',[blocker,waiting])).rows[0];
+       if(r.ok)return;
+       await monitor.query('select pg_sleep(0.025)');
+      }
+      throw Error('Expected real assessment response lock contention');
+     };
+     const count=async()=>(await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses where tenant_id=$1',[tenant])).rows[0].n;
+     // First writer rolls back; the blocked retry can write, but its own rollback
+     // must also leave zero durable originals and no historical ACK.
+     await db.exec('begin');
+     expect(await command(db)).toMatchObject({state:'recorded',requestId:uuid(991)});
+     await competing.exec('begin');
+     const waitingRollback=outcome(command(competing));await blocked(competingPid,primaryPid);
+     expect(await count()).toBe(0);
+     await db.exec('rollback');
+     expect(await waitingRollback).toMatchObject({ok:true,value:{state:'recorded',requestId:uuid(991)}});
+     expect(await count()).toBe(0);
+     await competing.exec('rollback');
+     expect(await count()).toBe(0);
+     const lost=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',params(uuid(991)))).rows[0].j;
+     expect(lost).toMatchObject({state:'not_confirmed',recordedAt:null});
+     // Existing account/release authority commands contend on the same tenant
+     // lock. Roll back each mutation and the waiting write; preserve zero rows.
+     for(const mode of ['account','release']){
+      await competing.exec('reset role;set role authenticated');
+      await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+      await competing.exec('begin');
+      if(mode==='account')await competing.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
+      else await competing.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
+      await db.exec('begin');
+      const waiting=outcome(command(db));await blocked(primaryPid,competingPid);
+      await competing.exec('rollback');
+      expect(await waiting).toMatchObject({ok:true,value:{state:'recorded'}});
+      await db.exec('rollback');expect(await count()).toBe(0);
+     }
+     await competing.exec('reset role');
+     await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+     // Commit the winner, then the exact waiting retry must return the SAME
+     // durable original. A new UUID or changed answer may not overwrite it.
+     await db.exec('begin');
+     original=await command(db);
+     expect(original).toMatchObject({state:'recorded',requestId:uuid(991)});
+     const replay=outcome(command(competing));await blocked(competingPid,primaryPid);
+     expect(await count()).toBe(0);
+     await db.exec('commit');
+     expect(await replay).toEqual({ok:true,value:original});
+     expect(await count()).toBe(1);
+     // Hold an actual replay transaction while a competing new UUID waits.
+     await db.exec('begin');expect(await command(db)).toEqual(original);
+     const conflict=outcome(command(competing,uuid(992)));await blocked(competingPid,primaryPid);
+     await db.exec('commit');
+     expect(await conflict).toMatchObject({ok:false,error:{code:'40001'}});
+     const changed=answers.map((o:any,i:number)=>i===0?{code:o.code,state:'declined'}:o);
+     await expect(command(competing,uuid(991),changed)).rejects.toMatchObject({code:'40001'});
+     expect(await count()).toBe(1);
+     console.info('PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected');
+     console.info('PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original');
+    }finally{
+     await db.exec('rollback');await competing.exec('rollback');
+     await Promise.allSettled([competing.close(),monitor.close()]);
+    }
     expect(original).toMatchObject({state:'recorded',requestId:uuid(991),grantId:uuid(982),assessmentEnabled:false});
     expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[uuid(991)])).rows[0].ok).toBe(true);
     await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});

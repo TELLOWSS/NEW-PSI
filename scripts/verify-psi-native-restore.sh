@@ -145,6 +145,18 @@ grep -Fx 't|t|f|f|f' "$root/$restore_db-v21-proof.txt" >/dev/null
 grep -Fx 'f' "$root/$restore_db-v21-proof.txt" >/dev/null
 grep -F '"state": "received"' "$root/$restore_db-v21-proof.txt" >/dev/null
 echo 'PASS restored V21 historical response receipt, forced RLS and private helper ACL'
+# The restored private receipt helper must deny a different account even when
+# invoked by the privileged synthetic harness with a forged identity claim.
+for db in "$source_db" "$restore_db"; do
+ if sql "$db" -v VERBOSITY=verbose <<'SQL' > "$root/$db-v21-other.log" 2>&1
+select set_config('request.jwt.claim.sub','e9400000-0000-4000-8000-000000000006',false) \gset
+select psi_enterprise_private.scenario_assessment_response_receipt_exact(grant_id,request_id,pin,decisions) from psi_enterprise_private.safety_scenario_assessment_responses where request_id='e9400000-0000-4000-8000-000000000991';
+SQL
+ then echo 'ERROR: another account received historical response receipt'; exit 1
+ fi
+ grep -F '42501' "$root/$db-v21-other.log" >/dev/null
+done
+echo 'PASS restored V21 other-account historical response receipt denied'
 # Digest alone: local history gate must reject. Changed valid answer plus matching
 # digest may be locally consistent; independent source comparison must reject.
 sql "$restore_db" -c "update psi_enterprise_private.safety_scenario_assessment_responses set response_hash=repeat('0',64)" >/dev/null
