@@ -54,3 +54,6 @@ try{
  assert.deepEqual(errors,[]);console.log('PASS synthetic mobile entry, original preview, draft retention, offline queue and verified replay, isolated HQ/executive rendering and viewport checks');
  await context.close();
 }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
+
+// Separate browser context and synthetic API; also exercise comprehension workflow.
+await import('./verify-enterprise-quiz-browser.mjs');

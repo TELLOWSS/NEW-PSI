@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import {nativeMode,nativeSession,verifyNativeDeploymentRace} from './helpers/nativeDeploymentRace';
 import { afterAll,beforeAll,describe,expect,it } from 'vitest';
 const uuid=(n:number)=>'e9400000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [tenant,other,site,siteB,siteOther,owner,field,hq,exec,fieldB,record]=Array.from({length:11},(_,i)=>uuid(i+1));
@@ -14,7 +15,12 @@ const write=async(action:string,expected:number,request:string,opts:{s?:string;t
 };
 const read=async(s=site,id:string|null=null,rev:number|null=null,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_read($1,$2,$3,$4) j',[t,s,id,rev])).rows[0].j;
 beforeAll(async()=>{
- db=new PGlite();
+ if(nativeMode){
+  const session=await nativeSession();
+  db=session as unknown as PGlite;
+  const empty=await db.query<{safe:boolean}>("select to_regnamespace('auth') is null and to_regclass('public.psi_tenants') is null safe");
+  if(!empty.rows[0]?.safe)throw Error('Native synthetic fixture requires a fresh empty database');
+ }else db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql','proposals/psi_enterprise_scoped_accounts_pilot.sql','proposals/psi_enterprise_equipment_receipts_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
  // Synthetic Storage metadata schema: policy evaluation only, no object service calls.
@@ -335,6 +341,783 @@ describe('scoped original photo receipts',()=>{
   await who(user);expect(await workerTranslation()).toEqual({state:'unavailable'});
   await who(reviewer);await translate('approve',candidate2,source,null,null,'Independent review notes');
   await who(user);expect(await workerTranslation()).toMatchObject({state:'approved',id:candidate2,body:'Replacement translation'});
+  // Comprehension is independent of attendance and self-reported participation.
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/proposals/psi_enterprise_education_quiz_pilot.sql','utf8'));
+
+  // Scenario rubrics are independent from quiz comprehension and actual worker conduct.
+  const hazardId=uuid(890),stopId=uuid(891),replacementId=uuid(892);
+  const hazard={task:'합성 형틀작업',zone:'합성 지상층',sourceRef:'SYNTH-RISK-REV-1',scenario:'합성 평가 장면에서 중요 위험요인을 식별한다.',opportunities:[{code:'FALL_01',criterion:'합성 위험요인 기준 확인',prompt:'이 장면의 중요 위험요인은 무엇인가?',choices:['개구부 추락 위험','해당 위험 없음'],correctIndex:0,expectedAction:'identify_critical_hazard'}]};
+  const stop={...hazard,opportunities:[{code:'STOP_01',criterion:'합성 작업중지 판단 기준 확인',prompt:'급박한 위험이 확인된 상황에서 적절한 판단은?',choices:['작업중지 및 보고','작업 계속'],correctIndex:0,expectedAction:'stop_and_report'}]};
+  const scenario=async(op:string,id=hazardId,dimension='hazard-awareness',rubric:any=null,reason:string|null=null,reviewRef:string|null=null,s=site,h=source,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[t,s,release,op,id,dimension,h,rubric===null?null:JSON.stringify(rubric),reason,reviewRef])).rows[0].j;
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(scenario('submit',hazardId,'hazard-awareness',hazard)).rejects.toMatchObject({code:'42501'});}
+  await who(owner);
+  await expect(scenario('submit',hazardId,'hazard-awareness',hazard,null,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('submit',hazardId,'hazard-awareness',hazard,null,null,site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  for(const bad of [null,{...hazard,score:100},{...hazard,opportunities:[]},{...hazard,opportunities:[hazard.opportunities[0],hazard.opportunities[0]]},{...hazard,opportunities:[{...hazard.opportunities[0],correctIndex:2}]},{...hazard,opportunities:[{...hazard.opportunities[0],expectedAction:'stop_and_report'}]}])await expect(scenario('submit',hazardId,'hazard-awareness',bad)).rejects.toMatchObject({code:'22023'});
+  const ha=await scenario('submit',hazardId,'hazard-awareness',hazard);expect(ha).toMatchObject({id:hazardId,state:'submitted',rubricHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
+  expect(await scenario('submit',hazardId,'hazard-awareness',hazard)).toEqual(ha);
+  await expect(scenario('submit',hazardId,'hazard-awareness',{...hazard,zone:'변경된 구간'})).rejects.toMatchObject({code:'23505'});
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('submit',stopId,'stop-work-sensitivity',hazard)).rejects.toMatchObject({code:'22023'});
+  await scenario('submit',stopId,'stop-work-sensitivity',stop);
+  await scenario('submit',replacementId,'hazard-awareness',{...hazard,zone:'대체 합성 구간'});
+  const listScenarios=async(s=site)=>(await db.query<any>("select public.psi_enterprise_safety_scenario_admin($1,$2,$3,'list',null,null,null) j",[tenant,s,release])).rows[0].j;
+  const listed=await listScenarios();expect(listed).toMatchObject({siteId:site,releaseId:release,sourceHash:source,assessmentEnabled:false,definitionVersion:'safety-scenario-v1-pilot'});expect(listed.rows).toHaveLength(3);expect(listed.rows.every((row:any)=>row.own_submission&&row.opportunity_count===1&&row.rubric===undefined&&row.author_id===undefined)).toBe(true);
+  await expect(listScenarios(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review',null)).rejects.toMatchObject({code:'22023'});
+  expect(await scenario('read')).toMatchObject({state:'pending',ownSubmission:false,opportunityCount:1,assessmentEnabled:false,rubric:hazard});
+  // Independently approved qualifications bind the reviewer's actual account, site and dimension.
+  const qHaz=uuid(897),qStop=uuid(898),qExpiry=new Date(Date.now()+30*86400000).toISOString();
+  const qual=async(op:string,id:string|null=null,dimension:string|null=null,evidenceRef:string|null=null,evidenceType:string|null=null,expiry:string|null=null,reason:string|null=null,s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_reviewer_admin($1,$2,$3,$4,$5,$6,$7,$8,$9) j',[t,s,op,id,dimension,evidenceRef,evidenceType,expiry,reason])).rows[0].j;
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  for(const bad of [field,hq,exec,user]){await who(bad);await expect(qual('list')).rejects.toMatchObject({code:'42501'});}
+  await who(reviewer);
+  await expect(qual('submit',qHaz,'hazard-awareness','bad reference','professional_credential',qExpiry)).rejects.toMatchObject({code:'22023'});
+  await expect(qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential','2000-01-01T00:00:00Z')).rejects.toMatchObject({code:'22023'});
+  const qAck=await qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential',qExpiry);
+  expect(qAck).toEqual({id:qHaz,state:'submitted'});
+  expect(await qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-A','professional_credential',qExpiry)).toEqual(qAck);
+  await expect(qual('submit',qHaz,'hazard-awareness','SYNTH-QUAL-B','professional_credential',qExpiry)).rejects.toMatchObject({code:'23505'});
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await expect(scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await qual('submit',qStop,'stop-work-sensitivity','SYNTH-QUAL-B','documented_competency',qExpiry);
+  await who(owner);
+  // A designated admin can register or withdraw only their own qualification, not decide others'.
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const ownerQual=uuid(899);await qual('submit',ownerQual,'hazard-awareness','SYNTH-OWNER-REF','documented_competency',qExpiry);
+   await who(reviewer);const ownOnly=await qual('list');expect(ownOnly.canDecide).toBe(false);expect(ownOnly.rows.every((x:any)=>x.own_submission&&x.reviewer_id===reviewer)).toBe(true);expect(ownOnly.rows.some((x:any)=>x.id===ownerQual)).toBe(false);
+   await db.exec('savepoint forbidden_qualification');await expect(qual('approve',ownerQual,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint forbidden_qualification;release savepoint forbidden_qualification');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
+  const qRows=await qual('list');expect(qRows.canDecide).toBe(true);expect(qRows.rows).toHaveLength(2);expect(qRows.rows.every((x:any)=>x.reviewer_id===reviewer&&!x.own_submission&&x.state==='pending')).toBe(true);
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(qual('approve',qHaz,null,null,null,null,'evidence_verified',siteOther,other)).rejects.toMatchObject({code:'42501'});
+  expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
+  expect(await qual('approve',qHaz,null,null,null,null,'evidence_verified')).toEqual({id:qHaz,state:'approve'});
+  await who(reviewer);expect(await qual('list')).toMatchObject({canDecide:false});await expect(scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});
+  await who(owner);await qual('approve',qStop,null,null,null,null,'evidence_verified');
+  await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_reviewer_qualifications')).rejects.toMatchObject({code:'42501'});
+  // Qualification receipt evidence is historical, not proof of current authorization.
+  const qReceipt=async(action:string,mode:string,aid:string|null,purpose:string,ref:string|null=null,dim:string|null=null,typ:string|null=null,expiry:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_qualification_receipt($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) j',[tenant,s,qHaz,action,mode,aid,purpose,dim,ref,typ,expiry,reason])).rows[0].j;
+  const qSelf=await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry);expect(qSelf).toMatchObject({qualificationId:qHaz,action:'submit',verification:'self_exact',state:'received',receivedAt:expect.any(String)});
+  expect(await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-B','hazard-awareness','professional_credential',qExpiry)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await expect(qReceipt('approve','metadata_only',uuid(910),'access_revoked')).rejects.toMatchObject({code:'42501'});
+  await who(owner);
+  expect(await qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).toMatchObject({state:'received',verification:'self_exact'});
+  expect(await qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry)).toMatchObject({state:'not_confirmed'});
+  const qa=await qReceipt('approve','metadata_only',uuid(910),'access_revoked');expect(qa).toMatchObject({auditId:uuid(910),qualificationId:qHaz,verification:'metadata_only',state:'received'});
+  expect(Object.keys(qa).sort()).toEqual(['action','auditId','checkedAt','qualificationId','receivedAt','state','verification']);
+  expect(await qReceipt('approve','metadata_only',uuid(910),'access_revoked')).toEqual(qa);
+  await expect(qReceipt('revoke','metadata_only',uuid(910),'access_revoked')).rejects.toMatchObject({code:'23505'});
+  expect(await qReceipt('reject','metadata_only',uuid(911),'access_revoked')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(qReceipt('approve','metadata_only',uuid(910),'access_revoked',null,null,null,null,null,siteB)).rejects.toMatchObject({code:'23505'});
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect(await qReceipt('approve','self_exact',null,'self_recovery',null,null,null,null,'evidence_verified')).toMatchObject({state:'received'});
+   await db.exec('reset role');await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await qReceipt('approve','metadata_only',uuid(912),'access_revoked')).toMatchObject({state:'received'});
+   await who(reviewer);await db.exec('savepoint qdenied');await expect(qReceipt('submit','self_exact',null,'self_recovery','SYNTH-QUAL-A','hazard-awareness','professional_credential',qExpiry)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint qdenied;release savepoint qdenied');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_qualification_audits')).rejects.toMatchObject({code:'42501'});
+  const approved=await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');expect(approved).toMatchObject({state:'approve',rubricHash:ha.rubricHash});
+  expect(await scenario('approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual(approved);
+  await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'40001'});
+  expect(await scenario('approve',stopId,'stop-work-sensitivity',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
+  await scenario('revoke',hazardId,'hazard-awareness',null,'Withdraw synthetic prior version','SYNTH-REVOKE-REF');
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect((await listScenarios()).rows.find((x:any)=>x.id===hazardId).review_status).toBe('not_applicable');
+   expect(await scenario('read',replacementId)).toMatchObject({canReview:false,reviewStatus:'not_applicable'});
+   await who(reviewer);await db.exec('savepoint denied_qual');await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_qual;release savepoint denied_qual');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_reviewer_qualifications set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where tenant_id=$1 and id=$2",[tenant,qHaz]);
+   await who(reviewer);await db.exec('savepoint expired_qual');await expect(scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint expired_qual;release savepoint expired_qual');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);
+  expect(await scenario('approve',replacementId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'approve'});
+  expect(await scenario('read',replacementId)).toMatchObject({reviewStatus:'current',canReview:false});
+  // Localization references exact canonical and approved education translation versions.
+  const scLoc=uuid(920),scLoc2=uuid(921),scHash=(await scenario('read',replacementId)).rubricHash;
+  const scenarioLocalized={task:'Cong viec mau',zone:'Khu vuc mau',scenario:'Tinh huong danh gia mau',opportunities:[{code:'FALL_01',prompt:'Nguy co quan trong la gi?',choices:[{index:0,text:'Nguy co nga cao'},{index:1,text:'Khong co nguy co'}]}]};
+  const sl=async(op:string,id:string|null=null,language:string|null=null,translation:string|null=null,body:any=null,reason:string|null=null,ref:string|null=null,s=site,h=scHash,sc=replacementId)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) j',[tenant,s,release,sc,'hazard-awareness',source,h,op,id,language,translation,body===null?null:JSON.stringify(body),reason,ref])).rows[0].j;
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(sl('list')).rejects.toMatchObject({code:'42501'});}
+  await who(owner);
+  await expect(sl('list',null,null,null,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(sl('list',null,null,null,null,null,null,site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  await expect(sl('submit',scLoc,'vi',candidate,scenarioLocalized)).rejects.toMatchObject({code:'40001'});
+  await expect(sl('submit',scLoc,'zh',candidate2,scenarioLocalized)).rejects.toMatchObject({code:'40001'});
+  for(const bad of [{...scenarioLocalized,correctIndex:0},{...scenarioLocalized,opportunities:[]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],code:'WRONG'}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],correctIndex:0}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],choices:[{index:1,text:'Nguy co nga cao'},{index:0,text:'Khong co nguy co'}]}]},{...scenarioLocalized,opportunities:[{...scenarioLocalized.opportunities[0],choices:[{index:0,text:'Same'},{index:1,text:'Same'}]}]}])await expect(sl('submit',scLoc,'vi',candidate2,bad)).rejects.toMatchObject({code:'22023'});
+  const la=await sl('submit',scLoc,'vi',candidate2,scenarioLocalized);expect(la).toMatchObject({id:scLoc,state:'submitted',localizedHash:expect.stringMatching(/^[0-9a-f]{64}$/)});
+  expect(await sl('submit',scLoc,'vi',candidate2,scenarioLocalized)).toEqual(la);
+  await expect(sl('submit',scLoc,'vi',candidate2,{...scenarioLocalized,zone:'Changed zone'})).rejects.toMatchObject({code:'23505'});
+  const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].localized).toBeUndefined();
+  const slReceipt=async(action:string,body:any=null,reason:string|null=null,ref:string|null=null,th=listedLoc.rows[0].translation_hash,locId=scLoc,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_self_receipt($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) j',[tenant,s,release,replacementId,'hazard-awareness',source,scHash,locId,action,th,action==='submit'?null:la.localizedHash,action==='submit'?'vi':null,action==='submit'?candidate2:null,body===null?null:JSON.stringify(body),reason,ref])).rows[0].j;
+  expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({id:scLoc,action:'submit',verification:'self_exact',state:'received',receivedAt:expect.any(String)});
+  expect(await slReceipt('submit',{...scenarioLocalized,zone:'Changed zone'})).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('submit',scenarioLocalized,null,null,'0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(slReceipt('submit',scenarioLocalized,null,null,listedLoc.rows[0].translation_hash,scLoc,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
+  await sl('submit',scLoc2,'vi',candidate2,scenarioLocalized);
+  await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified')).rejects.toMatchObject({code:'22023'});
+  await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
+  const langVi=uuid(923),langZh=uuid(924),langExpiry=new Date(Date.now()+20*86400000).toISOString();
+  const langQual=async(op:string,id:string|null=null,safety:string|null=null,lang:string|null=null,ref:string|null=null,typ:string|null=null,expiry:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_language_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,op,id,safety,lang,ref,typ,expiry,reason])).rows[0].j;
+  await expect(langQual('submit',langVi,qHaz,'ko','SYNTH-LANGUAGE-REF','language_credential',langExpiry)).rejects.toMatchObject({code:'22023'});
+  await expect(langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',new Date(Date.now()+40*86400000).toISOString())).rejects.toMatchObject({code:'22023'});
+  const langAck=await langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',langExpiry);
+  expect(langAck).toEqual({id:langVi,state:'submitted'});expect(await langQual('submit',langVi,qHaz,'vi','SYNTH-LANGUAGE-REF','language_credential',langExpiry)).toEqual(langAck);
+  await expect(langQual('submit',langVi,qHaz,'vi','SYNTH-OTHER-REF','language_credential',langExpiry)).rejects.toMatchObject({code:'23505'});
+  await langQual('submit',langZh,qHaz,'zh','SYNTH-LANGUAGE-ZH','documented_language_competency',langExpiry);
+  await expect(langQual('approve',langVi,null,null,null,null,null,'evidence_verified')).rejects.toMatchObject({code:'42501'});
+  await who(owner);expect(await langQual('list')).toMatchObject({siteId:site,canDecide:true,definitionVersion:'scenario-language-v1-pilot'});
+  await expect(langQual('approve',langVi,null,null,null,null,null,'evidence_verified',siteB)).rejects.toMatchObject({code:'42501'});
+  await langQual('approve',langZh,null,null,null,null,null,'evidence_verified');
+  await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-ZH')).rejects.toMatchObject({code:'42501'});
+  await who(owner);await langQual('approve',langVi,null,null,null,null,null,'evidence_verified');
+  await who(reviewer);
+  expect(await langQual('list')).toMatchObject({canDecide:false});
+  await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-OTHER-REF')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_language_qualifications')).rejects.toMatchObject({code:'42501'});
+  const locReview=await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF');expect(locReview).toMatchObject({id:scLoc,state:'approve',localizedHash:la.localizedHash});
+  expect(await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toEqual(locReview);
+  expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve',verification:'self_exact'});
+  expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-OTHER-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
+  // Deployment preflight is read-only and pins the exact current canonical and language material.
+  const plannedStart=new Date(Date.now()+3600000).toISOString(),plannedEnd=new Date(Date.now()+7200000).toISOString();
+  const preflight=async(languages=['ko','vi'],s=site,h=scHash,starts=plannedStart,ends=plannedEnd)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,release,replacementId,'hazard-awareness',source,h,starts,ends,languages])).rows[0].j;
+  await who(owner);
+  const plan=await preflight();
+  expect(plan).toMatchObject({siteId:site,releaseId:release,scenarioId:replacementId,dimension:'hazard-awareness',sourceHash:source,rubricHash:scHash,state:'candidate_only',assessmentEnabled:false,targetCount:1,cohortHash:expect.stringMatching(/^[0-9a-f]{64}$/),languages:[{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null},{language:'vi',localizationId:scLoc,localizedHash:la.localizedHash,translationId:candidate2,translationHash:listedLoc.rows[0].translation_hash}]});
+  expect(Object.keys(plan).sort()).toEqual(['assessmentEnabled','checkedAt','cohortHash','dimension','endsAt','languages','releaseId','rubricHash','scenarioId','siteId','sourceHash','startsAt','state','targetCount']);
+  for(const privateValue of [worker,user,reviewer,scenarioLocalized.scenario,hazard.opportunities[0].expectedAction])expect(JSON.stringify(plan)).not.toContain(privateValue);
+  expect((await preflight()).cohortHash).toBe(plan.cohortHash);
+  for(const invalidLanguages of [[],['vi'],['ko','ko'],['ko','xx']])await expect(preflight(invalidLanguages)).rejects.toMatchObject({code:'22023'});
+  await expect(preflight(['ko','zh'])).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(preflight(['ko','vi'],site,scHash,plannedStart,new Date(Date.now()+48*3600000).toISOString())).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],site,scHash,plannedEnd,plannedStart)).rejects.toMatchObject({code:'22023'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(preflight()).rejects.toMatchObject({code:'42501'});}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(owner);await db.exec('savepoint denied_candidate_cohort');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint denied_candidate_cohort;release savepoint denied_candidate_cohort');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
+  // Persist only the server-revalidated preflight snapshot; no worker deployment is created.
+  const deploymentId=uuid(940),secondDeployment=uuid(941),{checkedAt:ignoredCheckedAt,...deploymentSnapshot}=plan;
+  const deployment=async(op:string,id:string|null=deploymentId,snapshot:any=null,hash:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,id,op,snapshot===null?null:JSON.stringify(snapshot),hash,reason])).rows[0].j;
+  const approveDeployment=(id=deploymentId,hash:string)=>deployment('approve',id,null,hash,'deployment_evidence_verified');
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,targetCount:2})).rejects.toMatchObject({code:'40001'});
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,assessmentEnabled:true})).rejects.toMatchObject({code:'40001'});
+  expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({state:'not_confirmed',snapshotHash:null,receivedAt:null,verification:'self_exact'});
+  expect(await deployment('list',null)).toMatchObject({siteId:site,releaseId:release,verification:'historical_only',rows:[],assessmentEnabled:false});
+  const deploymentAck=await deployment('submit',deploymentId,deploymentSnapshot);
+  expect(deploymentAck).toMatchObject({id:deploymentId,state:'submitted',snapshotHash:expect.stringMatching(/^[0-9a-f]{64}$/),assessmentEnabled:false,receivedAt:expect.any(String)});
+  expect(await deployment('submit',deploymentId,deploymentSnapshot)).toEqual(deploymentAck);
+  expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({action:'submit',state:'received',snapshotHash:deploymentAck.snapshotHash,receivedAt:deploymentAck.receivedAt});
+  expect(await deployment('receipt-submit',deploymentId,{...deploymentSnapshot,targetCount:2})).toMatchObject({state:'not_confirmed',receivedAt:null});
+  const historyList=await deployment('list',null);expect(historyList.rows).toEqual([{id:deploymentId,scenarioId:replacementId,dimension:'hazard-awareness',snapshotHash:deploymentAck.snapshotHash,createdAt:deploymentAck.receivedAt,startsAt:deploymentSnapshot.startsAt,endsAt:deploymentSnapshot.endsAt,targetCount:1,ownSubmission:true,state:'pending'}]);
+  expect(await deployment('read')).toMatchObject({state:'pending',eligibility:'review_ready',decidedAt:null,assessmentEnabled:false});
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,cohortHash:'0'.repeat(64)})).rejects.toMatchObject({code:'23505'});
+  await expect(deployment('submit',secondDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});
+  await expect(approveDeployment(deploymentId,deploymentAck.snapshotHash)).rejects.toMatchObject({code:'42501'});
+  await expect(deployment('read',deploymentId,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_deployment_candidates')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_events')).rejects.toMatchObject({code:'42501'});
+  const workerAccess=async(language:string|null=null,candidate=deploymentId,w=worker,r=release)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_access_candidate($1,$2,$3,$4) j',[r,w,candidate,language])).rows[0].j;
+  const accessUnavailable={state:'unavailable',assessmentEnabled:false};
+  await who(user);await expect(deployment('read')).rejects.toMatchObject({code:'42501'});
+  expect(await workerAccess()).toEqual(accessUnavailable);
+  await expect(workerAccess('invalid')).rejects.toMatchObject({code:'22023'});
+  await expect(workerAccess(null,deploymentId,uuid(999))).rejects.toMatchObject({code:'42501'});
+  await expect(workerAccess(null,deploymentId,worker,uuid(999))).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({state:'not_confirmed',snapshotHash:null});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(approveDeployment(deploymentId,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  // Native mode runs the same real SQL fixture up to the pending candidate, then independent sessions.
+  // The ordinary PGlite test continues through all historical and recovery assertions.
+  if(nativeMode){
+   await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
+   return;
+  }
+  const approvedDeployment=await approveDeployment(deploymentId,deploymentAck.snapshotHash);
+  expect(approvedDeployment).toMatchObject({state:'approve',assessmentEnabled:false});
+  expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
+  expect(await deployment('read')).toMatchObject({id:deploymentId,state:'approve',snapshot:deploymentSnapshot,ownSubmission:false,eligibility:'review_ready',assessmentEnabled:false});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt,verification:'self_exact'});
+  // Worker chooses a language explicitly; only metadata, not an assessment, is returned.
+  await who(user);
+  const access=await workerAccess();
+  expect(access).toMatchObject({state:'selection_only',assessmentEnabled:false,releaseId:release,candidateId:deploymentId,dimension:'hazard-awareness',languages:['ko','vi'],selectedLanguage:null,startsAt:deploymentSnapshot.startsAt,endsAt:deploymentSnapshot.endsAt});
+  expect(Object.keys(access).sort()).toEqual(['assessmentEnabled','candidateId','checkedAt','dimension','endsAt','languages','releaseId','selectedLanguage','startsAt','state']);
+  expect(await workerAccess('vi')).toMatchObject({...access,selectedLanguage:'vi',checkedAt:expect.any(String)});
+  expect(await workerAccess('ko')).toMatchObject({...access,selectedLanguage:'ko',checkedAt:expect.any(String)});
+  expect((await workerAccess()).selectedLanguage).toBeNull(); // no persisted preference or default
+  expect(await workerAccess('zh')).toEqual(accessUnavailable);
+  expect(await workerAccess(null,secondDeployment)).toEqual(accessUnavailable);
+  await who(owner);await expect(workerAccess()).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(workerAccess()).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role;begin');
+  try{
+   // Forged but internally hashed snapshot must still fail exact material pin checks.
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_candidates set snapshot=jsonb_set(snapshot,'{languages,1,localizedHash}',to_jsonb(repeat('0',64))),snapshot_hash=encode(sha256(convert_to(jsonb_set(snapshot,'{languages,1,localizedHash}',to_jsonb(repeat('0',64)))::text,'UTF8')),'hex') where tenant_id=$1 and release_id=$2 and id=$3",[tenant,release,deploymentId]);
+   await who(user);expect(await workerAccess('ko')).toEqual(accessUnavailable);expect(await workerAccess('vi')).toEqual(accessUnavailable);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Explicit owner-issued preview locator: not a credential and never an assessment assignment.
+  const linkId=uuid(961),linkExpiry=new Date(Date.now()+10*60000).toISOString();
+  const linkAdmin=async(op:string,id=linkId,w=worker,candidate=deploymentId,expires:string|null=op==='issue'?linkExpiry:null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,candidate,w,id,op,expires])).rows[0].j;
+  const linkList=async(after:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,null,$5,\'list\',null) j',[tenant,site,release,deploymentId,after])).rows[0].j;
+  const linkRead=async(id=linkId,language:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[id,language])).rows[0].j;
+  await who(reviewer);await expect(linkAdmin('issue')).rejects.toMatchObject({code:'42501'});await expect(linkList()).rejects.toMatchObject({code:'42501'});
+  await who(owner);await expect(linkAdmin('issue',linkId,worker,deploymentId,new Date(Date.now()-1000).toISOString())).rejects.toMatchObject({code:'40001'});
+  const issuedLink=await linkAdmin('issue');expect(issuedLink).toMatchObject({id:linkId,state:'issued',assessmentEnabled:false,issuedAt:expect.any(String)});
+  expect(Date.parse(issuedLink.expiresAt)).toBe(Date.parse(linkExpiry));
+  expect(await linkAdmin('issue')).toEqual(issuedLink);
+  const targets=await linkList();expect(targets).toMatchObject({siteId:site,releaseId:release,candidateId:deploymentId,canIssue:true,assessmentEnabled:false,nextAfter:null});
+  expect(targets.rows.find((r:any)=>r.workerId===worker)).toMatchObject({workerId:worker,name:expect.any(String),workerCode:expect.any(String),link:{id:linkId,issuedAt:issuedLink.issuedAt,expiresAt:issuedLink.expiresAt}});
+  for(const r of targets.rows){expect(Object.keys(r).sort()).toEqual(['link','name','workerCode','workerId']);}
+  // The worker account's UUID is generated by the database, not by uuid(n).
+  // Assert pagination against actual ordered row identities, not an arbitrary fixture prefix.
+  const orderedTargetIds=targets.rows.map((r:any)=>r.workerId as string);
+  expect(orderedTargetIds.length).toBeGreaterThan(0);
+  expect(orderedTargetIds).toEqual([...new Set(orderedTargetIds)].sort());
+  for(const cursor of orderedTargetIds){
+   expect((await linkList(cursor)).rows.map((r:any)=>r.workerId)).toEqual(orderedTargetIds.filter((id:string)=>id>cursor));
+  }
+  expect((await linkList('00000000-0000-0000-0000-000000000000')).rows.map((r:any)=>r.workerId)).toEqual(orderedTargetIds);
+  expect((await linkList('ffffffff-ffff-ffff-ffff-ffffffffffff')).rows).toEqual([]);
+  expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,linkExpiry)).toMatchObject({id:linkId,action:'issue',state:'received',verification:'self_exact',receivedAt:issuedLink.issuedAt,assessmentEnabled:false});
+  expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,new Date(Date.parse(linkExpiry)+1000).toISOString())).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await linkAdmin('receipt-revoke')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(linkAdmin('issue',uuid(962))).rejects.toMatchObject({code:'40001'});
+  await expect(linkAdmin('issue',linkId,uuid(999))).rejects.toMatchObject({code:'40001'});
+  await expect(linkRead()).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(linkRead()).rejects.toMatchObject({code:'42501'});
+  await who(user);const ownLink=await linkRead();expect(ownLink).toMatchObject({state:'selection_only',assessmentEnabled:false,accessId:linkId,workerId:worker,releaseId:release,candidateId:deploymentId,selectedLanguage:null,languages:['ko','vi']});
+  expect(await linkRead(linkId,'vi')).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+  expect(await linkRead(linkId,'zh')).toEqual(accessUnavailable);
+  expect(Object.keys(ownLink).sort()).toEqual(['accessId','assessmentEnabled','candidateId','checkedAt','dimension','endsAt','expiresAt','languages','releaseId','selectedLanguage','startsAt','state','workerId']);
+  await expect(linkRead(uuid(999))).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_worker_links')).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_worker_links set issued_at=clock_timestamp()-interval '2 hours',expires_at=clock_timestamp()-interval '1 hour' where id=$1",[linkId]);
+   await who(user);expect(await linkRead()).toEqual(accessUnavailable);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const revoked=await linkAdmin('revoke');expect(revoked).toMatchObject({id:linkId,state:'revoked',assessmentEnabled:false});expect(await linkAdmin('revoke')).toEqual(revoked);
+   expect(await linkAdmin('receipt-revoke')).toMatchObject({state:'received',receivedAt:revoked.revokedAt,action:'revoke'});expect(await linkAdmin('receipt-issue',linkId,worker,deploymentId,linkExpiry)).toMatchObject({state:'received',receivedAt:issuedLink.issuedAt});expect((await linkList()).rows.find((r:any)=>r.workerId===worker).link).toBeNull();
+   await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
+   await who(user);expect(await linkRead()).toEqual(accessUnavailable);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Automatic material revocation preserves the first causal hold and historical approval.
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   const held=await deployment('read');expect(held).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'localization_held',heldAt:expect.any(String),assessmentEnabled:false});
+   expect(await deployment('hold-recheck',null)).toMatchObject({siteId:site,releaseId:release,state:'held',heldCount:1,assessmentEnabled:false});
+   expect((await deployment('read')).heldAt).toBe(held.heldAt);
+   await who(user);expect(await workerAccess('ko')).toEqual(accessUnavailable);expect(await workerAccess('vi')).toEqual(accessUnavailable);
+   expect(await linkRead()).toEqual(accessUnavailable);
+   await who(reviewer);expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
+   await db.exec('savepoint deployment_hold_direct_denied');await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint deployment_hold_direct_denied;release savepoint deployment_hold_direct_denied');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  // No implicit permanent write on read. Owner explicitly reconciles the observed account failure.
+  await who(reviewer);await expect(deployment('hold-recheck',null)).rejects.toMatchObject({code:'42501'});
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:0,assessmentEnabled:false});
+  await db.exec('reset role');
+  await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+  await who(reviewer);expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null,heldAt:null,assessmentEnabled:false});
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1,assessmentEnabled:false});
+  const persistentDeploymentHold=await deployment('read');
+  expect(persistentDeploymentHold).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed',heldAt:expect.any(String),assessmentEnabled:false});
+  await db.exec('reset role');await db.query('update auth.users set banned_until=null where id=$1',[user]);
+  await who(user);expect(await workerAccess('vi')).toEqual(accessUnavailable);
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({heldCount:1});
+  expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',heldAt:persistentDeploymentHold.heldAt});
+  await expect(deployment('submit',secondDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});
+  await who(owner);
+  const withdrawnDeployment=await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn');
+  expect(withdrawnDeployment).toMatchObject({state:'revoke',assessmentEnabled:false});
+  expect(await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toEqual(withdrawnDeployment);
+  await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
+  expect(await deployment('read')).toMatchObject({state:'revoke',eligibility:'withdrawn',holdReason:'snapshot_recheck_failed',heldAt:persistentDeploymentHold.heldAt,assessmentEnabled:false});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
+  expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await who(user);expect(await workerAccess()).toEqual(accessUnavailable);
+  await who(owner);expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'received',receivedAt:withdrawnDeployment.receivedAt});
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const replacement=await deployment('submit',secondDeployment,deploymentSnapshot);
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',previousCandidateId:deploymentId,holdReason:null,eligibility:'review_ready'});
+   await db.exec('savepoint replacement_self');await expect(approveDeployment(secondDeployment,replacement.snapshotHash)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint replacement_self;release savepoint replacement_self');
+   await who(reviewer);expect(await approveDeployment(secondDeployment,replacement.snapshotHash)).toMatchObject({state:'approve',assessmentEnabled:false});
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'approve',previousCandidateId:deploymentId,holdReason:null});
+   expect(await deployment('read',deploymentId)).toMatchObject({state:'revoke',previousCandidateId:null,holdReason:'snapshot_recheck_failed'});
+   const thirdDeployment=uuid(942);
+   await who(owner);await db.exec('savepoint replacement_overlap');await expect(deployment('submit',thirdDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint replacement_overlap;release savepoint replacement_overlap');
+   await who(reviewer);await deployment('revoke',secondDeployment,null,replacement.snapshotHash,'candidate_withdrawn');
+   await who(owner);const third=await deployment('submit',thirdDeployment,deploymentSnapshot);expect(await deployment('read',thirdDeployment)).toMatchObject({state:'pending',previousCandidateId:secondDeployment});
+   await who(reviewer);await approveDeployment(thirdDeployment,third.snapshotHash);
+   await who(user);expect(await workerAccess('vi',thirdDeployment)).toMatchObject({state:'selection_only',selectedLanguage:'vi',candidateId:thirdDeployment});expect(await workerAccess('vi',deploymentId)).toEqual(accessUnavailable);
+   await who(reviewer);const history=await deployment('lineage',thirdDeployment);
+   expect(history).toMatchObject({siteId:site,releaseId:release,id:thirdDeployment,dimension:'hazard-awareness',verification:'metadata_only',assessmentEnabled:false,rows:[{id:deploymentId,previousCandidateId:null,state:'revoke',holdReason:'snapshot_recheck_failed'},{id:secondDeployment,previousCandidateId:deploymentId,state:'revoke'},{id:thirdDeployment,previousCandidateId:secondDeployment,state:'approve'}]});
+   for(const item of history.rows)expect(Object.keys(item).sort()).toEqual(['approvedAt','createdAt','heldAt','holdReason','id','previousCandidateId','scenarioId','state','withdrawnAt']);
+   expect((await deployment('lineage',deploymentId)).rows).toEqual(history.rows);
+   await db.exec('savepoint lineage_scope');await expect(deployment('lineage',thirdDeployment,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_scope;release savepoint lineage_scope');
+   await who(user);await db.exec('savepoint lineage_worker');await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_worker;release savepoint lineage_worker');
+   // Legacy durable mutations do not take the enterprise tenant advisory lock.
+   // Exercise their real public RPCs under savepoints; do not add an inverse-order trigger.
+   const holdSource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+   const holdStart=holdSource.indexOf('-- First observed hold is immutable;'),holdEnd=holdSource.indexOf('-- A replacement approval',holdStart);
+   expect(holdStart).toBeGreaterThanOrEqual(0);expect(holdEnd).toBeGreaterThan(holdStart);
+   const holdAssertion="do $fn$ declare t uuid:='"+tenant+"'; begin "+holdSource.slice(holdStart,holdEnd)+" end $fn$;";
+   await who(owner);await db.exec('savepoint lineage_account_change');
+   await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   await db.query("select public.psi_link_worker_account($1,$2,'participation@example.test',2)",[tenant,worker]);
+   await who(user);await db.exec('savepoint access_changed_account');await expect(workerAccess('vi',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint access_changed_account;release savepoint access_changed_account');
+   await who(owner);expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
+   const accountHold=await deployment('read',thirdDeployment);
+   expect(accountHold).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'worker_account_changed'});
+   expect(await deployment('hold-recheck',null)).toMatchObject({heldCount:1});
+   expect((await deployment('read',thirdDeployment)).heldAt).toBe(accountHold.heldAt);
+   await db.exec('reset role');
+   const accountProof=(await db.query<any>("select h.evidence_id,h.evidence_revision,h.evidence_at=e.occurred_at exact_at from psi_enterprise_private.safety_scenario_deployment_recheck_holds h join public.psi_tenant_worker_account_events e on e.tenant_id=h.tenant_id and e.worker_id=h.evidence_id and e.revision=h.evidence_revision where h.tenant_id=$1 and h.candidate_id=$2",[tenant,thirdDeployment])).rows;
+   expect(accountProof).toEqual([{evidence_id:worker,evidence_revision:2,exact_at:true}]);
+   await db.exec(holdAssertion);
+   await db.exec('savepoint account_evidence_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set evidence_revision=3 where tenant_id=$1 and candidate_id=$2",[tenant,thirdDeployment]);
+   try{await expect(db.exec(holdAssertion)).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback to savepoint account_evidence_tamper;release savepoint account_evidence_tamper');}
+   await db.exec('rollback to savepoint lineage_account_change;release savepoint lineage_account_change');
+   await who(owner);await db.exec('savepoint lineage_release_change');
+   await db.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
+   await who(user);await db.exec('savepoint access_revoked_release');await expect(workerAccess('vi',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint access_revoked_release;release savepoint access_revoked_release');
+   await who(owner);expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'education_release_revoked'});
+   expect((await deployment('lineage',thirdDeployment)).rows[2]).toMatchObject({id:thirdDeployment,state:'approve',holdReason:'education_release_revoked'});
+   await db.exec('reset role');
+   const releaseProof=(await db.query<any>("select h.evidence_id,h.evidence_revision,h.evidence_at=e.occurred_at exact_at from psi_enterprise_private.safety_scenario_deployment_recheck_holds h join public.psi_tenant_education_release_events e on e.tenant_id=h.tenant_id and e.release_id=h.evidence_id and e.revision=h.evidence_revision where h.tenant_id=$1 and h.candidate_id=$2",[tenant,thirdDeployment])).rows;
+   expect(releaseProof).toEqual([{evidence_id:release,evidence_revision:2,exact_at:true}]);
+   await db.exec(holdAssertion);
+   await db.exec('savepoint release_evidence_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set evidence_at=evidence_at-interval '1 microsecond' where tenant_id=$1 and candidate_id=$2",[tenant,thirdDeployment]);
+   try{await expect(db.exec(holdAssertion)).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback to savepoint release_evidence_tamper;release savepoint release_evidence_tamper');}
+   await db.exec('rollback to savepoint lineage_release_change;release savepoint lineage_release_change');
+   await db.exec('reset role');
+   const deploymentRecoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+   const beginLine=deploymentRecoverySource.indexOf('-- Every replacement must point to its immediate withdrawn predecessor');
+   const endLine=deploymentRecoverySource.indexOf('-- First observed hold',beginLine);
+   expect(beginLine).toBeGreaterThanOrEqual(0);expect(endLine).toBeGreaterThan(beginLine);
+   const deploymentRecoveryCheck="do $fn$ declare t uuid:='"+tenant+"'; begin "+deploymentRecoverySource.slice(beginLine,endLine)+" end $fn$;";
+   await db.exec(deploymentRecoveryCheck);
+   await db.exec('savepoint deployment_predecessor_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_events set occurred_at=clock_timestamp()+interval '1 minute' where tenant_id=$1 and candidate_id=$2 and action='revoke'",[tenant,secondDeployment]);
+   await who(owner);await db.exec('savepoint deployment_lineage_rpc_tamper');
+   await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'40001'});
+   await db.exec('rollback to savepoint deployment_lineage_rpc_tamper;release savepoint deployment_lineage_rpc_tamper');await db.exec('reset role');
+   try{await expect(db.exec(deploymentRecoveryCheck)).rejects.toThrow('Deployment predecessor evidence mismatch');}finally{await db.exec('rollback to savepoint deployment_predecessor_tamper;release savepoint deployment_predecessor_tamper');}
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const fresh=await deployment('submit',secondDeployment,deploymentSnapshot);
+   await db.exec('reset role');await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(reviewer);await db.exec('savepoint deployment_stale');await expect(approveDeployment(secondDeployment,fresh.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_stale;release savepoint deployment_stale');
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',eligibility:'recheck_required',assessmentEnabled:false});
+   expect(await deployment('revoke',secondDeployment,null,fresh.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'revoke',assessmentEnabled:false});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
+  const slAudit=async(auditId:string,action='approve',purpose='access_revoked',lh=la.localizedHash,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) j',[tenant,s,release,auditId,replacementId,scLoc,'hazard-awareness',action,source,scHash,listedLoc.rows[0].translation_hash,lh,purpose])).rows[0].j;
+  await who(owner);
+  const locAudit=await slAudit(uuid(930));expect(locAudit).toMatchObject({auditId:uuid(930),scenarioId:replacementId,localizationId:scLoc,action:'approve',verification:'metadata_only',state:'received'});
+  expect(Object.keys(locAudit).sort()).toEqual(['action','auditId','checkedAt','localizationId','receivedAt','scenarioId','state','verification']);
+  expect(await slAudit(uuid(930))).toEqual(locAudit);
+  await expect(slAudit(uuid(930),'approve','ack_lost')).rejects.toMatchObject({code:'23505'});
+  expect(await slAudit(uuid(931),'reject')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slAudit(uuid(932),'approve','access_revoked','0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(slAudit(uuid(933),'approve','access_revoked',la.localizedHash,siteB)).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(slAudit(uuid(933))).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(slAudit(uuid(930))).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_localization_receipt_audits')).rejects.toMatchObject({code:'42501'});
+  const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
+  // A different authorized administrator can audit the prior approval when the original actor loses access.
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(reviewer);await db.exec('savepoint loc_audit_denied');await expect(slAudit(uuid(934))).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint loc_audit_denied;release savepoint loc_audit_denied');
+   await who(owner);expect(await slAudit(uuid(934))).toMatchObject({state:'received',action:'approve',verification:'metadata_only'});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);
+  // Roll back historical reject/revoke cases so existing inventory counts remain unchanged.
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);
+   await sl('reject',scLoc2,null,null,null,'equivalence_insufficient','SYNTH-LANGUAGE-REF');
+   const rejectedReceipt=await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2);
+   expect(rejectedReceipt).toMatchObject({id:scLoc2,action:'reject',state:'received',verification:'self_exact',receivedAt:expect.any(String)});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2)).toMatchObject({state:'not_confirmed',receivedAt:null});
+   await sl('revoke',scLoc,null,null,null,'version_withdrawn');
+   expect(await sl('read',scLoc)).toMatchObject({state:'revoke',reviewEligible:false});
+   expect(await slReceipt('revoke',null,'version_withdrawn')).toMatchObject({id:scLoc,action:'revoke',state:'received',verification:'self_exact'});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({action:'approve',state:'received'});
+   await who(owner);
+   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({action:'submit',state:'received'});
+   expect(await slReceipt('revoke',null,'version_withdrawn')).toMatchObject({state:'not_confirmed',receivedAt:null});
+   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+
+  const locHolds=async()=>{await db.exec('reset role');return (await db.query<any>('select localization_id,reason_code from psi_enterprise_private.safety_scenario_localization_recheck_holds where tenant_id=$1',[tenant])).rows;};
+  const sweepLoc=async(s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_hold_recheck($1,$2) j',[tenant,s])).rows[0].j;
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);await db.exec('savepoint denied_loc_sweep');await expect(sweepLoc()).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_loc_sweep;release savepoint denied_loc_sweep');
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:0});
+   await db.exec('reset role');await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:expect.stringMatching(/^(canonical_not_current|language_not_current)$/)}]);
+   await db.query("update public.psi_enterprise_provisioners set active=true where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received'});
+   await db.exec('savepoint denied_loc_hold_read');await expect(db.query('select * from psi_enterprise_private.safety_scenario_localization_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_loc_hold_read;release savepoint denied_loc_hold_read');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const heldDeployment=await deployment('submit',secondDeployment,deploymentSnapshot);
+   await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
+   await who(owner);await db.exec('savepoint held_candidate');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint held_candidate;release savepoint held_candidate');
+   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked',heldAt:expect.any(String)});
+   expect((await sl('list')).rows.find((x:any)=>x.id===scLoc)).toMatchObject({state:'approve',hold_reason:'language_revoked',held_at:expect.any(String)});
+   await who(reviewer);await db.exec('savepoint deployment_language_held');await expect(approveDeployment(secondDeployment,heldDeployment.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_language_held;release savepoint deployment_language_held');
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
+   await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
+   // A new language qualification alone must never re-enable the old held version.
+   const langReplacement=uuid(935),nextLoc=uuid(936),nextRef='SYNTH-LANGUAGE-NEW';
+   await langQual('submit',langReplacement,qHaz,'vi',nextRef,'language_credential',langExpiry);
+   await who(owner);await langQual('approve',langReplacement,null,null,null,null,null,'evidence_verified');
+   await who(reviewer);
+   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked'});
+   await db.exec('savepoint before_withdraw');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint before_withdraw;release savepoint before_withdraw');
+   await sl('revoke',scLoc,null,null,null,'version_withdrawn');
+   await db.exec('savepoint stale_draft');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint stale_draft;release savepoint stale_draft');
+   await db.exec('savepoint old_version');await expect(sl('approve',scLoc,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint old_version;release savepoint old_version');
+   const newBody={...scenarioLocalized,zone:'Khu vuc cap nhat'};
+   await who(owner);await sl('submit',nextLoc,'vi',candidate2,newBody);
+   await db.exec('savepoint own_new_version');await expect(sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint own_new_version;release savepoint own_new_version');
+   await who(reviewer);const nextAck=await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef);
+   expect(await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef)).toEqual(nextAck);
+   expect(await sl('read',nextLoc)).toMatchObject({state:'approve',reviewEligible:true,holdReason:null,localized:newBody});
+   await db.exec('savepoint deployment_replaced_pin');await expect(approveDeployment(secondDeployment,heldDeployment.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_replaced_pin;release savepoint deployment_replaced_pin');
+   expect(await deployment('revoke',secondDeployment,null,heldDeployment.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'revoke',assessmentEnabled:false});
+   expect(await sl('read',scLoc)).toMatchObject({state:'revoke',reviewEligible:false,holdReason:'language_revoked',localized:scenarioLocalized});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
+   await db.exec('reset role');
+   expect((await db.query<any>("select previous_scenario_id,previous_localization_id,previous_revision from psi_enterprise_private.safety_scenario_localization_events where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,nextLoc])).rows).toEqual([{previous_scenario_id:replacementId,previous_localization_id:scLoc,previous_revision:2}]);
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
+   await who(owner);
+   await db.exec('savepoint lineage_pending');await expect(sl('lineage',scLoc2)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint lineage_pending;release savepoint lineage_pending');
+   const history=await sl('lineage',nextLoc);
+   expect(history).toMatchObject({siteId:site,releaseId:release,scenarioId:replacementId,localizationId:nextLoc,dimension:'hazard-awareness',language:'vi',verification:'metadata_only',rows:[{scenarioId:replacementId,localizationId:scLoc,withdrawnAt:expect.any(String),holdReason:'language_revoked',previousScenarioId:null,previousLocalizationId:null},{scenarioId:replacementId,localizationId:nextLoc,withdrawnAt:null,holdReason:null,previousScenarioId:replacementId,previousLocalizationId:scLoc}]});
+   expect(Object.keys(history.rows[0]).sort()).toEqual(['approvedAt','createdAt','heldAt','holdReason','localizationId','previousLocalizationId','previousScenarioId','scenarioId','withdrawnAt']);
+   await db.exec('savepoint lineage_wrong_site');await expect(sl('lineage',nextLoc,null,null,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_wrong_site;release savepoint lineage_wrong_site');
+   await who(field);await db.exec('savepoint lineage_denied');await expect(sl('lineage',nextLoc)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_denied;release savepoint lineage_denied');
+   // Second replacement across a new canonical version in the same release.
+   const thirdScenario=uuid(937),thirdLoc=uuid(938),staleThird=uuid(939);
+   await who(reviewer);await scenario('revoke',replacementId,'hazard-awareness',null,'Withdraw synthetic canonical version','SYNTH-REVOKE-REF');
+   await who(owner);const thirdCanonical=await scenario('submit',thirdScenario,'hazard-awareness',{...hazard,zone:'세 번째 합성 구간'});
+   await who(reviewer);await scenario('approve',thirdScenario,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');
+   await who(owner);await sl('submit',staleThird,'vi',candidate2,newBody,null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   await who(reviewer);await db.exec('savepoint cross_duplicate');await expect(sl('approve',staleThird,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint cross_duplicate;release savepoint cross_duplicate');
+   await sl('revoke',nextLoc,null,null,null,'version_withdrawn');
+   await db.exec('savepoint cross_stale');await expect(sl('approve',staleThird,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint cross_stale;release savepoint cross_stale');
+   await who(owner);await sl('submit',thirdLoc,'vi',candidate2,{...newBody,zone:'Khu vuc thu ba'},null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   await who(reviewer);await sl('approve',thirdLoc,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario);
+   const chain=await sl('lineage',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   expect(chain.rows.map((x:any)=>({id:x.localizationId,previous:x.previousLocalizationId,scenario:x.scenarioId,hold:x.holdReason}))).toEqual([{id:scLoc,previous:null,scenario:replacementId,hold:'language_revoked'},{id:nextLoc,previous:scLoc,scenario:replacementId,hold:'canonical_withdrawn'},{id:thirdLoc,previous:nextLoc,scenario:thirdScenario,hold:null}]);
+   expect((await sl('lineage',scLoc)).rows).toEqual(chain.rows);
+   expect(await sl('read',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario)).toMatchObject({reviewEligible:true,assessmentEnabled:false});
+   // Run the actual recovery assertion block inside the rollback fixture and reject a missing predecessor.
+   await db.exec('reset role');
+   const recoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+   // The full export also references participation originals, created later in this fixture.
+   // Use the actual lineage assertion verbatim here; full inventory validation still runs below.
+   const assertionStart=recoverySource.indexOf('-- A replacement approval must follow the withdrawn tip in the same release/site/dimension/language.');
+   const assertionEnd=recoverySource.indexOf('end $fn$;',assertionStart);
+   expect(assertionStart).toBeGreaterThanOrEqual(0);expect(assertionEnd).toBeGreaterThan(assertionStart);
+   const recoveryCheck="do $fn$ declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid; begin "+recoverySource.slice(assertionStart,assertionEnd+'end $fn$;'.length);
+   await db.query("select set_config('psi.recovery_tenant_id',$1,true)",[tenant]);
+   await db.exec('savepoint lineage_snapshot');
+   await db.exec(recoveryCheck);
+   await db.exec('rollback to savepoint lineage_snapshot');await db.exec('release savepoint lineage_snapshot');
+   await db.exec('savepoint lineage_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_localization_events set previous_scenario_id=null,previous_localization_id=null,previous_revision=null where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,thirdLoc]);
+   // Check direct RPC as well as recovery, retaining the same forged row for both assertions.
+   await who(owner);await db.exec('savepoint lineage_rpc_tamper');
+   await expect(sl('lineage',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});
+   await db.exec('rollback to savepoint lineage_rpc_tamper');await db.exec('release savepoint lineage_rpc_tamper');await db.exec('reset role');
+   try{await expect(db.exec(recoveryCheck)).rejects.toThrow('Localization predecessor evidence mismatch');}
+   finally{await db.exec('rollback to savepoint lineage_tamper');await db.exec('release savepoint lineage_tamper');}
+
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update psi_enterprise_private.safety_scenario_language_qualifications set created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' where tenant_id=$1 and id=$2",[tenant,langVi]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   await db.exec('savepoint lang_expired');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_expired;release savepoint lang_expired');
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_not_current'}]);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'safety_revoked'}]);
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,assessmentEnabled:false});
+   await db.exec('savepoint loc_hold');await expect(sl('submit',uuid(922),'vi',candidate2,scenarioLocalized)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint loc_hold;release savepoint loc_hold');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);await translate('revoke',candidate2,source,null,null,'Withdraw translated education in synthetic rollback');
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'translation_withdrawn'}]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_localizations')).rejects.toMatchObject({code:'42501'});
+
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);await scenario('revoke',replacementId,'hazard-awareness',null,'Withdraw synthetic canonical version','SYNTH-REVOKE-REF');
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'canonical_withdrawn'}]);
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'canonical_withdrawn'});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Explicit owner reconciliation persists a hold even if temporary account restrictions are removed.
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:2});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'canonical_held'}]);
+   await db.exec('reset role');
+   await db.query("update public.psi_enterprise_provisioners set active=true where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required'});
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:2});
+   await who(reviewer);await db.exec('savepoint denied_sweep');await expect(qual('hold-recheck')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_sweep;release savepoint denied_sweep');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
+   expect(await scenario('read',replacementId)).toMatchObject({state:'approve',reviewStatus:'recheck_required',canReview:false});
+   expect((await listScenarios()).rows.find((x:any)=>x.id===replacementId).review_status).toBe('recheck_required');
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:1});
+   expect(await qual('hold-recheck')).toEqual({siteId:site,state:'held',heldCount:1});
+   await db.exec('reset role');
+   const holds=(await db.query<any>("select scenario_id,qualification_id,reason_code from psi_enterprise_private.safety_scenario_recheck_holds where tenant_id=$1",[tenant])).rows;
+   expect(holds).toEqual([{scenario_id:replacementId,qualification_id:qHaz,reason_code:'qualification_revoked'}]);
+   await who(owner);await db.exec('savepoint denied_hold_read');await expect(db.query('select * from psi_enterprise_private.safety_scenario_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_hold_read;release savepoint denied_hold_read');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(reviewer);
+  expect(await scenario('read')).toMatchObject({state:'revoke',assessmentEnabled:false,rubric:hazard});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({id:hazardId,action:'approve',state:'received',rubricHash:ha.rubricHash,receivedAt:expect.any(String)});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Different synthetic review','SYNTH-EXPERT-REF')).toEqual({id:hazardId,action:'approve',state:'not_confirmed'});
+  await who(owner);expect(await scenario('receipt-submit',hazardId,'hazard-awareness',hazard)).toMatchObject({id:hazardId,action:'submit',state:'received',rubricHash:ha.rubricHash});
+  expect(await scenario('receipt-submit',hazardId,'hazard-awareness',{...hazard,zone:'변경된 구간'})).toEqual({id:hazardId,action:'submit',state:'not_confirmed'});
+  expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toEqual({id:hazardId,action:'approve',state:'not_confirmed'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_tenant_education_releases set expires_at=clock_timestamp(),revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);expect(await scenario('receipt-submit',hazardId,'hazard-awareness',hazard)).toMatchObject({state:'received'});
+   await who(reviewer);expect(await scenario('receipt-approve',hazardId,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF')).toMatchObject({state:'received'});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
+  const delegate=async(auditId=uuid(893),action='approve',digest=ha.rubricHash,s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_safety_scenario_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9) j',[t,s,release,auditId,hazardId,'hazard-awareness',action,digest,'access_revoked'])).rows[0].j;
+  const da=await delegate();expect(da).toMatchObject({auditId:uuid(893),scenarioId:hazardId,action:'approve',state:'received',verification:'metadata_only',receivedAt:expect.any(String),checkedAt:expect.any(String)});
+  expect(Object.keys(da).sort()).toEqual(['action','auditId','checkedAt','receivedAt','scenarioId','state','verification']);
+  expect(await delegate()).toEqual(da);
+  await expect(delegate(uuid(893),'submit')).rejects.toMatchObject({code:'23505'});
+  expect(await delegate(uuid(894),'approve','0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(delegate(uuid(895),'approve',ha.rubricHash,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(delegate(uuid(895),'approve',ha.rubricHash,siteOther,other)).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(delegate()).rejects.toMatchObject({code:'23505'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await delegate(uuid(895))).toMatchObject({state:'received',verification:'metadata_only'});
+   await who(reviewer);await db.exec('savepoint denied_audit');await expect(delegate(uuid(896))).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_audit;release savepoint denied_audit');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);await expect(db.query('select * from psi_enterprise_private.safety_scenario_receipt_audits')).rejects.toMatchObject({code:'42501'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(delegate(uuid(896))).rejects.toMatchObject({code:'42501'});}
+  await who(user);await expect(scenario('read')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_sets')).rejects.toMatchObject({code:'42501'});
+  const quiz=uuid(740),quiz2=uuid(741),quizReq=uuid(742);
+  const qs=[{prompt:'합성 위험 상황에서 무엇을 먼저 해야 하는가?',choices:['작업중지 및 보고','그대로 작업'],correctIndex:0,sourceReference:'합성 교육 시험 문항'}];
+  const quizAdmin=async(op:string,id=quiz,questions:any=null,reason:string|null=null,s=site,h=source)=>(await db.query<any>('select public.psi_enterprise_quiz_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,op,id,h,questions===null?null:JSON.stringify(questions),reason])).rows[0].j;
+  const quizWorker=async(id:string|null=null,request:string|null=null,answers:any=null,lang='ko',localization:string|null=null)=>(await db.query<any>('select public.psi_enterprise_quiz_worker($1,$2,$3,$4,$5,$6,$7) j',[release,worker,lang,id,request,answers===null?null:JSON.stringify(answers),localization])).rows[0].j;
+  await who(user);expect(await quizWorker()).toEqual({state:'unavailable'});
+  await who(field);await expect(quizAdmin('submit',quiz,qs)).rejects.toMatchObject({code:'42501'});
+  await who(owner);await expect(quizAdmin('submit',quiz,qs,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(quizAdmin('submit',quiz,qs,null,site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  await expect(quizAdmin('submit',quiz,[{...qs[0],correctIndex:2}])).rejects.toMatchObject({code:'22023'});
+  await expect(quizAdmin('submit',quiz,[{...qs[0],choices:['같음','같음']}])).rejects.toMatchObject({code:'22023'});
+  expect(await quizAdmin('submit',quiz,qs)).toEqual({state:'submitted',id:quiz});
+  const quizList=async(s=site)=>(await db.query<any>('select public.psi_enterprise_quiz_admin($1,$2,$3,$4,$5,$6) j',[tenant,s,release,'list',null,null])).rows[0].j;
+  expect(await quizList()).toMatchObject({releaseId:release,sourceHash:source,sourceTextKo:'합성 교육',rows:[{id:quiz,state:'pending',own_submission:true,question_count:1}]});
+  await expect(quizList(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(user);await expect(quizList()).rejects.toMatchObject({code:'42501'});await who(owner);
+  expect(await quizAdmin('submit',quiz,qs)).toEqual({state:'submitted',id:quiz});
+  await expect(quizAdmin('submit',quiz,[{...qs[0],correctIndex:1}])).rejects.toMatchObject({code:'23505'});
+  await expect(quizAdmin('approve',quiz,null,'Independent review notes')).rejects.toMatchObject({code:'42501'});
+  await who(user);expect(await quizWorker()).toEqual({state:'unavailable'});
+  await expect(quizAdmin('read')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);expect(await quizAdmin('read')).toMatchObject({state:'pending',ownSubmission:false,questions:qs});
+  expect(await quizAdmin('approve',quiz,null,'Independent review notes')).toEqual({state:'approve',id:quiz});
+  await who(user);const openQuiz=await quizWorker();expect(openQuiz).toMatchObject({state:'open',quizId:quiz,language:'ko',questions:[{prompt:qs[0].prompt,choices:qs[0].choices}]});
+  expect(JSON.stringify(openQuiz)).not.toContain('correctIndex');expect(JSON.stringify(openQuiz)).not.toContain('sourceReference');
+  expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
+  await expect(quizWorker(null,null,null,'xx')).rejects.toMatchObject({code:'42501'});
+  await expect(quizWorker(quiz,quizReq,[])).rejects.toMatchObject({code:'22023'});
+  await expect(quizWorker(quiz2,quizReq,[0])).rejects.toMatchObject({code:'40001'});
+  await expect(quizWorker(quiz,quizReq,['0'])).rejects.toMatchObject({code:'22023'});
+  const quizAck=await quizWorker(quiz,quizReq,[0]);expect(quizAck).toMatchObject({state:'received',quizId:quiz,requestId:quizReq});
+  expect(await quizWorker(quiz,quizReq,[0])).toEqual(quizAck);
+  expect(await quizWorker()).toEqual(quizAck);
+  await expect(quizWorker(quiz,quizReq,[1])).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('select * from psi_enterprise_private.education_quiz_responses')).rejects.toMatchObject({code:'42501'});
+  await who(exec);await expect(quizWorker()).rejects.toMatchObject({code:'42501'});
+  await who(owner);await quizAdmin('submit',quiz2,qs);
+  await who(reviewer);await expect(quizAdmin('approve',quiz2,null,'Independent review notes')).rejects.toMatchObject({code:'40001'});
+  await quizAdmin('revoke',quiz,null,'Withdraw prior quiz approval');
+  await who(user);expect(await quizWorker()).toEqual({state:'unavailable'});
+  expect(await quizWorker(quiz,quizReq,[0])).toEqual(quizAck);
+  await expect(quizWorker(quiz,quizReq,[1])).rejects.toMatchObject({code:'23505'});
+  await expect(quizWorker(quiz,uuid(746),[0])).rejects.toMatchObject({code:'40001'});
+  await who(reviewer);await quizAdmin('approve',quiz2,null,'Independent review notes');
+  const localization=uuid(743),loc2=uuid(744),reqLoc=uuid(745);
+  const locQuestions=[{prompt:'Cần làm gì trước tiên?',choices:['Dừng việc và báo cáo','Tiếp tục làm việc']}];
+  const locAdmin=async(op:string,id=localization,lang:string|null=null,tr:string|null=null,questions:any=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_quiz_localization_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,s,release,quiz2,source,op,id,lang,tr,questions===null?null:JSON.stringify(questions),reason])).rows[0].j;
+  await who(user);expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
+  await who(field);await expect(locAdmin('submit',localization,'vi',candidate2,locQuestions)).rejects.toMatchObject({code:'42501'});
+  await who(owner);await expect(locAdmin('submit',localization,'vi',candidate,locQuestions)).rejects.toMatchObject({code:'40001'});
+  await expect(locAdmin('submit',localization,'vi',candidate2,locQuestions,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(locAdmin('submit',localization,'vi',candidate2,[{...locQuestions[0],correctIndex:1}])).rejects.toMatchObject({code:'22023'});
+  await expect(locAdmin('submit',localization,'vi',candidate2,[{...locQuestions[0],choices:['a','b','c']}])).rejects.toMatchObject({code:'22023'});
+  expect(await locAdmin('submit',localization,'vi',candidate2,locQuestions)).toEqual({state:'submitted',id:localization});
+  const locList=async(s=site)=>(await db.query<any>('select public.psi_enterprise_quiz_localization_admin($1,$2,$3,$4,$5,$6,$7) j',[tenant,s,release,quiz2,source,'list',null])).rows[0].j;
+  expect(await locList()).toMatchObject({quizId:quiz2,sourceHash:source,rows:[{id:localization,language:'vi',translation_id:candidate2,state:'pending',own_submission:true}]});
+  await expect(locList(siteB)).rejects.toMatchObject({code:'42501'});
+  await who(user);await expect(locList()).rejects.toMatchObject({code:'42501'});await who(owner);
+  await expect(locAdmin('approve',localization,null,null,null,'Independent review notes')).rejects.toMatchObject({code:'42501'});
+  await who(user);expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
+  await who(reviewer);expect(await locAdmin('read')).toMatchObject({state:'pending',questions:locQuestions,canonicalQuestions:qs,ownSubmission:false});
+  expect(await locAdmin('approve',localization,null,null,null,'Reviewed meaning and choice ordering')).toEqual({state:'approve',id:localization});
+  await who(user);const localized=await quizWorker(null,null,null,'vi');expect(localized).toMatchObject({state:'open',quizId:quiz2,language:'vi',localizationId:localization,questions:locQuestions});expect(JSON.stringify(localized)).not.toContain('correctIndex');
+  await expect(quizWorker(quiz2,reqLoc,[0],'vi')).rejects.toMatchObject({code:'40001'});
+  await expect(quizWorker(quiz2,reqLoc,[0],'vi',loc2)).rejects.toMatchObject({code:'40001'});
+  const locAck=await quizWorker(quiz2,reqLoc,[0],'vi',localization);expect(locAck).toMatchObject({state:'received',language:'vi',localizationId:localization});
+  expect(await quizWorker(quiz2,reqLoc,[0],'vi',localization)).toEqual(locAck);
+  expect(await quizWorker()).toEqual(locAck);
+  await expect(quizWorker(quiz2,reqLoc,[0],'ko')).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('select * from psi_enterprise_private.education_quiz_localizations')).rejects.toMatchObject({code:'42501'});
+
+  // Closed-cohort metric: permission and open period gate, then synthetic immutable cohort in rollback-only transaction.
+  const metric=async(s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_quiz_comprehension_summary($1,$2,$3) j',[t,s,release])).rows[0].j;
+  const reviewOverview=async(audience='executive')=>(await db.query<any>('select public.psi_enterprise_quiz_review_overview($1) j',[audience])).rows[0].j;
+  const statusRow=(state:string)=>({tenant_id:tenant,site_id:site,tenant_name:expect.any(String),site_name:expect.any(String),review_state:state});
+  await who(exec);expect(await reviewOverview()).toMatchObject({audience:'executive',definitionVersion:'quiz-review-v1-pilot',rows:[statusRow('no_candidate')]});
+  expect((await reviewOverview('hq')).rows).toEqual([]);
+  await expect(reviewOverview('field')).rejects.toMatchObject({code:'42501'});
+  await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('no_candidate')]);expect((await reviewOverview()).rows).toEqual([]);
+  for(const denied of [field,fieldB,owner,user]){await who(denied);expect((await reviewOverview()).rows).toEqual([]);}
+  await who(owner);expect(await metric()).toMatchObject({state:'open',definitionVersion:'comprehension-v1-pilot'});
+  await expect(metric(siteB)).rejects.toMatchObject({code:'42501'});await expect(metric(siteOther,other)).rejects.toMatchObject({code:'42501'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(metric()).rejects.toMatchObject({code:'42501'});}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_tenant_education_releases set expires_at=clock_timestamp() where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);const small=await metric();expect(small.state).toBe('suppressed');expect(small.correctCount).toBeUndefined();expect(small.targetCount).toBeUndefined();
+   await db.exec('reset role');
+   const cohort=[worker];
+   for(let i=0;i<9;i++){
+    const uid=uuid(800+i),wid=uuid(820+i);cohort.push(wid);
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[uid,'metric-'+i+'@example.test']);
+    await db.query("insert into public.psi_tenant_workers(tenant_id,id,name,worker_code,trade) values($1,$2,'Synthetic metric worker',$3,'Test')",[tenant,wid,'MET-'+i]);
+    await db.query("insert into public.psi_tenant_worker_accounts(tenant_id,worker_id,user_id,email,updated_by) values($1,$2,$3,$4,$5)",[tenant,wid,uid,'metric-'+i+'@example.test',owner]);
+    await db.query("insert into psi_enterprise_private.participation_targets(tenant_id,site_id,release_id,worker_id,user_id,account_revision) values($1,$2,$3,$4,$5,1)",[tenant,site,release,wid,uid]);
+    await db.query("insert into psi_enterprise_private.education_quiz_responses(tenant_id,release_id,quiz_id,worker_id,actor_id,request_id,answers,correct_count,question_count,language) values($1,$2,$3,$4,$5,$6,$7,$8,1,'ko')",[tenant,release,quiz2,wid,uid,uuid(840+i),JSON.stringify([i<4?0:1]),i<4?1:0]);
+   }
+   await db.query("update public.psi_tenant_training_drafts set worker_ids=$3 where tenant_id=$1 and id=$2",[tenant,draft,cohort]);
+   await db.query("update public.psi_tenant_education_releases set worker_ids=$3,expires_at=clock_timestamp(),draft_revision=(select revision from public.psi_tenant_training_drafts where tenant_id=$1 and id=$4) where tenant_id=$1 and id=$2",[tenant,release,cohort,draft]);
+   await who(owner);const available=await metric();expect(available).toMatchObject({state:'available',targetCount:10,responseCount:10,missingCount:0,correctCount:5,questionCount:10,comprehensionPercent:50,coveragePercent:100,quizId:quiz2,sourceHash:source});
+   expect(JSON.stringify(available)).not.toContain(worker);expect(available.answers).toBeUndefined();
+   // Overlap with even a revoked, other-site bound release suppresses all numeric output.
+   await db.exec('reset role;savepoint overlapping_cohort');
+   const duplicateRelease=uuid(880);
+   await db.query("insert into public.psi_tenant_education_releases(tenant_id,id,request_id,draft_id,draft_revision,title,site_name,source_text_ko,worker_ids,duration_hours,expires_at,revoked,created_by) select tenant_id,$3,$4,draft_id,draft_revision,title,'Site B',source_text_ko,array[$5::uuid],duration_hours,expires_at,true,created_by from public.psi_tenant_education_releases where tenant_id=$1 and id=$2",[tenant,release,duplicateRelease,uuid(881),worker]);
+   await db.query("insert into psi_enterprise_private.participation_releases(tenant_id,site_id,release_id,bound_by) values($1,$2,$3,$4)",[tenant,siteB,duplicateRelease,owner]);
+   await db.query("insert into psi_enterprise_private.participation_targets(tenant_id,site_id,release_id,worker_id,user_id,account_revision) values($1,$2,$3,$4,$5,1)",[tenant,siteB,duplicateRelease,worker,user]);
+   await who(owner);const overlap=await metric();expect(overlap.state).toBe('suppressed');expect(overlap.targetCount).toBeUndefined();expect(overlap.correctCount).toBeUndefined();expect(JSON.stringify(overlap)).not.toContain(duplicateRelease);
+   await db.exec('reset role;rollback to savepoint overlapping_cohort;release savepoint overlapping_cohort');
+   await who(owner);expect(await metric()).toMatchObject({state:'available',comprehensionPercent:50});
+   await who(exec);const overview=await reviewOverview();expect(overview.rows).toEqual([statusRow('review_candidate')]);expect(Object.keys(overview.rows[0]).sort()).toEqual(['review_state','site_id','site_name','tenant_id','tenant_name']);expect(JSON.stringify(overview)).not.toContain(release);expect(JSON.stringify(overview)).not.toContain(worker);
+   await who(hq);expect((await reviewOverview('hq')).rows).toEqual([statusRow('review_candidate')]);
+   await db.exec('reset role');
+   // Exercise actual creator dual-approval controls inside a rollback-only savepoint.
+   await db.exec('savepoint metric_controls');
+   const operator=async(u:string,s:string)=>{await who(u);await db.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:u,session_id:s,aal:'aal2',amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}]})]);};
+   const applyControl=async(id:string,action:string,kind:'system'|'tenant')=>{
+    const command=async(op:string)=>(await db.query<any>('select public.psi_creator_control($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[op,id,op==='request'?kind:null,op==='request'&&kind==='tenant'?tenant:null,op==='request'?action:null,op==='request'?'INC-METRIC':null,op==='request'?'Synthetic metric control test':null,op==='request'&&kind==='tenant'?'site':null,op==='request'&&kind==='tenant'?site:null,null])).rows[0].j;
+    await operator(uuid(401),uuid(403));await command('request');
+    await operator(uuid(402),uuid(404));await command('approve');
+    await operator(uuid(401),uuid(403));await command('execute');
+   };
+   const expectPaused=async(fn:()=>Promise<any>)=>{await db.exec('savepoint rejected_metric');await expect(fn()).rejects.toMatchObject({code:'55000'});await db.exec('rollback to savepoint rejected_metric;release savepoint rejected_metric');};
+   await applyControl(uuid(882),'account_suspend','tenant');
+   await who(exec);expect((await reviewOverview()).rows).toEqual([]);
+   await who(owner);await expectPaused(()=>metric());
+   await db.exec('reset role;rollback to savepoint metric_controls');
+   await applyControl(uuid(883),'feature_pause','system');
+   await who(exec);await expectPaused(()=>reviewOverview());
+   await who(owner);await expectPaused(()=>metric());
+   await db.exec('reset role;rollback to savepoint metric_controls;release savepoint metric_controls');
+   await who(owner);expect(await metric()).toMatchObject({state:'available',comprehensionPercent:50});
+   await db.exec('reset role');
+   await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=0 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
+   await who(owner);expect(await metric()).toMatchObject({state:'evidence_invalid'});
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('review_candidate')]); // no response evidence used
+
+   await db.exec('reset role');
+   await db.query("update psi_enterprise_private.education_quiz_responses set correct_count=1 where tenant_id=$1 and release_id=$2 and request_id=$3",[tenant,release,reqLoc]);
+   // Withdrawal after close invalidates comprehension without changing the response or revealing a subset.
+   await who(reviewer);await translate('revoke',candidate2,source,null,null,'Withdraw translated material in synthetic rollback');
+   await who(owner);const withdrawnMetric=await metric();expect(withdrawnMetric.state).toBe('evidence_invalid');expect(withdrawnMetric.correctCount).toBeUndefined();
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('review_candidate')]);
+   await db.exec('reset role');
+   await db.query("update public.psi_tenant_education_releases set revoked=true where tenant_id=$1 and id=$2",[tenant,release]);
+   await who(owner);expect(await metric()).toMatchObject({state:'revoked'});
+   await who(exec);expect((await reviewOverview()).rows).toEqual([statusRow('no_candidate')]);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);await locAdmin('submit',loc2,'vi',candidate2,locQuestions);
+  await who(reviewer);await expect(locAdmin('approve',loc2,null,null,null,'Reviewed meaning and choice ordering')).rejects.toMatchObject({code:'40001'});
+  await translate('revoke',candidate2,source,null,null,'Withdraw translated material');
+  await who(user);expect(await quizWorker(null,null,null,'vi')).toEqual({state:'unavailable'});
+  expect(await quizWorker(quiz2,reqLoc,[0],'vi',localization)).toEqual(locAck);
+  await expect(quizWorker(quiz2,reqLoc,[1],'vi',localization)).rejects.toMatchObject({code:'23505'});
+  await expect(quizWorker(quiz2,uuid(747),[0],'vi',localization)).rejects.toMatchObject({code:'40001'});
+  await who(exec);await expect(quizWorker(quiz2,reqLoc,[0],'vi',localization)).rejects.toMatchObject({code:'42501'});
+  await db.exec('reset role');
+  expect((await db.query('select correct_count,question_count,language from psi_enterprise_private.education_quiz_responses order by language')).rows).toEqual([{correct_count:1,question_count:1,language:'ko'},{correct_count:1,question_count:1,language:'vi'}]);
   // Apply the evidence upgrade after exercising the previous text-only version.
   await db.exec('reset role');
   await db.exec(await readFile('supabase/proposals/psi_enterprise_risk_evidence_pilot.sql','utf8'));
@@ -363,19 +1146,77 @@ describe('scoped original photo receipts',()=>{
   expect((await riskRead(site,response)).history.at(-1).action).toBe('confirm');
   await who(owner);await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);await who(user);await expect(read()).rejects.toMatchObject({code:'42501'});
   await who(field);expect((await summary()).rows[0].received_count).toBe(1);
+  // Account is suspended, but designated provisioner can check an exact receipt without revealing answers or identity.
+  const receiptCheck=async(audit=uuid(748),request=reqLoc,purpose='access_revoked',s=site,t=tenant)=>(await db.query<any>('select public.psi_enterprise_quiz_receipt_check($1,$2,$3,$4,$5,$6) j',[t,s,release,audit,request,purpose])).rows[0].j;
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(receiptCheck()).rejects.toMatchObject({code:'42501'});}
+  await who(owner);await expect(receiptCheck(uuid(748),reqLoc,'access_revoked',siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(receiptCheck(uuid(748),reqLoc,'access_revoked',siteOther,other)).rejects.toMatchObject({code:'42501'});
+  const recoveryAck=await receiptCheck();expect(recoveryAck).toEqual({auditId:uuid(748),requestId:reqLoc,state:'received',receivedAt:locAck.receivedAt,checkedAt:expect.any(String)});
+  expect(await receiptCheck()).toEqual(recoveryAck);
+  await expect(receiptCheck(uuid(748),quizReq)).rejects.toMatchObject({code:'23505'});
+  const missing=await receiptCheck(uuid(749),uuid(750),'ack_lost');expect(missing).toMatchObject({state:'not_found',receivedAt:null});
+  await expect(db.query('select * from psi_enterprise_private.education_quiz_receipt_audits')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(receiptCheck()).rejects.toMatchObject({code:'23505'});
   await db.exec('reset role');
+  expect((await db.query('select * from psi_enterprise_private.education_quiz_receipt_audits')).rows).toHaveLength(2);
+  expect((await db.query('select * from psi_enterprise_private.education_quiz_responses')).rows).toHaveLength(2);
   const sourceSql=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.tables).toHaveLength(13);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(18);expect(inv.tables).toHaveLength(38);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_links').count).toBe(1);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds').count).toBe(1);
+  expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'translation_withdrawn'}]);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localizations').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_events').count).toBe(1);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_recheck_holds').count).toBe(0);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_qualifications').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_reviewer_events').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_receipt_audits').count).toBe(7);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_sets').count).toBe(3);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_events').count).toBe(4);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_receipt_audits').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_responses').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A link's original target or snapshot pin cannot be forged and still pass recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=repeat('0',64) where id=$1",[linkId]);
+  try{await expect(snapshot()).rejects.toThrow('Worker preview link evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=$2 where id=$1",[linkId,deploymentAck.snapshotHash]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A hold reason forged to point to nonexistent material withdrawal must fail recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set reason_code='canonical_withdrawn',evidence_id=$3 where tenant_id=$1 and candidate_id=$2",[tenant,deploymentId,replacementId]);
+  try{await expect(snapshot()).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set reason_code='snapshot_recheck_failed',evidence_id=null where tenant_id=$1 and candidate_id=$2",[tenant,deploymentId]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A forged approval actor must fail historical evidence checks even with intact snapshot hashes.
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_events set actor_id=$3 where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,deploymentId,owner]);
+  try{await expect(snapshot()).rejects.toThrow('Deployment decision evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_events set actor_id=$3 where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,deploymentId,reviewer]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A changed record in a restored test snapshot must change the supplemental digest.
   await db.query("update psi_enterprise_private.participation_action_events set note='Synthetic changed restore note' where tenant_id=$1 and release_id=$2 and revision=7",[tenant,release]);
   const changed=await snapshot();
   expect(changed.tables.find((v:any)=>v.name==='participation_action_events').digest).not.toBe(inv.tables.find((v:any)=>v.name==='participation_action_events').digest);
+  // A fabricated explicit hold reason without its historical revocation must fail recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_localization_recheck_holds set reason_code='language_revoked' where tenant_id=$1 and localization_id=$2",[tenant,scLoc]);
+  try{await expect(snapshot()).rejects.toThrow('Localization recheck hold evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_localization_recheck_holds set reason_code='translation_withdrawn' where tenant_id=$1 and localization_id=$2",[tenant,scLoc]);
+  expect((await snapshot()).tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds')).toEqual(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds'));
+  // A forged historical receipt timestamp must not pass recovery evidence validation.
+  await db.query("update psi_enterprise_private.safety_scenario_localization_receipt_audits set received_at=received_at-interval '1 second' where tenant_id=$1 and id=$2",[tenant,uuid(930)]);
+  try{await expect(snapshot()).rejects.toThrow('Localization receipt audit evidence mismatch');}finally{await db.exec('rollback');}
+
 
  });
 

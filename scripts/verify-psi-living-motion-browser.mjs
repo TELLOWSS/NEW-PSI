@@ -20,12 +20,22 @@ try {
   await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({body:'',contentType:'text/css'}));
   await page.route('https://fonts.gstatic.com/**',route=>route.fulfill({body:''}));
   await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({body:'',contentType:'text/css'}));
-  await page.addInitScript(()=>sessionStorage.setItem('isAdminAuthenticated','true'));
+  await page.addInitScript(()=>{
+   sessionStorage.setItem('isAdminAuthenticated','true');
+   // Exercise the optional analytics route via the supported sidebar composition setting.
+   // Only this synthetic browser profile is changed; default product menus remain intact.
+   localStorage.setItem('psi_ui_composition_v1',JSON.stringify({version:4,sidebarOrder:['predictive-analysis','settings'],hiddenSidebarPages:['dashboard','safety-inspector','monthly-guidance-report','a4-education-material','reports','admin-training','site-issue-management','survey-intelligence','safety-behavior-management','performance-analysis','feedback']}));
+  });
   await page.goto(root+'/',{waitUntil:'domcontentloaded'});
   // The role-aware landing page can start on the 3D tab. Enter the real operations tab first.
   await page.getByTestId('psi-home-ops-tab').click();
   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:40000});
+  // Settings deliberately hides the shared header; use a real route that mounts it.
   await page.getByTestId('psi-nav-settings').click();
+  await page.locator('#settings-page-title').waitFor({state:'visible'});
+  assert.equal(await page.locator('.psi-page-header').count(),0,'Settings must not render a redundant common header');
+  await page.getByTestId('psi-nav-predictive-analysis').filter({visible:true}).first().click();
+  await page.locator('#psi-main-content[data-psi-active-feature="predictive-analysis"]').waitFor();
   const header=page.locator('.psi-app-shell.psi-platform-field-canvas .psi-page-header.psi-living-page-enter').first();
   await header.waitFor({state:'visible'});
   const state=await page.evaluate(()=>{

@@ -64,8 +64,11 @@ try {
   const edu=await inspect('education','[data-psi-screen="education-return"]');
   assert.ok(await page.locator('[data-education-return="three-step-flow"]').count()>0,'Education 3-step verification missing');
   assert.ok(await page.getByText('교육 이수·이해 답변과 작업 중 실제 안전행동 관찰은 별개입니다.',{exact:false}).count()>0,'Education completion is not field completion');
-  const eduBg=await page.locator('[data-education-return="hero"]').evaluate(el=>getComputedStyle(el).backgroundImage);
-  assert.match(eduBg,/linear-gradient\(135deg, rgba\(255, 255, 255, 0\.52\)/i,'Education hero must have Field Canvas gradient');
+  const hero=await page.locator('[data-education-return="hero"]').evaluate(el=>({bg:getComputedStyle(el).backgroundImage,color:getComputedStyle(el).color,embedded:el.parentElement?.getAttribute('data-embedded-in-hub')==='true'}));
+  assert.equal(hero.embedded,true,'Education journey must enter the embedded education hub');
+  // Embedded education intentionally uses a dark teal hero with white copy (themeSkinContrastContract).
+  assert.match(hero.bg,/linear-gradient\(125deg, rgba\(16, 45, 62, 0\.92\)/i,'Embedded education hero must retain its contrast gradient');
+  assert.equal(hero.color,'rgb(255, 255, 255)','Embedded hero foreground must remain readable');
   const steps=await page.locator('[data-education-return="three-step-flow"]').evaluate(el=>{
    const grid=el.querySelector(':scope>div');
    const first=grid?.querySelector(':scope>div');

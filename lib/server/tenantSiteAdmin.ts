@@ -49,6 +49,6 @@ export default async function tenantSiteAdmin(req: any, res: any) {
     } else if (data.action !== params.p_action || typeof data.siteId !== 'string' || !uuid.test(data.siteId) || (params.p_site && data.siteId !== params.p_site)) {
       throw new TenantAccessError(503,'SITE_ADMIN_UNAVAILABLE','처리 결과를 확인할 수 없습니다. 목록을 다시 조회해 주세요.');
     }
-    return res.status(200).json({ok:true,result:data});
+    return res.status(200).json({ok:true,result:req.method==='GET'?{...data,canReconcileDeployment:c.role==='owner'}:data});
   } catch (error) { return sendTenantError(res,error); }
 }

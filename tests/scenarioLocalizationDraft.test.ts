@@ -1,0 +1,12 @@
+import {describe,it,expect} from 'vitest';
+import {validLocalizationDraft,localizationDraftMatchesScope,localizationDraftFingerprint,type LocalizationDraft} from '../utils/scenarioLocalizationDraft';
+import {blankScenarioLocalization,validScenarioLocalization} from '../utils/safetyScenarioLocalization';
+import type {ScenarioRubric} from '../utils/safetyScenarioRubric';
+const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const canonical:ScenarioRubric={task:'합성 형틀',zone:'합성 구간',sourceRef:'SYNTH-RISK',scenario:'합성 작업상황',opportunities:[{code:'FALL_01',criterion:'합성 기준',prompt:'중요 위험요인은 무엇인가?',choices:['추락 위험','위험 없음'],correctIndex:0,expectedAction:'identify_critical_hazard'}]};
+const d:LocalizationDraft={scope:{site:id(1),releaseId:id(2),scenarioId:id(3),dimension:'hazard-awareness',sourceHash:'a'.repeat(64),rubricHash:'b'.repeat(64)},language:'vi',translationId:id(4),translationHash:'c'.repeat(64),requestId:id(5),savedAt:'2026-12-11T00:00:00Z',localized:{...blankScenarioLocalization(canonical),task:'Cong viec'}};
+describe('scenario localization draft contract',()=>{
+ it('allows unfinished draft but not an incomplete submission',()=>{expect(validLocalizationDraft(d,canonical)).toBe(true);expect(validScenarioLocalization(d.localized,canonical)).toBe(false);});
+ it('rejects injected answers and altered canonical structure',()=>{for(const v of [{...d,secret:'unexpected'},{...d,language:'ko'},{...d,translationHash:'bad'},{...d,localized:{...d.localized,correctIndex:0}},{...d,localized:{...d.localized,opportunities:[{...d.localized.opportunities[0],code:'OTHER'}]}},{...d,localized:{...d.localized,opportunities:[{...d.localized.opportunities[0],choices:[{index:1,text:''},{index:0,text:''}]}]}},{...d,localized:{...d.localized,scenario:'x'.repeat(2001)}}])expect(validLocalizationDraft(v,canonical)).toBe(false);});
+ it('matches exact site, release, canonical and source version and fingerprints translation content',()=>{expect(localizationDraftMatchesScope(d,d.scope)).toBe(true);for(const s of [{...d.scope,site:id(8)},{...d.scope,releaseId:id(8)},{...d.scope,scenarioId:id(8)},{...d.scope,sourceHash:'d'.repeat(64)},{...d.scope,rubricHash:'d'.repeat(64)}])expect(localizationDraftMatchesScope(d,s)).toBe(false);const fp=localizationDraftFingerprint(d,d.localized);expect(localizationDraftFingerprint({...d,translationHash:'d'.repeat(64)},d.localized)).not.toBe(fp);expect(localizationDraftFingerprint(d,{...d.localized,task:'Changed'})).not.toBe(fp);});
+});

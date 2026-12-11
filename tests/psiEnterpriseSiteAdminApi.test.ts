@@ -22,6 +22,14 @@ describe('enterprise site admin HTTP boundary',()=>{
   expect(mock.rpc).toHaveBeenCalledWith('psi_enterprise_site_admin',{p_tenant:tenant,p_action:'assign',p_site:site,p_name:null,p_target:target,p_role:'field',p_reason:'approved'});
   expect(r.status).toHaveBeenCalledWith(200);
  });
+ it('derives deployment reconciliation capability from verified membership, not RPC or client claims',async()=>{
+  vi.stubEnv('PSI_ENTERPRISE_SITE_ADMIN_ENABLED','true');
+  for(const role of ['owner','admin']){
+   mock.auth.mockResolvedValue({tenantId:tenant,userId:actor,role,client:{rpc:mock.rpc}});
+   mock.rpc.mockResolvedValue({data:{sites:[],members:[],assignments:[],canReconcileDeployment:role!=='owner'},error:null});
+   const r=res();await handler({method:'GET'},r);expect(r.json).toHaveBeenCalledWith({ok:true,result:{sites:[],members:[],assignments:[],canReconcileDeployment:role==='owner'}});
+  }
+ });
  it('fails closed on denied database grant and incomplete list',async()=>{
   vi.stubEnv('PSI_ENTERPRISE_SITE_ADMIN_ENABLED','true');mock.auth.mockResolvedValue({tenantId:tenant,userId:actor,client:{rpc:mock.rpc}});
   mock.rpc.mockResolvedValueOnce({error:{code:'42501',message:'private data'}}).mockResolvedValueOnce({data:{sites:[],members:[]},error:null});

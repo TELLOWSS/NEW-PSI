@@ -12,6 +12,7 @@ import tenantEquipmentStorage from '../../lib/server/tenantEquipmentStorage.js';
 import tenantEquipmentReceipts from '../../lib/server/tenantEquipmentReceipts.js';
 import tenantScopedAccounts from '../../lib/server/tenantScopedAccounts.js';
 import tenantRiskEvidence from '../../lib/server/tenantRiskEvidence.js';
+import tenantEducationQuiz from '../../lib/server/tenantEducationQuiz.js';
 import tenantEducationTranslations from '../../lib/server/tenantEducationTranslations.js';
 import tenantParticipationActions from '../../lib/server/tenantParticipationActions.js';
 import tenantParticipation from '../../lib/server/tenantParticipation.js';
@@ -24,6 +25,7 @@ export default async function handler(req: any, res: any) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Authorization, X-PSI-Tenant-ID');
     if (req.query?.resource === 'risk-evidence') return tenantRiskEvidence(req,res);
+    if (['education-quizzes','quiz-localizations','worker-quiz','quiz-receipt-check','quiz-comprehension','quiz-review-overview','safety-scenarios','scenario-receipt-check','scenario-reviewer-qualifications','scenario-language-qualifications','scenario-localizations','scenario-localization-receipt-check','scenario-deployment-candidate','scenario-deployment-review','scenario-worker-access-candidate','scenario-worker-link-admin','scenario-worker-link'].includes(req.query?.resource)) return tenantEducationQuiz(req,res);
     if (['education-translations','worker-translation'].includes(req.query?.resource)) return tenantEducationTranslations(req,res);
     if (['participation-actions','participation-action-overview'].includes(req.query?.resource)) return tenantParticipationActions(req,res);
     if (['participation-bind','worker-participation','participation-summary'].includes(req.query?.resource)) return tenantParticipation(req,res);

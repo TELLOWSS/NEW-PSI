@@ -1,0 +1,107 @@
+// Native PostgreSQL test-only adapter. Never accepts a URL or production credentials.
+import {createRequire} from 'node:module';
+import {setTimeout as delay} from 'node:timers/promises';
+import {expect} from 'vitest';
+export const nativeMode=process.env.PSI_NATIVE_PG_TEST==='1';
+type Session={query:<T=any>(sql:string,args?:unknown[])=>Promise<{rows:T[]}>;exec:(sql:string)=>Promise<any[]>;close:()=>Promise<void>};
+export async function nativeSession():Promise<Session>{
+ if(!nativeMode||process.env.CI!=='true'||process.env.GITHUB_ACTIONS!=='true'||!process.env.PSI_NATIVE_PG_MODULE)throw Error('Native test requires isolated GitHub Actions service');
+ const pg=createRequire(import.meta.url)(process.env.PSI_NATIVE_PG_MODULE);
+ pg.types.setTypeParser(20,(v:string)=>Number(v)); // Synthetic counts only.
+ pg.types.setTypeParser(1184,(v:string)=>v);pg.types.setTypeParser(1114,(v:string)=>v);
+ const client=new pg.Client({host:'127.0.0.1',port:55439,user:'psi_concurrency_test',password:'psi_synthetic_only',database:'psi_concurrency_test',connectionTimeoutMillis:5000,statement_timeout:12000,application_name:'psi_synthetic_concurrency'});
+ await client.connect();
+ try{const {rows}=await client.query("select current_database() db,current_user actor,current_setting('server_version_num')::int version");
+ if(rows[0]?.db!=='psi_concurrency_test'||rows[0]?.actor!=='psi_concurrency_test'||rows[0]?.version<160000)throw Error('Unexpected native test database');
+ return {query:(sql,args)=>client.query(sql,args),exec:async sql=>{const r=await client.query(sql);return Array.isArray(r)?r:[r];},close:()=>client.end()};
+ }catch(e){await client.end();throw e;}
+}
+const who=async(s:Session,user:string)=>{await s.exec('reset role;set role authenticated');await s.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);};
+const pid=async(s:Session)=>(await s.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+type Args={tenant:string;other:string;site:string;release:string;worker:string;user:string;owner:string;reviewer:string;candidateId:string;snapshotHash:string;scenarioId:string;sourceHash:string;rubricHash:string;startsAt:string;endsAt:string};
+const outcome=<T>(p:Promise<T>)=>p.then(value=>({ok:true as const,value}),error=>({ok:false as const,error}));
+async function waitBlocked(m:Session,waiting:number,blocker:number){
+ for(let n=0;n<100;n++){const r=await m.query<{blocked:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) blocked',[blocker,waiting]);if(r.rows[0].blocked)return;await delay(50);}
+ throw Error('Expected actual PostgreSQL blocking relation was not observed');
+}
+export async function verifyNativeDeploymentRace(primary:Session,a:Args){
+ const mode=process.env.PSI_NATIVE_MUTATION,order=process.env.PSI_NATIVE_ORDER;
+ if(!['account','release'].includes(mode||'')||!['approval_first','mutation_first'].includes(order||''))throw Error('Unknown synthetic race scenario');
+ const mutation=await nativeSession();let monitor:Session|undefined;
+ try{
+  monitor=await nativeSession();const ap=await pid(primary),mp=await pid(mutation);expect(ap).not.toBe(mp);
+  const review=async(s:Session,op:string,id:string|null=a.candidateId,hash:string|null=null,reason:string|null=null)=>(await s.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,id,op,null,hash,reason])).rows[0].j;
+  const approve=()=>review(primary,'approve',a.candidateId,a.snapshotHash,'deployment_evidence_verified');
+  const workerPreview=async(language:string|null='vi')=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_access_candidate($1,$2,$3,$4) j',[a.release,a.worker,a.candidateId,language])).rows[0].j;
+  const preflight=()=>primary.query('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[a.tenant,a.site,a.release,a.scenarioId,'hazard-awareness',a.sourceHash,a.rubricHash,a.startsAt,a.endsAt,['ko','vi']]);
+  const change=()=>mode==='account'?mutation.query('select public.psi_suspend_worker_account($1,$2,1)',[a.tenant,a.worker]):mutation.query('select public.psi_revoke_tenant_education($1,$2,1)',[a.tenant,a.release]);
+  const count=async()=>(await monitor!.query<{n:number}>("select count(*) n from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='approve'",[a.tenant,a.release,a.candidateId])).rows[0].n;
+  await who(primary,a.reviewer);await who(mutation,a.owner);
+  // A real preflight holds the same row/advisory locks as approval. A competing mutation times out without durable writes.
+  await primary.exec('begin');await preflight();
+  expect((await monitor.query<{ok:boolean}>('select pg_try_advisory_xact_lock(hashtextextended($1::text,0)) ok',[a.tenant])).rows[0].ok).toBe(false);
+  expect((await monitor.query<{ok:boolean}>('select pg_try_advisory_xact_lock(hashtextextended($1::text,0)) ok',[a.other])).rows[0].ok).toBe(true);
+  await mutation.exec("set lock_timeout='300ms'");
+  await expect(change()).rejects.toMatchObject({code:'55P03'});
+  if(mode==='account')await expect(mutation.query("select public.psi_link_worker_account($1,$2,'participation@example.test',1)",[a.tenant,a.worker])).rejects.toMatchObject({code:'55P03'});
+  await mutation.exec("set lock_timeout='8s'");await primary.exec('rollback');
+  // Mutation first, rollback: approval must really wait, then succeed without a committed revision.
+  await mutation.exec('begin');await change();await primary.exec('begin');
+  const rollbackApproval=outcome(approve());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+  const afterRollback=await rollbackApproval;expect(afterRollback).toMatchObject({ok:true,value:{state:'approve',assessmentEnabled:false}});
+  await primary.exec('rollback');expect(await count()).toBe(0);
+  expect(await review(primary,'read')).toMatchObject({state:'pending',eligibility:'review_ready',holdReason:null});
+  if(order==='approval_first'){
+   await primary.exec('begin');const ack=await approve();expect(ack).toMatchObject({state:'approve',assessmentEnabled:false});
+   await mutation.exec('begin');const pending=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+   expect(await pending).toMatchObject({ok:true});await mutation.exec('rollback');
+   // Committed approval, rolled-back mutation: the actual worker can preview only metadata.
+   await who(primary,a.user);
+   expect(await workerPreview(null)).toMatchObject({state:'selection_only',selectedLanguage:null,languages:['ko','vi'],assessmentEnabled:false});
+   // Mutation-first, rollback: worker read must wait on the real mutable authorization rows.
+   await mutation.exec('begin');await change();await primary.exec('begin');
+   const waitingPreview=outcome(workerPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await waitingPreview).toMatchObject({ok:true,value:{state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false}});await primary.exec('rollback');
+   // QR read/revoke uses the same tenant lock and rechecks the locator after waiting.
+   const locator='e9940000-0000-4000-8000-000000000001',expiration=new Date(Date.now()+600000).toISOString();
+   const linkCommand=async(op:string)=>(await mutation.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,a.candidateId,a.worker,locator,op,op==='issue'?expiration:null])).rows[0].j;
+   const linkPreview=async()=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'vi'])).rows[0].j;
+   expect(await linkCommand('issue')).toMatchObject({id:locator,state:'issued',assessmentEnabled:false});
+   expect(await linkPreview()).toMatchObject({accessId:locator,selectedLanguage:'vi',assessmentEnabled:false});
+   await mutation.exec('begin');await linkCommand('revoke');await primary.exec('begin');
+   const afterRevocationRollback=outcome(linkPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await afterRevocationRollback).toMatchObject({ok:true,value:{state:'selection_only',accessId:locator}});await primary.exec('rollback');
+   await primary.exec('begin');await linkPreview();await mutation.exec('begin');
+   const waitingRevoke=outcome(linkCommand('revoke'));await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+   expect(await waitingRevoke).toMatchObject({ok:true,value:{state:'revoked',id:locator}});await mutation.exec('commit');
+   expect(await linkPreview()).toEqual({state:'unavailable',assessmentEnabled:false});
+   console.info('Native worker QR revocation race verified:',mode,'read-first, revoke-first rollback, final denial');
+   // Worker preview-first: change blocks until the read transaction releases its locks.
+   await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+   await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+   expect(await waitingChange).toMatchObject({ok:true});await mutation.exec('commit');
+   await expect(workerPreview()).rejects.toMatchObject({code:'42501'});
+   await who(primary,a.reviewer);
+   expect(await count()).toBe(1);
+   expect(await review(primary,'read')).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null,assessmentEnabled:false});
+   if(mode==='account')await mutation.query("select public.psi_link_worker_account($1,$2,'participation@example.test',2)",[a.tenant,a.worker]);
+   await who(primary,a.owner);expect(await review(primary,'hold-recheck',null)).toMatchObject({state:'held',heldCount:1,assessmentEnabled:false});
+   const held=await review(primary,'read');expect(held).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:mode==='account'?'worker_account_changed':'education_release_revoked',assessmentEnabled:false});
+   await review(primary,'hold-recheck',null);expect((await review(primary,'read')).heldAt).toBe(held.heldAt);
+   await who(primary,a.reviewer);expect(await review(primary,'receipt-approve',a.candidateId,a.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:ack.receivedAt});
+  }else{
+   await mutation.exec('begin');await change();await primary.exec('begin');
+   const pending=outcome(approve());await waitBlocked(monitor,ap,mp);await mutation.exec('commit');
+   const rejected=await pending;expect(rejected).toMatchObject({ok:false,error:{code:mode==='release'?'40001':'40001'}});
+   await primary.exec('rollback');expect(await count()).toBe(0);
+   await who(primary,a.user);await expect(workerPreview()).rejects.toMatchObject({code:'42501'});await who(primary,a.reviewer);
+   expect(await review(primary,'read')).toMatchObject({state:'pending',eligibility:'recheck_required',holdReason:null,assessmentEnabled:false});
+   await who(primary,a.owner);expect(await review(primary,'hold-recheck',null)).toMatchObject({state:'held',heldCount:0,assessmentEnabled:false});
+  }
+  console.info('Native PostgreSQL race verified:',mode,order,'actual blockers, lock timeout, rollback, tenant advisory isolation, no activation');
+ }finally{
+  // Release any blocker before closing; server statement_timeout bounds cleanup even on failure.
+  await Promise.allSettled([primary.exec('rollback;reset role'),mutation.exec('rollback;reset role')]);
+  await Promise.allSettled([mutation.close(),...(monitor?[monitor.close()]:[])]);
+ }
+}

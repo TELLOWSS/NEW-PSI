@@ -1,5 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import TenantScopedAccountPanel from './TenantScopedAccountPanel';
+import ScenarioLanguageQualificationPanel from './ScenarioLanguageQualificationPanel';
+import ScenarioReviewerQualificationPanel from './ScenarioReviewerQualificationPanel';
+import ScenarioReceiptCheckPanel from './ScenarioReceiptCheckPanel';
+import ScenarioLocalizationReceiptCheckPanel from './ScenarioLocalizationReceiptCheckPanel';
+import SafetyScenarioAdminPanel from './SafetyScenarioAdminPanel';
+import ScenarioDeploymentCandidatePanel from './ScenarioDeploymentCandidatePanel';
+import QuizComprehensionPanel from './QuizComprehensionPanel';
+import QuizReceiptCheckPanel from './QuizReceiptCheckPanel';
+import EducationQuizAdminPanel from './EducationQuizAdminPanel';
 import {TranslationAdminPanel} from './EducationTranslationPanels';
 import {ParticipationBindPanel} from './TenantParticipationPanels';
 import TenantInvitePanel from './TenantInvitePanel';
@@ -7,14 +16,25 @@ import { TenantWorkspaceRequestError, type TenantWorkspaceRequestOptions } from 
 type Site = { id:string; name:string; active:boolean };
 type Member = { user_id:string; role:string };
 type Assignment = { site_id:string; user_id:string; work_role:string; active:boolean };
-type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[] };
+type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[]; canReconcileDeployment?:boolean };
 const labels:Record<string,string> = { field:'현장관리자', hq:'본사관리자', executive:'경영진', reviewer:'현장 계정', admin:'기업 관리자', viewer:'조회 계정', owner:'기업 책임자' };
 const allowed:Record<string,string> = { reviewer:'field', admin:'hq', viewer:'executive' };
-export default function TenantSiteAdminPanel({request,onAccessLost}:{
+export default function TenantSiteAdminPanel({request,onAccessLost,accountId,tenantId,registerExitGuard}:{
+ accountId:string;tenantId:string;registerExitGuard:(guard:()=>boolean)=>()=>void;
  key?:string;
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
+ const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null),scenarioAuditGuard=useRef<(()=>boolean)|null>(null),reviewerGuard=useRef<(()=>boolean)|null>(null),languageGuard=useRef<(()=>boolean)|null>(null),localizationAuditGuard=useRef<(()=>boolean)|null>(null);
+ const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
+ const registerAuditGuard=useCallback((guard:()=>boolean)=>{auditGuard.current=guard;return()=>{if(auditGuard.current===guard)auditGuard.current=null;};},[]);
+ const registerScenarioGuard=useCallback((guard:()=>boolean)=>{scenarioGuard.current=guard;return()=>{if(scenarioGuard.current===guard)scenarioGuard.current=null;};},[]);
+ const registerScenarioAuditGuard=useCallback((guard:()=>boolean)=>{scenarioAuditGuard.current=guard;return()=>{if(scenarioAuditGuard.current===guard)scenarioAuditGuard.current=null;};},[]);
+ const registerReviewerGuard=useCallback((guard:()=>boolean)=>{reviewerGuard.current=guard;return()=>{if(reviewerGuard.current===guard)reviewerGuard.current=null;};},[]);
+ const registerLanguageGuard=useCallback((guard:()=>boolean)=>{languageGuard.current=guard;return()=>{if(languageGuard.current===guard)languageGuard.current=null;};},[]);
+ const registerLocalizationAuditGuard=useCallback((guard:()=>boolean)=>{localizationAuditGuard.current=guard;return()=>{if(localizationAuditGuard.current===guard)localizationAuditGuard.current=null;};},[]);
+ const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current())&&(!localizationAuditGuard.current||localizationAuditGuard.current());
+ useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current())&&(!localizationAuditGuard.current||localizationAuditGuard.current())),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -39,11 +59,11 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
    setSnapshot(data.result);
  };
  const refresh=async()=>{
-   if(busy)return; setBusy(true);setError('');setNotice('');setSnapshot(null);
+   if(busy||!canLeave())return; setBusy(true);setError('');setNotice('');setSnapshot(null);
    try{await read();}catch(e){fail(e);}finally{setBusy(false);}
  };
  const mutate=async(body:Record<string,unknown>)=>{
-   if(busy||!snapshot)return;setBusy(true);setError('');setNotice('');
+   if(busy||!snapshot||!canLeave())return;setBusy(true);setError('');setNotice('');
    try{
      await request({resource:'site-admin',method:'POST',body});
      setNotice('서버에서 변경을 확인했습니다. 최신 목록을 조회합니다.');
@@ -70,6 +90,15 @@ export default function TenantSiteAdminPanel({request,onAccessLost}:{
      <TenantScopedAccountPanel request={request} sites={snapshot.sites} onAccessLost={onAccessLost} />
      <ParticipationBindPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <TranslationAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <EducationQuizAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerQuizGuard}/>
+     <QuizReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerAuditGuard}/>
+     <ScenarioLanguageQualificationPanel userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLanguageGuard}/>
+     <ScenarioReviewerQualificationPanel userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerReviewerGuard}/>
+     <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
+     <ScenarioLocalizationReceiptCheckPanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationAuditGuard}/>
+     <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
+     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} canReconcile={snapshot.canReconcileDeployment===true} userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
        <label className="block text-sm">현장명<input className="block min-h-11 w-full rounded border p-2" required minLength={2} maxLength={160} value={name} onChange={e=>setName(e.target.value)}/></label>
