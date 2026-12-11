@@ -464,3 +464,11 @@
 - UI 8c1f759: 승인/회수 목록의 별도 버전 계보 조회 버튼, 선택 원본 상세 GET 불필요, 과거 원문/정답 편집부 숨김, 시간순 버전/보류·회수·선행 UUID/선택 버전 표시. 동일 지표/언어/배포 범위, 현재 유효성이나 근로자 배포 승인 보증 아님. 화면 초기화 및 접근권한 상실 처리 기존 경로 재사용. 계보 조회 실패 시 이전 계보 제거, 자동 재조회 없음.
 - API c365fd2, SQL 0ee3e9d, Chromium 86d89ca 시험 추가: default OFF/범위 및 잘못된 chain 차단/최소 metadata, 3개 버전 연속 승인·새 canonical 교체·회수 전 초안 차단·보류 및 이전 이력 유지, V13 실제 export assertion block 합성 롤백과 선행 누락 위변조 검출, 320~1440px/mismatch 재조회/원문 및 정답 숨김. 신규 CI 실행 결과 미확인, 실기기/실DB 미실시. 별도 교육 배포 UUID 간 계보는 여전히 미구현이며 무리하게 연결하지 않음.
 - 다음 PHASE 05-7C3F3D2B3B4C3: 최신 HEAD CI 6종 확인, 실패 시정·검증. 신규 3버전/복구 시험 통과 확인, 승인 이력 계보 조회의 상한/SQL 직접 호출 권한 회귀 및 전사 통합 검증 완료 확인. 이후 기획서 PHASE 05 근로자 모국어 평가 배포 후보/응답/실제 행동 관찰의 별도 pilot 설계 및 구현(평가 활성화 전 검증, 실제 점수/순위/총점 금지), PHASE 06 2기업/15현장 격리 실증. main/Production/Auth/운영 DB 변경 금지.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B4C3 계보 검증 실패 원인 제거
+- 직전 6ffc109 CI recovery 48690657750/mobile 48690657847/equipment 48690657583/safety outbox 48690657732 PASS, release 48690657640 FAIL (2305/2306 tests, PGlite current transaction aborted), company-wide 48690657684 CANCELLED.
+- 5bba21b: 합성 시험 17개 finally에서 rollback 먼저 실행 후 reset role, 원래 SQL 오류 보존. 전체 export transaction/psql/digest 출력과 계보 합성 테스트 분리. 이 커밋 CI recovery 48691284357/mobile 48691284368/equipment 48691284378/safety outbox 48691284360 PASS, release 48691284389 FAIL (job 149667038188: relation psi_enterprise_private.participation_action_originals does not exist). 원인: 해당 fixture의 위험성평가 원본 테이블은 계보 시점 이후에 설치됨. 운영 SQL 장애로 확인된 것이 아님.
+- c7edda1: 실제 V13 export의 계보 assertion 구문을 원문 그대로 추출하고 tenant scope 및 DO block 선언을 붙여 3버전 합성 트랜잭션에서 검사. 전체 32테이블 inventory/해시 검증은 모든 의존 테이블이 설치된 기존 마지막 단계에 유지. 신규 계보 정상/선행 누락 변조 직접 RPC 및 복구 검증, 미승인 자료 조회 거부, savepoint 정리.
+- SQL 131b5bc: lineage RPC 자체 1~200행 상한, root/선행 UUID/승인·회수·작성·보류 시각/선택 버전 포함 검증. HTTP/클라이언트 validator만 의존하지 않음. 직접 SQL 201개 실제 데이터 대량 seed 시험은 미구현. API 9c88d58: 201행 초과 응답 fail-closed 회귀 추가. 신규 CI 및 실기기/운영 DB 검증 미확인.
+- 다음 PHASE 05-7C3F3D2B3B4C4: 최신 HEAD CI 6종 먼저 확인, 실패 시 정확한 오류 수정 및 합성 3버전/복구 위변조/직접 RPC 회귀 통과 확인. CI 전사 통합 포함 검증 후 다음 단계 PHASE 05-7C4 근로자 모국어 평가 배포 후보: 명시적 현장/대상/기간, 정확한 원본 및 승인 버전 pin, 한국어·11언어 승인 동등성, 중복/회수/보류/만료 차단, 근로자 본인 계정/QR 및 응답과 실제 행동 증거 분리. 먼저 비활성 설계/SQL 합성 검증, 실제 점수/순위/총점/근로자 배포 활성화 금지. main/Production/Auth/운영 DB 변경 없음.
