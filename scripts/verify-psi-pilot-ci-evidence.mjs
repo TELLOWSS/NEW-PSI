@@ -49,6 +49,8 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    if(jobs.length!==nativeNames.length||nativeNames.some(n=>jobs.filter(j=>j.name===n).length!==1)){blockers.push('native: six matrix jobs, restore and real-clock jobs required');continue;}
    const clock=jobs.find(j=>j.name==='native-assessment-real-clock');
    if(!(logsByJob[clock.id]||'').includes('PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained'))blockers.push('native: missing real-clock assessment marker');
+   if(!(logsByJob[clock.id]||'').includes('PASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt'))blockers.push('native: missing response original marker');
+   if(!(logsByJob[clock.id]||'').includes('PASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved'))blockers.push('native: missing expiry lock crossing marker');
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
