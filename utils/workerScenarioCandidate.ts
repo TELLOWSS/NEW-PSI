@@ -5,6 +5,15 @@ export function workerCandidateLink(search:string):string|null{
  const ids=new URLSearchParams(search).getAll('candidateId');
  return ids.length===1&&uuid.test(ids[0])?ids[0].toLowerCase():null;
 }
+// QR route accepts a single opaque locator, never account identifiers or credentials.
+export function workerAccessLink(search:string):string|null{
+ const q=new URLSearchParams(search),ids=q.getAll('accessId');
+ return ids.length===1&&uuid.test(ids[0])&&Array.from(q.keys()).every(k=>k==='accessId')?ids[0].toLowerCase():null;
+}
+export function workerAccessUrl(origin:string,accessId:string):string|null{
+ if(!uuid.test(accessId))return null;
+ try{const u=new URL(origin);if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.origin!==origin)return null;return u.origin+'/saas/education?accessId='+accessId.toLowerCase();}catch{return null;}
+}
 export type WorkerCandidate={state:'selection_only';assessmentEnabled:false;releaseId:string;candidateId:string;dimension:ScenarioDimension;languages:string[];selectedLanguage:string|null;checkedAt:string;startsAt:string;endsAt:string};
 export function parseWorkerCandidate(d:any,release:string,candidate:string,language:string|null,now=Date.now()):WorkerCandidate|null{
  if(d?.state!=='selection_only'||d.assessmentEnabled!==false||d.releaseId!==release.toLowerCase()||d.candidateId!==candidate.toLowerCase()||!scenarioDimension(d.dimension)||!Array.isArray(d.languages)||d.languages.length<1||d.languages.length>12||!d.languages.every((l:any)=>workerUiLanguages.some(x=>x.code===l))||new Set(d.languages).size!==d.languages.length||!d.languages.includes('ko')||d.selectedLanguage!==language||(language!==null&&!d.languages.includes(language)))return null;
@@ -12,6 +21,14 @@ export function parseWorkerCandidate(d:any,release:string,candidate:string,langu
  const checked=Date.parse(d.checkedAt),starts=Date.parse(d.startsAt),ends=Date.parse(d.endsAt);
  if(checked>now+5000||checked<=now-60000||checked>=starts||now>=starts||starts>=ends||ends-starts>7*86400000)return null;
  return {state:'selection_only',assessmentEnabled:false,releaseId:d.releaseId,candidateId:d.candidateId,dimension:d.dimension,languages:[...d.languages],selectedLanguage:language,checkedAt:d.checkedAt,startsAt:d.startsAt,endsAt:d.endsAt};
+}
+export type WorkerLinkCandidate=WorkerCandidate&{accessId:string;workerId:string;expiresAt:string};
+export function parseWorkerLinkCandidate(d:any,accessId:string,language:string|null,now=Date.now(),previous?:WorkerLinkCandidate|null):WorkerLinkCandidate|null{
+ if(!d||d.accessId!==accessId.toLowerCase()||typeof d.releaseId!=='string'||!uuid.test(d.releaseId)||typeof d.candidateId!=='string'||!uuid.test(d.candidateId)||typeof d.workerId!=='string'||!uuid.test(d.workerId)||typeof d.expiresAt!=='string')return null;
+ const base=parseWorkerCandidate(d,d.releaseId,d.candidateId,language,now);
+ if(!base||!Number.isFinite(Date.parse(d.expiresAt))||Date.parse(d.expiresAt)<=Math.max(now,Date.parse(base.checkedAt))||Date.parse(d.expiresAt)>Date.parse(base.startsAt))return null;
+ if(previous&&(previous.accessId!==d.accessId||previous.workerId!==d.workerId||previous.releaseId!==base.releaseId||previous.candidateId!==base.candidateId||previous.expiresAt!==d.expiresAt||previous.dimension!==base.dimension||previous.startsAt!==base.startsAt||previous.endsAt!==base.endsAt||JSON.stringify(previous.languages)!==JSON.stringify(base.languages)))return null;
+ return {...base,accessId:d.accessId,workerId:d.workerId,expiresAt:d.expiresAt};
 }
 // UI labels only; never translates approved assessment content.
 const copy=[
