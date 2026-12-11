@@ -8,6 +8,10 @@ on:
       - 'pages/WorkerTenantEducation.tsx'
       - 'utils/workerEducationUi.ts'
       - 'scripts/verify-enterprise-workspace-mobile.mjs'
+      - 'scripts/verify-enterprise-quiz-browser.mjs'
+      - 'components/ScenarioWorkerLinkAdminPanel.tsx'
+      - 'utils/scenarioWorkerLinkAdmin.ts'
+      - 'utils/workerScenarioCandidate.ts'
       - '.github/workflows/enterprise-workspace-mobile.yml'
   workflow_dispatch:
 permissions:
@@ -29,4 +33,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node scripts/verify-enterprise-workspace-mobile.mjs
+      - name: Install pinned independent QR decoder (test runner only)
+        run: npm install --prefix "$RUNNER_TEMP/psi-qr-decoder" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund jsqr@1.4.0
+      - name: Run workspace and QR decoding browser regression
+        env:
+          PSI_QR_DECODER_PATH: ${{ runner.temp }}/psi-qr-decoder/node_modules/jsqr
+        run: node scripts/verify-enterprise-workspace-mobile.mjs
