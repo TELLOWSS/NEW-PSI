@@ -584,6 +584,14 @@ describe('scoped original photo receipts',()=>{
     console.info('Native isolated restore fixture seeded: approved materials, revoked QR, two exact historical receipts and two binary risk originals');
     return;
    }
+   // Native race only: install private assessment proposals in the disposable database.
+   // Independent V19 restore fixture above returns before installation.
+   if(['approval_first','selection_mutation_first'].includes(process.env.PSI_NATIVE_ORDER||'')){
+    await db.exec('reset role;begin');
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    await db.exec('commit');
+   }
    await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
    return;
   }
