@@ -25,6 +25,8 @@ function fixture(){
   if(job.name.includes('selection_mutation_first'))logs[job.id]+='\nPASS native assessment mutation-first commit: '+mode+' pending approval rejected, no decision event, request preserved';
  }
  logs[507]='PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained';
+ logs[507]+='\nPASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt';
+ logs[507]+='\nPASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -46,6 +48,8 @@ for(const [name,modify] of [
  ['missing V20 marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V20')).join('\n');}],
  ['missing lifecycle race marker',f=>{delete f.logs[500];}],
  ['missing real-clock marker',f=>{delete f.logs[507];}],
+ ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
+ ['missing expiry crossing marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('expiry lock crossing')).join('\n');}],
  ['missing committed mutation marker',f=>{f.logs[502]=f.logs[502].split('\n')[0];}],
  ['missing mobile marker',f=>{f.logs[300]='PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh';}],
  ['duplicate job id',f=>{f.jobs[5][1].id=f.jobs[5][0].id;}],
