@@ -14,6 +14,10 @@ describe('deployment review boundaries',()=>{
   expect(parseReviewDetail({...detail,previousCandidateId:candidateId},site,releaseId,candidateId)).toBeNull();
   expect(parseReviewDetail({...detail,eligibility:'recheck_required'},site,releaseId,candidateId)?.state).toBe('approve');
   expect(parseReviewDetail({...detail,eligibility:'recheck_required',holdReason:'localization_held',heldAt:createdAt},site,releaseId,candidateId)?.holdReason).toBe('localization_held');
+  for(const holdReason of ['worker_account_changed','education_release_revoked']){
+   const result=parseReviewDetail({...detail,eligibility:'recheck_required',holdReason,heldAt:createdAt,evidenceId:id(9),evidenceRevision:2},site,releaseId,candidateId);
+   expect(result?.holdReason).toBe(holdReason);expect(result).not.toHaveProperty('evidenceId');expect(result).not.toHaveProperty('evidenceRevision');
+  }
   for(const v of [{...detail,holdReason:'localization_held',heldAt:createdAt},{...detail,eligibility:'recheck_required',holdReason:'bad',heldAt:createdAt},{...detail,heldAt:createdAt},{...detail,eligibility:'withdrawn'},{...detail,checkedAt:endsAt},{...detail,state:'revoke'},{...detail,snapshotHash:'wrong'}])expect(parseReviewDetail(v,site,releaseId,candidateId)).toBeNull();
   const r={id:candidateId,scenarioId,dimension:snapshot.dimension,snapshotHash:h,createdAt,startsAt,endsAt,targetCount:3,ownSubmission:false,state:'approve'};
   const list={siteId:site,releaseId,assessmentEnabled:false,verification:'historical_only',rows:[r]};
