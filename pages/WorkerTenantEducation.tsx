@@ -51,7 +51,7 @@ export default function WorkerTenantEducation() {
  async function load(signIn=false){
   if((!link&&!accessId)||!client.current||pending.current||(!signIn&&!canLeave()))return;
   pending.current=true;const ticket=++generation.current,controller=new AbortController();abort.current=controller;
-  setBusy(true);setError('');setEducation(null);const instance=client.current;
+  setBusy(true);setError('');setEducation(null);if(accessId)setUserId('');const instance=client.current;
   try{
    if(signIn){const result=await instance.auth.signInWithPassword({email:email.trim(),password});if(ticket!==generation.current)return;if(result.error)throw new Error('이메일과 비밀번호를 확인해 주세요.');setSignedIn(true);}
    const verified=await instance.auth.getUser();if(ticket!==generation.current)return;if(verified.error||!verified.data.user?.id)throw new TenantWorkspaceRequestError('다시 로그인해 주세요.',401,'SESSION_INVALID');const identity=verified.data.user.id;
