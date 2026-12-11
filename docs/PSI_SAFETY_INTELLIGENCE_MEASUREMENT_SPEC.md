@@ -139,3 +139,11 @@
 - 결과 design_only/assessmentEnabled=false 및 언어·지표·기간만. 문항/답안/정답/개인정보/권한 토큰 반환 없음. public wrapper 없음, anon/authenticated/service_role 직접 table/function 권한 모두 revoke, RLS force. 승인행은 격리 테스트 관리자만 seed하며 실제 승인/발급/회수 API는 없다. 신규 SQL을 운영 DB에 설치하지 않는다.
 - PGlite 테스트의 savepoint 안에서만 신규 테이블 및 함수 설치, synthetic time 시작·종료 경계, 이전 QR/타인/직접 권한·잘못된 receipt/snapshot/회수/승인자 권한 상실 반례 실행 후 전부 rollback. 따라서 기존 V19 39 tables 및 기존 운영/복구 계약 불변. 실제 도입 시 별도 V20 이상(신규 접근/결정/회수/감사/응답 테이블 수에 맞춰 버전 확정) 및 백업/복원 검증 필수.
 - 지표의 실제 계산, 답안 영속화, 실천행동 관찰, 개인 점수·순위·총점과 평가 활성화는 이 단계에서 구현하지 않음. 신규 SQL CI 결과는 미확정.
+
+
+## PHASE 05-7C6B2 — 독립 평가 접근 요청·결정 계보 (2026-12-12 KST)
+- 신규 격리 proposal `psi_enterprise_scenario_assessment_lifecycle_design.sql`은 C6B 접근 검증의 후속 후보이며 두 비공개 테이블을 추가한다: immutable 요청 원본과 append-only 승인/회수 이벤트. 요청 UUID·이벤트 UUID 별도, 정확한 원본 재요청만 역사적 접수 반환; 다른 범위·행위·사유·작성자의 UUID 재사용은 거부. 회수 이후 과거 승인 ACK 재확인은 신규 승인 또는 현재 접근이 아니다.
+- 지정 owner/admin이 최신 본인 언어 receipt를 기반으로 요청하고 별도 지정 owner가 독립 승인. 실제 기존 관리자 권한과 전체 배포 snapshot 재계산, 언어 receipt의 historical integrity, QR 회수 및 최신 언어, 승인·hold·회수·중앙 통제·기간을 tenant advisory lock 안에서 확인. 요청자 권한도 승인 시 다시 확인. owner 본인 요청의 자기 승인 금지. 시작 전 요청/승인만 가능, owner 회수는 시작 후에도 가능. 회수는 terminal; 별도 시도 UUID로 재승인 불가.
+- 새 언어 선택 발생 시 기존 승인 접근은 즉시 부적격. 이전 후보를 명시 회수하고 더 나중의 언어 receipt를 고정한 새 요청만 허용, 하나의 root 및 각 이전 후보 하나의 successor, 동일 scope FK. 동일 receipt 재승인/분기/이전 후보 되살리기 금지(보수적 설계, 운영 정책 미승인). 회수와 같은 언어의 신규 선택도 새 receipt가 필요. 새 배포 후보는 별도 scope이며 실제 1인 응답 정책은 후속.
+- event-derived proof는 독립 승인 event 및 최신 tip/직전 predecessor 회수·시간·새 receipt를 확인 후 C6B의 현재 근로자/전체 자료 검사 로직을 재사용한 별도 함수로 검증한다. 기존 mutable design 테이블에 행을 새로 넣거나 수정하지 않음. 전체 조상 계보의 독립 역사 검증 및 공통 proof 중복 제거는 후속. 실제 승인 당시 관리자 역할/권한을 독립 역사 자료로 재구성하는 기능은 아직 없음.
+- 신규 함수는 private invoker, 모든 API role에 직접 실행/테이블 접근 권한 없음, force RLS, public wrapper/API/UI 미연결. fixture의 privileged role에서 명시 auth.uid claim으로 실제 내부 SQL 명령을 시험하고 rollback한다. 권한 있는 DB owner의 직접 변경까지 물리적으로 방지한다는 의미는 아니다. 기존 V19 39 tables에는 신규 후보를 추가하지 않음. V20+ inventory, 실제 별도 DB 복원, native 동시성 및 실제 시계 검증은 별도 필수. assessmentEnabled=false, 응답/점수/순위/총점 없음.
