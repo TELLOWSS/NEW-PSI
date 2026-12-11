@@ -120,6 +120,11 @@ begin
   insert into psi_enterprise_private.safety_scenario_assessment_responses(request_id,grant_id,language_receipt_id,tenant_id,site_id,release_id,candidate_id,worker_id,user_id,account_revision,pin,decisions,response_hash,recorded_at)
   values(p_request,q.id,r.request_id,q.tenant_id,q.site_id,q.release_id,q.candidate_id,q.worker_id,actor,r.account_revision,pin,normalized,digest,checked) returning * into x;
  end if;
+ -- A late replay is not a new ACK. A late insert raises so the statement
+ -- rolls back rather than leaving an original behind while claiming unavailable.
+ if clock_timestamp()>=q.ends_at then
+  raise exception 'Response window ended' using errcode='40001';
+ end if;
  return jsonb_build_object('state','recorded','requestId',x.request_id,'grantId',x.grant_id,'responseHash',x.response_hash,'recordedAt',x.recorded_at,'assessmentEnabled',false);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_response_write(uuid,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
@@ -148,3 +153,38 @@ begin
  return jsonb_build_object('state',case when received is null then 'not_confirmed' else 'received' end,'requestId',p_request,'grantId',p_grant,'responseHash',p_hash,'recordedAt',received,'checkedAt',clock_timestamp(),'verification','self_exact_historical','assessmentEnabled',false);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_response_receipt(uuid,uuid,text) from public,anon,authenticated,service_role;
+
+
+-- Lost ACK: the worker may know only their original request, pin and decisions,
+-- not the server's JSONB digest. Reconstruct that digest on the server and then
+-- use the same exact historical receipt gate. Never create a new response.
+create function psi_enterprise_private.scenario_assessment_response_receipt_exact(p_grant uuid,p_request uuid,p_pin jsonb,p_decisions jsonb) returns jsonb
+language plpgsql security invoker set search_path='' set timezone='UTC' as $fn$
+declare actor uuid:=auth.uid(); q psi_enterprise_private.safety_scenario_assessment_requests%rowtype;
+ r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
+ c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype;
+ s psi_enterprise_private.safety_scenario_sets%rowtype;
+ pin jsonb; normalized jsonb; digest text; proof jsonb;
+begin
+ if actor is null or p_grant is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_request is null or jsonb_typeof(p_pin) is distinct from 'object' or octet_length(p_pin::text)>4000 then raise exception 'Invalid response receipt' using errcode='22023';end if;
+ select g.* into q from psi_enterprise_private.safety_scenario_assessment_requests g join psi_enterprise_private.safety_scenario_worker_language_receipts x on x.request_id=g.language_receipt_id and x.user_id=actor where g.id=p_grant;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(q.tenant_id::text,0));
+ select * into r from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=q.language_receipt_id and user_id=actor;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ proof:=psi_enterprise_private.scenario_worker_language_receipt(r.access_id,r.request_id,r.language);
+ if proof->>'state' is distinct from 'received' then
+  return jsonb_build_object('state','not_confirmed','requestId',p_request,'grantId',p_grant,'recordedAt',null,'checkedAt',clock_timestamp(),'verification','self_exact_historical','assessmentEnabled',false);
+ end if;
+ select * into c from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=q.tenant_id and release_id=q.release_id and id=q.candidate_id;
+ select * into s from psi_enterprise_private.safety_scenario_sets where tenant_id=c.tenant_id and release_id=c.release_id and id=c.scenario_id and rubric_hash=r.rubric_hash;
+ pin:=psi_enterprise_private.scenario_assessment_response_pin(r);
+ normalized:=psi_enterprise_private.scenario_assessment_response_decisions(c.dimension,s.rubric,p_decisions);
+ if p_pin is distinct from pin or normalized is null then
+  return jsonb_build_object('state','not_confirmed','requestId',p_request,'grantId',p_grant,'recordedAt',null,'checkedAt',clock_timestamp(),'verification','self_exact_historical','assessmentEnabled',false);
+ end if;
+ digest:=encode(pg_catalog.sha256(convert_to(jsonb_build_object('pin',pin,'requestId',p_request,'decisions',normalized)::text,'UTF8')),'hex');
+ return psi_enterprise_private.scenario_assessment_response_receipt(p_grant,p_request,digest);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_response_receipt_exact(uuid,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
