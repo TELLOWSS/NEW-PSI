@@ -499,9 +499,10 @@ describe('scoped original photo receipts',()=>{
    await db.exec('reset role');
    for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql','psi_enterprise_scenario_assessment_response_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
    const responseMutation=process.env.PSI_NATIVE_RESPONSE_MUTATION||'';
-   // Keep the V21 restore contract unchanged; exercise the new proposal only
-   // in the dedicated real-clock baseline fixture, before any lifecycle row.
-   if(!responseMutation)await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
+   // Strict runtime is opt-in in all real-clock and response ordering jobs.
+   // The physical restore fixture tests it transactionally and retains V21.
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
    if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
    const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
    if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
@@ -519,7 +520,16 @@ describe('scoped original photo receipts',()=>{
    const claim=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
    const lifecycle=async(op:string,receipt:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,cid,worker,grant,op,receipt,null,event,reason])).rows[0].j;
    await claim(reviewer);expect(await lifecycle('submit',rid)).toMatchObject({state:'submitted'});
-   await claim(owner);expect(await lifecycle('approve',null,decision,'independent_access_reviewed')).toMatchObject({state:'approve'});
+   await claim(owner);
+   if(!responseMutation){
+    await db.exec('begin');
+    try{
+     await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='submit'",[grant]);
+     await expect(lifecycle('approve',null,decision,'independent_access_reviewed')).rejects.toMatchObject({code:'40001'});
+    }finally{await db.exec('rollback');}
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(0);
+   }
+   expect(await lifecycle('approve',null,decision,'independent_access_reviewed')).toMatchObject({state:'approve'});
    await claim(user);
    const unavailable={state:'unavailable',assessmentEnabled:false};
    const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[grant])).rows[0].j;
@@ -680,6 +690,20 @@ describe('scoped original photo receipts',()=>{
    await expect(writeResponse(responseId,{...material.pin,snapshotHash:'0'.repeat(64)})).rejects.toMatchObject({code:'40001'});
    await expect(writeResponse(responseId,material.pin,answers.map((o:any,i:number)=>i===0?{...o,index:999}:o))).rejects.toMatchObject({code:'22023'});
    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+   // Same actual eligible interval, privileged corruption only in rollback scope.
+   for(const [sql,args] of [
+    ["delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='requester'",[grant]],
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set digest=repeat('0',64) where request_id=$1 and operation_kind='submit'",[grant]]
+   ] as [string,unknown[]][]){
+    await db.exec('begin');try{
+     await db.query(sql,args);
+     expect(await real()).toEqual(unavailable);
+     expect(await writeResponse()).toEqual(unavailable);
+     expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
+     expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+    }finally{await db.exec('rollback');}
+    expect(await real()).toMatchObject({state:'design_only'});
+   }
    const response=await writeResponse();
    expect(response).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
    expect(await writeResponse(responseId,material.pin,[...answers].reverse())).toEqual(response);
@@ -696,6 +720,18 @@ describe('scoped original photo receipts',()=>{
    await expect(writeResponse()).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});
    await claim(user);
    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
+   const pinnedOriginal=(await db.query<{row:string}>('select to_jsonb(x)::text row from psi_enterprise_private.safety_scenario_assessment_responses x where request_id=$1',[responseId])).rows[0].row;
+   await db.exec('begin');
+   try{
+    await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='actor'",[grant]);
+    expect(await real()).toEqual(unavailable);expect(await writeResponse()).toEqual(unavailable);
+    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect((await db.query<{row:string}>('select to_jsonb(x)::text row from psi_enterprise_private.safety_scenario_assessment_responses x where request_id=$1',[responseId])).rows[0].row).toBe(pinnedOriginal);
+   }finally{await db.exec('rollback');}
+   expect(await confirmExact()).toMatchObject({state:'received',recordedAt:response.recordedAt,responseHash:response.responseHash});
+   expect(await writeResponse()).toEqual(response);
+   console.info('PASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original');
    console.info('PASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt');
    // Hold the tenant lock in the primary session while actual requests from
    // independent sessions enter before end and become unblocked only after end.
@@ -960,6 +996,24 @@ describe('scoped original photo receipts',()=>{
     }
     expect(original).toMatchObject({state:'recorded',requestId:uuid(991),grantId:uuid(982),assessmentEnabled:false});
     expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[uuid(991)])).rows[0].ok).toBe(true);
+    // Strict V22 in a rollback-only transaction on the complete two-generation
+    // lineage. Keep the legacy V21 restore contract after rollback.
+    await db.exec('begin');
+    try{
+     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
+     const runtime=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[uuid(982)])).rows[0].j;
+     const receipt=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',params(uuid(991)))).rows[0].j;
+     expect(await runtime()).toMatchObject({state:'design_only',assessmentEnabled:false});
+     expect(await receipt()).toMatchObject({state:'received',responseHash:original.responseHash});
+     await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='submit'",[uuid(981)]);
+     expect(await runtime()).toEqual({state:'unavailable',assessmentEnabled:false});
+     expect(await command(db)).toEqual({state:'unavailable',assessmentEnabled:false});
+     expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+     expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(1);
+    }finally{await db.exec('rollback');}
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_authority_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect(await command(db)).toEqual(original);
+    console.info('PASS native V22 strict ancestor runtime: missing ancestor witness blocks access, write and receipt; rollback retains original and V21 contract');
     await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});
     await claimRestore(user);
     const recovered=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',[uuid(982),uuid(991),JSON.stringify(material.pin),JSON.stringify(answers)])).rows[0].j;

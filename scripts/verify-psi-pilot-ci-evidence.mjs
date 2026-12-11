@@ -27,6 +27,7 @@ const restoreMarkers=[
  'PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected',
  'PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original',
  'PASS restored V21 other-account historical response receipt denied',
+ 'PASS native V22 strict ancestor runtime: missing ancestor witness blocks access, write and receipt; rollback retains original and V21 contract',
  'PASS native V22 restore: 43 tables and seven authority witnesses match',
  'PASS restored V22 whole-lineage authority evidence, forced RLS and private ACL',
  'PASS V22 witness digest tamper, missing ancestor witness and coordinated role change rejected; source and dump unchanged'
@@ -70,6 +71,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
     if(!(logsByJob[job.id]||'').includes('PASS native assessment response-first commit: '+mutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed'))blockers.push('native response first: missing marker '+mutation);
    }
    if(!(logsByJob[clock.id]||'').includes('PASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL'))blockers.push('native: missing authority witness marker');
+   if(!(logsByJob[clock.id]||'').includes('PASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original'))blockers.push('native: missing V22 strict runtime marker');
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);

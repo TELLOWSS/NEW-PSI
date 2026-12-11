@@ -162,3 +162,20 @@ test('V22 exporter preserves all V21 gates and expressions byte-for-byte',async(
  const normalized=(v22sql.slice(0,i)+v22sql.slice(j,k)+v22sql.slice(l)).replace("jsonb_build_object('version',22,","jsonb_build_object('version',21,").replace('export-psi-safety-recovery-inventory-v22.sql','export-psi-safety-recovery-inventory-v21.sql');
  assert.equal(normalized,v21sql);
 });
+
+test('V22 opt-in runtime preserves legacy proof bodies except stricter lineage and exact event replay evidence',async()=>{
+ const read=name=>readFile(new URL('../supabase/proposals/'+name,import.meta.url),'utf8');
+ const [life,resp,strict]=await Promise.all([read('psi_enterprise_scenario_assessment_lifecycle_design.sql'),read('psi_enterprise_scenario_assessment_response_design.sql'),read('psi_enterprise_scenario_authority_runtime_design.sql')]);
+ const extract=(s,name)=>{
+  const pattern='function psi_enterprise_private.'+name+'(';
+  const i=s.indexOf(pattern),j=s.indexOf('\nrevoke all on '+pattern,i);
+  assert.ok(i>=0&&j>i);return s.slice(i,s.indexOf(';',j)+1);
+ };
+ for(const [source,name] of [[life,'scenario_assessment_lifecycle'],[life,'scenario_assessment_lifecycle_at'],[resp,'scenario_assessment_response_integrity']]){
+  const original=extract(source,name);
+  const normalized=extract(strict,name).replaceAll('scenario_assessment_lineage_authority_integrity(','scenario_assessment_lineage_integrity(').split('\n').filter(l=>!l.includes("raise exception 'Authority evidence unavailable'")).join('\n');
+  assert.equal(normalized,original);
+ }
+ assert.ok(strict.includes('V22 authority witness prerequisites required'));
+ assert.ok(!strict.includes('grant execute'));
+});

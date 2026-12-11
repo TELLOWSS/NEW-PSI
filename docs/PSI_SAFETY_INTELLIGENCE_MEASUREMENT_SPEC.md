@@ -189,3 +189,8 @@
 
 ## PHASE 05-7C6C2G — V22 권한 증빙 복구 후보 (2026-12-12 KST)
 - 기준 203526e 동일 SHA 6 CI/18 native jobs/2350 tests/10+35 offline tests PASS. V22는 기존 V21 42개 목록에 권한 증빙 1개 추가, 43개 엄격 버전. 원본과 독립 pin 비교 및 전체 승인 계보 증빙, tenant/site, count, full row digest 검증. 기존 V19~V21 및 운영 runtime 경로 불변. 실제 복원 합성 fixture는 2 requests/3 decisions/7 authority witnesses/1 assessment response를 사용하고 누락/변조/정상형 역할+digest 동시 변경의 반례를 요구한다. 신규 CI 미확정. 독립 권한 변경 사건 원장, runtime gate, 보존/삭제 정책, 외부 증명, 암호화 outbox/API/UI 후속. 운영 활성화 금지.
+
+
+## PHASE 05-7C6C2H — V22 엄격 runtime 후보 (2026-12-12 KST)
+- 기준 302fa77 V22 43개 table/7 witnesses 실복원 및 6 CI/18 native jobs/2350 tests/12+38 offline tests PASS. 별도 opt-in private proposal psi_enterprise_scenario_authority_runtime_design.sql은 기존 lifecycle/access/response integrity를 권한 증빙 전체 계보와 연결한다. 신규 승인 및 후속 요청, 현재 접근/쓰기, 과거 원본 확인에서 증빙 무결성을 요구하며 새 회수 자체는 차단하지 않는다. 기존 SQL 본문 parity 유지, 기존 V21 경로와 운영판 미변경.
+- 실제 합성 interval과 2-generation lineage에서 누락/변조 증빙으로 신규 쓰기 및 잘못된 접수 확인을 차단하고 원본을 보존하는 시험 추가. 독립 역할 원장/외부 서명/운영 정책/암호화 outbox/API/UI는 후속. 신규 CI 미확정.

@@ -24,6 +24,7 @@ function fixture(){
  'PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected',
  'PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original',
  'PASS restored V21 other-account historical response receipt denied',
+ 'PASS native V22 strict ancestor runtime: missing ancestor witness blocks access, write and receipt; rollback retains original and V21 contract',
  'PASS native V22 restore: 43 tables and seven authority witnesses match',
  'PASS restored V22 whole-lineage authority evidence, forced RLS and private ACL',
  'PASS V22 witness digest tamper, missing ancestor witness and coordinated role change rejected; source and dump unchanged'
@@ -45,6 +46,7 @@ function fixture(){
   logs[job.id]='PASS native assessment response-first commit: '+mutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed';
  }
  logs[507]+='\nPASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL';
+ logs[507]+='\nPASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -79,6 +81,8 @@ for(const [name,modify] of [
  ['missing response localization mutation marker',f=>{delete f.logs[512];}],
  ...['account','release','qr','canonical','localization'].map((m,i)=>['missing response-first '+m+' marker',f=>{delete f.logs[513+i];}]),
  ['missing authority witness marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native authority witness:')).join('\n');}],
+ ['missing V22 strict runtime marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native V22 runtime authority:')).join('\n');}],
+ ['missing V22 strict ancestor marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('native V22 strict ancestor runtime:')).join('\n');}],
  ['missing real-clock marker',f=>{delete f.logs[507];}],
  ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
  ['missing expiry crossing marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('expiry lock crossing')).join('\n');}],
