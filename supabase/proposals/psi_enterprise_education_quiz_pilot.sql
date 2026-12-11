@@ -1047,9 +1047,17 @@ alter table psi_enterprise_private.safety_scenario_localization_recheck_holds en
 alter table psi_enterprise_private.safety_scenario_localization_recheck_holds force row level security;
 revoke all on psi_enterprise_private.safety_scenario_localization_recheck_holds from public,anon,authenticated,service_role;
 
+-- B4C: predecessor is server-derived at approval, never chosen by the client.
+alter table psi_enterprise_private.safety_scenario_localization_events add column previous_scenario_id uuid,add column previous_localization_id uuid,add column previous_revision int;
+alter table psi_enterprise_private.safety_scenario_localization_events add check(
+ (previous_scenario_id is null and previous_localization_id is null and previous_revision is null) or
+ (action='approve' and previous_scenario_id is not null and previous_localization_id is not null and previous_revision is not null and previous_revision=2 and (previous_scenario_id<>scenario_id or previous_localization_id<>localization_id)));
+alter table psi_enterprise_private.safety_scenario_localization_events add foreign key(tenant_id,release_id,previous_scenario_id,previous_localization_id,previous_revision) references psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision) on delete restrict;
+create unique index scenario_localization_previous_once on psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,previous_scenario_id,previous_localization_id) where previous_localization_id is not null;
+
 create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype;
+declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype; prior record; previous_scenario uuid; previous_localization uuid; previous_revision int;
 begin
  if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
@@ -1115,10 +1123,24 @@ begin
  end if;
  if p_op='approve' then
   if l.translation_hash is distinct from tr.body_hash then raise exception 'Translation conflict' using errcode='40001';end if;
-  if exists(select 1 from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve' where x.tenant_id=p_tenant and x.release_id=p_release and x.scenario_id=p_scenario and x.language=l.language and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke')) then raise exception 'Withdraw prior localization first' using errcode='40001';end if;
+  if exists(select 1 from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_sets sc on sc.tenant_id=x.tenant_id and sc.release_id=x.release_id and sc.id=x.scenario_id join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve' where x.tenant_id=p_tenant and x.release_id=p_release and sc.site_id=p_site and sc.dimension=p_dimension and x.language=l.language and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke')) then raise exception 'Withdraw prior localization first' using errcode='40001';end if;
+  -- Only a single withdrawn chain tip in this release/site/dimension/language is eligible.
+  for prior in
+   select x.scenario_id,x.id,z.occurred_at
+   from psi_enterprise_private.safety_scenario_localizations x
+   join psi_enterprise_private.safety_scenario_sets sc on sc.tenant_id=x.tenant_id and sc.release_id=x.release_id and sc.id=x.scenario_id
+   join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve'
+   join psi_enterprise_private.safety_scenario_localization_events z on z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke'
+   where x.tenant_id=p_tenant and x.release_id=p_release and sc.site_id=p_site and sc.dimension=p_dimension and x.language=l.language
+    and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events n where n.tenant_id=x.tenant_id and n.release_id=x.release_id and n.previous_scenario_id=x.scenario_id and n.previous_localization_id=x.id)
+  loop
+   if previous_localization is not null then raise exception 'Ambiguous predecessor chain' using errcode='40001';end if;
+   if l.created_at<prior.occurred_at then raise exception 'Create a new localization after withdrawal' using errcode='40001';end if;
+   previous_scenario:=prior.scenario_id;previous_localization:=prior.id;previous_revision:=2;
+  end loop;
  end if;
- insert into psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision,action,actor_id,qualification_id,language_qualification_id,language_evidence_ref,reason_code)
- values(p_tenant,p_release,p_scenario,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,qualification,language_qualification,p_language_ref,p_reason_code);
+ insert into psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision,action,actor_id,qualification_id,language_qualification_id,language_evidence_ref,reason_code,previous_scenario_id,previous_localization_id,previous_revision)
+ values(p_tenant,p_release,p_scenario,p_id,case when p_op='revoke' then 2 else 1 end,p_op,actor,qualification,language_qualification,p_language_ref,p_reason_code,previous_scenario,previous_localization,previous_revision);
  return jsonb_build_object('id',p_id,'state',p_op,'localizedHash',l.localized_hash);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_localization_admin(uuid,uuid,uuid,uuid,text,text,text,text,uuid,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
