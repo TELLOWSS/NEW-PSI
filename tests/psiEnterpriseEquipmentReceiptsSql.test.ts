@@ -801,6 +801,35 @@ describe('scoped original photo receipts',()=>{
     expect(rows).toEqual([{id:req,previous_id:null,language_receipt_id:uuid(972)},{id:nextReq,previous_id:req,language_receipt_id:uuid(975)}]);
     expect((await db.query<any>('select request_id,revision,action from psi_enterprise_private.safety_scenario_assessment_decisions order by request_id,revision')).rows).toEqual([{request_id:req,revision:1,action:'approve'},{request_id:req,revision:2,action:'revoke'},{request_id:nextReq,revision:1,action:'approve'}]);
     console.info('PASS private assessment lifecycle: independent decision, exact replay, latest language, terminal withdrawal, linear replacement and original rows retained');
+    // Three-generation chain: corrupt the oldest ancestor, not just the immediate parent.
+    await who(user);expect(await selectLanguage(uuid(976),'ko')).toMatchObject({state:'recorded',language:'ko'});
+    await claim(owner);expect(await lifecycle('revoke',nextReq,null,null,uuid(989),'language_changed')).toMatchObject({state:'revoke',revision:2});
+    await claim(reviewer);expect(await lifecycle('submit',thirdReq,uuid(976),nextReq)).toMatchObject({state:'submitted'});
+    await claim(owner);expect(await lifecycle('approve',thirdReq,null,null,uuid(990),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
+    await claim(user);
+    const intact=await eventAt(thirdReq);
+    expect(intact).toMatchObject({state:'design_only',assessmentEnabled:false,language:'ko'});
+    const lineage=async(id=thirdReq,limit=128)=>(await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,$2) ok',[id,limit])).rows[0].ok;
+    expect(await lineage()).toBe(true);expect(await lineage(thirdReq,2)).toBe(false);expect(await lineage(req)).toBe(false);
+    const brokenAncestors:Array<[string,unknown[]]>=[
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set snapshot_hash=repeat('0',64) where id=$1",[req]],
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set requested_by=$2 where id=$1",[req,user]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[approval,reviewer]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[withdrawal,user]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set occurred_at=clock_timestamp()+interval '1 hour' where event_id=$1",[withdrawal]],
+     ["delete from psi_enterprise_private.safety_scenario_assessment_decisions where event_id=$1",[approval]],
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set previous_id=$2 where id=$1",[req,thirdReq]],
+    ];
+    for(const [sql,args] of brokenAncestors){
+     await db.exec('savepoint lineage_tamper');
+     try{await db.query(sql,args);expect(await lineage()).toBe(false);expect(await eventAt(thirdReq)).toEqual(accessUnavailable);}
+     finally{await db.exec('rollback to savepoint lineage_tamper;release savepoint lineage_tamper');}
+    }
+    expect(await lineage()).toBe(true);expect(await eventAt(thirdReq)).toEqual(intact);
+    await who(user);await deny(()=>lineage(),'42501');
+    await claim(user);
+    console.info('PASS private assessment whole lineage: three generations, old ancestor tamper, missing decision, cycle and traversal bound denied; intact evidence restored');
+
 
    }finally{await db.exec('reset role;rollback to savepoint assessment_access_design;release savepoint assessment_access_design');}
    await who(owner);await linkAdmin('revoke');
