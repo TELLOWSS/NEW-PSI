@@ -1,4 +1,5 @@
 import {validScenarioLocalization} from '../../utils/safetyScenarioLocalization.js';
+import {parseLocalizationLineage} from '../../utils/scenarioLocalizationLineage.js';
 import {validScenarioRubric,scenarioDimension} from '../../utils/safetyScenarioRubric.js';
 import {createHash} from 'node:crypto';
 import {authenticateTenantUser,requireTenantContext,sendTenantError,TenantAccessError} from './tenantAuth.js';
@@ -67,10 +68,11 @@ export default async function tenantEducationQuiz(req:any,res:any){
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
   if(resource==='scenario-localizations'){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_LOCALIZATION_NOT_READY',message:'다국어 평가자료는 운영 승인 전입니다.'});
-   const read=req.method==='GET',list=read&&q.id===undefined;
-   if(!keys(q,read&&!list?['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash','id']:['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash'])||!scenarioDimension(q.dimension))return invalid();
+   const read=req.method==='GET',lineage=read&&q.view==='lineage',list=read&&q.id===undefined&&!lineage;
+   if(!keys(q,lineage?['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash','id','view']:read&&!list?['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash','id']:['resource','site','releaseId','scenarioId','dimension','sourceHash','rubricHash'])||!scenarioDimension(q.dimension))return invalid();
+   if(lineage&&process.env.PSI_ENTERPRISE_SCENARIO_LOCALIZATION_LINEAGE_ENABLED!=='true')return res.status(503).json({ok:false,code:'LOCALIZATION_LINEAGE_NOT_READY'});
    const site=id(q.site),release=id(q.releaseId),scenarioId=id(q.scenarioId),sourceHash=hash(q.sourceHash),rubricHash=hash(q.rubricHash);
-   const b=read?{}:body(req),op=read?(list?'list':'read'):b.action,submit=op==='submit';
+   const b=read?{}:body(req),op=read?(lineage?'lineage':list?'list':'read'):b.action,submit=op==='submit';
    const reference=(v:any)=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_-]{4,79}$/.test(v);
    if(!read&&['receipt-submit','receipt-approve','receipt-reject','receipt-revoke'].includes(op)){
     const action=op.slice(8),isSubmit=action==='submit',locId=id(b.id),translationHash=hash(b.translationHash);
@@ -89,6 +91,7 @@ export default async function tenantEducationQuiz(req:any,res:any){
    const c=await requireTenantContext(req,['owner','admin']);
    const {data,error}=await c.client.rpc('psi_enterprise_scenario_localization_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_scenario:scenarioId,p_dimension:q.dimension,p_source:sourceHash,p_rubric_hash:rubricHash,p_op:op,p_id:locId,p_language:submit?b.language:null,p_translation:submit?id(b.translationId):null,p_localized:submit?b.localized:null,p_reason_code:!read&&!submit?b.reasonCode:null,p_language_ref:!read&&!submit&&op!=='revoke'?b.languageEvidenceReference:null});
    if(error)rpcError(error);
+   if(lineage){const result=parseLocalizationLineage(data,{site,releaseId:release,scenarioId,localizationId:locId!,dimension:q.dimension});if(!result)return unavailable();return res.status(200).json({ok:true,result});}
    if(list){
     if(data?.scenarioId!==scenarioId||data.rubricHash!==rubricHash||typeof data.canonicalCurrent!=='boolean'||data.assessmentEnabled!==false||!Array.isArray(data.rows)||data.rows.length>200)return unavailable();
     const seen=new Set<string>();const rows=data.rows.map((r:any)=>{const m=rowMeta(r);if(seen.has(m.id)||!foreign(r.language)||!isId(r.translation_id)||!isHash(r.translation_hash)||!isHash(r.localized_hash)||!validLocalizationHold(r.hold_reason,r.held_at,r.state))return unavailable();seen.add(m.id);return {...m,language:r.language,translation_id:r.translation_id,translation_hash:r.translation_hash,localized_hash:r.localized_hash,hold_reason:r.hold_reason,held_at:r.held_at};});
