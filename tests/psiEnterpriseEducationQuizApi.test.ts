@@ -226,3 +226,21 @@ describe('enterprise comprehension API',()=>{
   for(const status of [503,403]){const r=res();await handler(read,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
 });
+
+
+describe('scenario localization historical self receipt',()=>{
+ it('validates scope, exact action and minimal historical receipt DTO; never echoes localized content',async()=>{
+  enable();
+  for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED'])vi.stubEnv(k,'true');
+  const req={...admin,query:{resource:'scenario-localizations',site,releaseId,scenarioId:quizId,dimension:'hazard-awareness',sourceHash,rubricHash:sourceHash},body:{action:'receipt-approve',id:localizationId,translationHash:sourceHash,localizedHash:sourceHash,reasonCode:'equivalence_verified',languageEvidenceReference:'SYNTH-LANGUAGE-REF'}};
+  const result={id:localizationId,action:'approve',verification:'self_exact',state:'received',receivedAt,checkedAt:receivedAt};
+  for(const body of [{...req.body,actorId:workerId},{...req.body,translationHash:'bad'},{...req.body,reasonCode:'version_withdrawn'}]){const bad=res();await handler({...req,body},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  m.rpc.mockResolvedValueOnce({data:{...result,localized:'private',actorId:workerId}}).mockResolvedValueOnce({data:{...result,action:'reject'}}).mockResolvedValueOnce({data:{...result,state:'not_confirmed',receivedAt:null}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_self_receipt',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_id:localizationId,p_action:'approve',p_localized_hash:sourceHash,p_language_ref:'SYNTH-LANGUAGE-REF'}));
+  const mismatch=res();await handler(req,mismatch);expect(mismatch.status).toHaveBeenCalledWith(503);
+  const unknown=res();await handler(req,unknown);expect(unknown.json).toHaveBeenCalledWith({ok:true,result:{...result,state:'not_confirmed',receivedAt:null}});
+  const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
+});
