@@ -1444,7 +1444,7 @@ begin
   return jsonb_build_object('siteId',p_site,'releaseId',p_release,'assessmentEnabled',false,'verification','historical_only','rows',coalesce((
    select jsonb_agg(to_jsonb(v) order by v."createdAt" desc,v.id) from (
     select x.id,x.scenario_id "scenarioId",x.dimension,x.snapshot_hash "snapshotHash",x.created_at "createdAt",x.snapshot->'startsAt' "startsAt",x.snapshot->'endsAt' "endsAt",x.snapshot->'targetCount' "targetCount",(x.author_id=actor) "ownSubmission",coalesce(z.action,'pending') state
-    from psi_enterprise_private.safety_scenario_deployment_candidates x left join lateral(select e.action from psi_enterprise_private.safety_scenario_deployment_events e where e.tenant_id=x.tenant_id and e.release_id=x.release_id and e.candidate_id=x.id order by e.revision desc limit 1) z on true
+    from psi_enterprise_private.safety_scenario_deployment_candidates x left join lateral(select ev.action from psi_enterprise_private.safety_scenario_deployment_events ev where ev.tenant_id=x.tenant_id and ev.release_id=x.release_id and ev.candidate_id=x.id order by ev.revision desc limit 1) z on true
     where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release order by x.created_at desc,x.id limit 201
    )v),'[]'::jsonb));
  end if;
