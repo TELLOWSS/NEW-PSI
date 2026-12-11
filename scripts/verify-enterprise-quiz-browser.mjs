@@ -244,6 +244,9 @@ try{
  workerCandidateMode='all';await wcCheck.click();await wcOptions.waitFor();assert.equal(await wcOptions.getByRole('button').count(),12);
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'worker candidate overflow '+width);}
  await page.getByTestId('worker-candidate-language-bn').click();await wcSelected.waitFor();assert.ok((await wcSelected.innerText()).includes('বাংলা'));
+ await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});await wcOptions.waitFor({state:'detached'});assert.equal(await wcSelected.count(),0);
+ await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+ await wcCheck.click();await wcOptions.waitFor();assert.equal(await wcSelected.count(),0);
  await page.goto(base+'?role=worker-candidate-other');assert.equal(await wcOptions.count(),0);assert.equal(await wcSelected.count(),0);
  workerCandidateMode='unavailable';await wcCheck.click();await page.getByRole('alert').filter({hasText:'언어를 다시 확인하세요.'}).waitFor();assert.equal(await wcOptions.count(),0);
  workerCandidateMode='denied';await wcCheck.click();await page.getByRole('alert').filter({hasText:'교육을 열 수 없습니다.'}).waitFor();assert.ok(await wcCheck.isDisabled());assert.equal(await wcOptions.count(),0);
