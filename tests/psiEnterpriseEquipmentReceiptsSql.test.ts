@@ -1171,6 +1171,11 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
   expect((await snapshot()).tables).toEqual(inv.tables);
+  // A link's original target or snapshot pin cannot be forged and still pass recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=repeat('0',64) where id=$1",[linkId]);
+  try{await expect(snapshot()).rejects.toThrow('Worker preview link evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=$2 where id=$1",[linkId,deploymentAck.snapshotHash]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
   // A hold reason forged to point to nonexistent material withdrawal must fail recovery.
   await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set reason_code='canonical_withdrawn',evidence_id=$3 where tenant_id=$1 and candidate_id=$2",[tenant,deploymentId,replacementId]);
   try{await expect(snapshot()).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback');}
