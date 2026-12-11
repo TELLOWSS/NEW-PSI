@@ -278,3 +278,24 @@ describe('delegated scenario localization receipt audit',()=>{
   for(const status of [403,409]){const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(status);}
  });
 });
+
+
+describe('scenario localization version lineage',()=>{
+ it('defaults off, binds selected historical version and strips raw content and identity',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED'])vi.stubEnv(k,'true');
+  const dimension='hazard-awareness',priorScenario=id(70),priorLoc=id(71),rubricHash='a'.repeat(64),at=(m:number)=>'2026-12-10T12:'+String(m).padStart(2,'0')+':00.000Z';
+  const req={...admin,method:'GET',body:undefined,query:{resource:'scenario-localizations',site,releaseId,scenarioId:quizId,dimension,sourceHash,rubricHash,id:localizationId,view:'lineage'}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_LINEAGE_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_LINEAGE_ENABLED','true');
+  for(const query of [{...req.query,id:undefined},{...req.query,tenantId:tenant},{...req.query,view:'arbitrary'}]){const bad=res();await handler({...req,query},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const root={scenarioId:priorScenario,localizationId:priorLoc,createdAt:at(0),approvedAt:at(1),withdrawnAt:at(3),holdReason:'language_revoked',heldAt:at(2),previousScenarioId:null,previousLocalizationId:null};
+  const next={scenarioId:quizId,localizationId,createdAt:at(4),approvedAt:at(5),withdrawnAt:null,holdReason:null,heldAt:null,previousScenarioId:priorScenario,previousLocalizationId:priorLoc};
+  const result={siteId:site,releaseId,scenarioId:quizId,localizationId,dimension,language:'vi',verification:'metadata_only',rows:[root,next]};
+  m.rpc.mockResolvedValueOnce({data:{...result,actorId:workerId,rows:[{...root,localized:'private',actorId:workerId},next]}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_id:localizationId,p_op:'lineage',p_localized:null}));
+  for(const data of [{...result,siteId:id(99)},{...result,rows:[next]},{...result,rows:[root,{...next,previousLocalizationId:id(99)}]},{...result,rows:[{...root,withdrawnAt:null},next]},{...result,rows:[root,{...next,createdAt:at(2)}]},{...result,rows:[root,root,next]},{...result,rows:[root]}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
+});
