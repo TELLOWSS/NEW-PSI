@@ -22,6 +22,8 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   return()=>{alive.current=false;generation.current++;abort.current?.abort();window.removeEventListener('offline',invalidate);document.removeEventListener('visibilitychange',hidden);};
  },[userId,accessId]);
  const current=candidate&&candidate.languageSelectionEnabled===true&&candidate.selectedLanguage!==null?parseWorkerLinkCandidate(candidate,accessId,candidate.selectedLanguage):null;
+ const hasCurrent=!!current;
+ useEffect(()=>{if(!hasCurrent){latest.current.box.setPass('');latest.current.box.setConfirm('');}},[hasCurrent]);
  const guard=(signal:AbortSignal,ticket:number)=>{if(!alive.current||ticket!==generation.current||signal.aborted||!navigator.onLine||document.visibilityState!=='visible')throw Error('cancelled');};
  const run=async(fn:(signal:AbortSignal,ticket:number)=>Promise<void>)=>{
   if(!alive.current||lock.current||denied||latest.current.parentBusy)return;
@@ -36,7 +38,9 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
  };
  const verifyFresh=async(p:WorkerLanguagePending,signal:AbortSignal,ticket:number,expected?:WorkerLinkCandidate)=>{
   guard(signal,ticket);
-  const r=await latest.current.request({resource:'scenario-worker-link',method:'GET',query:{accessId,language:p.language},signal});
+  let r:any;
+  try{r=await latest.current.request({resource:'scenario-worker-link',method:'GET',query:{accessId,language:p.language},signal});}
+  catch(e){guard(signal,ticket);latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();throw e;}
   guard(signal,ticket);
   const fresh=parseWorkerLinkCandidate(r.result,accessId,p.language,Date.now(),expected);
   if(!fresh||fresh.languageSelectionEnabled!==true){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();throw Error('unavailable');}
