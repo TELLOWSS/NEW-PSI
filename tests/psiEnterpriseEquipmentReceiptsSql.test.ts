@@ -744,6 +744,12 @@ describe('scoped original photo receipts',()=>{
     const req=uuid(982),nextReq=uuid(983),thirdReq=uuid(984),approval=uuid(985),withdrawal=uuid(986),nextApproval=uuid(987);
     const lifecycle=async(op:string,id=req,receiptId:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,s,release,deploymentId,worker,id,op,receiptId,previous,event,reason])).rows[0].j;
     const eventAt=async(id=req,time=plannedStart)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_at($1,$2) j',[id,time])).rows[0].j;
+    // Owner is otherwise allowed to approve, but never their own request.
+    await claim(owner);await db.exec('savepoint owner_self_approval');
+    try{
+     await lifecycle('submit',thirdReq,uuid(972));
+     await deny(()=>lifecycle('approve',thirdReq,null,null,approval,'independent_access_reviewed'),'42501');
+    }finally{await db.exec('rollback to savepoint owner_self_approval;release savepoint owner_self_approval');}
     await claim(reviewer);
     await deny(()=>lifecycle('submit',req,uuid(971)),'40001'); // stale choice
     await deny(()=>lifecycle('submit',req,uuid(972),null,null,null,siteB),'42501');
@@ -762,6 +768,12 @@ describe('scoped original photo receipts',()=>{
     await deny(()=>lifecycle('revoke',req,null,null,approval,'language_changed'),'40001');
     await claim(user);expect(await eventAt()).toEqual(eligible);
     expect(await eventAt(req,plannedEnd)).toEqual(accessUnavailable);
+    await db.exec('savepoint lifecycle_approval_tamper');
+    try{
+     await db.query("update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[approval,reviewer]);
+     expect(await eventAt()).toEqual(accessUnavailable);
+    }finally{await db.exec('rollback to savepoint lifecycle_approval_tamper;release savepoint lifecycle_approval_tamper');}
+    expect(await eventAt()).toEqual(eligible);
     // New language is explicitly stored; previous grant immediately ceases to qualify.
     await who(user);expect(await selectLanguage(uuid(975),'vi')).toMatchObject({state:'recorded',language:'vi'});
     await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
