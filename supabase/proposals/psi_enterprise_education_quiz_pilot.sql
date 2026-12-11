@@ -1757,7 +1757,7 @@ create table psi_enterprise_private.safety_scenario_worker_links(
  foreign key(tenant_id,release_id,candidate_id) references psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,release_id,id) on delete restrict,
  foreign key(tenant_id,release_id,worker_id) references psi_enterprise_private.participation_targets(tenant_id,release_id,worker_id) on delete restrict,
  check(expires_at>issued_at and expires_at<=issued_at+interval '24 hours'),
- check((revoked_by is null and revoked_at is null) or (revoked_by is not null and revoked_at>=issued_at))
+ check((revoked_by is null and revoked_at is null) or (revoked_by is not null and revoked_at is not null and revoked_at>=issued_at))
 );
 alter table psi_enterprise_private.safety_scenario_worker_links enable row level security;
 alter table psi_enterprise_private.safety_scenario_worker_links force row level security;
