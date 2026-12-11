@@ -570,6 +570,7 @@ describe('scoped original photo receipts',()=>{
    expect((await db.query<any>("select previous_scenario_id,previous_localization_id,previous_revision from psi_enterprise_private.safety_scenario_localization_events where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,nextLoc])).rows).toEqual([{previous_scenario_id:replacementId,previous_localization_id:scLoc,previous_revision:2}]);
    expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
    await who(owner);
+   await db.exec('savepoint lineage_pending');await expect(sl('lineage',scLoc2)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint lineage_pending;release savepoint lineage_pending');
    const history=await sl('lineage',nextLoc);
    expect(history).toMatchObject({siteId:site,releaseId:release,scenarioId:replacementId,localizationId:nextLoc,dimension:'hazard-awareness',language:'vi',verification:'metadata_only',rows:[{scenarioId:replacementId,localizationId:scLoc,withdrawnAt:expect.any(String),holdReason:'language_revoked',previousScenarioId:null,previousLocalizationId:null},{scenarioId:replacementId,localizationId:nextLoc,withdrawnAt:null,holdReason:null,previousScenarioId:replacementId,previousLocalizationId:scLoc}]});
    expect(Object.keys(history.rows[0]).sort()).toEqual(['approvedAt','createdAt','heldAt','holdReason','localizationId','previousLocalizationId','previousScenarioId','scenarioId','withdrawnAt']);
@@ -593,16 +594,22 @@ describe('scoped original photo receipts',()=>{
    // Run the actual recovery assertion block inside the rollback fixture and reject a missing predecessor.
    await db.exec('reset role');
    const recoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
-   const assertionStart=recoverySource.indexOf('do $fn$');
+   // The full export also references participation originals, created later in this fixture.
+   // Use the actual lineage assertion verbatim here; full inventory validation still runs below.
+   const assertionStart=recoverySource.indexOf('-- A replacement approval must follow the withdrawn tip in the same release/site/dimension/language.');
    const assertionEnd=recoverySource.indexOf('end $fn$;',assertionStart);
    expect(assertionStart).toBeGreaterThanOrEqual(0);expect(assertionEnd).toBeGreaterThan(assertionStart);
-   const recoveryCheck=recoverySource.slice(assertionStart,assertionEnd+'end $fn$;'.length);
+   const recoveryCheck="do $fn$ declare t uuid:=current_setting('psi.recovery_tenant_id')::uuid; begin "+recoverySource.slice(assertionStart,assertionEnd+'end $fn$;'.length);
    await db.query("select set_config('psi.recovery_tenant_id',$1,true)",[tenant]);
    await db.exec('savepoint lineage_snapshot');
    await db.exec(recoveryCheck);
    await db.exec('rollback to savepoint lineage_snapshot');await db.exec('release savepoint lineage_snapshot');
    await db.exec('savepoint lineage_tamper');
    await db.query("update psi_enterprise_private.safety_scenario_localization_events set previous_scenario_id=null,previous_localization_id=null,previous_revision=null where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,thirdLoc]);
+   // Check direct RPC as well as recovery, retaining the same forged row for both assertions.
+   await who(owner);await db.exec('savepoint lineage_rpc_tamper');
+   await expect(sl('lineage',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});
+   await db.exec('rollback to savepoint lineage_rpc_tamper');await db.exec('release savepoint lineage_rpc_tamper');await db.exec('reset role');
    try{await expect(db.exec(recoveryCheck)).rejects.toThrow('Localization predecessor evidence mismatch');}
    finally{await db.exec('rollback to savepoint lineage_tamper');await db.exec('release savepoint lineage_tamper');}
 
