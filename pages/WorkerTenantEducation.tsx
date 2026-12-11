@@ -7,6 +7,8 @@ import type { WorkerEducation } from '../types/tenantEducation';
 import { scheduleEducationExpiry } from '../utils/educationExpiry';
 import {ApprovedWorkerTranslation} from '../components/EducationTranslationPanels';
 import WorkerQuizPanel from '../components/WorkerQuizPanel';
+import WorkerScenarioCandidatePanel from '../components/WorkerScenarioCandidatePanel';
+import {workerCandidateLink} from '../utils/workerScenarioCandidate';
 import WorkerParticipationPanel from '../components/WorkerParticipationPanel';
 import {workerEducationUi,workerUiLanguages} from '../utils/workerEducationUi';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,6 +19,7 @@ export default function WorkerTenantEducation() {
   const release=query.getAll('releaseId'),worker=query.getAll('workerId');
   return release.length===1&&worker.length===1&&uuid.test(release[0])&&uuid.test(worker[0])?{releaseId:release[0],workerId:worker[0]}:null;
  });
+ const [candidateId]=useState(()=>workerCandidateLink(typeof window==='undefined'?'':window.location.search));
  const client=useRef<SupabaseClient|null>(null),generation=useRef(0),abort=useRef<AbortController|null>(null),pending=useRef(false);
  const participationGuard=useRef<(()=>boolean)|null>(null),quizGuard=useRef<(()=>boolean)|null>(null);
  const registerParticipationGuard=useCallback((guard:()=>boolean)=>{participationGuard.current=guard;return()=>{if(participationGuard.current===guard)participationGuard.current=null;};},[]);
@@ -70,6 +73,7 @@ export default function WorkerTenantEducation() {
    {education&&<article className="mt-6 border-t pt-6"><h2 className="text-xl font-bold">{education.title}</h2><p className="mt-3">{education.siteName} · {education.workerName}</p><p className="mt-2 text-sm text-slate-600">{ui.expires} {new Date(education.expiresAt).toLocaleString(language,{timeZone:'Asia/Seoul'})} (KST)</p><p className="mt-4 rounded border p-2 text-sm font-semibold">{ui.source}</p><div lang="ko" className="mt-3 whitespace-pre-wrap break-words text-lg leading-8">{education.sourceTextKo}</div><p className="mt-6 text-sm text-slate-600">{ui.readOnly}</p>{link&&<ApprovedWorkerTranslation key={link.releaseId+':'+language} link={link} language={language} sourceText={education.sourceTextKo} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}</article>}
    {education&&link&&userId&&<WorkerParticipationPanel key={userId+':'+link.releaseId+':'+link.workerId} userId={userId} link={link} language={language} registerExitGuard={registerParticipationGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
    {education&&link&&userId&&<WorkerQuizPanel key={userId+':'+link.releaseId+':'+link.workerId} userId={userId} link={link} language={language} sourceText={education.sourceTextKo} registerExitGuard={registerQuizGuard} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
+   {education&&link&&userId&&candidateId&&<WorkerScenarioCandidatePanel key={userId+':'+link.releaseId+':'+link.workerId+':'+candidateId} userId={userId} link={link} candidateId={candidateId} language={language} request={options=>requestTenantWorkspace(async()=>{const {data}=await client.current!.auth.getSession();return data.session?.user.id===userId?data.session.access_token:null;},()=>generation.current,undefined,options)}/>}
    {error&&<div role="alert" className="mt-4 leading-7 text-red-700">{language==='ko'?error:<>{ui.error}<details className="text-sm" lang="ko"><summary className="cursor-pointer">관리자 확인 · 한국어 상세</summary>{error}</details></>}</div>}
   </>}
  </div></main>;
