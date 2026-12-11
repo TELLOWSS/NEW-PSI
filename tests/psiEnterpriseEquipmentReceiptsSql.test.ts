@@ -548,6 +548,28 @@ describe('scoped original photo receipts',()=>{
    expect((await sl('list')).rows.find((x:any)=>x.id===scLoc)).toMatchObject({state:'approve',hold_reason:'language_revoked',held_at:expect.any(String)});
    await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
+   // A new language qualification alone must never re-enable the old held version.
+   const langReplacement=uuid(935),nextLoc=uuid(936),nextRef='SYNTH-LANGUAGE-NEW';
+   await langQual('submit',langReplacement,qHaz,'vi',nextRef,'language_credential',langExpiry);
+   await who(owner);await langQual('approve',langReplacement,null,null,null,null,null,'evidence_verified');
+   await who(reviewer);
+   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked'});
+   await db.exec('savepoint before_withdraw');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint before_withdraw;release savepoint before_withdraw');
+   await sl('revoke',scLoc,null,null,null,'version_withdrawn');
+   await db.exec('savepoint stale_draft');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint stale_draft;release savepoint stale_draft');
+   await db.exec('savepoint old_version');await expect(sl('approve',scLoc,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint old_version;release savepoint old_version');
+   const newBody={...scenarioLocalized,zone:'Khu vuc cap nhat'};
+   await who(owner);await sl('submit',nextLoc,'vi',candidate2,newBody);
+   await db.exec('savepoint own_new_version');await expect(sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint own_new_version;release savepoint own_new_version');
+   await who(reviewer);const nextAck=await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef);
+   expect(await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef)).toEqual(nextAck);
+   expect(await sl('read',nextLoc)).toMatchObject({state:'approve',reviewEligible:true,holdReason:null,localized:newBody});
+   expect(await sl('read',scLoc)).toMatchObject({state:'revoke',reviewEligible:false,holdReason:'language_revoked',localized:scenarioLocalized});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
+   await db.exec('reset role');
+   expect((await db.query<any>("select previous_scenario_id,previous_localization_id,previous_revision from psi_enterprise_private.safety_scenario_localization_events where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,nextLoc])).rows).toEqual([{previous_scenario_id:replacementId,previous_localization_id:scLoc,previous_revision:2}]);
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
+
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
   try{
@@ -839,7 +861,7 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(12);expect(inv.tables).toHaveLength(32);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(13);expect(inv.tables).toHaveLength(32);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
