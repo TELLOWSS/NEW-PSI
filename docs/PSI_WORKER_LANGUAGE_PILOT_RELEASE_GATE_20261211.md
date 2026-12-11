@@ -23,3 +23,19 @@
  
 ## D. 현재 남은 증거
 최종 HEAD 신규 SQL 및 회귀 CI 결과, 전체 2탭 UI E2E, 실제 격리 Supabase 및 독립 복원, 실제 단말과 원어민 검토, 개인정보·운영 승인 미확정. 과거 재료 승인 이력의 일관성은 데이터베이스에 남은 이벤트로 검증하되, 역사적 Auth/조직 소속 변경의 독립 증거가 없는 경우 해당 부분까지 증명한다고 주장하지 않는다.
+
+
+## E. 증빙 등록 — 2026-12-11 KST
+기준 SHA `e113df11165d28d3f62e61e62bd231f0e57700a3` (신규 두 탭 UI 보강 전 기준판).
+| 검증 | 실행 ID | 확인 |
+|---|---|---|
+| release | 48771945677 | PASS, job 149938188642, 337 files / 2332 tests, SQL suite 8 tests |
+| company-wide | 48771945667 | PASS (재조회) |
+| mobile | 48771945747 | PASS |
+| safety outbox | 48771945722 | PASS |
+| native PostgreSQL | 48771945673 | PASS |
+| recovery | 48771945974 | PASS (패키지 검증, 실제 운영 복원 아님) |
+
+후속 `ab10a94`는 실패 시 복구 암호를 초기화하며 원본은 보존한다. `e69d2ec`는 동일 계정·QR, 동일 origin의 두 Chromium 탭에서 실제 UI 버튼 경쟁을 시험한다. 양쪽 foreground 상태를 합성 지정하여 background invalidation과 분리하고, 승자 POST 응답을 보류한 상태에서 패자의 미확인 표시와 동일 encrypted slot을 확인한다. 원본 조회·명시 refresh와 정상 ACK/receipt 이후 정리, 단일 POST/receipt를 검증한다. 이는 동시에 준비된 **미확정 1건**의 경쟁 시험이지 모든 기기·모든 시점의 영구 중복 방지를 증명하지 않는다. 신규 HEAD CI 및 실행 로그 확인 전 A 체크 항목의 완료 처리를 하지 않는다.
+
+실제 격리 Supabase 배포/복원, 실제 운영 인증 및 단말, 원어민, 보존 정책 및 책임자 서면 승인: 미실시 또는 미확정. 실제 운영 연결 및 feature flag 변경 없음.
