@@ -455,3 +455,12 @@
 - recovery V13(289566b/add4023/931ef4d): 기존 32 tables 유지, approval event digest에 predecessor 3필드 포함, 동일 현장/지표/언어 및 기존 승인→회수→신규 작성→승인 시간 순서, 이전 승인 이력 있는데 predecessor 누락 여부 검사, v12 이하 거부. 신규 SQL 및 verifier의 실제 CI 결과 미확인.
 - SQL 합성 회귀 a461234: 기존 언어 자격 회수→영속 보류→새 언어 자격 독립 승인→기존 미회수/회수 전 작성 초안/기존 UUID 재승인 차단→신규 UUID 작성→자기 승인 차단→독립 승인 및 replay→정확한 선행 회수 이벤트/원본·보류·과거 접수 보존. 별도 rollback, 최종 inventory 32 tables/V13 유지. 해당 시험 코드만 추가, 실행 결과 미확인. 실제 DB/Auth/Production/main 변경 없음.
 - 다음 PHASE 05-7C3F3D2B3B4C2: 최신 HEAD CI 6종 우선 확인·실패 시정(특히 B4B/B4C SQL 및 API). 기존/신규 계보의 metadata-only API/UI(과거 원본/신원 비노출), 새 canonical 버전 간 교체 및 2회 연속 회수-신규 승인, 복구 계보 변조/누락 합성 시험과 Chromium 회귀 확대, 필요 시 새 교육 배포 간 명시적 계보 설계. 이후 모국어 평가 배포·응답 및 실제 안전행동 관찰, PHASE 06 2기업/15현장 격리 실증. 실제 평가 활성화/점수/순위/총점 및 운영 반영 금지.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B4C2 평가자료 계보 조회 및 연속 교체 검증
+- 직전 f33825c: recovery 48689331648/mobile 48689331936/equipment 48689331697/safety outbox 48689331610/release 48689331632 PASS, company-wide 48689331634 CANCELLED. B4C1 독립 재승인·계보 및 recovery V13 SQL 시험은 직전 릴리스 통과 범위에 한정.
+- 미적용 SQL ba53df9: 기존 scenario_localization_admin의 별도 read-only lineage op, 기존 tenant/site/release/canonical/source/rubric 및 관리자 인증 gate 재사용, 선택 자료 승인 이력 필수, 같은 배포/현장/지표/언어/source 승인 계보 최대 201행(서버/클라이언트 200행 상한 fail-closed). 버전 UUID, 작성/승인/회수/보류 시각, 보류 사유, 선행 UUID만 반환, 원문/정답/검수자 신원 없음.
+- utils/scenarioLocalizationLineage.ts(a7896fb) + API 30a486d: scenario-localizations GET view=lineage&id=, 신규 PSI_ENTERPRISE_SCENARIO_LOCALIZATION_LINEAGE_ENABLED default OFF, 기존 feature gates 및 owner/admin. 공통 validator root→tip 연속 연결/중복/시각/대상 및 scope 검증, 허용 필드만 projection. 기존 list/read/submit/receipt 응답 규격 유지.
+- UI 8c1f759: 승인/회수 목록의 별도 버전 계보 조회 버튼, 선택 원본 상세 GET 불필요, 과거 원문/정답 편집부 숨김, 시간순 버전/보류·회수·선행 UUID/선택 버전 표시. 동일 지표/언어/배포 범위, 현재 유효성이나 근로자 배포 승인 보증 아님. 화면 초기화 및 접근권한 상실 처리 기존 경로 재사용. 계보 조회 실패 시 이전 계보 제거, 자동 재조회 없음.
+- API c365fd2, SQL 0ee3e9d, Chromium 86d89ca 시험 추가: default OFF/범위 및 잘못된 chain 차단/최소 metadata, 3개 버전 연속 승인·새 canonical 교체·회수 전 초안 차단·보류 및 이전 이력 유지, V13 실제 export assertion block 합성 롤백과 선행 누락 위변조 검출, 320~1440px/mismatch 재조회/원문 및 정답 숨김. 신규 CI 실행 결과 미확인, 실기기/실DB 미실시. 별도 교육 배포 UUID 간 계보는 여전히 미구현이며 무리하게 연결하지 않음.
+- 다음 PHASE 05-7C3F3D2B3B4C3: 최신 HEAD CI 6종 확인, 실패 시정·검증. 신규 3버전/복구 시험 통과 확인, 승인 이력 계보 조회의 상한/SQL 직접 호출 권한 회귀 및 전사 통합 검증 완료 확인. 이후 기획서 PHASE 05 근로자 모국어 평가 배포 후보/응답/실제 행동 관찰의 별도 pilot 설계 및 구현(평가 활성화 전 검증, 실제 점수/순위/총점 금지), PHASE 06 2기업/15현장 격리 실증. main/Production/Auth/운영 DB 변경 금지.
