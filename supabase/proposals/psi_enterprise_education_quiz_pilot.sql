@@ -1352,4 +1352,56 @@ create function public.psi_enterprise_scenario_localization_hold_recheck(p_tenan
 revoke all on function public.psi_enterprise_scenario_localization_hold_recheck(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_localization_hold_recheck(uuid,uuid) to authenticated;
 
+
+-- PHASE 05-7C4A: read-only deployment preflight. No assignment, response, scoring or worker access is created.
+-- A candidate is an as-of snapshot, not permission to distribute. Future activation must revalidate every pin.
+create function psi_enterprise_private.scenario_deployment_candidate(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_starts timestamptz,p_ends timestamptz,p_languages text[]) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare material jsonb; r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; l psi_enterprise_private.safety_scenario_localizations%rowtype; detail jsonb; lng text; n int; target_count int; target_digest text; pins jsonb:='[]'::jsonb; now_at timestamptz:=clock_timestamp();
+begin
+ if p_starts is null or p_ends is null or not isfinite(p_starts) or not isfinite(p_ends) or p_starts<now_at or p_ends<=p_starts or p_ends-p_starts>interval '7 days' or p_languages is null or cardinality(p_languages) not between 1 and 12 or array_ndims(p_languages)<>1 or not ('ko'=any(p_languages)) or exists(select 1 from unnest(p_languages) x where x is null or x not in ('ko','vi','zh','th','km','uz','id','mn','ru','my','kk','bn')) or (select count(distinct x) from unnest(p_languages) x)<>cardinality(p_languages) then raise exception 'Invalid deployment scope' using errcode='22023';end if;
+ -- Existing administrator, verified auth, tenant advisory lock, central control, site and source gates.
+ material:=psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'read',p_scenario,p_dimension,p_source);
+ if material->>'rubricHash' is distinct from p_rubric_hash or material->>'state'<>'approve' or material->>'reviewStatus'<>'current' then raise exception 'Canonical evidence unavailable' using errcode='40001';end if;
+ select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release and id=p_scenario;
+ if not exists(select 1 from psi_enterprise_private.safety_scenario_events a join psi_enterprise_private.safety_scenario_reviewer_qualifications q on q.tenant_id=a.tenant_id and q.id=a.qualification_id where a.tenant_id=p_tenant and a.release_id=p_release and a.scenario_id=p_scenario and a.action='approve' and q.expires_at>p_ends) then raise exception 'Canonical qualification ends before window' using errcode='40001';end if;
+ select x.* into r from public.psi_tenant_education_releases x join public.psi_tenant_training_drafts d on d.tenant_id=x.tenant_id and d.id=x.draft_id and d.revision=x.draft_revision and d.worker_ids=x.worker_ids join public.psi_tenant_memberships m on m.tenant_id=x.tenant_id and m.user_id=x.created_by and m.status='active' and m.role in ('owner','admin')
+ where x.tenant_id=p_tenant and x.id=p_release and not x.revoked and x.expires_at>=p_ends for share of x,d,m;
+ if not found then raise exception 'Education window unavailable' using errcode='40001';end if;
+ target_count:=cardinality(r.worker_ids);
+ if target_count is null or target_count not between 1 and 10000 or (select count(distinct x) from unnest(r.worker_ids) x)<>target_count or (select count(*) from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release)<>target_count then raise exception 'Cohort mismatch' using errcode='40001';end if;
+ -- Lock and verify the exact existing account-bound cohort, never accept target IDs from caller.
+ perform 1 from psi_enterprise_private.participation_targets t
+ join public.psi_tenant_worker_accounts a on a.tenant_id=t.tenant_id and a.worker_id=t.worker_id and a.user_id=t.user_id and a.revision=t.account_revision and a.active
+ join public.psi_tenant_workers w on w.tenant_id=t.tenant_id and w.id=t.worker_id and w.active
+ join auth.users u on u.id=t.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp()) and lower(u.email)=a.email
+ where t.tenant_id=p_tenant and t.release_id=p_release and t.site_id=p_site and t.worker_id=any(r.worker_ids)
+ and not psi_creator_private.command_target_blocked(t.user_id,p_tenant,p_site) for share of t,a,w,u;
+ get diagnostics n=row_count;
+ if n<>target_count then raise exception 'Cohort identity unavailable' using errcode='40001';end if;
+ select encode(pg_catalog.sha256(convert_to(jsonb_agg(jsonb_build_array(t.worker_id,t.user_id,t.account_revision) order by t.worker_id)::text,'UTF8')),'hex') into target_digest
+ from psi_enterprise_private.participation_targets t where t.tenant_id=p_tenant and t.release_id=p_release;
+ foreach lng in array p_languages loop
+  if lng='ko' then
+   pins:=pins||jsonb_build_array(jsonb_build_object('language','ko','localizationId',null,'localizedHash',null,'translationId',null,'translationHash',null));
+  else
+   select count(*) into n from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve'
+   where x.tenant_id=p_tenant and x.release_id=p_release and x.scenario_id=p_scenario and x.language=lng and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke');
+   if n<>1 then raise exception 'Unique approved language required' using errcode='40001';end if;
+   select x.* into l from psi_enterprise_private.safety_scenario_localizations x join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve'
+   where x.tenant_id=p_tenant and x.release_id=p_release and x.scenario_id=p_scenario and x.language=lng and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke');
+   detail:=psi_enterprise_private.scenario_localization_admin(p_tenant,p_site,p_release,p_scenario,p_dimension,p_source,p_rubric_hash,'read',l.id);
+   if detail->>'reviewEligible' is distinct from 'true' or detail->>'state' is distinct from 'approve' or detail->>'language' is distinct from lng then raise exception 'Language evidence unavailable' using errcode='40001';end if;
+   if not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events a join psi_enterprise_private.safety_scenario_language_qualifications q on q.tenant_id=a.tenant_id and q.id=a.language_qualification_id join psi_enterprise_private.safety_scenario_reviewer_qualifications s on s.tenant_id=a.tenant_id and s.id=a.qualification_id where a.tenant_id=p_tenant and a.release_id=p_release and a.scenario_id=p_scenario and a.localization_id=l.id and a.action='approve' and q.expires_at>p_ends and s.expires_at>p_ends) then raise exception 'Language qualification ends before window' using errcode='40001';end if;
+   pins:=pins||jsonb_build_array(jsonb_build_object('language',lng,'localizationId',l.id,'localizedHash',l.localized_hash,'translationId',l.translation_id,'translationHash',l.translation_hash));
+  end if;
+ end loop;
+ return jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'dimension',p_dimension,'sourceHash',p_source,'rubricHash',p_rubric_hash,'startsAt',p_starts,'endsAt',p_ends,'checkedAt',clock_timestamp(),'state','candidate_only','assessmentEnabled',false,'targetCount',target_count,'cohortHash',target_digest,'languages',pins);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) to authenticated;
+create function public.psi_enterprise_scenario_deployment_candidate(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_starts timestamptz,p_ends timestamptz,p_languages text[]) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_deployment_candidate(p_tenant,p_site,p_release,p_scenario,p_dimension,p_source,p_rubric_hash,p_starts,p_ends,p_languages) $fn$;
+revoke all on function public.psi_enterprise_scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) to authenticated;
+
 commit;
