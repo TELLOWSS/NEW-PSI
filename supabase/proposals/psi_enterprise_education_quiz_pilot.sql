@@ -1775,12 +1775,12 @@ begin
   checked:=clock_timestamp();
   -- Owner-only target page. Historical locator state is distinct from current candidate eligibility.
   with page as (
-   select t.worker_id,w.name,w.worker_code,x.id link_id,x.issued_at,x.expires_at
-   from psi_enterprise_private.participation_targets t
-   join public.psi_tenant_workers w on w.tenant_id=t.tenant_id and w.id=t.worker_id
-   left join lateral(select z.id,z.issued_at,z.expires_at from psi_enterprise_private.safety_scenario_worker_links z where z.tenant_id=t.tenant_id and z.site_id=t.site_id and z.release_id=t.release_id and z.candidate_id=p_candidate and z.worker_id=t.worker_id and z.revoked_at is null and z.expires_at>checked order by z.issued_at desc,z.id limit 1) x on true
-   where t.tenant_id=p_tenant and t.site_id=p_site and t.release_id=p_release and (p_id is null or t.worker_id>p_id)
-   order by t.worker_id limit 101
+   select pt.worker_id,w.name,w.worker_code,x.id link_id,x.issued_at,x.expires_at
+   from psi_enterprise_private.participation_targets pt
+   join public.psi_tenant_workers w on w.tenant_id=pt.tenant_id and w.id=pt.worker_id
+   left join lateral(select z.id,z.issued_at,z.expires_at from psi_enterprise_private.safety_scenario_worker_links z where z.tenant_id=pt.tenant_id and z.site_id=pt.site_id and z.release_id=pt.release_id and z.candidate_id=p_candidate and z.worker_id=pt.worker_id and z.revoked_at is null and z.expires_at>checked order by z.issued_at desc,z.id limit 1) x on true
+   where pt.tenant_id=p_tenant and pt.site_id=p_site and pt.release_id=p_release and (p_id is null or pt.worker_id>p_id)
+   order by pt.worker_id limit 101
   ), first_page as(select * from page order by worker_id limit 100)
   select coalesce((select jsonb_agg(jsonb_build_object('workerId',worker_id,'name',name,'workerCode',worker_code,'link',case when link_id is null then null else jsonb_build_object('id',link_id,'issuedAt',issued_at,'expiresAt',expires_at) end) order by worker_id) from first_page),'[]'::jsonb),(select count(*) from page),(select worker_id from first_page order by worker_id desc limit 1)
   into page_rows,page_count,cursor_id;
