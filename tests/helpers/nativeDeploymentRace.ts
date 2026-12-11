@@ -18,7 +18,7 @@ export async function nativeSession():Promise<Session>{
 }
 const who=async(s:Session,user:string)=>{await s.exec('reset role;set role authenticated');await s.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);};
 const pid=async(s:Session)=>(await s.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
-type Args={tenant:string;other:string;site:string;release:string;worker:string;owner:string;reviewer:string;candidateId:string;snapshotHash:string;scenarioId:string;sourceHash:string;rubricHash:string;startsAt:string;endsAt:string};
+type Args={tenant:string;other:string;site:string;release:string;worker:string;user:string;owner:string;reviewer:string;candidateId:string;snapshotHash:string;scenarioId:string;sourceHash:string;rubricHash:string;startsAt:string;endsAt:string};
 const outcome=<T>(p:Promise<T>)=>p.then(value=>({ok:true as const,value}),error=>({ok:false as const,error}));
 async function waitBlocked(m:Session,waiting:number,blocker:number){
  for(let n=0;n<100;n++){const r=await m.query<{blocked:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) blocked',[blocker,waiting]);if(r.rows[0].blocked)return;await delay(50);}
@@ -32,6 +32,7 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
   monitor=await nativeSession();const ap=await pid(primary),mp=await pid(mutation);expect(ap).not.toBe(mp);
   const review=async(s:Session,op:string,id:string|null=a.candidateId,hash:string|null=null,reason:string|null=null)=>(await s.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,id,op,null,hash,reason])).rows[0].j;
   const approve=()=>review(primary,'approve',a.candidateId,a.snapshotHash,'deployment_evidence_verified');
+  const workerPreview=async(language:string|null='vi')=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_access_candidate($1,$2,$3,$4) j',[a.release,a.worker,a.candidateId,language])).rows[0].j;
   const preflight=()=>primary.query('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[a.tenant,a.site,a.release,a.scenarioId,'hazard-awareness',a.sourceHash,a.rubricHash,a.startsAt,a.endsAt,['ko','vi']]);
   const change=()=>mode==='account'?mutation.query('select public.psi_suspend_worker_account($1,$2,1)',[a.tenant,a.worker]):mutation.query('select public.psi_revoke_tenant_education($1,$2,1)',[a.tenant,a.release]);
   const count=async()=>(await monitor!.query<{n:number}>("select count(*) n from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='approve'",[a.tenant,a.release,a.candidateId])).rows[0].n;
@@ -53,7 +54,20 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
   if(order==='approval_first'){
    await primary.exec('begin');const ack=await approve();expect(ack).toMatchObject({state:'approve',assessmentEnabled:false});
    await mutation.exec('begin');const pending=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
-   expect(await pending).toMatchObject({ok:true});await mutation.exec('commit');
+   expect(await pending).toMatchObject({ok:true});await mutation.exec('rollback');
+   // Committed approval, rolled-back mutation: the actual worker can preview only metadata.
+   await who(primary,a.user);
+   expect(await workerPreview(null)).toMatchObject({state:'selection_only',selectedLanguage:null,languages:['ko','vi'],assessmentEnabled:false});
+   // Mutation-first, rollback: worker read must wait on the real mutable authorization rows.
+   await mutation.exec('begin');await change();await primary.exec('begin');
+   const waitingPreview=outcome(workerPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await waitingPreview).toMatchObject({ok:true,value:{state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false}});await primary.exec('rollback');
+   // Worker preview-first: change blocks until the read transaction releases its locks.
+   await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+   await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+   expect(await waitingChange).toMatchObject({ok:true});await mutation.exec('commit');
+   await expect(workerPreview()).rejects.toMatchObject({code:'42501'});
+   await who(primary,a.reviewer);
    expect(await count()).toBe(1);
    expect(await review(primary,'read')).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null,assessmentEnabled:false});
    if(mode==='account')await mutation.query("select public.psi_link_worker_account($1,$2,'participation@example.test',2)",[a.tenant,a.worker]);
@@ -66,6 +80,7 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    const pending=outcome(approve());await waitBlocked(monitor,ap,mp);await mutation.exec('commit');
    const rejected=await pending;expect(rejected).toMatchObject({ok:false,error:{code:mode==='release'?'40001':'40001'}});
    await primary.exec('rollback');expect(await count()).toBe(0);
+   await who(primary,a.user);await expect(workerPreview()).rejects.toMatchObject({code:'42501'});await who(primary,a.reviewer);
    expect(await review(primary,'read')).toMatchObject({state:'pending',eligibility:'recheck_required',holdReason:null,assessmentEnabled:false});
    await who(primary,a.owner);expect(await review(primary,'hold-recheck',null)).toMatchObject({state:'held',heldCount:0,assessmentEnabled:false});
   }
