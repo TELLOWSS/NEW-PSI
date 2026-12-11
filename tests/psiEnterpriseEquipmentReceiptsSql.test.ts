@@ -573,6 +573,30 @@ describe('scoped original photo receipts',()=>{
   await who(owner);expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'received',receivedAt:withdrawnDeployment.receivedAt});
   await db.exec('reset role;begin');
   try{
+   await who(owner);const replacement=await deployment('submit',secondDeployment,deploymentSnapshot);
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',previousCandidateId:deploymentId,holdReason:null,eligibility:'review_ready'});
+   await db.exec('savepoint replacement_self');await expect(approveDeployment(secondDeployment,replacement.snapshotHash)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint replacement_self;release savepoint replacement_self');
+   await who(reviewer);expect(await approveDeployment(secondDeployment,replacement.snapshotHash)).toMatchObject({state:'approve',assessmentEnabled:false});
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'approve',previousCandidateId:deploymentId,holdReason:null});
+   expect(await deployment('read',deploymentId)).toMatchObject({state:'revoke',previousCandidateId:null,holdReason:'snapshot_recheck_failed'});
+   const thirdDeployment=uuid(942);
+   await who(owner);await db.exec('savepoint replacement_overlap');await expect(deployment('submit',thirdDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint replacement_overlap;release savepoint replacement_overlap');
+   await who(reviewer);await deployment('revoke',secondDeployment,null,replacement.snapshotHash,'candidate_withdrawn');
+   await who(owner);const third=await deployment('submit',thirdDeployment,deploymentSnapshot);expect(await deployment('read',thirdDeployment)).toMatchObject({state:'pending',previousCandidateId:secondDeployment});
+   await who(reviewer);await approveDeployment(thirdDeployment,third.snapshotHash);
+   await db.exec('reset role');
+   const deploymentRecoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+   const beginLine=deploymentRecoverySource.indexOf('-- Every replacement must point to its immediate withdrawn predecessor');
+   const endLine=deploymentRecoverySource.indexOf('-- First observed hold',beginLine);
+   expect(beginLine).toBeGreaterThanOrEqual(0);expect(endLine).toBeGreaterThan(beginLine);
+   const deploymentRecoveryCheck="do $fn$ declare t uuid:='"+tenant+"'; begin "+deploymentRecoverySource.slice(beginLine,endLine)+" end $fn$;";
+   await db.exec(deploymentRecoveryCheck);
+   await db.exec('savepoint deployment_predecessor_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_events set occurred_at=clock_timestamp()+interval '1 minute' where tenant_id=$1 and candidate_id=$2 and action='revoke'",[tenant,secondDeployment]);
+   try{await expect(db.exec(deploymentRecoveryCheck)).rejects.toThrow('Deployment predecessor evidence mismatch');}finally{await db.exec('rollback to savepoint deployment_predecessor_tamper;release savepoint deployment_predecessor_tamper');}
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await db.exec('reset role;begin');
+  try{
    await who(owner);const fresh=await deployment('submit',secondDeployment,deploymentSnapshot);
    await db.exec('reset role');await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
    await who(reviewer);await db.exec('savepoint deployment_stale');await expect(approveDeployment(secondDeployment,fresh.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_stale;release savepoint deployment_stale');
@@ -1002,7 +1026,7 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(15);expect(inv.tables).toHaveLength(35);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(16);expect(inv.tables).toHaveLength(35);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
