@@ -584,6 +584,12 @@ describe('scoped original photo receipts',()=>{
    await who(reviewer);await deployment('revoke',secondDeployment,null,replacement.snapshotHash,'candidate_withdrawn');
    await who(owner);const third=await deployment('submit',thirdDeployment,deploymentSnapshot);expect(await deployment('read',thirdDeployment)).toMatchObject({state:'pending',previousCandidateId:secondDeployment});
    await who(reviewer);await approveDeployment(thirdDeployment,third.snapshotHash);
+   const history=await deployment('lineage',thirdDeployment);
+   expect(history).toMatchObject({siteId:site,releaseId:release,id:thirdDeployment,dimension:'hazard-awareness',verification:'metadata_only',assessmentEnabled:false,rows:[{id:deploymentId,previousCandidateId:null,state:'revoke',holdReason:'snapshot_recheck_failed'},{id:secondDeployment,previousCandidateId:deploymentId,state:'revoke'},{id:thirdDeployment,previousCandidateId:secondDeployment,state:'approve'}]});
+   for(const item of history.rows)expect(Object.keys(item).sort()).toEqual(['approvedAt','createdAt','heldAt','holdReason','id','previousCandidateId','scenarioId','state','withdrawnAt']);
+   expect((await deployment('lineage',deploymentId)).rows).toEqual(history.rows);
+   await db.exec('savepoint lineage_scope');await expect(deployment('lineage',thirdDeployment,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_scope;release savepoint lineage_scope');
+   await who(user);await db.exec('savepoint lineage_worker');await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_worker;release savepoint lineage_worker');
    await db.exec('reset role');
    const deploymentRecoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
    const beginLine=deploymentRecoverySource.indexOf('-- Every replacement must point to its immediate withdrawn predecessor');
@@ -593,6 +599,9 @@ describe('scoped original photo receipts',()=>{
    await db.exec(deploymentRecoveryCheck);
    await db.exec('savepoint deployment_predecessor_tamper');
    await db.query("update psi_enterprise_private.safety_scenario_deployment_events set occurred_at=clock_timestamp()+interval '1 minute' where tenant_id=$1 and candidate_id=$2 and action='revoke'",[tenant,secondDeployment]);
+   await who(owner);await db.exec('savepoint deployment_lineage_rpc_tamper');
+   await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'40001'});
+   await db.exec('rollback to savepoint deployment_lineage_rpc_tamper;release savepoint deployment_lineage_rpc_tamper');await db.exec('reset role');
    try{await expect(db.exec(deploymentRecoveryCheck)).rejects.toThrow('Deployment predecessor evidence mismatch');}finally{await db.exec('rollback to savepoint deployment_predecessor_tamper;release savepoint deployment_predecessor_tamper');}
   }finally{await db.exec('rollback');await db.exec('reset role');}
   await db.exec('reset role;begin');
