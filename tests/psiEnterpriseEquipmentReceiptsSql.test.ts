@@ -487,6 +487,18 @@ describe('scoped original photo receipts',()=>{
   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
+  const slAudit=async(auditId:string,action='approve',purpose='access_revoked',lh=la.localizedHash,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) j',[tenant,s,release,auditId,replacementId,scLoc,'hazard-awareness',action,source,scHash,listedLoc.rows[0].translation_hash,lh,purpose])).rows[0].j;
+  await who(owner);
+  const locAudit=await slAudit(uuid(930));expect(locAudit).toMatchObject({auditId:uuid(930),scenarioId:replacementId,localizationId:scLoc,action:'approve',verification:'metadata_only',state:'received'});
+  expect(Object.keys(locAudit).sort()).toEqual(['action','auditId','checkedAt','localizationId','receivedAt','scenarioId','state','verification']);
+  expect(await slAudit(uuid(930))).toEqual(locAudit);
+  await expect(slAudit(uuid(930),'approve','ack_lost')).rejects.toMatchObject({code:'23505'});
+  expect(await slAudit(uuid(931),'reject')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slAudit(uuid(932),'approve','access_revoked','0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(slAudit(uuid(933),'approve','access_revoked',la.localizedHash,siteB)).rejects.toMatchObject({code:'42501'});
+  await who(field);await expect(slAudit(uuid(933))).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(slAudit(uuid(930))).rejects.toMatchObject({code:'23505'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_localization_receipt_audits')).rejects.toMatchObject({code:'42501'});
   const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
   // Roll back historical reject/revoke cases so existing inventory counts remain unchanged.
   await db.exec('reset role;begin');
@@ -793,9 +805,10 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(10);expect(inv.tables).toHaveLength(30);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(11);expect(inv.tables).toHaveLength(31);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_events').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
