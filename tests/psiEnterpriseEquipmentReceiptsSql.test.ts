@@ -552,6 +552,28 @@ describe('scoped original photo receipts',()=>{
    await db.exec('reset role;begin');
    await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
    await db.exec('commit');
+   if(process.env.PSI_NATIVE_RESTORE_FIXTURE==='1'){
+    // Same authentic RPC fixture, separate from the concurrency matrix. No production connection.
+    await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toMatchObject({state:'approve',assessmentEnabled:false});
+    const locator=uuid(961),expiry=new Date(Date.now()+600000).toISOString();
+    const link=async(op:string)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,deploymentId,worker,locator,op,op==='issue'?expiry:null])).rows[0].j;
+    await who(owner);expect(await link('issue')).toMatchObject({state:'issued',id:locator});
+    await who(user);
+    const saved=[];
+    for(const [req,lang] of [[uuid(971),'vi'],[uuid(972),'ko']]){
+     const r=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[locator,req,lang])).rows[0].j;
+     expect(r).toMatchObject({state:'recorded',requestId:req,language:lang,assessmentEnabled:false});saved.push(r);
+    }
+    await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});
+    await who(user);
+    for(const r of saved){
+     const h=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,r.requestId,r.language])).rows[0].j;
+     expect(h).toMatchObject({state:'received',recordedAt:r.recordedAt,assessmentEnabled:false});
+    }
+    await db.exec('reset role');
+    console.info('Native isolated restore fixture seeded: approved materials, revoked QR and two exact historical receipts');
+    return;
+   }
    await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
    return;
   }
