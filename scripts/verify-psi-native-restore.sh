@@ -7,7 +7,7 @@ umask 077
 [[ "$(docker inspect --format '{{.Config.Image}}' "$PSI_SYNTHETIC_PG_CONTAINER")" == postgres:16 ]] || { echo 'Unexpected CI service image'; exit 1; }
 root="$(mktemp -d "${RUNNER_TEMP:?}/psi-native-restore.XXXXXX")"
 trap 'rm -rf -- "$root"' EXIT
-mkdir "$root/source" "$root/restored" "$root/negative" "$root/source-v20" "$root/restored-v20" "$root/negative-v20"
+mkdir "$root/source" "$root/restored" "$root/negative" "$root/source-v20" "$root/restored-v20" "$root/negative-v20" "$root/source-v21" "$root/restored-v21" "$root/negative-v21"
 source_db=psi_concurrency_test
 restore_db=psi_isolated_restore_test
 tenant=e9400000-0000-4000-8000-000000000001
@@ -15,6 +15,7 @@ pg() { docker exec -i -e PGPASSWORD=psi_synthetic_only "$PSI_SYNTHETIC_PG_CONTAI
 sql() { pg psql -X -qAt -v ON_ERROR_STOP=1 -U psi_concurrency_test -d "$1" "${@:2}"; }
 export_inventory() { sql "$1" -v tenant_id="$tenant" < scripts/export-psi-safety-recovery-inventory.sql > "$2"; }
 export_v20() { sql "$1" -v tenant_id="$tenant" < scripts/export-psi-safety-recovery-inventory-v20.sql > "$2"; }
+export_v21() { sql "$1" -v tenant_id="$tenant" < scripts/export-psi-safety-recovery-inventory-v21.sql > "$2"; }
 hash_file() { sha256sum "$1" | cut -d' ' -f1; }
 compare() {
  node scripts/verify-psi-recovery-package.mjs compare-safety "$1" "$2" "$3" "$4"
@@ -27,6 +28,8 @@ export_inventory "$source_db" "$root/source/safety-inventory.json"
 source_hash="$(hash_file "$root/source/safety-inventory.json")"
 export_v20 "$source_db" "$root/source-v20/safety-inventory.json"
 source_v20_hash="$(hash_file "$root/source-v20/safety-inventory.json")"
+export_v21 "$source_db" "$root/source-v21/safety-inventory.json"
+source_v21_hash="$(hash_file "$root/source-v21/safety-inventory.json")"
 # The seeded source is quiescent, with no writers. Capture the reference BEFORE dump.
 pg pg_dump -U psi_concurrency_test -d "$source_db" --format=custom --no-password > "$root/database.dump"
 [[ -s "$root/database.dump" ]]
@@ -115,6 +118,65 @@ grep -Fx 'safety_scenario_assessment_requests|t|t|f|f|f' "$root/$restore_db-v20-
 grep -Fx 'safety_scenario_assessment_decisions|t|t|f|f|f' "$root/$restore_db-v20-proof.txt" >/dev/null
 grep -Fx 'f' "$root/$restore_db-v20-proof.txt" >/dev/null
 echo 'PASS restored V20 historical lineage, forced RLS and direct API denial'
+# V21: independently pinned source predates the same physical dump.
+export_v21 "$restore_db" "$root/restored-v21/safety-inventory.json"
+restored_v21_hash="$(hash_file "$root/restored-v21/safety-inventory.json")"
+node scripts/verify-psi-recovery-package.mjs compare-safety-v21 "$root/source-v21" "$source_v21_hash" "$root/restored-v21" "$restored_v21_hash" > "$root/comparison-v21.json"
+node --input-type=module - "$root/comparison-v21.json" <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));
+assert.equal(r.tables.length,42);assert.equal(r.databaseRestoreVerified,false);
+assert.equal(r.tables.find(t=>t.name==='safety_scenario_assessment_responses').count,1);
+console.info('PASS native V21 restore: 42 tables and one immutable assessment response match');
+JS
+for db in "$source_db" "$restore_db"; do
+ sql "$db" <<'SQL' > "$root/$db-v21-proof.txt"
+select psi_enterprise_private.scenario_assessment_response_integrity('e9400000-0000-4000-8000-000000000991');
+select relrowsecurity,relforcerowsecurity,has_table_privilege('authenticated',oid,'SELECT'),has_table_privilege('anon',oid,'SELECT'),has_table_privilege('service_role',oid,'SELECT') from pg_class where oid='psi_enterprise_private.safety_scenario_assessment_responses'::regclass;
+select has_function_privilege('authenticated','psi_enterprise_private.scenario_assessment_response_receipt_exact(uuid,uuid,jsonb,jsonb)','EXECUTE');
+select set_config('request.jwt.claim.sub',(select user_id::text from psi_enterprise_private.safety_scenario_assessment_responses where request_id='e9400000-0000-4000-8000-000000000991'),false) \gset
+select (psi_enterprise_private.scenario_assessment_response_receipt_exact(grant_id,request_id,pin,decisions)-'checkedAt')::text from psi_enterprise_private.safety_scenario_assessment_responses where request_id='e9400000-0000-4000-8000-000000000991';
+SQL
+done
+cmp "$root/$source_db-v21-proof.txt" "$root/$restore_db-v21-proof.txt"
+grep -Fx 't' "$root/$restore_db-v21-proof.txt" >/dev/null
+grep -Fx 't|t|f|f|f' "$root/$restore_db-v21-proof.txt" >/dev/null
+grep -Fx 'f' "$root/$restore_db-v21-proof.txt" >/dev/null
+grep -F '"state": "received"' "$root/$restore_db-v21-proof.txt" >/dev/null
+echo 'PASS restored V21 historical response receipt, forced RLS and private helper ACL'
+# Digest alone: local history gate must reject. Changed valid answer plus matching
+# digest may be locally consistent; independent source comparison must reject.
+sql "$restore_db" -c "update psi_enterprise_private.safety_scenario_assessment_responses set response_hash=repeat('0',64)" >/dev/null
+if export_v21 "$restore_db" "$root/negative-v21/tampered.json" 2>"$root/v21-tamper.log"; then
+ echo 'ERROR: invalid response digest accepted'; exit 1
+fi
+grep -F 'Assessment response historical integrity mismatch' "$root/v21-tamper.log" >/dev/null
+sql "$restore_db" <<'SQL' >/dev/null
+update psi_enterprise_private.safety_scenario_assessment_responses set decisions=jsonb_set(decisions,'{0}',jsonb_build_object('code',decisions->0->>'code','state','declined'));
+update psi_enterprise_private.safety_scenario_assessment_responses set response_hash=encode(sha256(convert_to(jsonb_build_object('pin',pin,'requestId',request_id,'decisions',decisions)::text,'UTF8')),'hex');
+SQL
+export_v21 "$restore_db" "$root/negative-v21/safety-inventory.json"
+if node scripts/verify-psi-recovery-package.mjs compare-safety-v21 "$root/source-v21" "$source_v21_hash" "$root/negative-v21" "$(hash_file "$root/negative-v21/safety-inventory.json")" > "$root/v21-coordinated.log" 2>&1; then
+ echo 'ERROR: coordinated response and digest change accepted'; exit 1
+fi
+grep -F 'Restored supplemental safety inventory mismatch' "$root/v21-coordinated.log" >/dev/null
+# Remove only synthetic restored response, clearing FK before the prior V20 negatives.
+sql "$restore_db" -c "delete from psi_enterprise_private.safety_scenario_assessment_responses" >/dev/null
+export_v21 "$restore_db" "$root/negative-v21/safety-inventory.json"
+if node scripts/verify-psi-recovery-package.mjs compare-safety-v21 "$root/source-v21" "$source_v21_hash" "$root/negative-v21" "$(hash_file "$root/negative-v21/safety-inventory.json")" > "$root/v21-missing.log" 2>&1; then
+ echo 'ERROR: missing response accepted'; exit 1
+fi
+grep -F 'Restored supplemental safety inventory mismatch' "$root/v21-missing.log" >/dev/null
+export_v21 "$source_db" "$root/source-v21/recheck.json"
+node --input-type=module - "$root/source-v21/safety-inventory.json" "$root/source-v21/recheck.json" <<'JS'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const [a,b]=process.argv.slice(2).map(p=>JSON.parse(readFileSync(p,'utf8')));
+assert.equal(a.tenantId,b.tenantId);assert.deepEqual(a.tables,b.tables);
+JS
+[[ "$(hash_file "$root/database.dump")" == "$dump_hash" ]]
+echo 'PASS V21 digest tamper, coordinated response and digest change, and missing original rejected; source and dump unchanged'
 # A missing latest approval may look like a legitimate pending request. The independently
 # pinned source inventory, not the lineage validator alone, must reject that loss.
 sql "$restore_db" -c "delete from psi_enterprise_private.safety_scenario_assessment_decisions where event_id='e9400000-0000-4000-8000-000000000985'" >/dev/null

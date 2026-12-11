@@ -789,3 +789,9 @@
 - 기준 9b42569a2b50051829b17fe326ef793f69c3638d 동일 SHA 6 workflows PASS: release 48860713249, outbox 48860713275, recovery 48860713281, native 48860713504, mobile 48860713298, company 48860713287. Release job 150250585367 실제 339 files / 2350 tests PASS, decision contract PASS. Native real-clock job 150250593534 실제 response/replay/receipt 및 expiry lock crossing PASS. 신규 커밋 결과와 구분.
 - V21 독립 read-only inventory exporter: V20 41개 원본 보존 + assessment responses 1개(42); historical integrity 및 100000 row bound, full row digest. 비교 도구의 명시 V21 mode, 기본 V19 및 V20 유지, downgrade/누락/변조와 기존 SQL byte parity 회귀시험 추가. 신규 CI 미확정.
 - 다음 C6C2B: 동일 합성 PostgreSQL의 실제 응답 원본 seed 및 V21 physical dump/restore, historical exact receipt/ACL, response+digest 동시변경/누락/단독변조 반례, exact SHA gate 확장. 실제 독립 session 동시 response write·rollback 및 권한/자료 변경 선행 검증 후속. 운영 DB/Auth/env/main/Production/평가 활성화·실응답·점수·순위·총점 변경 없음.
+
+
+## 2026-12-12 KST 후속 인계 — PHASE 05-7C6C2B V21 physical restore gate
+- d5d3886 V21 exporter 및 명시 비교, 42 table offline 회귀시험. V20 byte parity를 생성 단계에서도 직접 확인. 신규 CI 최종 결과 미확정.
+- 기존 합성 native restore fixture에 30초 실제 시작/90초 종료 구간(restore job만), QR 자연 만료 후 실제 private 응답 저장과 정상 QR 회수 후 historical exact receipt 확인 추가. 기존 2 receipts/2 requests/3 events/2 binary originals 유지 목표. V21 source 독립 pin→같은 실제 dump/별도 DB restore→42 table 비교, historical receipt/ACL/RLS, 단독 digest 변조, valid response와 digest 동시 변경, 응답 누락 반례 및 source/dump 불변 시험 연결. 기존 V19/V20 검증과 부정 시험 유지. 3개 V21 marker를 exact SHA gate 및 synthetic fixture에 추가. 신규 CI 미확정.
+- 다음 C6C2C: 최신 HEAD의 6 workflow/8 native jobs/신규 V21 3 markers 및 Node 회귀시험 실제 로그 확인, 실패 우선 시정. 실제 독립 session 동시 response write·rollback 및 계정/자료 변경 선행 검증, 복원 타계정 negative 시험, 역사적 관리자 권한 근거/재평가 정책, API/UI/outbox 후속. 운영 DB/Auth/env/main/Production/평가 활성화·실응답·점수·순위·총점 변경 없음.

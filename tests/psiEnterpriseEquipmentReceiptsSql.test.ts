@@ -604,7 +604,8 @@ describe('scoped original photo receipts',()=>{
    return;
   }
   // Deployment preflight is read-only and pins the exact current canonical and language material.
-  const plannedStart=new Date(Date.now()+3600000).toISOString(),plannedEnd=new Date(Date.now()+7200000).toISOString();
+  const restoreWindow=nativeMode&&process.env.PSI_NATIVE_RESTORE_FIXTURE==='1';
+  const plannedStart=new Date(Date.now()+(restoreWindow?30000:3600000)).toISOString(),plannedEnd=new Date(Date.now()+(restoreWindow?90000:7200000)).toISOString();
   const preflight=async(languages=['ko','vi'],s=site,h=scHash,starts=plannedStart,ends=plannedEnd)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,release,replacementId,'hazard-awareness',source,h,starts,ends,languages])).rows[0].j;
   await who(owner);
   const plan=await preflight();
@@ -665,13 +666,14 @@ describe('scoped original photo receipts',()=>{
    if(process.env.PSI_NATIVE_RESTORE_FIXTURE==='1'){
     // Same authentic RPC fixture, separate from the concurrency matrix. No production connection.
     await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toMatchObject({state:'approve',assessmentEnabled:false});
-    const locator=uuid(961),expiry=new Date(Date.now()+600000).toISOString();
+    const locator=uuid(961),expiry=plannedStart;
     const link=async(op:string)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,deploymentId,worker,locator,op,op==='issue'?expiry:null])).rows[0].j;
     await who(owner);expect(await link('issue')).toMatchObject({state:'issued',id:locator});
     await who(user);
     await db.exec('reset role');
     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_response_design.sql','utf8'));
     const claimRestore=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
     const lifecycleRestore=async(op:string,id:string,receipt:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,deploymentId,worker,id,op,receipt,previous,event,reason])).rows[0].j;
     const saved=[];
@@ -685,7 +687,19 @@ describe('scoped original photo receipts',()=>{
      await claimRestore(owner);expect(await lifecycleRestore('approve',grant,null,null,first?uuid(983):uuid(985),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
     }
     expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    // Actual worker response after the approved start; no timestamp injection.
+    await claimRestore(user);
+    const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[uuid(972)])).rows[0];
+    const answers=material.rubric.opportunities.map((o:any,i:number)=>i===0?{code:o.code,state:'selected',index:0}:{code:o.code,state:'declined'});
+    await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[plannedStart]);
+    const original=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[uuid(982),uuid(991),JSON.stringify(material.pin),JSON.stringify(answers)])).rows[0].j;
+    expect(original).toMatchObject({state:'recorded',requestId:uuid(991),grantId:uuid(982),assessmentEnabled:false});
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[uuid(991)])).rows[0].ok).toBe(true);
     await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});
+    await claimRestore(user);
+    const recovered=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',[uuid(982),uuid(991),JSON.stringify(material.pin),JSON.stringify(answers)])).rows[0].j;
+    expect(recovered).toMatchObject({state:'received',responseHash:original.responseHash,recordedAt:original.recordedAt});
+    console.info('Native V21 fixture seeded: actual assessment response and exact historical receipt after QR withdrawal');
     await who(user);
     for(const r of saved){
      const h=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,r.requestId,r.language])).rows[0].j;

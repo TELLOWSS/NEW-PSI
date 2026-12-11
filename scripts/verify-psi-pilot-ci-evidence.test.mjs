@@ -17,7 +17,10 @@ function fixture(){
  'PASS restored deletion and chronology tamper rejected; source and dump unchanged',
  'PASS native V20 restore: 41 tables, two assessment requests and three decision events match',
  'PASS restored V20 historical lineage, forced RLS and direct API denial',
- 'PASS V20 missing approval and ancestor chronology tamper rejected; source and dump unchanged'
+ 'PASS V20 missing approval and ancestor chronology tamper rejected; source and dump unchanged',
+ 'PASS native V21 restore: 42 tables and one immutable assessment response match',
+ 'PASS restored V21 historical response receipt, forced RLS and private helper ACL',
+ 'PASS V21 digest tamper, coordinated response and digest change, and missing original rejected; source and dump unchanged'
  ].join('\n');
  for(const job of jobs[5].filter(j=>/approval_first|selection_mutation_first/.test(j.name))){
   const mode=job.name.includes('(account,')?'account':'release';
