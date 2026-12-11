@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import {nativeMode,nativeSession,verifyNativeDeploymentRace} from './helpers/nativeDeploymentRace';
 import { afterAll,beforeAll,describe,expect,it } from 'vitest';
 const uuid=(n:number)=>'e9400000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [tenant,other,site,siteB,siteOther,owner,field,hq,exec,fieldB,record]=Array.from({length:11},(_,i)=>uuid(i+1));
@@ -14,7 +15,12 @@ const write=async(action:string,expected:number,request:string,opts:{s?:string;t
 };
 const read=async(s=site,id:string|null=null,rev:number|null=null,t=tenant)=>(await db.query<{j:any}>('select public.psi_enterprise_equipment_read($1,$2,$3,$4) j',[t,s,id,rev])).rows[0].j;
 beforeAll(async()=>{
- db=new PGlite();
+ if(nativeMode){
+  const session=await nativeSession();
+  db=session as unknown as PGlite;
+  const empty=await db.query<{safe:boolean}>("select to_regnamespace('auth') is null and to_regclass('public.psi_tenants') is null safe");
+  if(!empty.rows[0]?.safe)throw Error('Native synthetic fixture requires a fresh empty database');
+ }else db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  for(const p of ['migrations/20260929000000_tenant_identity_foundation.sql','releases/role_handoff_site_identity.sql','releases/role_handoff.sql','proposals/psi_enterprise_site_admin_pilot.sql','proposals/psi_enterprise_account_invites_pilot.sql','proposals/psi_enterprise_scoped_accounts_pilot.sql','proposals/psi_enterprise_equipment_receipts_pilot.sql'])await db.exec(await readFile('supabase/'+p,'utf8'));
  // Synthetic Storage metadata schema: policy evaluation only, no object service calls.
@@ -534,6 +540,12 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({state:'not_confirmed',snapshotHash:null});
   expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(approveDeployment(deploymentId,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  // Native mode runs the same real SQL fixture up to the pending candidate, then independent sessions.
+  // The ordinary PGlite test continues through all historical and recovery assertions.
+  if(nativeMode){
+   await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
+   return;
+  }
   const approvedDeployment=await approveDeployment(deploymentId,deploymentAck.snapshotHash);
   expect(approvedDeployment).toMatchObject({state:'approve',assessmentEnabled:false});
   expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
