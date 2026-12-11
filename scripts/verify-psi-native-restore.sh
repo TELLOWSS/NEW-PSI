@@ -21,6 +21,7 @@ compare() {
 [[ "$(sql "$source_db" -c "select current_database()||':'||current_user||':'||current_setting('server_version_num')::int/10000")" == "psi_concurrency_test:psi_concurrency_test:16" ]]
 [[ "$(sql "$source_db" -c "select count(*) from pg_database where datname='$restore_db'")" == 0 ]]
 [[ "$(sql "$source_db" -c "select count(*) from psi_enterprise_private.safety_scenario_worker_language_receipts where tenant_id='$tenant'")" == 2 ]]
+[[ "$(sql "$source_db" -c "select count(*) from psi_enterprise_private.participation_action_originals where tenant_id='$tenant'")" == 2 ]]
 export_inventory "$source_db" "$root/source/safety-inventory.json"
 source_hash="$(hash_file "$root/source/safety-inventory.json")"
 # The seeded source is quiescent, with no writers. Capture the reference BEFORE dump.
@@ -42,9 +43,17 @@ assert.equal(r.status,'supplemental_safety_inventory_match');
 assert.equal(r.tables.length,39);
 assert.equal(r.tables.find(t=>t.name==='safety_scenario_worker_language_receipts').count,2);
 assert.equal(r.tables.find(t=>t.name==='safety_scenario_worker_links').count,1);
+assert.equal(r.tables.find(t=>t.name==='participation_action_originals').count,2);
 assert.equal(r.databaseRestoreVerified,false); // Offline verifier deliberately never claims physical restore.
-console.info('PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts)');
+console.info('PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)');
 JS
+# Validate actual binary bytes independently on the two databases, not only row counts.
+for db in "$source_db" "$restore_db"; do
+ sql "$db" -c "select phase,octet_length(original),sha256,encode(sha256(original),'hex'),encode(original,'hex') from psi_enterprise_private.participation_action_originals where tenant_id='$tenant' order by phase" > "$root/$db-originals.txt"
+done
+cmp "$root/$source_db-originals.txt" "$root/$restore_db-originals.txt"
+[[ "$(wc -l < "$root/$restore_db-originals.txt")" == 2 ]]
+echo 'PASS restored risk evidence before/after binary bytes and digests identical'
 # Compare private-table ACL and RLS flags and exact historical RPC results on both databases.
 for db in "$source_db" "$restore_db"; do
  sql "$db" <<'SQL' > "$root/$db-proof.txt"
