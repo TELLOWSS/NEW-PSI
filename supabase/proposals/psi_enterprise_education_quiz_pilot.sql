@@ -1396,7 +1396,9 @@ begin
    pins:=pins||jsonb_build_array(jsonb_build_object('language',lng,'localizationId',l.id,'localizedHash',l.localized_hash,'translationId',l.translation_id,'translationHash',l.translation_hash));
   end if;
  end loop;
- return jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'dimension',p_dimension,'sourceHash',p_source,'rubricHash',p_rubric_hash,'startsAt',p_starts,'endsAt',p_ends,'checkedAt',clock_timestamp(),'state','candidate_only','assessmentEnabled',false,'targetCount',target_count,'cohortHash',target_digest,'languages',pins);
+ now_at:=clock_timestamp();
+ if now_at>=p_starts then raise exception 'Deployment window already started' using errcode='40001';end if;
+ return jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'dimension',p_dimension,'sourceHash',p_source,'rubricHash',p_rubric_hash,'startsAt',p_starts,'endsAt',p_ends,'checkedAt',now_at,'state','candidate_only','assessmentEnabled',false,'targetCount',target_count,'cohortHash',target_digest,'languages',pins);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) from public,anon,authenticated,service_role;
 grant execute on function psi_enterprise_private.scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) to authenticated;
