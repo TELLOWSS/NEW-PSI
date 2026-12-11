@@ -39,3 +39,11 @@
 후속 `ab10a94`는 실패 시 복구 암호를 초기화하며 원본은 보존한다. `e69d2ec`는 동일 계정·QR, 동일 origin의 두 Chromium 탭에서 실제 UI 버튼 경쟁을 시험한다. 양쪽 foreground 상태를 합성 지정하여 background invalidation과 분리하고, 승자 POST 응답을 보류한 상태에서 패자의 미확인 표시와 동일 encrypted slot을 확인한다. 원본 조회·명시 refresh와 정상 ACK/receipt 이후 정리, 단일 POST/receipt를 검증한다. 이는 동시에 준비된 **미확정 1건**의 경쟁 시험이지 모든 기기·모든 시점의 영구 중복 방지를 증명하지 않는다. 신규 HEAD CI 및 실행 로그 확인 전 A 체크 항목의 완료 처리를 하지 않는다.
 
 실제 격리 Supabase 배포/복원, 실제 운영 인증 및 단말, 원어민, 보존 정책 및 책임자 서면 승인: 미실시 또는 미확정. 실제 운영 연결 및 feature flag 변경 없음.
+
+
+## F. 독립 합성 PostgreSQL 복원 시험 — C5D3D
+- 신규 native-isolated-restore job은 기존 6개 native 동시성 matrix와 별개 CI 서비스에서 실제 RPC를 통해 승인자료, 개인 QR 및 2건의 언어 접수증 생성 후 QR 회수. 운영 데이터는 사용하지 않는다.
+- `scripts/verify-psi-native-restore.sh`는 GitHub Actions/CI, 명시 합성 모드, 정확한 서비스 컨테이너 ID와 postgres:16, 고정 합성 DB/사용자만 허용. URL/운영 비밀 입력 경로 없음.
+- source V19 export를 dump 전에 고정, pg_dump custom archive 생성 및 SHA-256, 빈 별도 DB(template0) 생성, pg_restore --single-transaction --exit-on-error, restored V19 별도 export, 기존 compare-safety 검증기로 39개 테이블 건수·digest 비교. 원본은 quiescent 합성 fixture.
+- restored DB에서 exact historical RPC(회수 QR, 2건) 및 RLS/ACL을 원본과 비교. 복원 DB에서만 1건 삭제→inventory 불일치, 남은 접수시각 변조→exporter 거부를 확인하고, 원본 inventory 및 dump hash 불변 확인. 합성 임시파일만 사용하며 자동 제거.
+- 본 시험은 실제 PostgreSQL 16 엔진의 물리적 dump/논리 복원 실행 검증을 목표로 한다. source/restore는 동일 격리 CI 인스턴스 내 서로 다른 DB이며, Supabase의 별도 프로젝트·스토리지 객체·실제 Auth 및 운영 역할/전사 데이터 전체 복원은 아님. 39개 테이블 중 빈 테이블이 있을 수 있다. 기존 offline verifier의 databaseRestoreVerified=false 의미를 변경하지 않는다. 신규 job PASS 및 원본 로그 확인 전 완료 처리 금지.
