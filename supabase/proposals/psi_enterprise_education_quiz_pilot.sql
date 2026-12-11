@@ -1406,4 +1406,88 @@ create function public.psi_enterprise_scenario_deployment_candidate(p_tenant uui
 revoke all on function public.psi_enterprise_scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_deployment_candidate(uuid,uuid,uuid,uuid,text,text,text,timestamptz,timestamptz,text[]) to authenticated;
 
+
+-- PHASE 05-7C4C1: immutable review candidate, not a worker deployment.
+create table psi_enterprise_private.safety_scenario_deployment_candidates(
+ tenant_id uuid not null,site_id uuid not null,release_id uuid not null,id uuid not null,scenario_id uuid not null,
+ dimension text not null check(dimension in ('hazard-awareness','stop-work-sensitivity')),
+ snapshot jsonb not null check(jsonb_typeof(snapshot)='object' and octet_length(snapshot::text)<=16384),
+ snapshot_hash text not null check(snapshot_hash=encode(pg_catalog.sha256(convert_to(snapshot::text,'UTF8')),'hex')),
+ author_id uuid not null references auth.users(id),created_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,id),
+ foreign key(tenant_id,site_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,site_id,release_id) on delete restrict,
+ foreign key(tenant_id,release_id,scenario_id) references psi_enterprise_private.safety_scenario_sets(tenant_id,release_id,id) on delete restrict
+);
+create table psi_enterprise_private.safety_scenario_deployment_events(
+ tenant_id uuid not null,release_id uuid not null,candidate_id uuid not null,revision int not null,
+ action text not null,actor_id uuid not null references auth.users(id),
+ reason_code text not null,occurred_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,candidate_id,revision),
+ foreign key(tenant_id,release_id,candidate_id) references psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,release_id,id) on delete restrict,
+ check((revision=1 and action='approve' and reason_code='deployment_evidence_verified') or (revision in (1,2) and action='revoke' and reason_code='candidate_withdrawn'))
+);
+alter table psi_enterprise_private.safety_scenario_deployment_candidates enable row level security;
+alter table psi_enterprise_private.safety_scenario_deployment_candidates force row level security;
+alter table psi_enterprise_private.safety_scenario_deployment_events enable row level security;
+alter table psi_enterprise_private.safety_scenario_deployment_events force row level security;
+revoke all on psi_enterprise_private.safety_scenario_deployment_candidates,psi_enterprise_private.safety_scenario_deployment_events from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text;
+begin
+ if p_id is null or p_op is null or p_op not in ('submit','read','approve','revoke') then raise exception 'Invalid deployment operation' using errcode='22023';end if;
+ -- Historical read/revoke must still work after source withdrawal; reuse list's authorization and lock.
+ perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'list',null,null,null);
+ select * into c from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=p_tenant and release_id=p_release and id=p_id;
+ if c.id is not null and c.site_id<>p_site then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_op='submit' then
+  if p_hash is not null or p_reason is not null or p_snapshot is null or jsonb_typeof(p_snapshot)<>'object' or octet_length(p_snapshot::text)>16384 or jsonb_typeof(p_snapshot->'languages') is distinct from 'array' then raise exception 'Invalid snapshot' using errcode='22023';end if;
+  if c.id is not null then
+   if c.author_id<>actor or c.snapshot is distinct from p_snapshot then raise exception 'Candidate conflict' using errcode='23505';end if;
+   return jsonb_build_object('id',c.id,'state','submitted','snapshotHash',c.snapshot_hash,'receivedAt',c.created_at,'assessmentEnabled',false);
+  end if;
+  scenario:=(p_snapshot->>'scenarioId')::uuid;dim:=p_snapshot->>'dimension';
+  select array_agg(v->>'language' order by i) into langs from jsonb_array_elements(p_snapshot->'languages') with ordinality as x(v,i);
+  proof:=psi_enterprise_private.scenario_deployment_candidate(p_tenant,p_site,p_release,scenario,dim,p_snapshot->>'sourceHash',p_snapshot->>'rubricHash',(p_snapshot->>'startsAt')::timestamptz,(p_snapshot->>'endsAt')::timestamptz,langs);
+  -- Normalize time zone representation to canonical UTC instants before comparing other exact pins.
+  if proof-'checkedAt' is distinct from p_snapshot then raise exception 'Candidate snapshot changed' using errcode='40001';end if;
+  if exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates x where x.tenant_id=p_tenant and x.release_id=p_release and x.dimension=dim and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.candidate_id=x.id and z.action='revoke')) then raise exception 'Withdraw previous deployment candidate first' using errcode='40001';end if;
+  if (select count(*) from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=p_tenant and release_id=p_release)>=200 then raise exception 'Candidate limit' using errcode='23514';end if;
+  digest:=encode(pg_catalog.sha256(convert_to(p_snapshot::text,'UTF8')),'hex');
+  insert into psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,id,scenario_id,dimension,snapshot,snapshot_hash,author_id) values(p_tenant,p_site,p_release,p_id,scenario,dim,p_snapshot,digest,actor) returning * into c;
+  return jsonb_build_object('id',c.id,'state','submitted','snapshotHash',c.snapshot_hash,'receivedAt',c.created_at,'assessmentEnabled',false);
+ end if;
+ if c.id is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_snapshot is not null then raise exception 'Unexpected snapshot' using errcode='22023';end if;
+ select * into e from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=p_tenant and release_id=p_release and candidate_id=p_id order by revision desc limit 1;
+ state:=coalesce(e.action,'pending');
+ if p_op='read' then
+  if p_hash is not null or p_reason is not null then raise exception 'Invalid read' using errcode='22023';end if;
+  return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'assessmentEnabled',false);
+ end if;
+ if p_hash is distinct from c.snapshot_hash or p_reason is distinct from case when p_op='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end then raise exception 'Decision mismatch' using errcode='40001';end if;
+ -- Exact historical replay, even after later withdrawal, is not a new approval.
+ select * into e from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=p_tenant and release_id=p_release and candidate_id=p_id and action=p_op;
+ if found then
+  if e.actor_id<>actor or e.reason_code<>p_reason then raise exception 'Decision conflict' using errcode='23505';end if;
+  return jsonb_build_object('id',p_id,'state',p_op,'snapshotHash',c.snapshot_hash,'receivedAt',e.occurred_at,'assessmentEnabled',false);
+ end if;
+ if state='revoke' then raise exception 'Candidate withdrawn' using errcode='40001';end if;
+ if p_op='approve' then
+  if c.author_id=actor then raise exception 'Independent approval required' using errcode='42501';end if;
+  if state<>'pending' then raise exception 'Candidate not pending' using errcode='40001';end if;
+  select array_agg(v->>'language' order by i) into langs from jsonb_array_elements(c.snapshot->'languages') with ordinality as x(v,i);
+  proof:=psi_enterprise_private.scenario_deployment_candidate(p_tenant,p_site,p_release,c.scenario_id,c.dimension,c.snapshot->>'sourceHash',c.snapshot->>'rubricHash',(c.snapshot->>'startsAt')::timestamptz,(c.snapshot->>'endsAt')::timestamptz,langs);
+  if proof-'checkedAt' is distinct from c.snapshot then raise exception 'Candidate snapshot changed' using errcode='40001';end if;
+ end if;
+ insert into psi_enterprise_private.safety_scenario_deployment_events(tenant_id,release_id,candidate_id,revision,action,actor_id,reason_code) values(p_tenant,p_release,p_id,case when state='approve' then 2 else 1 end,p_op,actor,p_reason) returning * into e;
+ return jsonb_build_object('id',p_id,'state',p_op,'snapshotHash',c.snapshot_hash,'receivedAt',e.occurred_at,'assessmentEnabled',false);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_deployment_review(uuid,uuid,uuid,uuid,text,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_deployment_review(uuid,uuid,uuid,uuid,text,jsonb,text,text) to authenticated;
+create function public.psi_enterprise_scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_deployment_review(p_tenant,p_site,p_release,p_id,p_op,p_snapshot,p_hash,p_reason) $fn$;
+revoke all on function public.psi_enterprise_scenario_deployment_review(uuid,uuid,uuid,uuid,text,jsonb,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_deployment_review(uuid,uuid,uuid,uuid,text,jsonb,text,text) to authenticated;
+
 commit;
