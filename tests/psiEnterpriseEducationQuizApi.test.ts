@@ -457,3 +457,49 @@ describe('individual worker preview locator',()=>{
   m.rpc.mockResolvedValueOnce({data:revoked});const withdrawn=res();await handler({...issue,body:{action:'revoke',id:accessId,workerId}},withdrawn);expect(withdrawn.json).toHaveBeenCalledWith({ok:true,result:revoked});
  });
 });
+
+
+describe('worker language selection and historical receipt API',()=>{
+ const flag='PSI_ENTERPRISE_SCENARIO_WORKER_LANGUAGE_RECEIPTS_ENABLED';
+ const dependencies=['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED'];
+ const accessId=id(97),language='vi',recordedAt='2026-12-11T03:00:00.000Z',checkedAt='2026-12-11T03:30:00.000Z';
+ const select={method:'POST',headers:{},query:{resource:'scenario-worker-language-selection'},body:{action:'select',accessId,requestId,language}};
+ const receiptReq={...select,body:{...select.body,action:'receipt'}};
+ const ack={state:'recorded',accessId,requestId,language,recordedAt,assessmentEnabled:false};
+ const historical={...ack,state:'received',checkedAt,verification:'self_exact_historical'};
+ const setup=()=>{enable();for(const k of dependencies)vi.stubEnv(k,'true');vi.stubEnv(flag,'true');};
+ it('fails closed by default and under any missing prerequisite; rejects scope injection and implicit writes',async()=>{
+  setup();vi.stubEnv(flag,'false');const off=res();await handler(select,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv(flag,'true');
+  for(const k of dependencies){vi.stubEnv(k,'false');const bad=res();await handler(select,bad);expect(bad.status).toHaveBeenCalledWith(503);vi.stubEnv(k,'true');}
+  for(const req of [{...select,method:'GET'},{...receiptReq,method:'GET'}]){const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(405);expect(bad.setHeader).toHaveBeenCalledWith('Allow','POST');}
+  for(const req of [{...select,query:{...select.query,accessId}},{...select,headers:{'x-psi-tenant-id':tenant}},{...select,body:{...select.body,workerId}},{...select,body:{...select.body,releaseId}},{...select,body:{...select.body,recordedAt}},{...select,body:{...select.body,score:100}},{...select,body:{...select.body,action:'activate'}},{...select,body:{...select.body,language:'xx'}},{...select,body:{...select.body,requestId:null}},{...select,body:{...select.body,accessId:[accessId]}},{...select,body:{...select.body,language:undefined}},{...select,body:'{malformed'}]){
+   const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(400);
+  }
+  expect(m.rpc).not.toHaveBeenCalled();expect(m.principal).not.toHaveBeenCalled();expect(m.context).not.toHaveBeenCalled();
+ });
+ it('authenticates self only and projects exact minimal selection or historical receipt',async()=>{
+  setup();
+  m.rpc.mockResolvedValueOnce({data:{...ack,tenantId:tenant,userId:id(99),token:'PRIVATE',questions:[canonical],score:100}});
+  const saved=res();await handler(select,saved);expect(saved.json).toHaveBeenCalledWith({ok:true,result:ack});expect(saved.setHeader).toHaveBeenCalledWith('Cache-Control','no-store');
+  expect(m.principal).toHaveBeenLastCalledWith(select);expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_language_select',{p_access:accessId,p_request:requestId,p_language:language});
+  m.rpc.mockResolvedValueOnce({data:{...historical,workerId,sourceHash}});
+  const old=res();await handler(receiptReq,old);expect(old.json).toHaveBeenCalledWith({ok:true,result:historical});
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_language_receipt',{p_access:accessId,p_request:requestId,p_language:language});
+  m.rpc.mockResolvedValueOnce({data:{...historical,state:'not_confirmed',recordedAt:null}});const missing=res();await handler(receiptReq,missing);expect(missing.json).toHaveBeenCalledWith({ok:true,result:{...historical,state:'not_confirmed',recordedAt:null}});
+  m.rpc.mockResolvedValueOnce({data:{state:'unavailable',assessmentEnabled:false,workerId}});const closed=res();await handler(select,closed);expect(closed.json).toHaveBeenCalledWith({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+  expect(m.context).not.toHaveBeenCalled();
+ });
+ it('rejects mismatched acknowledgments and maps database errors without leaking personal details',async()=>{
+  setup();
+  for(const data of [{...ack,accessId:id(99)},{...ack,requestId:id(99)},{...ack,language:'ko'},{...ack,assessmentEnabled:true},{...ack,recordedAt:'invalid'},{...ack,recordedAt:'2099-01-01T00:00:00Z'},historical]){
+   m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(select,bad);expect(bad.status).toHaveBeenCalledWith(503);
+  }
+  for(const data of [{...historical,verification:'current_access'},{...historical,recordedAt:checkedAt,checkedAt:recordedAt},{...historical,state:'not_confirmed'},{...historical,state:'received',recordedAt:null},{...historical,requestId:id(99)},{...historical,assessmentEnabled:true},{...historical,checkedAt:'2099-01-01T00:00:00Z'}]){
+   m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(receiptReq,bad);expect(bad.status).toHaveBeenCalledWith(503);
+  }
+  for(const [code,status] of [['42501',403],['40001',409],['22023',400],['55000',503],['42883',503]] as const){
+   m.rpc.mockResolvedValueOnce({error:{code,message:'PRIVATE SQL details'}});const bad=res();await handler(select,bad);expect(bad.status).toHaveBeenCalledWith(status);expect(JSON.stringify(bad.json.mock.calls)).not.toContain('PRIVATE SQL details');
+  }
+ });
+});
