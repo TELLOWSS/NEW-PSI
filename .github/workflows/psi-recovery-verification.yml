@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/verify-psi-recovery-package*.mjs'
+      - 'scripts/verify-psi-pilot-ci-evidence*.mjs'
       - 'scripts/export-psi-recovery-inventory.sql'
       - 'scripts/export-psi-safety-recovery-inventory.sql'
       - '.github/workflows/psi-recovery-verification.yml'
@@ -21,3 +22,6 @@ jobs:
         with:
           node-version: '22'
       - run: node --test scripts/verify-psi-recovery-package.test.mjs
+
+      - name: Test exact-SHA pilot evidence evaluator (offline)
+        run: node --test scripts/verify-psi-pilot-ci-evidence.test.mjs
