@@ -7,6 +7,9 @@ on:
       - 'supabase/**'
       - 'tests/psiEnterpriseEquipmentReceiptsSql.test.ts'
       - 'tests/helpers/nativeDeploymentRace.ts'
+      - 'scripts/verify-psi-native-restore.sh'
+      - 'scripts/export-psi-safety-recovery-inventory.sql'
+      - 'scripts/verify-psi-recovery-package.mjs'
       - '.github/workflows/psi-native-deployment-concurrency.yml'
       - 'package-lock.json'
   pull_request:
@@ -17,6 +20,9 @@ on:
       - 'supabase/**'
       - 'tests/psiEnterpriseEquipmentReceiptsSql.test.ts'
       - 'tests/helpers/nativeDeploymentRace.ts'
+      - 'scripts/verify-psi-native-restore.sh'
+      - 'scripts/export-psi-safety-recovery-inventory.sql'
+      - 'scripts/verify-psi-recovery-package.mjs'
       - '.github/workflows/psi-native-deployment-concurrency.yml'
       - 'package-lock.json'
   workflow_dispatch:
@@ -64,3 +70,43 @@ jobs:
           PSI_NATIVE_ORDER: ${{ matrix.order }}
           PSI_NATIVE_PG_MODULE: ${{ runner.temp }}/psi-native-pg/node_modules/pg
         run: npx --no-install vitest run tests/psiEnterpriseEquipmentReceiptsSql.test.ts -t "binds verified worker account snapshot" --maxWorkers=1 --testTimeout=120000 --hookTimeout=60000
+
+  native-isolated-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: psi_concurrency_test
+          POSTGRES_PASSWORD: psi_synthetic_only
+          POSTGRES_DB: psi_concurrency_test
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U psi_concurrency_test -d psi_concurrency_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install native driver only in ephemeral test directory
+        run: npm install --prefix "$RUNNER_TEMP/psi-native-pg" --no-save --no-package-lock --ignore-scripts pg@8.16.3
+      - name: Seed real synthetic receipt RPC fixture
+        env:
+          PSI_NATIVE_PG_TEST: '1'
+          PSI_NATIVE_RESTORE_FIXTURE: '1'
+          PSI_NATIVE_PG_MODULE: ${{ runner.temp }}/psi-native-pg/node_modules/pg
+        run: npx --no-install vitest run tests/psiEnterpriseEquipmentReceiptsSql.test.ts -t "binds verified worker account snapshot" --maxWorkers=1 --testTimeout=120000 --hookTimeout=60000
+      - name: Dump, restore and compare independently exported V19 inventory
+        env:
+          PSI_NATIVE_RESTORE_FIXTURE: '1'
+          PSI_SYNTHETIC_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/verify-psi-native-restore.sh
