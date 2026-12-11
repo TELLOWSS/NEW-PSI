@@ -679,6 +679,36 @@ describe('scoped original photo receipts',()=>{
    await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set material_pin=jsonb_set(material_pin,'{localizedHash}',to_jsonb(repeat('0',64))) where request_id=$1",[uuid(971)]);
    await who(user);expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
    await db.exec('reset role;rollback to savepoint receipt_pin;release savepoint receipt_pin');
+   // Recheck the entire approved material chain, even when the worker selected Korean.
+   const historicalTamper:Array<[string,unknown[]]>=[
+    ["update psi_enterprise_private.safety_scenario_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and scenario_id=$2 and action='approve'",[tenant,replacementId]],
+    ["update psi_enterprise_private.safety_scenario_reviewer_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and qualification_id=$2 and action='approve'",[tenant,qHaz]],
+    ["update psi_enterprise_private.safety_scenario_language_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and language_qualification_id=$2 and action='approve'",[tenant,langVi]],
+    ["update psi_enterprise_private.safety_scenario_localization_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,scLoc]],
+    ["update psi_enterprise_private.education_translation_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,candidate2]],
+    ["update psi_enterprise_private.education_translation_candidates set body=body||' altered' where tenant_id=$1 and id=$2",[tenant,candidate2]],
+   ];
+   for(const [sql,args] of historicalTamper){
+    await db.exec('reset role;savepoint material_history');
+    await db.query(sql,args);
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_worker_language_receipt_integrity($1) ok',[uuid(971)])).rows[0].ok).toBe(false);
+    await who(user);
+    expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect(await receipt(uuid(972),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+    await db.exec('reset role;rollback to savepoint material_history;release savepoint material_history');
+   }
+   // A real later qualification withdrawal must not erase historical receipt evidence.
+   await db.exec('savepoint later_material_withdrawal');
+   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   await who(user);expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt});
+   expect(await receipt(uuid(972),'ko')).toMatchObject({state:'received',recordedAt:ko.recordedAt});
+   await db.exec('reset role');
+   // A forged withdrawal dated before selection invalidates both pinned-language receipts.
+   await db.query("update psi_enterprise_private.safety_scenario_language_events set occurred_at=(select recorded_at-interval '1 microsecond' from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$3) where tenant_id=$1 and language_qualification_id=$2 and action='revoke'",[tenant,langVi,uuid(971)]);
+   await who(user);expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await receipt(uuid(972),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await db.exec('reset role;rollback to savepoint later_material_withdrawal;release savepoint later_material_withdrawal');
+   await who(user);expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt});
    await db.exec('reset role');
    expect((await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows).toEqual(savedRows);
   }finally{await db.exec('rollback');await db.exec('reset role');}
