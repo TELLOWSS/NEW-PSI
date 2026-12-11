@@ -135,7 +135,7 @@ try{
    if(deploymentMode==='held')return fail(409,'SYNTH_DEPLOYMENT_HELD');
    const ko={language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null};
    const vi={language:'vi',localizationId:scenarioLoc.id,localizedHash:'c'.repeat(64),translationId,translationHash:bodyHash,localized:'PRIVATE-CANDIDATE-ORIGINAL',correctIndex:0};
-   return ok({siteId:deploymentMode==='mismatch'?id(99):site,releaseId,scenarioId:scenarioRow.id,dimension:q.dimension,sourceHash,rubricHash:q.rubricHash,startsAt:b.startsAt,endsAt:b.endsAt,checkedAt:new Date().toISOString(),state:'candidate_only',assessmentEnabled:false,targetCount:17,cohortHash:'d'.repeat(64),languages:[ko,vi],workerId,userId});
+   return ok({siteId:deploymentMode==='mismatch'?id(99):site,releaseId,scenarioId:scenarioRow.id,dimension:q.dimension,sourceHash,rubricHash:q.rubricHash,startsAt:b.startsAt,endsAt:b.endsAt,checkedAt:new Date(Date.now()-(deploymentMode==='stale'?61000:0)).toISOString(),state:'candidate_only',assessmentEnabled:false,targetCount:17,cohortHash:'d'.repeat(64),languages:[ko,vi],workerId,userId});
   }
   if(o.resource==='safety-scenarios'){
    const ownScenario=o.role==='scenario-author',rubricHash='b'.repeat(64),definitionVersion='safety-scenario-v1-pilot';
@@ -328,18 +328,19 @@ try{
  await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByLabel('다국어 검수 자격',{exact:true}).selectOption(languageQualification.id);await page.getByLabel('다국어 독립 검수 확인',{exact:true}).check();await qualPass();await button('다국어 승인').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLoc.state,'approve');assert.equal(locReviewAttempts,1);
  const openDeployment=async()=>{await page.goto(base+'?role=scenario-deployment');await page.getByText('다국어 평가 배포 사전점검',{exact:true}).click();};
  const loadDeployment=async()=>{await page.getByLabel('평가 배포 현장',{exact:true}).selectOption(site);await page.getByLabel('평가 배포 교육 UUID',{exact:true}).fill(releaseId);await button('배포 후보 승인 기준 조회').click();await page.getByLabel('평가 배포 승인 기준',{exact:true}).selectOption(scenarioRow.id);};
- const kst=(offset)=>new Date(Date.now()+9*3600000+offset).toISOString().slice(0,16);
+ const deploymentTestNow=Date.now();const kst=(offset)=>new Date(deploymentTestNow+9*3600000+offset).toISOString().slice(0,16);
  const setDeploymentWindow=async()=>{await page.getByLabel('평가 배포 시작 KST',{exact:true}).fill(kst(3600000));await page.getByLabel('평가 배포 종료 KST',{exact:true}).fill(kst(7200000));if(!(await page.getByLabel('평가 배포 언어 베트남어',{exact:true}).isChecked()))await page.getByLabel('평가 배포 언어 베트남어',{exact:true}).check();};
  const candidate=page.getByTestId('scenario-deployment-candidate-result');
  await openDeployment();assert.equal(await page.getByRole('option',{name:'Inactive synthetic site'}).count(),0);await loadDeployment();assert.equal(await button('평가 배포 사전점검 실행').isDisabled(),true);await setDeploymentWindow();
  await button('평가 배포 사전점검 실행').click();await page.getByRole('alert').filter({hasText:'배포 후보 범위·기간·버전 확인 불일치'}).waitFor();assert.equal(await candidate.count(),0);
+ deploymentMode='stale';await button('평가 배포 사전점검 실행').click();await page.getByRole('alert').filter({hasText:'배포 후보 범위·기간·버전 확인 불일치'}).waitFor();assert.equal(await candidate.count(),0);
  deploymentMode='valid';await button('평가 배포 사전점검 실행').click();await candidate.getByText('사전점검 통과 · 실제 배포 미실시',{exact:true}).waitFor();await candidate.getByText('17명',{exact:true}).waitFor();await candidate.getByText('베트남어 · 검증된 버전',{exact:true}).click();await candidate.getByText('평가 번역 UUID: '+scenarioLoc.id,{exact:true}).waitFor();
  assert.equal(await page.getByText('PRIVATE-CANDIDATE-ORIGINAL',{exact:false}).count(),0);assert.equal(await candidate.getByText(workerId,{exact:false}).count(),0);assert.equal(await candidate.getByText(userId,{exact:false}).count(),0);
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'deployment candidate overflow '+width);}
  await page.getByLabel('평가 배포 언어 베트남어',{exact:true}).uncheck();assert.equal(await candidate.count(),0);await page.getByLabel('평가 배포 언어 베트남어',{exact:true}).check();
  await button('평가 배포 사전점검 실행').click();await candidate.waitFor();await context.setOffline(true);await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await candidate.waitFor({state:'detached'});await context.setOffline(false);
  await loadDeployment();await setDeploymentWindow();deploymentMode='held';await button('평가 배포 사전점검 실행').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(await candidate.count(),0);
- deploymentMode='denied';await button('평가 배포 사전점검 실행').click();await page.getByRole('alert').filter({hasText:'접근권한을 다시 확인하세요.'}).waitFor();assert.equal(await page.getByLabel('평가 배포 현장',{exact:true}).inputValue(),'');assert.equal(await candidate.count(),0);assert.equal(deploymentAttempts,5);
+ deploymentMode='denied';await button('평가 배포 사전점검 실행').click();await page.getByRole('alert').filter({hasText:'접근권한을 다시 확인하세요.'}).waitFor();assert.equal(await page.getByLabel('평가 배포 현장',{exact:true}).inputValue(),'');assert.equal(await candidate.count(),0);assert.equal(deploymentAttempts,6);
  await languageOpen('language-owner');
  await button('언어 자격 목록 조회').click();await button('언어 자격 회수').waitFor();await qualPass();await button('언어 자격 회수').click();await page.getByText('언어 자격 서버 처리 확인 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(languageQualification.current,false);
  await button('언어 자격 목록 조회').click();await button('다국어 평가자료 재검토 기록').click();await page.getByText('다국어 재검토 보류 확인 · 현재 미회수 자료 1건',{exact:true}).waitFor();assert.equal(locSweepAttempts,1);await languageOpen('language-self');await button('언어 자격 목록 조회').click();await page.getByText('본인 자격 조회·등록만 가능',{exact:false}).waitFor();assert.equal(await button('다국어 평가자료 재검토 기록').count(),0);
