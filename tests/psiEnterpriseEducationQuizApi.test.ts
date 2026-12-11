@@ -342,7 +342,7 @@ describe('immutable scenario deployment review API',()=>{
   const listed=res();await handler(listReq,listed);expect(listed.json).toHaveBeenCalledWith({ok:true,result:list});
   for(const data of [{...list,siteId:id(99)},{...list,rows:[list.rows[0],list.rows[0]]},{...list,rows:Array.from({length:201},()=>list.rows[0])}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(listReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
   const detailReq={...listReq,query:{...req.query,id:candidateId}};
-  const detail={id:candidateId,snapshot,snapshotHash,state:'approve',ownSubmission:false,createdAt,decidedAt:createdAt,eligibility:'recheck_required',checkedAt,assessmentEnabled:false};
+  const detail={id:candidateId,snapshot,snapshotHash,state:'approve',ownSubmission:false,createdAt,decidedAt:createdAt,eligibility:'recheck_required',checkedAt,holdReason:null,heldAt:null,assessmentEnabled:false};
   m.rpc.mockResolvedValueOnce({data:{...detail,actorId:workerId}});const read=res();await handler(detailReq,read);expect(read.json).toHaveBeenCalledWith({ok:true,result:detail});
   for(const data of [{...detail,eligibility:'withdrawn'},{...detail,state:'revoke',eligibility:'review_ready'},{...detail,checkedAt:endsAt,eligibility:'review_ready'},{...detail,snapshot:{...snapshot,assessmentEnabled:true}},{...detail,snapshot:{...snapshot,workerIds:[workerId]}},{...detail,decidedAt:null}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
   const approveReq={...req,body:{action:'approve',id:candidateId,snapshotHash,reasonCode:'deployment_evidence_verified'}};
