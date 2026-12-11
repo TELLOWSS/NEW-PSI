@@ -117,7 +117,7 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    await mutation.exec('begin');await change();await primary.exec('begin');
    const waitingPreview=outcome(workerPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
    expect(await waitingPreview).toMatchObject({ok:true,value:{state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false}});await primary.exec('rollback');
-   await verifyNativeAssessmentLifecycle(primary,mutation,monitor,a,change,mode);
+   await verifyNativeAssessmentLifecycle(primary,mutation,monitor,a,change,mode||'');
    // QR read/revoke uses the same tenant lock and rechecks the locator after waiting.
    const locator='e9940000-0000-4000-8000-000000000001',expiration=new Date(Date.now()+600000).toISOString();
    const nextLocator='e9940000-0000-4000-8000-000000000002';
