@@ -1049,7 +1049,7 @@ revoke all on psi_enterprise_private.safety_scenario_localization_recheck_holds 
 
 create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text;
+declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype;
 begin
  if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
@@ -1063,8 +1063,8 @@ begin
  if p_op='list' then
   if p_id is not null or p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid list' using errcode='22023';end if;
   return jsonb_build_object('scenarioId',p_scenario,'rubricHash',p_rubric_hash,'canonicalCurrent',base_current,'assessmentEnabled',false,'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (
-   select q.id,q.language,q.translation_id,q.translation_hash,q.localized_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state
-   from psi_enterprise_private.safety_scenario_localizations q left join lateral(select action from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.scenario_id=q.scenario_id and z.localization_id=q.id order by z.revision desc limit 1) ev on true
+   select q.id,q.language,q.translation_id,q.translation_hash,q.localized_hash,q.created_at,(q.author_id=actor) own_submission,coalesce(ev.action,'pending') state,h.reason_code hold_reason,h.held_at held_at
+   from psi_enterprise_private.safety_scenario_localizations q left join psi_enterprise_private.safety_scenario_localization_recheck_holds h on h.tenant_id=q.tenant_id and h.release_id=q.release_id and h.scenario_id=q.scenario_id and h.localization_id=q.id left join lateral(select action from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=q.tenant_id and z.release_id=q.release_id and z.scenario_id=q.scenario_id and z.localization_id=q.id order by z.revision desc limit 1) ev on true
    where q.tenant_id=p_tenant and q.release_id=p_release and q.scenario_id=p_scenario order by q.created_at desc,q.id limit 201)x),'[]'::jsonb));
  end if;
  if p_id is null then raise exception 'Invalid id' using errcode='22023';end if;
@@ -1078,9 +1078,10 @@ begin
  and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.candidate_id=x.id and z.action='revoke');
  select * into e from psi_enterprise_private.safety_scenario_localization_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and localization_id=p_id order by revision desc limit 1;
  if p_op='read' then
+  select * into hold_row from psi_enterprise_private.safety_scenario_localization_recheck_holds where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and localization_id=p_id;
   if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid read' using errcode='22023';end if;
   eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and e.language_qualification_id is not null and psi_enterprise_private.scenario_language_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id,l.language,e.language_qualification_id) and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_recheck_holds h where h.tenant_id=l.tenant_id and h.release_id=l.release_id and h.scenario_id=l.scenario_id and h.localization_id=l.id);
-  return jsonb_build_object('id',p_id,'scenarioId',p_scenario,'language',l.language,'sourceHash',p_source,'rubricHash',p_rubric_hash,'translationId',l.translation_id,'translationHash',l.translation_hash,'localizedHash',l.localized_hash,'localized',l.localized,'state',coalesce(e.action,'pending'),'ownSubmission',l.author_id=actor,'reviewEligible',eligible,'assessmentEnabled',false,'languageEvidenceReference',e.language_evidence_ref,'reasonCode',e.reason_code);
+  return jsonb_build_object('id',p_id,'scenarioId',p_scenario,'language',l.language,'sourceHash',p_source,'rubricHash',p_rubric_hash,'translationId',l.translation_id,'translationHash',l.translation_hash,'localizedHash',l.localized_hash,'localized',l.localized,'state',coalesce(e.action,'pending'),'ownSubmission',l.author_id=actor,'reviewEligible',eligible,'holdReason',hold_row.reason_code,'heldAt',hold_row.held_at,'assessmentEnabled',false,'languageEvidenceReference',e.language_evidence_ref,'reasonCode',e.reason_code);
  end if;
  if p_op in ('submit','approve') and (not base_current or tr.id is null) then raise exception 'Current canonical and approved education translation required' using errcode='40001';end if;
  if p_op='submit' then
