@@ -18,7 +18,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody,locAuditBody,locAuditAttempts=0,locAuditDenied=false,locHoldReason=null,locSweepAttempts=0,lineageAttempts=0,deploymentAttempts=0,deploymentMode='mismatch',savedDeployment,reviewState='pending',reviewMutationCount=0,reviewReceiptCount=0,reviewEligibility='review_ready',reviewHeldAt=null,deploymentSweepAttempts=0,deploymentSweepMode='valid',deploymentLineageAttempts=0,workerCandidateMode='valid',workerCandidateCalls=0,qrCalls=0,qrRevoked=false,adminQrRecord=null,adminQrIssue=null,adminQrRevoke=null,adminQrReceiptMode='valid',adminQrListMode='valid',adminQrMutations=0;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody,locAuditBody,locAuditAttempts=0,locAuditDenied=false,locHoldReason=null,locSweepAttempts=0,lineageAttempts=0,deploymentAttempts=0,deploymentMode='mismatch',savedDeployment,reviewState='pending',reviewMutationCount=0,reviewReceiptCount=0,reviewEligibility='review_ready',reviewHeldAt=null,deploymentSweepAttempts=0,deploymentSweepMode='valid',deploymentLineageAttempts=0,workerCandidateMode='valid',workerCandidateCalls=0,qrCalls=0,qrRevoked=false,adminQrRecord=null,adminQrIssue=null,adminQrRevoke=null,adminQrReceiptMode='valid',adminQrListMode='valid',adminQrMutations=0,adminQrShortExpiry=null;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -159,8 +159,13 @@ try{
   if(o.resource==='scenario-worker-link-admin'){
    assert.equal(o.role,'scenario-deployment-author');assert.equal(q.site,site);assert.equal(q.releaseId,releaseId);assert.equal(q.candidateId,savedDeployment.id);
    if(!post){
+    if(adminQrListMode==='denied')return fail(403,'SYNTH_QR_OWNER_DENIED');
     const valid=reviewState==='approve'&&reviewEligibility==='review_ready'&&adminQrListMode!=='ineligible';
-    return ok({siteId:site,releaseId,candidateId:adminQrListMode==='mismatch'?id(99):savedDeployment.id,checkedAt:new Date().toISOString(),startsAt:savedDeployment.snapshot.startsAt,canIssue:valid,rows:[{workerId,name:'Synthetic QR worker',workerCode:'QR-001',link:adminQrRecord&&!adminQrRecord.revokedAt?{id:adminQrRecord.id,issuedAt:adminQrRecord.issuedAt,expiresAt:adminQrRecord.expiresAt}:null,email:'PRIVATE-QR-EMAIL',userId}],nextAfter:null,assessmentEnabled:false});
+    const now=Date.now(),expired=adminQrListMode==='expired-in-transit';
+    const checkedAt=new Date(now-(expired?5000:0)).toISOString();
+    const linkIssuedAt=expired?new Date(now-10000).toISOString():adminQrRecord?.issuedAt;
+    const linkExpiresAt=expired?new Date(now-1).toISOString():adminQrListMode==='short-expiry'?adminQrShortExpiry:adminQrRecord?.expiresAt;
+    return ok({siteId:site,releaseId,candidateId:adminQrListMode==='mismatch'?id(99):savedDeployment.id,checkedAt,startsAt:savedDeployment.snapshot.startsAt,canIssue:valid,rows:[{workerId,name:'Synthetic QR worker',workerCode:'QR-001',link:adminQrRecord&&!adminQrRecord.revokedAt?{id:adminQrRecord.id,issuedAt:linkIssuedAt,expiresAt:linkExpiresAt}:null,email:'PRIVATE-QR-EMAIL',userId}],nextAfter:null,assessmentEnabled:false});
    }
    assert.equal(b.workerId,workerId);
    if(b.action==='receipt-issue'||b.action==='receipt-revoke'){
@@ -476,7 +481,31 @@ try{
  // Parent clears candidate rows on offline; reopen verified candidate and QR area.
  await readReview();await qrSummary.click();await qrPanel.waitFor();await qrOpenTargets();
  adminQrListMode='ineligible';await qb('QR 재검증 및 표시').click();await qrPanel.getByRole('alert').filter({hasText:'QR 현재 유효성 미확인'}).waitFor();assert.equal(await qrImage.count(),0);
- adminQrListMode='valid';await qrOpenTargets();await qrPass();await qb('QR 회수 요청').click();await qrPanel.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await qrRestore();await qrPanel.getByText('서버 접수 확인 완료 · QR 대상 목록을 다시 조회하세요.',{exact:true}).waitFor();await qrOpenTargets();assert.equal(await qb('QR 재검증 및 표시').count(),0);assert.equal(adminQrMutations,2);
+ // Reject a response for another candidate; no QR or stale target data remains.
+ adminQrListMode='valid';await qrOpenTargets();adminQrListMode='mismatch';await qb('QR 재검증 및 표시').click();
+ await qrPanel.getByRole('alert').filter({hasText:'QR 대상 목록 범위 또는 유효기간 불일치'}).waitFor();
+ assert.equal(await qrImage.count(),0);assert.equal(await qrPanel.getByText('Synthetic QR worker',{exact:true}).count(),0);
+ // Reject a QR valid at the server snapshot but already expired on receipt.
+ adminQrListMode='expired-in-transit';await qb('QR 대상 목록 조회').click();
+ await qrPanel.getByRole('alert').filter({hasText:'QR 대상 목록 범위 또는 유효기간 불일치'}).waitFor();assert.equal(await qrImage.count(),0);
+ // Short-lived synthetic locator: visible before the deadline and removed without another action.
+ adminQrShortExpiry=new Date(Date.now()+6000).toISOString();adminQrListMode='short-expiry';
+ await qrOpenTargets();await qb('QR 재검증 및 표시').click();await qrImage.waitFor();
+ await qrImage.waitFor({state:'detached',timeout:9000});assert.equal(await qb('QR 링크 복사').count(),0);
+ // Hidden tab clears both the parent candidate and QR. Returning cannot restore it.
+ adminQrListMode='valid';await qrOpenTargets();await qb('QR 재검증 및 표시').click();await qrImage.waitFor();
+ await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+ await qrPanel.waitFor({state:'detached'});assert.equal(await qrImage.count(),0);
+ await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await qrImage.count(),0);await readReview();await qrSummary.click();await qrPanel.waitFor();
+ // Owner permission lost on recheck: no QR, issuance or copy control; another role cannot mount the owner panel.
+ await qrOpenTargets();await qb('QR 재검증 및 표시').click();await qrImage.waitFor();
+ adminQrListMode='denied';await qb('QR 링크 복사').click();
+ await qrPanel.getByRole('alert').filter({hasText:'QR 관리 권한 재확인 필요'}).waitFor();
+ assert.equal(await qrImage.count(),0);assert.equal(await qb('개인 QR 발급 요청').count(),0);assert.equal(await qb('QR 대상 목록 조회').count(),0);
+ await openReview('scenario-deployment-reviewer');await readReview();assert.equal(await qrSummary.count(),0);assert.equal(await qrImage.count(),0);
+ adminQrListMode='valid';await openReview('scenario-deployment-author');await readReview();await qrSummary.click();await qrPanel.waitFor();
+ await qrOpenTargets();await qrPass();await qb('QR 회수 요청').click();await qrPanel.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await qrRestore();await qrPanel.getByText('서버 접수 확인 완료 · QR 대상 목록을 다시 조회하세요.',{exact:true}).waitFor();await qrOpenTargets();assert.equal(await qb('QR 재검증 및 표시').count(),0);assert.equal(adminQrMutations,2);
  await qrSummary.click();await qrPanel.waitFor({state:'detached'});
  deploymentSweepMode='mismatch';await button('승인 후보 영속 재점검 기록').click();await reviewPanel.getByRole('alert').filter({hasText:'재점검 접수 미확인'}).waitFor();assert.equal(await reviewDetail.count(),0);deploymentSweepMode='valid';await button('승인 후보 영속 재점검 기록').click();await reviewPanel.getByText('서버 재점검 확인 · 미회수 보류 1건 · 목록을 다시 조회하세요.',{exact:true}).waitFor();const firstHold=reviewHeldAt;await button('승인 후보 영속 재점검 기록').click();await reviewPanel.getByText('서버 재점검 확인 · 미회수 보류 1건 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(firstHold,reviewHeldAt);assert.equal(deploymentSweepAttempts,3);await openReview('scenario-deployment-reviewer');await readReview();await reviewDetail.getByText('승인 이력',{exact:true}).waitFor();await reviewDetail.getByText('재검토 필요',{exact:true}).waitFor();await reviewDetail.getByText('영속 재검토 보류',{exact:true}).waitFor();const lineage=page.getByTestId('scenario-deployment-lineage');const lineageButton=page.getByRole('button',{name:'배포 후보 계보 조회 '+savedDeployment.id,exact:true});await lineageButton.click();await reviewPanel.getByRole('alert').filter({hasText:'배포 후보 계보 범위 또는 연결 검증 실패'}).waitFor();assert.equal(await lineage.count(),0);await lineageButton.click();await lineage.getByText('버전 1 · 회수 이력',{exact:true}).waitFor();await lineage.getByText('버전 2 · 승인 이력 · 선택 후보',{exact:true}).waitFor();assert.equal(await reviewDetail.count(),0);assert.equal(await lineage.getByText('PRIVATE-LINEAGE',{exact:false}).count(),0);assert.equal(await lineage.getByText(userId,{exact:false}).count(),0);for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'deployment lineage overflow '+width);}await button('배포 후보 계보 닫기').click();assert.equal(await lineage.count(),0);assert.equal(deploymentLineageAttempts,2);await readReview();await reviewPass();await button('배포 후보 회수').click();await reviewPanel.getByText('서버 접수 및 원본 확인 완료 · 현재 상태는 목록을 다시 조회하세요.',{exact:true}).waitFor();await readReview();await reviewDetail.getByText('회수 완료',{exact:true}).waitFor();assert.equal(await button('배포 후보 회수').count(),0);assert.equal(reviewMutationCount,3);await openReview('scenario-deployment-author');await readReview();deploymentSweepMode='denied';await button('승인 후보 영속 재점검 기록').click();await reviewPanel.getByText('배포 후보 접근권한 재확인 필요 · 암호화 기록 보존',{exact:true}).waitFor();assert.equal(await reviewDetail.count(),0);assert.equal(await button('승인 후보 영속 재점검 기록').count(),0);assert.equal(deploymentSweepAttempts,4);
  await languageOpen('language-owner');
