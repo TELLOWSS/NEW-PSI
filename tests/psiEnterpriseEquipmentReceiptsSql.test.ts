@@ -699,6 +699,46 @@ describe('scoped original photo receipts',()=>{
    expect(savedRows).toHaveLength(2);
    expect(savedRows[0]).toMatchObject({request_id:uuid(971),access_id:linkId,tenant_id:tenant,site_id:site,release_id:release,candidate_id:deploymentId,worker_id:worker,user_id:user,snapshot_hash:deploymentAck.snapshotHash,language:'vi',material_pin:expect.objectContaining({language:'vi'})});
    expect(savedRows[1]).toMatchObject({request_id:uuid(972),language:'ko',material_pin:{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null}});
+   // Private design-only access contract: install and remove the entire proposal inside
+   // this synthetic savepoint. V19 recovery and the actual QR route remain unchanged.
+   await db.exec('reset role;savepoint assessment_access_design');
+   try{
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    const grantId=uuid(981);
+    await db.query("insert into psi_enterprise_private.safety_scenario_assessment_access_design(id,tenant_id,site_id,release_id,candidate_id,worker_id,language_receipt_id,snapshot_hash,requested_by,approved_by,requested_at,approved_at,starts_at,ends_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp(),clock_timestamp(),$11,$12)",[grantId,tenant,site,release,deploymentId,worker,uuid(972),deploymentAck.snapshotHash,reviewer,owner,plannedStart,plannedEnd]);
+    const at=async(time:string,grant=grantId)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_access_at($1,$2) j',[grant,time])).rows[0].j;
+    const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_access_design($1) j',[grantId])).rows[0].j;
+    const claim=async(id:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);};
+    await claim(user);
+    expect(await real()).toEqual(accessUnavailable); // actual clock is still before start
+    expect(await at(new Date(Date.parse(plannedStart)-1).toISOString())).toEqual(accessUnavailable);
+    const eligible=await at(plannedStart);
+    expect(eligible).toMatchObject({state:'design_only',assessmentEnabled:false,language:'ko',dimension:'hazard-awareness'});
+    expect(Object.keys(eligible).sort()).toEqual(['assessmentEnabled','dimension','endsAt','language','startsAt','state']);
+    expect(await at(new Date(Date.parse(plannedEnd)-1).toISOString())).toEqual(eligible);
+    expect(await at(plannedEnd)).toEqual(accessUnavailable);
+    await deny(()=>at(plannedStart,linkId),'42501'); // the old QR is not the new grant
+    await claim(owner);await deny(()=>at(plannedStart),'42501');
+    await who(user);await deny(()=>at(plannedStart),'42501');
+    await deny(()=>real(),'42501');
+    await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_assessment_access_design'),'42501');
+    await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_assessment_access_design'),'42501');
+    await claim(user);
+    const negative: Array<[string,unknown[]]>=[
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set language_receipt_id=$2 where id=$1",[grantId,uuid(971)]],
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set snapshot_hash=repeat('0',64) where id=$1",[grantId]],
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set withdrawn_at=clock_timestamp(),withdrawn_by=$2 where id=$1",[grantId,owner]],
+     ["update psi_enterprise_private.safety_scenario_worker_links set revoked_at=clock_timestamp(),revoked_by=$2 where id=$1",[linkId,owner]],
+     ["update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]],
+    ];
+    for(const [sql,args] of negative){
+     await db.exec('savepoint assessment_access_negative');
+     try{await db.query(sql,args);expect(await at(plannedStart)).toEqual(accessUnavailable);}
+     finally{await db.exec('rollback to savepoint assessment_access_negative;release savepoint assessment_access_negative');}
+    }
+    expect(await at(plannedStart)).toEqual(eligible);
+    console.info('PASS private assessment design: exact independent grant, latest language, interval boundaries, denied public roles, revocation and scope tamper');
+   }finally{await db.exec('reset role;rollback to savepoint assessment_access_design;release savepoint assessment_access_design');}
    await who(owner);await linkAdmin('revoke');
    await who(user);expect(await selectLanguage(uuid(974),'vi')).toEqual(accessUnavailable);
    expect(await selectLanguage()).toEqual(accessUnavailable); // current proof is not historical receipt retrieval
