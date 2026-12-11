@@ -14,7 +14,7 @@ export function parseLinkPage(d:any,s:LinkScope,after:string|null,now=Date.now()
  for(const r of d.rows){
   if(!deploymentId(r?.workerId)||(previous!==null&&r.workerId<=previous)||!text(r.name)||!text(r.workerCode))return null;
   const l=r.link;
-  if(l!==null&&(!deploymentId(l?.id)||ids.has(l.id)||!reviewStamp(l.issuedAt)||!reviewStamp(l.expiresAt)||Date.parse(l.issuedAt)>checked||Date.parse(l.expiresAt)<=checked||Date.parse(l.expiresAt)>starts||Date.parse(l.expiresAt)<=Date.parse(l.issuedAt)||Date.parse(l.expiresAt)-Date.parse(l.issuedAt)>86400000))return null;
+  if(l!==null&&(!deploymentId(l?.id)||ids.has(l.id)||!reviewStamp(l.issuedAt)||!reviewStamp(l.expiresAt)||Date.parse(l.issuedAt)>checked||Date.parse(l.expiresAt)<=Math.max(checked,now)||Date.parse(l.expiresAt)>starts||Date.parse(l.expiresAt)<=Date.parse(l.issuedAt)||Date.parse(l.expiresAt)-Date.parse(l.issuedAt)>86400000))return null;
   if(l)ids.add(l.id);previous=r.workerId;rows.push({workerId:r.workerId,name:r.name,workerCode:r.workerCode,link:l===null?null:{id:l.id,issuedAt:l.issuedAt,expiresAt:l.expiresAt}});
  }
  if(d.nextAfter!==null&&(rows.length!==100||d.nextAfter!==previous))return null;
