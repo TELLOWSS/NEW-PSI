@@ -6,8 +6,8 @@ import type {ScenarioDimension} from '../utils/safetyScenarioRubric';
 const field='mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-400 p-2';
 const button='min-h-11 w-full rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50';
 const fmt=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-type Props={key?:string;userId?:string;tenantId?:string;sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
-export default function ScenarioDeploymentCandidatePanel({sites,request,onAccessLost,userId,tenantId}:Props){
+type Props={key?:string;canReconcile?:boolean;userId?:string;tenantId?:string;sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
+export default function ScenarioDeploymentCandidatePanel({sites,request,onAccessLost,userId,tenantId,canReconcile=false}:Props){
  const [site,setSite]=useState(''),[release,setRelease]=useState(''),[list,setList]=useState<DeploymentList|null>(null),[dimension,setDimension]=useState<ScenarioDimension>('hazard-awareness'),[scenario,setScenario]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[languages,setLanguages]=useState<DeploymentLanguage[]>(['ko']),[result,setResult]=useState<DeploymentCandidate|null>(null),[busy,setBusy]=useState<'list'|'check'|null>(null),[error,setError]=useState('');
  const [expanded,setExpanded]=useState(false);
  const generation=useRef(0),controller=useRef<AbortController|null>(null),panel=useRef<HTMLDetailsElement|null>(null);
@@ -88,6 +88,6 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
    <details className="min-w-0 rounded border p-2"><summary className="min-h-11 cursor-pointer text-sm font-bold">검증 범위 및 원본 고정 정보</summary><p className="break-all text-xs">현장: {result.site}</p><p className="break-all text-xs">교육 배포: {result.releaseId}</p><p className="break-all text-xs">교육 원문 SHA-256: {result.sourceHash}</p><p className="break-all text-xs">평가 기준 SHA-256: {result.rubricHash}</p><p className="break-all text-xs">대상자 집합 SHA-256: {result.cohortHash}</p></details>
    <p className="text-xs">조회 시점의 검증 결과이며 영속 저장하지 않습니다. 이후 실제 배포 전 독립 승인과 재검증이 필요합니다.</p>
   </section>}
-  {expanded&&valid&&userId&&tenantId&&<ScenarioDeploymentReviewPanel key={tenantId+':'+userId+':'+site+':'+releaseId} site={site} releaseId={releaseId} tenantId={tenantId} userId={userId} candidate={result} request={request} onAccessLost={onAccessLost}/>}
+  {expanded&&valid&&userId&&tenantId&&<ScenarioDeploymentReviewPanel key={tenantId+':'+userId+':'+site+':'+releaseId} site={site} releaseId={releaseId} tenantId={tenantId} userId={userId} candidate={result} canReconcile={canReconcile} onInvalidateCandidate={()=>clear(true)} request={request} onAccessLost={onAccessLost}/>}
  </details>;
 }
