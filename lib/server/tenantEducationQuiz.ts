@@ -78,6 +78,30 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-worker-language-selection'){
+   res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Authorization, X-PSI-Tenant-ID');
+   if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LANGUAGE_RECEIPTS_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_LANGUAGE_NOT_READY'});
+   // Both operations use POST: exact receipt identifiers stay out of the query string.
+   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource'])||req.headers?.['x-psi-tenant-id']!==undefined)return invalid();
+   const b=body(req);
+   if(!keys(b,['action','accessId','requestId','language'])||!['select','receipt'].includes(b.action)||!lang(b.language))return invalid();
+   const access=id(b.accessId),requestId=id(b.requestId),language=b.language;
+   const c=await authenticateTenantUser(req);
+   const {data,error}=await c.client.rpc(b.action==='select'?'psi_enterprise_scenario_worker_language_select':'psi_enterprise_scenario_worker_language_receipt',{p_access:access,p_request:requestId,p_language:language});
+   if(error)rpcError(error);
+   if(data?.assessmentEnabled!==false)return unavailable();
+   if(b.action==='select'&&data.state==='unavailable')return res.status(200).json({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+   if(data.accessId!==access||data.requestId!==requestId||data.language!==language)return unavailable();
+   const now=Date.now();
+   const validTime=(v:any)=>stamp(v)&&Date.parse(v)<=now+5000;
+   if(b.action==='select'){
+    if(data.state!=='recorded'||!validTime(data.recordedAt))return unavailable();
+    return res.status(200).json({ok:true,result:{state:'recorded',accessId:access,requestId,language,recordedAt:data.recordedAt,assessmentEnabled:false}});
+   }
+   if(data.verification!=='self_exact_historical'||!validTime(data.checkedAt)||!(data.state==='not_confirmed'?data.recordedAt===null:data.state==='received'&&validTime(data.recordedAt)&&Date.parse(data.recordedAt)<=Date.parse(data.checkedAt)))return unavailable();
+   return res.status(200).json({ok:true,result:{state:data.state,accessId:access,requestId,language,recordedAt:data.recordedAt,checkedAt:data.checkedAt,verification:'self_exact_historical',assessmentEnabled:false}});
+  }
   if(resource==='scenario-worker-link-admin'||resource==='scenario-worker-link'){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_LINK_NOT_READY'});
    res.setHeader('Cache-Control','no-store');
