@@ -39,15 +39,15 @@ test('rejects missing revisions, other-tenant object paths, duplicate events and
  await assert.rejects(compareRestoredPackages(a.root,a.digest,b.root,b.digest),/inventory does not match/);
 });
 
-const safetyNames=["education_quiz_events","education_quiz_receipt_audits","education_quiz_localization_events","education_quiz_localizations","education_quiz_responses","education_quiz_sets",'safety_work_records','safety_work_events','participation_releases','participation_targets','participation_responses','participation_action_events','participation_action_originals','education_translation_candidates','education_translation_events','education_releases','training_drafts','worker_accounts','workers','safety_scenario_sets','safety_scenario_events','safety_scenario_receipt_audits','safety_scenario_reviewer_qualifications','safety_scenario_reviewer_events','safety_scenario_recheck_holds','safety_scenario_qualification_audits','safety_scenario_localizations','safety_scenario_localization_events','safety_scenario_language_qualifications','safety_scenario_language_events','safety_scenario_localization_receipt_audits','safety_scenario_localization_recheck_holds','safety_scenario_deployment_candidates','safety_scenario_deployment_events','safety_scenario_deployment_recheck_holds','worker_account_events','education_release_events','safety_scenario_worker_links'];
-const safety={version:18,tenantId:tenant,capturedAt,tables:safetyNames.map((name,i)=>({name,count:i,digest:hash(name)}))};
+const safetyNames=["education_quiz_events","education_quiz_receipt_audits","education_quiz_localization_events","education_quiz_localizations","education_quiz_responses","education_quiz_sets",'safety_work_records','safety_work_events','participation_releases','participation_targets','participation_responses','participation_action_events','participation_action_originals','education_translation_candidates','education_translation_events','education_releases','training_drafts','worker_accounts','workers','safety_scenario_sets','safety_scenario_events','safety_scenario_receipt_audits','safety_scenario_reviewer_qualifications','safety_scenario_reviewer_events','safety_scenario_recheck_holds','safety_scenario_qualification_audits','safety_scenario_localizations','safety_scenario_localization_events','safety_scenario_language_qualifications','safety_scenario_language_events','safety_scenario_localization_receipt_audits','safety_scenario_localization_recheck_holds','safety_scenario_deployment_candidates','safety_scenario_deployment_events','safety_scenario_deployment_recheck_holds','worker_account_events','education_release_events','safety_scenario_worker_links','safety_scenario_worker_language_receipts'];
+const safety={version:19,tenantId:tenant,capturedAt,tables:safetyNames.map((name,i)=>({name,count:i,digest:hash(name)}))};
 async function safetyFixture(t,data=safety){
  const root=await mkdtemp(join(tmpdir(),'psi-safety-recovery-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const bytes=Buffer.from(JSON.stringify(data));await writeFile(join(root,'safety-inventory.json'),bytes);return {root,digest:hash(bytes)};
 }
 test('compares all supplemental safety tables independent of ordering and capture time',async t=>{
  const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,capturedAt:'2026-12-10T11:10:00.000Z',tables:[...safety.tables].reverse()});
- const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest);assert.equal(ok.status,'supplemental_safety_inventory_match');assert.equal(ok.databaseRestoreVerified,false);assert.equal(ok.tables.length,38);
+ const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest);assert.equal(ok.status,'supplemental_safety_inventory_match');assert.equal(ok.databaseRestoreVerified,false);assert.equal(ok.tables.length,39);
  await assert.rejects(compareSafetyInventories(a.root,'0'.repeat(64),b.root,b.digest),/digest mismatch/);
 });
 test('rejects incomplete, duplicated, foreign or altered safety inventories',async t=>{
@@ -68,7 +68,9 @@ test('rejects incomplete, duplicated, foreign or altered safety inventories',asy
  assert.throws(()=>validateSafetyInventory({...safety,version:14}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,version:15}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,version:16}),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...safety,version:18}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,version:17}),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...safety,tables:safety.tables.filter(t=>t.name!=='safety_scenario_worker_language_receipts')}),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...safety,tables:[safety.tables[0],...safety.tables.slice(0,-1)]}),/Invalid/);
  const a=await safetyFixture(t),b=await safetyFixture(t,{...safety,tables:safety.tables.map(x=>x.name==='participation_action_originals'?{...x,digest:'a'.repeat(64)}:x)});
  await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest),/inventory mismatch/);
