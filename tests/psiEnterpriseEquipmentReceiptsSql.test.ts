@@ -509,6 +509,42 @@ describe('scoped original photo receipts',()=>{
    await who(owner);await db.exec('savepoint denied_candidate_cohort');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint denied_candidate_cohort;release savepoint denied_candidate_cohort');
   }finally{await db.exec('rollback');await db.exec('reset role');}
   await who(owner);
+  // Persist only the server-revalidated preflight snapshot; no worker deployment is created.
+  const deploymentId=uuid(940),secondDeployment=uuid(941),{checkedAt:ignoredCheckedAt,...deploymentSnapshot}=plan;
+  const deployment=async(op:string,id=deploymentId,snapshot:any=null,hash:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,id,op,snapshot===null?null:JSON.stringify(snapshot),hash,reason])).rows[0].j;
+  const approveDeployment=(id=deploymentId,hash:string)=>deployment('approve',id,null,hash,'deployment_evidence_verified');
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,targetCount:2})).rejects.toMatchObject({code:'40001'});
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,assessmentEnabled:true})).rejects.toMatchObject({code:'40001'});
+  const da=await deployment('submit',deploymentId,deploymentSnapshot);
+  expect(da).toMatchObject({id:deploymentId,state:'submitted',snapshotHash:expect.stringMatching(/^[0-9a-f]{64}$/),assessmentEnabled:false,receivedAt:expect.any(String)});
+  expect(await deployment('submit',deploymentId,deploymentSnapshot)).toEqual(da);
+  await expect(deployment('submit',deploymentId,{...deploymentSnapshot,cohortHash:'0'.repeat(64)})).rejects.toMatchObject({code:'23505'});
+  await expect(deployment('submit',secondDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});
+  await expect(approveDeployment(deploymentId,da.snapshotHash)).rejects.toMatchObject({code:'42501'});
+  await expect(deployment('read',deploymentId,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('select * from psi_enterprise_private.safety_scenario_deployment_candidates')).rejects.toMatchObject({code:'42501'});
+  await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_events')).rejects.toMatchObject({code:'42501'});
+  await who(user);await expect(deployment('read')).rejects.toMatchObject({code:'42501'});
+  await who(reviewer);await expect(approveDeployment(deploymentId,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  const approvedDeployment=await approveDeployment(deploymentId,da.snapshotHash);
+  expect(approvedDeployment).toMatchObject({state:'approve',assessmentEnabled:false});
+  expect(await approveDeployment(deploymentId,da.snapshotHash)).toEqual(approvedDeployment);
+  expect(await deployment('read')).toMatchObject({id:deploymentId,state:'approve',snapshot:deploymentSnapshot,ownSubmission:false,assessmentEnabled:false});
+  await who(owner);
+  const withdrawnDeployment=await deployment('revoke',deploymentId,null,da.snapshotHash,'candidate_withdrawn');
+  expect(withdrawnDeployment).toMatchObject({state:'revoke',assessmentEnabled:false});
+  expect(await deployment('revoke',deploymentId,null,da.snapshotHash,'candidate_withdrawn')).toEqual(withdrawnDeployment);
+  await who(reviewer);expect(await approveDeployment(deploymentId,da.snapshotHash)).toEqual(approvedDeployment);
+  expect(await deployment('read')).toMatchObject({state:'revoke',assessmentEnabled:false});
+  await db.exec('reset role;begin');
+  try{
+   await who(owner);const fresh=await deployment('submit',secondDeployment,deploymentSnapshot);
+   await db.exec('reset role');await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(reviewer);await db.exec('savepoint deployment_stale');await expect(approveDeployment(secondDeployment,fresh.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_stale;release savepoint deployment_stale');
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',assessmentEnabled:false});
+   expect(await deployment('revoke',secondDeployment,null,fresh.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'revoke',assessmentEnabled:false});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
   const slAudit=async(auditId:string,action='approve',purpose='access_revoked',lh=la.localizedHash,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) j',[tenant,s,release,auditId,replacementId,scLoc,'hazard-awareness',action,source,scHash,listedLoc.rows[0].translation_hash,lh,purpose])).rows[0].j;
   await who(owner);
   const locAudit=await slAudit(uuid(930));expect(locAudit).toMatchObject({auditId:uuid(930),scenarioId:replacementId,localizationId:scLoc,action:'approve',verification:'metadata_only',state:'received'});
@@ -927,7 +963,9 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(13);expect(inv.tables).toHaveLength(32);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(14);expect(inv.tables).toHaveLength(34);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
@@ -947,6 +985,11 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A forged approval actor must fail historical evidence checks even with intact snapshot hashes.
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_events set actor_id=$3 where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,deploymentId,owner]);
+  try{await expect(snapshot()).rejects.toThrow('Deployment decision evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_events set actor_id=$3 where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,deploymentId,reviewer]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A changed record in a restored test snapshot must change the supplemental digest.
   await db.query("update psi_enterprise_private.participation_action_events set note='Synthetic changed restore note' where tenant_id=$1 and release_id=$2 and revision=7",[tenant,release]);
