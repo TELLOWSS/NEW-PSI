@@ -600,12 +600,14 @@ describe('scoped original photo receipts',()=>{
   }finally{await db.exec('rollback');await db.exec('reset role');}
   await db.exec('reset role;begin');
   try{
-   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   await who(owner);const heldDeployment=await deployment('submit',secondDeployment,deploymentSnapshot);
+   await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
    expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
    await who(owner);await db.exec('savepoint held_candidate');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint held_candidate;release savepoint held_candidate');
    expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked',heldAt:expect.any(String)});
    expect((await sl('list')).rows.find((x:any)=>x.id===scLoc)).toMatchObject({state:'approve',hold_reason:'language_revoked',held_at:expect.any(String)});
-   await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
+   await who(reviewer);await db.exec('savepoint deployment_language_held');await expect(approveDeployment(secondDeployment,heldDeployment.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_language_held;release savepoint deployment_language_held');
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
    // A new language qualification alone must never re-enable the old held version.
    const langReplacement=uuid(935),nextLoc=uuid(936),nextRef='SYNTH-LANGUAGE-NEW';
@@ -623,6 +625,8 @@ describe('scoped original photo receipts',()=>{
    await who(reviewer);const nextAck=await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef);
    expect(await sl('approve',nextLoc,null,null,null,'equivalence_verified',nextRef)).toEqual(nextAck);
    expect(await sl('read',nextLoc)).toMatchObject({state:'approve',reviewEligible:true,holdReason:null,localized:newBody});
+   await db.exec('savepoint deployment_replaced_pin');await expect(approveDeployment(secondDeployment,heldDeployment.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_replaced_pin;release savepoint deployment_replaced_pin');
+   expect(await deployment('revoke',secondDeployment,null,heldDeployment.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'revoke',assessmentEnabled:false});
    expect(await sl('read',scLoc)).toMatchObject({state:'revoke',reviewEligible:false,holdReason:'language_revoked',localized:scenarioLocalized});
    expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('reset role');
