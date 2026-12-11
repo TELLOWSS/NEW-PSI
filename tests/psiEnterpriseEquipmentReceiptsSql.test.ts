@@ -487,6 +487,28 @@ describe('scoped original photo receipts',()=>{
   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
+  // Deployment preflight is read-only and pins the exact current canonical and language material.
+  const plannedStart=new Date(Date.now()+3600000).toISOString(),plannedEnd=new Date(Date.now()+7200000).toISOString();
+  const preflight=async(languages=['ko','vi'],s=site,h=scHash,starts=plannedStart,ends=plannedEnd)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,release,replacementId,'hazard-awareness',source,h,starts,ends,languages])).rows[0].j;
+  await who(owner);
+  const plan=await preflight();
+  expect(plan).toMatchObject({siteId:site,releaseId:release,scenarioId:replacementId,dimension:'hazard-awareness',sourceHash:source,rubricHash:scHash,state:'candidate_only',assessmentEnabled:false,targetCount:1,cohortHash:expect.stringMatching(/^[0-9a-f]{64}$/),languages:[{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null},{language:'vi',localizationId:scLoc,localizedHash:la.localizedHash,translationId:candidate2,translationHash:listedLoc.rows[0].translation_hash}]});
+  expect(Object.keys(plan).sort()).toEqual(['assessmentEnabled','checkedAt','cohortHash','dimension','endsAt','languages','releaseId','rubricHash','scenarioId','siteId','sourceHash','startsAt','state','targetCount']);
+  for(const privateValue of [worker,user,reviewer,scenarioLocalized.scenario,hazard.opportunities[0].expectedAction])expect(JSON.stringify(plan)).not.toContain(privateValue);
+  expect((await preflight()).cohortHash).toBe(plan.cohortHash);
+  for(const invalidLanguages of [[],['vi'],['ko','ko'],['ko','xx']])await expect(preflight(invalidLanguages)).rejects.toMatchObject({code:'22023'});
+  await expect(preflight(['ko','zh'])).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],site,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],siteB)).rejects.toMatchObject({code:'42501'});
+  await expect(preflight(['ko','vi'],site,scHash,plannedStart,new Date(Date.now()+48*3600000).toISOString())).rejects.toMatchObject({code:'40001'});
+  await expect(preflight(['ko','vi'],site,scHash,plannedEnd,plannedStart)).rejects.toMatchObject({code:'22023'});
+  for(const denied of [field,hq,exec,user]){await who(denied);await expect(preflight()).rejects.toMatchObject({code:'42501'});}
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(owner);await db.exec('savepoint denied_candidate_cohort');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint denied_candidate_cohort;release savepoint denied_candidate_cohort');
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  await who(owner);
   const slAudit=async(auditId:string,action='approve',purpose='access_revoked',lh=la.localizedHash,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_receipt_check($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) j',[tenant,s,release,auditId,replacementId,scLoc,'hazard-awareness',action,source,scHash,listedLoc.rows[0].translation_hash,lh,purpose])).rows[0].j;
   await who(owner);
   const locAudit=await slAudit(uuid(930));expect(locAudit).toMatchObject({auditId:uuid(930),scenarioId:replacementId,localizationId:scLoc,action:'approve',verification:'metadata_only',state:'received'});
@@ -544,7 +566,8 @@ describe('scoped original photo receipts',()=>{
   try{
    await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
    expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
-   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked',heldAt:expect.any(String)});
+   await who(owner);await db.exec('savepoint held_candidate');await expect(preflight()).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint held_candidate;release savepoint held_candidate');
+   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,holdReason:'language_revoked',heldAt:expect.any(String)});
    expect((await sl('list')).rows.find((x:any)=>x.id===scLoc)).toMatchObject({state:'approve',hold_reason:'language_revoked',held_at:expect.any(String)});
    await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
