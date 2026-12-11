@@ -401,3 +401,11 @@
 - ScenarioLocalizationPanel 수동 미제출 초안 암호화 저장/복원/명시 삭제, 별도 복구 암호, 정확한 canonical ID/rubric/source/언어/교육 번역 ID/hash, 복원 시 fresh evidence 검사. 원본/권한/암호 오류 시 기존 암호화 기록 유지, 서버 미제출 표시. 동일 checkpoint만 제출 outbox 저장 이후 exact draft slot 삭제, ACK 유실 시 제출 요청 보존. 저장 이후 변경된 편집은 기존 초안 복원 또는 명시 삭제가 필요하며 자동 갱신 없음. 이탈 guard는 변경되지 않은 checkpoint를 저장된 상태로 인식. 미제출 초안은 브라우저 저장소에만 존재, 기기 분실/암호 분실/브라우저 데이터 삭제 시 복구 불가.
 - tests/scenarioLocalizationDraft.test.ts 및 enterpriseSafetyOutbox.test.ts 범위/구조/fingerprint 시험, Chromium 합성 미완성 저장/타계정 분리/암호 오류/한국어 기준 보류 및 번역 hash 변경 복원 거부/정확 복원/명시 삭제/완성 checkpoint와 제출 내구성 인계 시험 추가. 신규 CI 결과 미확인. recovery v10 30 tables 유지, 운영 DB/main/Production/Auth 변경 없음.
 - 다음 PHASE 05-7C3F3D2B3B: 신규 전체 CI 우선 검증·실패 수정. 다국어 시나리오 과거 동일 서버 접수 확인(제출·승인·반려·회수) 및 최소 감사 DTO/권한 상실 시 지정 관리자 metadata-only 확인, 원본/자격 회수 이후 암호화 요청 확인, 별도 영속 번역 재검토 보류 및 복구 inventory 연계. 이후 근로자 평가 배포·응답·행동 관찰, PHASE 06 2기업/15현장 격리 실증. 실제 점수/순위/총점 및 운영 반영 금지.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B1 본인 과거 동일 접수 확인
+- 직전 65777f1 CI 6/6 PASS: safety outbox 48666860718, release 48666860725, recovery 48666860742, equipment 48666860679, mobile 48666860691, company-wide 48666860683.
+- 기존 미적용 SQL pilot에 scenario_localization_self_receipt 추가(b6bec5f). 기존 canonical read/중앙 통제/기업·현장·배포 gate 재사용, 정확한 actor/시나리오/source/rubric/번역 hash 및 제출 JSON 또는 검수 localized hash·행위·사유·언어근거 대조. 현재 자격 재검수 없이 역사적 행위 일치 여부 조회, 현재 승인과 분리. 새 행위/자료 변경 없음. 지정 관리자 위임 조회와 별도 영속 조회 감사는 미구현, 기존 보안 범위 상실 시 확인 불가. recovery inventory v10 30 tables 유지.
+- API scenario-localizations POST receipt-submit/approve/reject/revoke(fa0f4ef) 기존 default-OFF flags 유지, 입력 strict allowlist, 서버 tenant, 최소 DTO(id/action/verification/state/receivedAt/checkedAt), mismatch/미확인 차단. UI(9a4bfde) 암호화 제출 outbox 별도 명시 버튼: 현재 원본 및 자격과 무관하게 과거 동일 접수 확인을 요청하되 기존 서버 권한 gate 적용. 정확한 received 응답 시 exact slot만 삭제, 미확인·권한상실·오류 시 보존, 자동 재전송/현재 승인 보증 없음.
+- SQL 합성 회귀(3d4473c), API 계약(699b674) 추가: 본인/타계정·불일치 원문/번역 hash/현장·언어자격 회수 이후 기존 승인 확인·미접수 반려·최소 DTO. 신규 CI/브라우저 E2E 결과 미확인, 실기기 및 운영 DB 미적용. 반려/회수의 실제 성공 사례 SQL·브라우저 회귀 추가 필요.
+- 다음 PHASE 05-7C3F3D2B3B2: 최종 HEAD 6종 CI 우선 확인 및 실패 수정; 신규 수동 접수 확인 버튼 브라우저 합성 E2E, 반려·회수 실제 역사적 동일 요청 회귀. 이후 지정 관리자 metadata-only 접수 감사, 별도 영속 번역 재검토 보류 및 복구 inventory 연계. 근로자 평가 배포·응답/행동 관찰, PHASE 06 2기업/15현장 격리 실증 순서 유지. main/Production/Auth/운영 DB 변경 금지, 실제 점수/순위/총점 미산출.
