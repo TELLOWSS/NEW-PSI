@@ -1265,9 +1265,9 @@ describe('scoped original photo receipts',()=>{
   await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=$2 where request_id=$1",[uuid(971),originalReceipt.recorded_at]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   const removed=(await db.query<{row_json:string}>('delete from psi_enterprise_private.safety_scenario_worker_language_receipts r where request_id=$1 returning to_jsonb(r)::text row_json',[uuid(972)])).rows[0];
-  const missing=await snapshot();
-  expect(missing.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(1);
-  expect(missing.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest).not.toBe(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest);
+  const missingLanguageReceipt=await snapshot();
+  expect(missingLanguageReceipt.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(1);
+  expect(missingLanguageReceipt.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest).not.toBe(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest);
   await db.query('insert into psi_enterprise_private.safety_scenario_worker_language_receipts select (jsonb_populate_record(null::psi_enterprise_private.safety_scenario_worker_language_receipts,$1::jsonb)).*',[removed.row_json]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A link's original target or snapshot pin cannot be forged and still pass recovery.
