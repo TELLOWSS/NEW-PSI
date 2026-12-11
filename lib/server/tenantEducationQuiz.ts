@@ -51,6 +51,17 @@ function rowMeta(r:any){
  if(!isObject(r)||!isId(r.id)||!stamp(r.created_at)||typeof r.own_submission!=='boolean'||!reviewState(r.state))return unavailable();
  return {id:r.id,created_at:r.created_at,own_submission:r.own_submission,state:r.state};
 }
+// The immutable snapshot is an exact server-issued payload, minus checkedAt.
+function deploymentSnapshot(v:any,site:string,releaseId:string,fail:()=>never){
+ const fields=['siteId','releaseId','scenarioId','dimension','sourceHash','rubricHash','startsAt','endsAt','state','assessmentEnabled','targetCount','cohortHash','languages'];
+ if(!keys(v,fields)||v.siteId!==site||v.releaseId!==releaseId||!isId(v.scenarioId)||!scenarioDimension(v.dimension)||!isHash(v.sourceHash)||!isHash(v.rubricHash)||!stamp(v.startsAt)||!stamp(v.endsAt)||Date.parse(v.endsAt)<=Date.parse(v.startsAt)||Date.parse(v.endsAt)-Date.parse(v.startsAt)>7*86400000||v.state!=='candidate_only'||v.assessmentEnabled!==false||!int(v.targetCount,1,10000)||!isHash(v.cohortHash)||!Array.isArray(v.languages)||v.languages.length<1||v.languages.length>12)return fail();
+ const seen=new Set<string>();const pins=v.languages.map((p:any)=>{
+  if(!keys(p,['language','localizationId','localizedHash','translationId','translationHash'])||!lang(p.language)||seen.has(p.language)||(p.language==='ko'?[p.localizationId,p.localizedHash,p.translationId,p.translationHash].some(x=>x!==null):!isId(p.localizationId)||!isHash(p.localizedHash)||!isId(p.translationId)||!isHash(p.translationHash)))return fail();
+  seen.add(p.language);return {language:p.language,localizationId:p.localizationId,localizedHash:p.localizedHash,translationId:p.translationId,translationHash:p.translationHash};
+ });
+ if(!seen.has('ko'))return fail();
+ return {siteId:site,releaseId,scenarioId:v.scenarioId,dimension:v.dimension,sourceHash:v.sourceHash,rubricHash:v.rubricHash,startsAt:v.startsAt,endsAt:v.endsAt,state:'candidate_only',assessmentEnabled:false,targetCount:v.targetCount,cohortHash:v.cohortHash,languages:pins};
+}
 function workerResult(data:any,language:string,submitted?:{quizId:string;requestId:string;localizationId:string|null}){
  if(data?.state==='unavailable'&&!submitted)return {state:'unavailable'};
  if(data?.state==='open'&&!submitted){
@@ -66,6 +77,46 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-deployment-review'){
+   if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_REVIEW_NOT_READY'});
+   const read=req.method==='GET',list=read&&q.id===undefined;
+   if(!keys(q,read&&!list?['resource','site','releaseId','id']:['resource','site','releaseId']))return invalid();
+   const site=id(q.site),release=id(q.releaseId),b=read?{}:body(req),op=read?(list?'list':'read'):b.action;
+   if(!read&&!['submit','approve','revoke','receipt-submit','receipt-approve','receipt-revoke'].includes(op))return invalid();
+   const receipt=!read&&op.startsWith('receipt-'),action=receipt?op.slice(8):op,submit=action==='submit';
+   const candidateId=list?null:id(read?q.id:b.id);
+   if(!read&&!keys(b,submit?['action','id','snapshot']:['action','id','snapshotHash','reasonCode']))return invalid();
+   const snapshot=submit?deploymentSnapshot(b.snapshot,site,release,invalid):null;
+   const snapshotHash=!read&&!submit?hash(b.snapshotHash):null;
+   const reasonCode=!read&&!submit?(action==='approve'?'deployment_evidence_verified':'candidate_withdrawn'):null;
+   if(reasonCode!==null&&b.reasonCode!==reasonCode)return invalid();
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_scenario_deployment_review',{p_tenant:c.tenantId,p_site:site,p_release:release,p_id:candidateId,p_op:op,p_snapshot:snapshot,p_hash:snapshotHash,p_reason:reasonCode});
+   if(error)rpcError(error);
+   if(data?.assessmentEnabled!==false)return unavailable();
+   const stateOk=(x:any)=>['pending','approve','revoke'].includes(x);
+   if(list){
+    if(data.siteId!==site||data.releaseId!==release||data.verification!=='historical_only'||!Array.isArray(data.rows)||data.rows.length>200)return unavailable();
+    const seen=new Set<string>();const rows=data.rows.map((v:any)=>{
+     if(!isId(v?.id)||seen.has(v.id)||!isId(v.scenarioId)||!scenarioDimension(v.dimension)||!isHash(v.snapshotHash)||!stamp(v.createdAt)||!stamp(v.startsAt)||!stamp(v.endsAt)||Date.parse(v.createdAt)>=Date.parse(v.startsAt)||Date.parse(v.startsAt)>=Date.parse(v.endsAt)||!int(v.targetCount,1,10000)||typeof v.ownSubmission!=='boolean'||!stateOk(v.state))return unavailable();
+     seen.add(v.id);return {id:v.id,scenarioId:v.scenarioId,dimension:v.dimension,snapshotHash:v.snapshotHash,createdAt:v.createdAt,startsAt:v.startsAt,endsAt:v.endsAt,targetCount:v.targetCount,ownSubmission:v.ownSubmission,state:v.state};
+    });
+    return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,assessmentEnabled:false,verification:'historical_only',rows}});
+   }
+   if(data.id!==candidateId)return unavailable();
+   if(read){
+    if(!stateOk(data.state)||!isHash(data.snapshotHash)||typeof data.ownSubmission!=='boolean'||!stamp(data.createdAt)||!stamp(data.checkedAt)||Date.parse(data.checkedAt)<Date.parse(data.createdAt)||!(data.state==='pending'?data.decidedAt===null:stamp(data.decidedAt)&&Date.parse(data.decidedAt)>=Date.parse(data.createdAt)&&Date.parse(data.decidedAt)<=Date.parse(data.checkedAt))||!['withdrawn','window_ended','window_started','recheck_required','review_ready'].includes(data.eligibility))return unavailable();
+    const saved=deploymentSnapshot(data.snapshot,site,release,unavailable),checked=Date.parse(data.checkedAt),starts=Date.parse(saved.startsAt),ends=Date.parse(saved.endsAt);
+    if(Date.parse(data.createdAt)>=starts||(data.state==='revoke'?data.eligibility!=='withdrawn':checked>=ends?data.eligibility!=='window_ended':checked>=starts?data.eligibility!=='window_started':!['recheck_required','review_ready'].includes(data.eligibility)))return unavailable();
+    return res.status(200).json({ok:true,result:{id:candidateId,snapshot:saved,snapshotHash:data.snapshotHash,state:data.state,ownSubmission:data.ownSubmission,createdAt:data.createdAt,decidedAt:data.decidedAt,eligibility:data.eligibility,checkedAt:data.checkedAt,assessmentEnabled:false}});
+   }
+   if(receipt){
+    if(data.action!==action||data.verification!=='self_exact'||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?(!isHash(data.snapshotHash)||(!submit&&data.snapshotHash!==snapshotHash)||!stamp(data.receivedAt)||Date.parse(data.receivedAt)>Date.parse(data.checkedAt)):data.snapshotHash!==null||data.receivedAt!==null))return unavailable();
+    return res.status(200).json({ok:true,result:{id:candidateId,action,verification:'self_exact',state:data.state,snapshotHash:data.snapshotHash,receivedAt:data.receivedAt,checkedAt:data.checkedAt,assessmentEnabled:false}});
+   }
+   if(data.state!==(submit?'submitted':action)||!isHash(data.snapshotHash)||(!submit&&data.snapshotHash!==snapshotHash)||!stamp(data.receivedAt))return unavailable();
+   return res.status(200).json({ok:true,result:{id:candidateId,state:data.state,snapshotHash:data.snapshotHash,receivedAt:data.receivedAt,assessmentEnabled:false}});
+  }
   if(resource==='scenario-deployment-candidate'){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_CANDIDATE_NOT_READY'});
    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
