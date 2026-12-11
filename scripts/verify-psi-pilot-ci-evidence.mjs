@@ -11,7 +11,8 @@ const paths={
  native:'.github/workflows/psi-native-deployment-concurrency.yml',
  recovery:'.github/workflows/psi-recovery-verification.yml'
 };
-const nativeNames=['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore','native-assessment-real-clock');
+const responseMutations=['account','release','qr','canonical','localization'];
+const nativeNames=['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore','native-assessment-real-clock',responseMutations.map(m=>'native-assessment-response-mutation ('+m+')'));
 const restoreMarkers=[
  'PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)',
  'PASS restored risk evidence before/after binary bytes and digests identical',
@@ -52,11 +53,15 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    blockers.push(name+': missing, stale, or unsuccessful jobs');continue;
   }
   if(name==='native'){
-   if(jobs.length!==nativeNames.length||nativeNames.some(n=>jobs.filter(j=>j.name===n).length!==1)){blockers.push('native: six matrix jobs, restore and real-clock jobs required');continue;}
+   if(jobs.length!==nativeNames.length||nativeNames.some(n=>jobs.filter(j=>j.name===n).length!==1)){blockers.push('native: six deployment matrix jobs, restore, real-clock and five response mutation jobs required');continue;}
    const clock=jobs.find(j=>j.name==='native-assessment-real-clock');
    if(!(logsByJob[clock.id]||'').includes('PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained'))blockers.push('native: missing real-clock assessment marker');
    if(!(logsByJob[clock.id]||'').includes('PASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt'))blockers.push('native: missing response original marker');
    if(!(logsByJob[clock.id]||'').includes('PASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved'))blockers.push('native: missing expiry lock crossing marker');
+   for(const mutation of responseMutations){
+    const job=jobs.find(j=>j.name==='native-assessment-response-mutation ('+mutation+')');
+    if(!(logsByJob[job.id]||'').includes('PASS native assessment response mutation-first commit: '+mutation+'; blocked write denied, zero originals, no false receipt; rollback control passed'))blockers.push('native response mutation: missing marker '+mutation);
+   }
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
@@ -88,7 +93,7 @@ export function collectPilotEvidence(sha){
  for(const [name,path] of Object.entries(paths)){
   const r=latest(runs,sha,path);if(!good(r))continue;
   const j=list(base+'/runs/'+r.id+'/attempts/'+r.run_attempt+'/jobs?per_page=100','jobs');jobs[r.id]=j;
-  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&(['native-isolated-restore','native-assessment-real-clock'].includes(x.name)||/approval_first|selection_mutation_first/.test(x.name))))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
+  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&(['native-isolated-restore','native-assessment-real-clock'].includes(x.name)||/approval_first|selection_mutation_first|native-assessment-response-mutation/.test(x.name))))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
  }
  // Reject changed PR head, newer rerun or attempt while collecting evidence.
  checkPr(sha);

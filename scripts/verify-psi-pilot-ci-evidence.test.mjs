@@ -7,7 +7,7 @@ function fixture(){
  const runs=paths.map((p,i)=>({id:i+1,path:'.github/workflows/'+p,head_sha:sha,head_branch:branch,event:'pull_request',run_attempt:1,status:'completed',conclusion:'success'}));
  const jobs={},logs={};
  for(const r of runs){
-  const names=r.id===5?['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore','native-assessment-real-clock'):['synthetic-job'];
+  const names=r.id===5?['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore','native-assessment-real-clock',['account','release','qr','canonical','localization'].map(m=>'native-assessment-response-mutation ('+m+')')):['synthetic-job'];
   jobs[r.id]=names.map((name,i)=>({name,id:r.id*100+i,run_id:r.id,run_attempt:1,head_sha:sha,status:'completed',conclusion:'success'}));
  }
  logs[506]=[
@@ -33,6 +33,10 @@ function fixture(){
  logs[507]='PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained';
  logs[507]+='\nPASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt';
  logs[507]+='\nPASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved';
+ for(const job of jobs[5].filter(j=>j.name.startsWith('native-assessment-response-mutation'))){
+  const mutation=job.name.slice('native-assessment-response-mutation ('.length,-1);
+  logs[job.id]='PASS native assessment response mutation-first commit: '+mutation+'; blocked write denied, zero originals, no false receipt; rollback control passed';
+ }
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -57,6 +61,11 @@ for(const [name,modify] of [
  ['missing V21 other-account marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V21 other-account')).join('\n');}],
  ['missing V20 marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V20')).join('\n');}],
  ['missing lifecycle race marker',f=>{delete f.logs[500];}],
+ ['missing response account mutation marker',f=>{delete f.logs[508];}],
+ ['missing response release mutation marker',f=>{delete f.logs[509];}],
+ ['missing response QR mutation marker',f=>{delete f.logs[510];}],
+ ['missing response canonical mutation marker',f=>{delete f.logs[511];}],
+ ['missing response localization mutation marker',f=>{delete f.logs[512];}],
  ['missing real-clock marker',f=>{delete f.logs[507];}],
  ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
  ['missing expiry crossing marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('expiry lock crossing')).join('\n');}],
