@@ -62,6 +62,20 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    await mutation.exec('begin');await change();await primary.exec('begin');
    const waitingPreview=outcome(workerPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
    expect(await waitingPreview).toMatchObject({ok:true,value:{state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false}});await primary.exec('rollback');
+   // QR read/revoke uses the same tenant lock and rechecks the locator after waiting.
+   const locator='e9940000-0000-4000-8000-000000000001',expiration=new Date(Date.now()+600000).toISOString();
+   const linkCommand=async(op:string)=>(await mutation.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,a.candidateId,a.worker,locator,op,op==='issue'?expiration:null])).rows[0].j;
+   const linkPreview=async()=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'vi'])).rows[0].j;
+   expect(await linkCommand('issue')).toMatchObject({id:locator,state:'issued',assessmentEnabled:false});
+   expect(await linkPreview()).toMatchObject({accessId:locator,selectedLanguage:'vi',assessmentEnabled:false});
+   await mutation.exec('begin');await linkCommand('revoke');await primary.exec('begin');
+   const afterRevocationRollback=outcome(linkPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await afterRevocationRollback).toMatchObject({ok:true,value:{state:'selection_only',accessId:locator}});await primary.exec('rollback');
+   await primary.exec('begin');await linkPreview();await mutation.exec('begin');
+   const waitingRevoke=outcome(linkCommand('revoke'));await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+   expect(await waitingRevoke).toMatchObject({ok:true,value:{state:'revoked',id:locator}});await mutation.exec('commit');
+   expect(await linkPreview()).toEqual({state:'unavailable',assessmentEnabled:false});
+   console.info('Native worker QR revocation race verified:',mode,'read-first, revoke-first rollback, final denial');
    // Worker preview-first: change blocks until the read transaction releases its locks.
    await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
    await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
