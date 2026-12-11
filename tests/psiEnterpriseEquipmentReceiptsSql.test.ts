@@ -511,13 +511,19 @@ describe('scoped original photo receipts',()=>{
   await who(owner);
   // Persist only the server-revalidated preflight snapshot; no worker deployment is created.
   const deploymentId=uuid(940),secondDeployment=uuid(941),{checkedAt:ignoredCheckedAt,...deploymentSnapshot}=plan;
-  const deployment=async(op:string,id=deploymentId,snapshot:any=null,hash:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,id,op,snapshot===null?null:JSON.stringify(snapshot),hash,reason])).rows[0].j;
+  const deployment=async(op:string,id:string|null=deploymentId,snapshot:any=null,hash:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,s,release,id,op,snapshot===null?null:JSON.stringify(snapshot),hash,reason])).rows[0].j;
   const approveDeployment=(id=deploymentId,hash:string)=>deployment('approve',id,null,hash,'deployment_evidence_verified');
   await expect(deployment('submit',deploymentId,{...deploymentSnapshot,targetCount:2})).rejects.toMatchObject({code:'40001'});
   await expect(deployment('submit',deploymentId,{...deploymentSnapshot,assessmentEnabled:true})).rejects.toMatchObject({code:'40001'});
+  expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({state:'not_confirmed',snapshotHash:null,receivedAt:null,verification:'self_exact'});
+  expect(await deployment('list',null)).toMatchObject({siteId:site,releaseId:release,verification:'historical_only',rows:[],assessmentEnabled:false});
   const deploymentAck=await deployment('submit',deploymentId,deploymentSnapshot);
   expect(deploymentAck).toMatchObject({id:deploymentId,state:'submitted',snapshotHash:expect.stringMatching(/^[0-9a-f]{64}$/),assessmentEnabled:false,receivedAt:expect.any(String)});
   expect(await deployment('submit',deploymentId,deploymentSnapshot)).toEqual(deploymentAck);
+  expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({action:'submit',state:'received',snapshotHash:deploymentAck.snapshotHash,receivedAt:deploymentAck.receivedAt});
+  expect(await deployment('receipt-submit',deploymentId,{...deploymentSnapshot,targetCount:2})).toMatchObject({state:'not_confirmed',receivedAt:null});
+  const historyList=await deployment('list',null);expect(historyList.rows).toEqual([{id:deploymentId,scenarioId:replacementId,dimension:'hazard-awareness',snapshotHash:deploymentAck.snapshotHash,createdAt:deploymentAck.receivedAt,startsAt:deploymentSnapshot.startsAt,endsAt:deploymentSnapshot.endsAt,targetCount:1,ownSubmission:true,state:'pending'}]);
+  expect(await deployment('read')).toMatchObject({state:'pending',eligibility:'review_ready',decidedAt:null,assessmentEnabled:false});
   await expect(deployment('submit',deploymentId,{...deploymentSnapshot,cohortHash:'0'.repeat(64)})).rejects.toMatchObject({code:'23505'});
   await expect(deployment('submit',secondDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});
   await expect(approveDeployment(deploymentId,deploymentAck.snapshotHash)).rejects.toMatchObject({code:'42501'});
@@ -525,23 +531,34 @@ describe('scoped original photo receipts',()=>{
   await expect(db.query('select * from psi_enterprise_private.safety_scenario_deployment_candidates')).rejects.toMatchObject({code:'42501'});
   await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_events')).rejects.toMatchObject({code:'42501'});
   await who(user);await expect(deployment('read')).rejects.toMatchObject({code:'42501'});
-  await who(reviewer);await expect(approveDeployment(deploymentId,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
+  await who(reviewer);expect(await deployment('receipt-submit',deploymentId,deploymentSnapshot)).toMatchObject({state:'not_confirmed',snapshotHash:null});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(approveDeployment(deploymentId,'0'.repeat(64))).rejects.toMatchObject({code:'40001'});
   const approvedDeployment=await approveDeployment(deploymentId,deploymentAck.snapshotHash);
   expect(approvedDeployment).toMatchObject({state:'approve',assessmentEnabled:false});
   expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
-  expect(await deployment('read')).toMatchObject({id:deploymentId,state:'approve',snapshot:deploymentSnapshot,ownSubmission:false,assessmentEnabled:false});
+  expect(await deployment('read')).toMatchObject({id:deploymentId,state:'approve',snapshot:deploymentSnapshot,ownSubmission:false,eligibility:'review_ready',assessmentEnabled:false});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt,verification:'self_exact'});
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(reviewer);expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',assessmentEnabled:false});
+  }finally{await db.exec('rollback');await db.exec('reset role');}
   await who(owner);
   const withdrawnDeployment=await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn');
   expect(withdrawnDeployment).toMatchObject({state:'revoke',assessmentEnabled:false});
   expect(await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toEqual(withdrawnDeployment);
   await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
-  expect(await deployment('read')).toMatchObject({state:'revoke',assessmentEnabled:false});
+  expect(await deployment('read')).toMatchObject({state:'revoke',eligibility:'withdrawn',assessmentEnabled:false});
+  expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
+  expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await who(owner);expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'received',receivedAt:withdrawnDeployment.receivedAt});
   await db.exec('reset role;begin');
   try{
    await who(owner);const fresh=await deployment('submit',secondDeployment,deploymentSnapshot);
    await db.exec('reset role');await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
    await who(reviewer);await db.exec('savepoint deployment_stale');await expect(approveDeployment(secondDeployment,fresh.snapshotHash)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint deployment_stale;release savepoint deployment_stale');
-   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',assessmentEnabled:false});
+   expect(await deployment('read',secondDeployment)).toMatchObject({state:'pending',eligibility:'recheck_required',assessmentEnabled:false});
    expect(await deployment('revoke',secondDeployment,null,fresh.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'revoke',assessmentEnabled:false});
   }finally{await db.exec('rollback');await db.exec('reset role');}
   await who(owner);
