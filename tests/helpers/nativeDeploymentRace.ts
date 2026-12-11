@@ -64,23 +64,60 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    expect(await waitingPreview).toMatchObject({ok:true,value:{state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false}});await primary.exec('rollback');
    // QR read/revoke uses the same tenant lock and rechecks the locator after waiting.
    const locator='e9940000-0000-4000-8000-000000000001',expiration=new Date(Date.now()+600000).toISOString();
-   const linkCommand=async(op:string)=>(await mutation.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,a.candidateId,a.worker,locator,op,op==='issue'?expiration:null])).rows[0].j;
+   const nextLocator='e9940000-0000-4000-8000-000000000002';
+   const selectionRequest='e9940000-0000-4000-8000-000000000101',rollbackRequest='e9940000-0000-4000-8000-000000000102',deniedRequest='e9940000-0000-4000-8000-000000000103',accountRequest='e9940000-0000-4000-8000-000000000104',afterChangeRequest='e9940000-0000-4000-8000-000000000105';
+   const linkCommand=async(op:string,id=locator)=>(await mutation.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[a.tenant,a.site,a.release,a.candidateId,a.worker,id,op,op==='issue'?expiration:null])).rows[0].j;
+   const selectLanguage=async(req:string,id=locator)=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[id,req,'vi'])).rows[0].j;
+   const receipt=async(req:string,id=locator)=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[id,req,'vi'])).rows[0].j;
+   const selectionCount=async(req:string)=>(await monitor!.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$1',[req])).rows[0].n;
    const linkPreview=async()=>(await primary.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'vi'])).rows[0].j;
    expect(await linkCommand('issue')).toMatchObject({id:locator,state:'issued',assessmentEnabled:false});
    expect(await linkPreview()).toMatchObject({accessId:locator,selectedLanguage:'vi',assessmentEnabled:false});
    await mutation.exec('begin');await linkCommand('revoke');await primary.exec('begin');
    const afterRevocationRollback=outcome(linkPreview());await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
    expect(await afterRevocationRollback).toMatchObject({ok:true,value:{state:'selection_only',accessId:locator}});await primary.exec('rollback');
-   await primary.exec('begin');await linkPreview();await mutation.exec('begin');
+   // Revocation-first rollback: actual selection waits, then succeeds only in its own transaction.
+   await mutation.exec('begin');await linkCommand('revoke');await primary.exec('begin');
+   const waitingSelection=outcome(selectLanguage(rollbackRequest));await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await waitingSelection).toMatchObject({ok:true,value:{state:'recorded',assessmentEnabled:false}});await primary.exec('rollback');
+   expect(await selectionCount(rollbackRequest)).toBe(0);
+   // Selection-first commit: revocation must wait for the persisted receipt.
+   await primary.exec('begin');await linkPreview();
+   const saved=await selectLanguage(selectionRequest);expect(saved).toMatchObject({state:'recorded',requestId:selectionRequest,accessId:locator,language:'vi',assessmentEnabled:false});
+   expect(await selectLanguage(selectionRequest)).toEqual(saved);
+   expect(await selectionCount(selectionRequest)).toBe(0);
+   await mutation.exec('begin');
    const waitingRevoke=outcome(linkCommand('revoke'));await waitBlocked(monitor,mp,ap);await primary.exec('commit');
    expect(await waitingRevoke).toMatchObject({ok:true,value:{state:'revoked',id:locator}});await mutation.exec('commit');
    expect(await linkPreview()).toEqual({state:'unavailable',assessmentEnabled:false});
-   console.info('Native worker QR revocation race verified:',mode,'read-first, revoke-first rollback, final denial');
-   // Worker preview-first: change blocks until the read transaction releases its locks.
+   expect(await selectionCount(selectionRequest)).toBe(1);
+   expect(await receipt(selectionRequest)).toMatchObject({state:'received',recordedAt:saved.recordedAt,assessmentEnabled:false});
+   expect(await selectLanguage(deniedRequest)).toEqual({state:'unavailable',assessmentEnabled:false});
+   expect(await selectionCount(deniedRequest)).toBe(0);
+   // Fresh locator, actual revoke-first commit; blocked selection must not create a record.
+   expect(await linkCommand('issue',nextLocator)).toMatchObject({id:nextLocator,state:'issued'});
+   await mutation.exec('begin');await linkCommand('revoke',nextLocator);await primary.exec('begin');
+   const deniedSelection=outcome(selectLanguage(deniedRequest,nextLocator));await waitBlocked(monitor,ap,mp);await mutation.exec('commit');
+   expect(await deniedSelection).toMatchObject({ok:true,value:{state:'unavailable',assessmentEnabled:false}});await primary.exec('rollback');
+   expect(await selectionCount(deniedRequest)).toBe(0);
+   console.info('Native worker language selection vs QR revoke verified:',mode,'selection-first commit, revoke-first rollback and commit, exact historical receipt');
+   // Fresh third locator for account/release mutation races.
+   const accountLocator='e9940000-0000-4000-8000-000000000003';
+   expect(await linkCommand('issue',accountLocator)).toMatchObject({state:'issued'});
+   await mutation.exec('begin');await change();await primary.exec('begin');
+   const afterAccountRollback=outcome(selectLanguage(rollbackRequest,accountLocator));await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
+   expect(await afterAccountRollback).toMatchObject({ok:true,value:{state:'recorded'}});await primary.exec('rollback');expect(await selectionCount(rollbackRequest)).toBe(0);
+   // Selection-first: account/release mutation blocks until the record commits.
    await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+   expect(await selectLanguage(accountRequest,accountLocator)).toMatchObject({state:'recorded',requestId:accountRequest});
    await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
    expect(await waitingChange).toMatchObject({ok:true});await mutation.exec('commit');
    await expect(workerPreview()).rejects.toMatchObject({code:'42501'});
+   await expect(selectLanguage(afterChangeRequest,accountLocator)).rejects.toMatchObject({code:'42501'});
+   expect(await selectionCount(accountRequest)).toBe(1);expect(await selectionCount(afterChangeRequest)).toBe(0);
+   if(mode==='account')await expect(receipt(accountRequest,accountLocator)).rejects.toMatchObject({code:'42501'});
+   else expect(await receipt(accountRequest,accountLocator)).toMatchObject({state:'received',assessmentEnabled:false});
+   console.info('Native worker language selection vs account/release change verified:',mode,'rollback, committed prior selection retained, further selection denied');
    await who(primary,a.reviewer);
    expect(await count()).toBe(1);
    expect(await review(primary,'read')).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null,assessmentEnabled:false});
