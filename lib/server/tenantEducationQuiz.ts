@@ -44,6 +44,8 @@ function rpcError(e:any):never{
  if(e?.code==='22023')return invalid();return unavailable();
 }
 function reviewState(v:any){return states.includes(v);}
+const localizationHoldReasons=['language_revoked','safety_revoked','canonical_withdrawn','canonical_held','translation_withdrawn','language_not_current','canonical_not_current','translation_not_current','release_not_current'];
+function validLocalizationHold(reason:any,heldAt:any,state:any){return reason===null?heldAt===null:localizationHoldReasons.includes(reason)&&stamp(heldAt)&&['approve','revoke'].includes(state);}
 function rowMeta(r:any){
  if(!isObject(r)||!isId(r.id)||!stamp(r.created_at)||typeof r.own_submission!=='boolean'||!reviewState(r.state))return unavailable();
  return {id:r.id,created_at:r.created_at,own_submission:r.own_submission,state:r.state};
@@ -89,14 +91,14 @@ export default async function tenantEducationQuiz(req:any,res:any){
    if(error)rpcError(error);
    if(list){
     if(data?.scenarioId!==scenarioId||data.rubricHash!==rubricHash||typeof data.canonicalCurrent!=='boolean'||data.assessmentEnabled!==false||!Array.isArray(data.rows)||data.rows.length>200)return unavailable();
-    const seen=new Set<string>();const rows=data.rows.map((r:any)=>{const m=rowMeta(r);if(seen.has(m.id)||!foreign(r.language)||!isId(r.translation_id)||!isHash(r.translation_hash)||!isHash(r.localized_hash))return unavailable();seen.add(m.id);return {...m,language:r.language,translation_id:r.translation_id,translation_hash:r.translation_hash,localized_hash:r.localized_hash};});
+    const seen=new Set<string>();const rows=data.rows.map((r:any)=>{const m=rowMeta(r);if(seen.has(m.id)||!foreign(r.language)||!isId(r.translation_id)||!isHash(r.translation_hash)||!isHash(r.localized_hash)||!validLocalizationHold(r.hold_reason,r.held_at,r.state))return unavailable();seen.add(m.id);return {...m,language:r.language,translation_id:r.translation_id,translation_hash:r.translation_hash,localized_hash:r.localized_hash,hold_reason:r.hold_reason,held_at:r.held_at};});
     return res.status(200).json({ok:true,result:{scenarioId,rubricHash,canonicalCurrent:data.canonicalCurrent,assessmentEnabled:false,rows}});
    }
    if(read){
-    if(data?.id!==locId||data.scenarioId!==scenarioId||data.sourceHash!==sourceHash||data.rubricHash!==rubricHash||!foreign(data.language)||!isId(data.translationId)||!isHash(data.translationHash)||!isHash(data.localizedHash)||!validScenarioLocalization(data.localized)||!reviewState(data.state)||typeof data.ownSubmission!=='boolean'||typeof data.reviewEligible!=='boolean'||(data.reviewEligible&&data.state!=='approve')||data.assessmentEnabled!==false)return unavailable();
+    if(data?.id!==locId||data.scenarioId!==scenarioId||data.sourceHash!==sourceHash||data.rubricHash!==rubricHash||!foreign(data.language)||!isId(data.translationId)||!isHash(data.translationHash)||!isHash(data.localizedHash)||!validScenarioLocalization(data.localized)||!reviewState(data.state)||typeof data.ownSubmission!=='boolean'||typeof data.reviewEligible!=='boolean'||(data.reviewEligible&&(data.state!=='approve'||data.holdReason!==null))||!validLocalizationHold(data.holdReason,data.heldAt,data.state)||data.assessmentEnabled!==false)return unavailable();
     const validReason=data.state==='pending'?data.reasonCode===null&&data.languageEvidenceReference===null:data.state==='revoke'?data.reasonCode==='version_withdrawn'&&data.languageEvidenceReference===null:reference(data.languageEvidenceReference)&&data.reasonCode===(data.state==='approve'?'equivalence_verified':'equivalence_insufficient');
     if(!validReason)return unavailable();
-    return res.status(200).json({ok:true,result:{id:locId,scenarioId,sourceHash,rubricHash,language:data.language,translationId:data.translationId,translationHash:data.translationHash,localizedHash:data.localizedHash,localized:data.localized,state:data.state,ownSubmission:data.ownSubmission,reviewEligible:data.reviewEligible,assessmentEnabled:false,languageEvidenceReference:data.languageEvidenceReference,reasonCode:data.reasonCode}});
+    return res.status(200).json({ok:true,result:{id:locId,scenarioId,sourceHash,rubricHash,language:data.language,translationId:data.translationId,translationHash:data.translationHash,localizedHash:data.localizedHash,localized:data.localized,state:data.state,ownSubmission:data.ownSubmission,reviewEligible:data.reviewEligible,holdReason:data.holdReason,heldAt:data.heldAt,assessmentEnabled:false,languageEvidenceReference:data.languageEvidenceReference,reasonCode:data.reasonCode}});
    }
    if(data?.id!==locId||data.state!==(submit?'submitted':op)||!isHash(data.localizedHash))return unavailable();
    return res.status(200).json({ok:true,result:{id:locId,state:data.state,localizedHash:data.localizedHash}});
