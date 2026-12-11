@@ -447,3 +447,11 @@
 - UI 8ec2be6/bc5e582: 언어 자격 관리의 서버 canDecide owner에만 현장별 재점검 버튼, 명시 확인, busy/dirty/outbox 대기 제어, siteId/state/heldCount 검증, 결과 후 새 목록 필요. 평가자료 목록·상세에 최초 보류 사유/KST 시각, 미회수 보류 vs 회수된 과거 보류, 기존 버전 회수 및 새 버전 독립 검수 안내. 기존 제출/회수 outbox 및 과거 접수 확인 분리. 동일 버전 자동 보류 해제 없음.
 - API 회귀 683c3bc: default OFF, strict body, 최소 응답, 불일치/비인가, hold metadata 및 모순 차단. Chromium mock 2000180: owner sweep 및 비owner 버튼 비노출, 언어 회수 후 보류 표시/승인 버튼 미노출, 320~1440px 가로 넘침. SQL 회귀 b6f825c: 언어 만료 sweep/한국어 기준 회수 및 보류/목록과 상세 사유/가짜 회수 사유 복구 차단. 새 CI 미확인. recovery V12 32 tables 유지. 실제 DB/Auth/Production/main 변경 없음.
 - 다음 PHASE 05-7C3F3D2B3B4C: 최종 HEAD CI 6종 우선 확인·실패 시정, 보류 발생 후 기존 버전 회수 및 새 UUID 독립 재승인 실제 합성 end-to-end 검증, 새 버전과 기존 보류 원본의 계보/중복·오배포 차단, 보류 사유 변경 불가 및 조회·재검수 이력 보존. 이후 근로자 모국어 평가 배포·응답/실제 행동 관찰 및 PHASE 06 2기업/15현장 격리 실증. 자동 시간 스케줄러·실제 운영 평가/점수/순위/총점은 미실시.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B4C1 신규 버전 승인 계보
+- 직전 2505ed3: recovery 48688854700/mobile 48688854579/equipment 48688854549/safety outbox 48688854547 PASS, release 48688854584/company-wide 48688854546 후속 커밋으로 CANCELLED. 신규 UI/B4B 릴리스 통과 미확인, 실패 없음은 확인된 범위만 해당.
+- 미적용 SQL c7367f1: 기존 localization approval event에 previous_scenario_id/previous_localization_id/previous_revision(2) 추가, 동일 tenant/release 자기참조 FK 및 선행 버전 1회 참조 unique index. 기존 tenant lock과 독립 검수/유효 자격/원본 검증 유지. 같은 release/site/dimension/language에서 다른 미회수 승인본 존재 시 승인 차단(한국어 canonical 버전이 달라도 적용), 회수된 계보 끝점이 정확히 하나일 때 서버가 선행 버전 자동 연결; 모호한 다중 끝점과 선행 회수 전에 생성된 초안은 fail-closed. 기존 버전의 승인/회수/보류 불변, 기존 API ACK와 exact receipt 규격 유지. 새로운 교육 배포 UUID 간 계보는 이번 범위 제외.
+- recovery V13(289566b/add4023/931ef4d): 기존 32 tables 유지, approval event digest에 predecessor 3필드 포함, 동일 현장/지표/언어 및 기존 승인→회수→신규 작성→승인 시간 순서, 이전 승인 이력 있는데 predecessor 누락 여부 검사, v12 이하 거부. 신규 SQL 및 verifier의 실제 CI 결과 미확인.
+- SQL 합성 회귀 a461234: 기존 언어 자격 회수→영속 보류→새 언어 자격 독립 승인→기존 미회수/회수 전 작성 초안/기존 UUID 재승인 차단→신규 UUID 작성→자기 승인 차단→독립 승인 및 replay→정확한 선행 회수 이벤트/원본·보류·과거 접수 보존. 별도 rollback, 최종 inventory 32 tables/V13 유지. 해당 시험 코드만 추가, 실행 결과 미확인. 실제 DB/Auth/Production/main 변경 없음.
+- 다음 PHASE 05-7C3F3D2B3B4C2: 최신 HEAD CI 6종 우선 확인·실패 시정(특히 B4B/B4C SQL 및 API). 기존/신규 계보의 metadata-only API/UI(과거 원본/신원 비노출), 새 canonical 버전 간 교체 및 2회 연속 회수-신규 승인, 복구 계보 변조/누락 합성 시험과 Chromium 회귀 확대, 필요 시 새 교육 배포 간 명시적 계보 설계. 이후 모국어 평가 배포·응답 및 실제 안전행동 관찰, PHASE 06 2기업/15현장 격리 실증. 실제 평가 활성화/점수/순위/총점 및 운영 반영 금지.
