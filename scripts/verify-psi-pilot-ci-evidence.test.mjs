@@ -14,8 +14,15 @@ function fixture(){
  'PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)',
  'PASS restored risk evidence before/after binary bytes and digests identical',
  'PASS restored historical RPC, forced RLS, private helper ACL and other-account denial',
- 'PASS restored deletion and chronology tamper rejected; source and dump unchanged'
+ 'PASS restored deletion and chronology tamper rejected; source and dump unchanged',
+ 'PASS native V20 restore: 41 tables, two assessment requests and three decision events match',
+ 'PASS restored V20 historical lineage, forced RLS and direct API denial',
+ 'PASS V20 missing approval and ancestor chronology tamper rejected; source and dump unchanged'
  ].join('\n');
+ for(const job of jobs[5].filter(j=>/approval_first|selection_mutation_first/.test(j.name))){
+  const mode=job.name.includes('(account,')?'account':'release';
+  logs[job.id]='PASS native assessment lifecycle race: '+mode+' approval/mutation rollback and commit, language-first withdrawal, stale approval zero events, terminal withdrawal';
+ }
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -34,6 +41,8 @@ for(const [name,modify] of [
  ['missing native matrix',f=>{f.jobs[5].pop();}],
  ['restore job failed',f=>{f.jobs[5][6].conclusion='failure';}],
  ['missing restore marker',f=>{f.logs[506]='PASS native pg_dump only';}],
+ ['missing V20 marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V20')).join('\n');}],
+ ['missing lifecycle race marker',f=>{delete f.logs[500];}],
  ['missing mobile marker',f=>{f.logs[300]='PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh';}],
  ['duplicate job id',f=>{f.jobs[5][1].id=f.jobs[5][0].id;}],
 ]){
