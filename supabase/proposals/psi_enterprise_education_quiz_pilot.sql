@@ -1671,7 +1671,7 @@ begin
  if actor is null or p_release is null or p_worker is null or p_candidate is null then raise exception 'Forbidden' using errcode='42501';end if;
  if p_language is not null and p_language not in ('ko','vi','zh','th','km','uz','id','mn','ru','my','kk','bn') then raise exception 'Invalid language' using errcode='22023';end if;
  -- Existing worker read acquires the tenant lock and validates verified auth, exact target account revision, site and education.
- if psi_enterprise_private.participation_worker(p_release,p_worker)->>'state' not in ('open','received') then return unavailable;end if;
+ if coalesce(psi_enterprise_private.participation_worker(p_release,p_worker)->>'state','unavailable') not in ('open','received') then return unavailable;end if;
  select t.* into own_target from psi_enterprise_private.participation_targets t where t.release_id=p_release and t.worker_id=p_worker and t.user_id=actor;
  if not found then raise exception 'Forbidden' using errcode='42501';end if;
  if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,own_target.tenant_id,own_target.site_id) then raise exception 'Paused' using errcode='55000';end if;
