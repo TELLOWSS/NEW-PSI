@@ -12,6 +12,11 @@ on:
       - 'components/ScenarioWorkerLinkAdminPanel.tsx'
       - 'utils/scenarioWorkerLinkAdmin.ts'
       - 'utils/workerScenarioCandidate.ts'
+      - 'components/WorkerScenarioCandidatePanel.tsx'
+      - 'components/WorkerLanguageSelectionPanel.tsx'
+      - 'utils/workerLanguageSelection.ts'
+      - 'utils/workerLanguageCopy.ts'
+      - 'utils/enterpriseSafetyOutbox.ts'
       - '.github/workflows/enterprise-workspace-mobile.yml'
   workflow_dispatch:
 permissions:
