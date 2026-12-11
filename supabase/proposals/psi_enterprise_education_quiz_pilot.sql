@@ -1059,7 +1059,7 @@ create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype; prior record; previous_scenario uuid; previous_localization uuid; previous_revision int;
 begin
- if actor is null or p_op is null or p_op not in ('list','read','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
+ if actor is null or p_op is null or p_op not in ('list','read','lineage','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
  material:=psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'read',p_scenario,p_dimension,p_source);
  select * into c from psi_enterprise_private.safety_scenario_sets where tenant_id=p_tenant and release_id=p_release and id=p_scenario;
@@ -1079,6 +1079,21 @@ begin
  select * into l from psi_enterprise_private.safety_scenario_localizations where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and id=p_id;
  if p_op<>'submit' and l.id is null then raise exception 'Forbidden' using errcode='42501';end if;
  if l.id is not null and (l.rubric_hash<>p_rubric_hash or l.source_hash<>p_source or l.localized_hash<>encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') or not psi_enterprise_private.validate_scenario_localization(c.rubric,l.localized)) then raise exception 'Localization conflict' using errcode='40001';end if;
+ if p_op='lineage' then
+  if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid lineage query' using errcode='22023';end if;
+  if not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events a where a.tenant_id=p_tenant and a.release_id=p_release and a.scenario_id=p_scenario and a.localization_id=p_id and a.action='approve') then raise exception 'Approved history required' using errcode='40001';end if;
+  return jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'localizationId',p_id,'dimension',p_dimension,'language',l.language,'verification','metadata_only','rows',coalesce((
+   select jsonb_agg(to_jsonb(v) order by v."approvedAt",v."scenarioId",v."localizationId") from (
+    select x.scenario_id "scenarioId",x.id "localizationId",x.created_at "createdAt",a.occurred_at "approvedAt",z.occurred_at "withdrawnAt",h.reason_code "holdReason",h.held_at "heldAt",a.previous_scenario_id "previousScenarioId",a.previous_localization_id "previousLocalizationId"
+    from psi_enterprise_private.safety_scenario_localizations x
+    join psi_enterprise_private.safety_scenario_sets sc on sc.tenant_id=x.tenant_id and sc.release_id=x.release_id and sc.id=x.scenario_id
+    join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.scenario_id=x.scenario_id and a.localization_id=x.id and a.action='approve'
+    left join psi_enterprise_private.safety_scenario_localization_events z on z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.scenario_id=x.scenario_id and z.localization_id=x.id and z.action='revoke'
+    left join psi_enterprise_private.safety_scenario_localization_recheck_holds h on h.tenant_id=x.tenant_id and h.release_id=x.release_id and h.scenario_id=x.scenario_id and h.localization_id=x.id
+    where x.tenant_id=p_tenant and x.release_id=p_release and sc.site_id=p_site and sc.dimension=p_dimension and x.language=l.language and x.source_hash=p_source
+    order by a.occurred_at,x.scenario_id,x.id limit 201
+   ) v),'[]'::jsonb));
+ end if;
  select x.* into tr from psi_enterprise_private.education_translation_candidates x join psi_enterprise_private.education_translation_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.candidate_id=x.id and a.action='approve' and a.actor_id<>x.author_id
  where x.tenant_id=p_tenant and x.release_id=p_release and x.id=(case when p_op='submit' then p_translation else l.translation_id end)
  and x.language=(case when p_op='submit' then p_language else l.language end) and x.source_hash=p_source
