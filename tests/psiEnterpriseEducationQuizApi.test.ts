@@ -244,3 +244,22 @@ describe('scenario localization historical self receipt',()=>{
   const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
 });
+
+
+describe('delegated scenario localization receipt audit',()=>{
+ it('defaults off, checks exact scope and returns only historical metadata',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED'])vi.stubEnv(k,'true');
+  const auditId=id(91),req={...admin,query:{resource:'scenario-localization-receipt-check',site,releaseId},body:{auditId,scenarioId:quizId,localizationId,dimension:'hazard-awareness',action:'approve',sourceHash,rubricHash:sourceHash,translationHash:sourceHash,localizedHash:sourceHash,purpose:'access_revoked'}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_RECEIPT_CHECK_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_RECEIPT_CHECK_ENABLED','true');const get=res();await handler({...req,method:'GET'},get);expect(get.status).toHaveBeenCalledWith(405);
+  for(const body of [{...req.body,actorId:workerId},{...req.body,localized:'private'},{...req.body,localizedHash:'bad'},{...req.body,purpose:'arbitrary'}]){const bad=res();await handler({...req,body},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const receipt={auditId,scenarioId:quizId,localizationId,action:'approve',verification:'metadata_only',state:'received',receivedAt,checkedAt:receivedAt};
+  m.rpc.mockResolvedValueOnce({data:{...receipt,actorId:workerId,localized:'private'}}).mockResolvedValueOnce({data:{...receipt,localizationId:id(92)}}).mockResolvedValueOnce({data:{...receipt,state:'not_confirmed',receivedAt:null}}).mockResolvedValueOnce({error:{code:'42501'}}).mockResolvedValueOnce({error:{code:'23505'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:receipt});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_receipt_check',{p_tenant:tenant,p_site:site,p_release:releaseId,p_audit:auditId,p_scenario:quizId,p_localization:localizationId,p_dimension:'hazard-awareness',p_action:'approve',p_source:sourceHash,p_rubric_hash:sourceHash,p_translation_hash:sourceHash,p_localized_hash:sourceHash,p_purpose:'access_revoked'});
+  const mismatch=res();await handler(req,mismatch);expect(mismatch.status).toHaveBeenCalledWith(503);
+  const unknown=res();await handler(req,unknown);expect(unknown.json).toHaveBeenCalledWith({ok:true,result:{...receipt,state:'not_confirmed',receivedAt:null}});
+  for(const status of [403,409]){const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(status);}
+ });
+});
