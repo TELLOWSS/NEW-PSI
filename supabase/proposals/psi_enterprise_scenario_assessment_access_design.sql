@@ -105,22 +105,19 @@ begin
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_candidate_at(uuid,uuid,uuid,text,timestamptz) from public,anon,authenticated,service_role;
 
-create function psi_enterprise_private.scenario_assessment_access_at(p_id uuid,p_at timestamptz) returns jsonb
+-- Shared current-evidence validation for both the prototype and event-derived grant.
+-- The caller must hold the tenant lock and validate the persisted approval/lineage.
+-- Private composite input is not an API credential.
+create function psi_enterprise_private.scenario_assessment_current_evidence(a psi_enterprise_private.safety_scenario_assessment_access_design,p_at timestamptz) returns jsonb
 language plpgsql security invoker set search_path='' set timezone='UTC' as $fn$
-declare a psi_enterprise_private.safety_scenario_assessment_access_design%rowtype;
- r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
+declare r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
  l psi_enterprise_private.safety_scenario_worker_links%rowtype;
  c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype;
  actor uuid:=auth.uid(); proof jsonb; historical jsonb; n int;
  unavailable jsonb:=jsonb_build_object('state','unavailable','assessmentEnabled',false);
 begin
- if actor is null or p_id is null then raise exception 'Forbidden' using errcode='42501';end if;
- if p_at is null or not isfinite(p_at) then return unavailable;end if;
- select g.* into a from psi_enterprise_private.safety_scenario_assessment_access_design g join psi_enterprise_private.safety_scenario_worker_language_receipts x on x.request_id=g.language_receipt_id and x.user_id=actor where g.id=p_id;
- if not found then raise exception 'Forbidden' using errcode='42501';end if;
- perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(a.tenant_id::text,0));
- select g.* into a from psi_enterprise_private.safety_scenario_assessment_access_design g where g.id=p_id for share;
- if not found or a.withdrawn_at is not null or p_at<a.starts_at or p_at>=a.ends_at or a.approved_at>clock_timestamp() then return unavailable;end if;
+ if actor is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if a.id is null or a.requested_at is null or a.approved_at is null or a.starts_at is null or a.ends_at is null or a.requested_by is null or a.approved_by is null or a.requested_by=a.approved_by or a.requested_at>a.approved_at or a.approved_at>=a.starts_at or a.approved_at>clock_timestamp() or p_at is null or not isfinite(p_at) or p_at<a.starts_at or p_at>=a.ends_at then return unavailable;end if;
  select x.* into r from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.request_id=a.language_receipt_id and x.user_id=actor and x.tenant_id=a.tenant_id and x.site_id=a.site_id and x.release_id=a.release_id and x.candidate_id=a.candidate_id and x.worker_id=a.worker_id and x.snapshot_hash=a.snapshot_hash;
  if not found or r.recorded_at>a.requested_at or not psi_enterprise_private.scenario_worker_language_receipt_integrity(r.request_id) then return unavailable;end if;
  select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=r.access_id and x.user_id=actor;
@@ -142,6 +139,23 @@ begin
  if proof->>'state' is distinct from 'design_only' or proof->>'selectedLanguage' is distinct from r.language then return unavailable;end if;
  -- No approved material, personal metadata, PIN, credential, or capability is returned.
  return jsonb_build_object('state','design_only','assessmentEnabled',false,'language',r.language,'dimension',c.dimension,'startsAt',a.starts_at,'endsAt',a.ends_at);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_current_evidence(psi_enterprise_private.safety_scenario_assessment_access_design,timestamptz) from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.scenario_assessment_access_at(p_id uuid,p_at timestamptz) returns jsonb
+language plpgsql security invoker set search_path='' set timezone='UTC' as $fn$
+declare a psi_enterprise_private.safety_scenario_assessment_access_design%rowtype;
+ actor uuid:=auth.uid();
+ unavailable jsonb:=jsonb_build_object('state','unavailable','assessmentEnabled',false);
+begin
+ if actor is null or p_id is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_at is null or not isfinite(p_at) then return unavailable;end if;
+ select g.* into a from psi_enterprise_private.safety_scenario_assessment_access_design g join psi_enterprise_private.safety_scenario_worker_language_receipts x on x.request_id=g.language_receipt_id and x.user_id=actor where g.id=p_id;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(a.tenant_id::text,0));
+ select g.* into a from psi_enterprise_private.safety_scenario_assessment_access_design g where g.id=p_id for share;
+ if not found or a.withdrawn_at is not null or p_at<a.starts_at or p_at>=a.ends_at or a.approved_at>clock_timestamp() then return unavailable;end if;
+ return psi_enterprise_private.scenario_assessment_current_evidence(a,p_at);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_access_at(uuid,timestamptz) from public,anon,authenticated,service_role;
 -- Real-clock internal entry; still private and disabled. Caller cannot set a clock.
