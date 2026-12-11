@@ -12,6 +12,13 @@ describe('owner QR admin',()=>{
   const full=Array.from({length:100},(_,i)=>({...row,workerId:id(100+i),link:null}));expect(parseLinkPage({...page,rows:full,nextAfter:id(199)},scope,null,now)?.nextAfter).toBe(id(199));
   expect(parseLinkPage({...page,rows:[...full,row]},scope,null,now)).toBeNull();
  });
+ it('rejects a link that expires between server check and browser receipt',()=>{
+  const response={...page,checkedAt:iso(-500),rows:[{...row,link:{...link,expiresAt:iso(-1)}}]};
+  expect(parseLinkPage(response,scope,null,now)).toBeNull();
+  expect(parseLinkPage({...response,rows:[{...row,link:{...link,expiresAt:iso(0)}}]},scope,null,now)).toBeNull();
+  expect(parseLinkPage({...response,rows:[{...row,link:{...link,expiresAt:iso(1)}}]},scope,null,now)?.rows[0].link?.expiresAt).toBe(iso(1));
+  expect(parseLinkPage({...response,rows:[{...row,link:null}]},scope,null,now)?.rows[0].link).toBeNull();
+ });
  it('validates exact encrypted mutation and receipt, never returns a credential',()=>{
   const p={...scope,requestId:id(5),workerId:row.workerId,id:link.id,action:'issue' as const,expiresAt:link.expiresAt};
   expect(validLinkPending(p,scope.site,scope.releaseId)).toBe(true);
