@@ -3,6 +3,7 @@ import TenantScopedAccountPanel from './TenantScopedAccountPanel';
 import ScenarioLanguageQualificationPanel from './ScenarioLanguageQualificationPanel';
 import ScenarioReviewerQualificationPanel from './ScenarioReviewerQualificationPanel';
 import ScenarioReceiptCheckPanel from './ScenarioReceiptCheckPanel';
+import ScenarioLocalizationReceiptCheckPanel from './ScenarioLocalizationReceiptCheckPanel';
 import SafetyScenarioAdminPanel from './SafetyScenarioAdminPanel';
 import QuizComprehensionPanel from './QuizComprehensionPanel';
 import QuizReceiptCheckPanel from './QuizReceiptCheckPanel';
@@ -23,15 +24,16 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
  request:(options:TenantWorkspaceRequestOptions)=>Promise<any>;
  onAccessLost:(error:TenantWorkspaceRequestError)=>void;
 }) {
- const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null),scenarioAuditGuard=useRef<(()=>boolean)|null>(null),reviewerGuard=useRef<(()=>boolean)|null>(null),languageGuard=useRef<(()=>boolean)|null>(null);
+ const quizGuard=useRef<(()=>boolean)|null>(null),auditGuard=useRef<(()=>boolean)|null>(null),scenarioGuard=useRef<(()=>boolean)|null>(null),scenarioAuditGuard=useRef<(()=>boolean)|null>(null),reviewerGuard=useRef<(()=>boolean)|null>(null),languageGuard=useRef<(()=>boolean)|null>(null),localizationAuditGuard=useRef<(()=>boolean)|null>(null);
  const registerQuizGuard=useCallback((guard:()=>boolean)=>{quizGuard.current=guard;return()=>{if(quizGuard.current===guard)quizGuard.current=null;};},[]);
  const registerAuditGuard=useCallback((guard:()=>boolean)=>{auditGuard.current=guard;return()=>{if(auditGuard.current===guard)auditGuard.current=null;};},[]);
  const registerScenarioGuard=useCallback((guard:()=>boolean)=>{scenarioGuard.current=guard;return()=>{if(scenarioGuard.current===guard)scenarioGuard.current=null;};},[]);
  const registerScenarioAuditGuard=useCallback((guard:()=>boolean)=>{scenarioAuditGuard.current=guard;return()=>{if(scenarioAuditGuard.current===guard)scenarioAuditGuard.current=null;};},[]);
  const registerReviewerGuard=useCallback((guard:()=>boolean)=>{reviewerGuard.current=guard;return()=>{if(reviewerGuard.current===guard)reviewerGuard.current=null;};},[]);
  const registerLanguageGuard=useCallback((guard:()=>boolean)=>{languageGuard.current=guard;return()=>{if(languageGuard.current===guard)languageGuard.current=null;};},[]);
- const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current());
- useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current())),[registerExitGuard]);
+ const registerLocalizationAuditGuard=useCallback((guard:()=>boolean)=>{localizationAuditGuard.current=guard;return()=>{if(localizationAuditGuard.current===guard)localizationAuditGuard.current=null;};},[]);
+ const canLeave=()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current())&&(!localizationAuditGuard.current||localizationAuditGuard.current());
+ useEffect(()=>registerExitGuard(()=> (!quizGuard.current||quizGuard.current())&&(!auditGuard.current||auditGuard.current())&&(!scenarioGuard.current||scenarioGuard.current())&&(!scenarioAuditGuard.current||scenarioAuditGuard.current())&&(!reviewerGuard.current||reviewerGuard.current())&&(!languageGuard.current||languageGuard.current())&&(!localizationAuditGuard.current||localizationAuditGuard.current())),[registerExitGuard]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -92,6 +94,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <ScenarioLanguageQualificationPanel userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLanguageGuard}/>
      <ScenarioReviewerQualificationPanel userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerReviewerGuard}/>
      <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
+     <ScenarioLocalizationReceiptCheckPanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationAuditGuard}/>
      <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
