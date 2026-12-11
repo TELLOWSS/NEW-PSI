@@ -54,6 +54,6 @@ export default function WorkerScenarioCandidatePanel({userId,link,candidateId,ac
    <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">{workerUiLanguages.filter(l=>data.languages.includes(l.code)).map(l=><button key={l.code} data-testid={'worker-candidate-language-'+l.code} type="button" lang={l.code} aria-pressed={data.selectedLanguage===l.code} disabled={busy||selectionBusy} onClick={()=>void read(l.code)} className={'min-h-12 min-w-0 break-words rounded-lg border px-3 py-3 text-left text-base font-semibold '+(data.selectedLanguage===l.code?'border-indigo-700 bg-indigo-50 text-indigo-900':'border-slate-300 bg-white')}>{l.label}</button>)}</div>
    {data.selectedLanguage!==null&&<p role="status" data-testid="worker-candidate-selected" className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm font-semibold">{ui.confirmed} · <span lang={data.selectedLanguage}>{workerUiLanguages.find(l=>l.code===data.selectedLanguage)?.label}</span></p>}
   </div>}
-  {accessId&&!denied&&<WorkerLanguageSelectionPanel key={userId+':'+accessId} userId={userId} accessId={accessId} language={language} candidate={qrCandidate} request={request} parentBusy={busy} onBusy={setSelectionBusy}/>}
+  {accessId&&!denied&&<WorkerLanguageSelectionPanel key={userId+':'+accessId} userId={userId} accessId={accessId} language={language} candidate={qrCandidate} request={request} parentBusy={busy} onBusy={setSelectionBusy} onProofLost={invalidate}/>}
  </section>;
 }
