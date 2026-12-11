@@ -439,3 +439,11 @@
 - API 98b6dab: scenario-language-qualifications POST action hold-localization-recheck, 기존 언어/시나리오/검수 플래그 및 localization/PSI_ENTERPRISE_SCENARIO_LOCALIZATION_HOLDS_ENABLED default OFF, owner only, 최소 siteId/state/heldCount. UI 미구현.
 - recovery V12 32 tables(65f8632/1d6616a/6322b5e), 승인 FK·시간·명시적 회수/기준 보류 근거 재검증, v11 이하 차단. SQL 합성 회귀 b97d4c7/052c4a2: 비owner 차단, 권한 회수·복원 후 보류 유지, 과거 접수 확인 분리, 언어/상위 안전/교육 번역 회수, 실제 fixture 번역 회수 후 inventory 1건. 새 CI 미확인. 실제 운영 DB/실기기/복구 실행 없음.
 - 다음 PHASE 05-7C3F3D2B3B4B: 최종 HEAD CI 6종 우선 확인·실패 시정, owner 재검토 화면 버튼 및 API 회귀, 보류 상태/사유 최소 DTO 및 목록 표시, 한국어 기준 회수/보류와 만료·복구 위변조 회귀 확대, 재승인/신규 버전 UX. 이후 모국어 평가 배포·응답/행동 관찰, PHASE 06 2기업/15현장 격리 실증. 실제 점수/순위/총점 미산출. main/Production/Auth/운영 DB 변경 금지.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B4B 재검토 관리 UI 및 보류 사유
+- 직전 ba85eba CI recovery 48688193938/mobile 48688193722/equipment 48688193975/safety outbox 48688193918/release 48688194275 PASS, company-wide 48688194247 CANCELLED. 기존 TS2322 수정 및 B4A SQL/trigger/API/recovery 합성 검증은 해당 통과 범위에 한정.
+- SQL e7677ee: localization list/read에 영속 hold reason/time만 투영. API 07bc9c2: 허용 사유 9종 및 시각/상태 일치, 보류와 reviewEligible=true 동시 반환 차단, 개인 actor/자격 ID 신규 노출 없음. 필드 누락 fail-closed; 신규 SQL/서버 동시 검증 필요.
+- UI 8ec2be6/bc5e582: 언어 자격 관리의 서버 canDecide owner에만 현장별 재점검 버튼, 명시 확인, busy/dirty/outbox 대기 제어, siteId/state/heldCount 검증, 결과 후 새 목록 필요. 평가자료 목록·상세에 최초 보류 사유/KST 시각, 미회수 보류 vs 회수된 과거 보류, 기존 버전 회수 및 새 버전 독립 검수 안내. 기존 제출/회수 outbox 및 과거 접수 확인 분리. 동일 버전 자동 보류 해제 없음.
+- API 회귀 683c3bc: default OFF, strict body, 최소 응답, 불일치/비인가, hold metadata 및 모순 차단. Chromium mock 2000180: owner sweep 및 비owner 버튼 비노출, 언어 회수 후 보류 표시/승인 버튼 미노출, 320~1440px 가로 넘침. SQL 회귀 b6f825c: 언어 만료 sweep/한국어 기준 회수 및 보류/목록과 상세 사유/가짜 회수 사유 복구 차단. 새 CI 미확인. recovery V12 32 tables 유지. 실제 DB/Auth/Production/main 변경 없음.
+- 다음 PHASE 05-7C3F3D2B3B4C: 최종 HEAD CI 6종 우선 확인·실패 시정, 보류 발생 후 기존 버전 회수 및 새 UUID 독립 재승인 실제 합성 end-to-end 검증, 새 버전과 기존 보류 원본의 계보/중복·오배포 차단, 보류 사유 변경 불가 및 조회·재검수 이력 보존. 이후 근로자 모국어 평가 배포·응답/실제 행동 관찰 및 PHASE 06 2기업/15현장 격리 실증. 자동 시간 스케줄러·실제 운영 평가/점수/순위/총점은 미실시.
