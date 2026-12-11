@@ -1356,7 +1356,7 @@ grant execute on function public.psi_enterprise_scenario_localization_hold_reche
 -- PHASE 05-7C4A: read-only deployment preflight. No assignment, response, scoring or worker access is created.
 -- A candidate is an as-of snapshot, not permission to distribute. Future activation must revalidate every pin.
 create function psi_enterprise_private.scenario_deployment_candidate(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_starts timestamptz,p_ends timestamptz,p_languages text[]) returns jsonb
-language plpgsql security definer set search_path='' as $fn$
+language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
 declare material jsonb; r public.psi_tenant_education_releases%rowtype; c psi_enterprise_private.safety_scenario_sets%rowtype; l psi_enterprise_private.safety_scenario_localizations%rowtype; detail jsonb; lng text; n int; target_count int; target_digest text; pins jsonb:='[]'::jsonb; now_at timestamptz:=clock_timestamp();
 begin
  if p_starts is null or p_ends is null or not isfinite(p_starts) or not isfinite(p_ends) or p_starts<now_at or p_ends<=p_starts or p_ends-p_starts>interval '7 days' or p_languages is null or cardinality(p_languages) not between 1 and 12 or array_ndims(p_languages)<>1 or not ('ko'=any(p_languages)) or exists(select 1 from unnest(p_languages) x where x is null or x not in ('ko','vi','zh','th','km','uz','id','mn','ru','my','kk','bn')) or (select count(distinct x) from unnest(p_languages) x)<>cardinality(p_languages) then raise exception 'Invalid deployment scope' using errcode='22023';end if;
@@ -1433,7 +1433,7 @@ alter table psi_enterprise_private.safety_scenario_deployment_events force row l
 revoke all on psi_enterprise_private.safety_scenario_deployment_candidates,psi_enterprise_private.safety_scenario_deployment_events from public,anon,authenticated,service_role;
 
 create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
-language plpgsql security definer set search_path='' as $fn$
+language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
 declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text;
 begin
  if p_id is null or p_op is null or p_op not in ('submit','read','approve','revoke') then raise exception 'Invalid deployment operation' using errcode='22023';end if;
@@ -1466,7 +1466,7 @@ begin
   if p_hash is not null or p_reason is not null then raise exception 'Invalid read' using errcode='22023';end if;
   return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'assessmentEnabled',false);
  end if;
- if p_hash is distinct from c.snapshot_hash or p_reason is distinct from case when p_op='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end then raise exception 'Decision mismatch' using errcode='40001';end if;
+ if p_hash is distinct from c.snapshot_hash or p_reason is distinct from (case when p_op='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end) then raise exception 'Decision mismatch' using errcode='40001';end if;
  -- Exact historical replay, even after later withdrawal, is not a new approval.
  select * into e from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=p_tenant and release_id=p_release and candidate_id=p_id and action=p_op;
  if found then
