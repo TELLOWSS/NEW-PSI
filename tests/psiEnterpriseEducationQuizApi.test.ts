@@ -295,7 +295,7 @@ describe('scenario localization version lineage',()=>{
   m.rpc.mockResolvedValueOnce({data:{...result,actorId:workerId,rows:[{...root,localized:'private',actorId:workerId},next]}});
   const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_id:localizationId,p_op:'lineage',p_localized:null}));
-  for(const data of [{...result,siteId:id(99)},{...result,rows:[next]},{...result,rows:[root,{...next,previousLocalizationId:id(99)}]},{...result,rows:[{...root,withdrawnAt:null},next]},{...result,rows:[root,{...next,createdAt:at(2)}]},{...result,rows:[root,root,next]},{...result,rows:[root]}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  for(const data of [{...result,siteId:id(99)},{...result,rows:[next]},{...result,rows:[root,{...next,previousLocalizationId:id(99)}]},{...result,rows:[{...root,withdrawnAt:null},next]},{...result,rows:[root,{...next,createdAt:at(2)}]},{...result,rows:[root,root,next]},{...result,rows:[root]},{...result,rows:Array.from({length:201},()=>root)}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(503);}
   m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
 });
