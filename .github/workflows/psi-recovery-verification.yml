@@ -7,6 +7,7 @@ on:
       - 'scripts/export-psi-recovery-inventory.sql'
       - 'scripts/export-psi-safety-recovery-inventory.sql'
       - 'scripts/export-psi-safety-recovery-inventory-v20.sql'
+      - 'scripts/export-psi-safety-recovery-inventory-v21.sql'
       - '.github/workflows/psi-recovery-verification.yml'
   workflow_dispatch:
 permissions:
