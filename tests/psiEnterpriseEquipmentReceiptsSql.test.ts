@@ -569,6 +569,35 @@ describe('scoped original photo receipts',()=>{
    await db.exec('reset role');
    expect((await db.query<any>("select previous_scenario_id,previous_localization_id,previous_revision from psi_enterprise_private.safety_scenario_localization_events where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,nextLoc])).rows).toEqual([{previous_scenario_id:replacementId,previous_localization_id:scLoc,previous_revision:2}]);
    expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
+   await who(owner);
+   const history=await sl('lineage',nextLoc);
+   expect(history).toMatchObject({siteId:site,releaseId:release,scenarioId:replacementId,localizationId:nextLoc,dimension:'hazard-awareness',language:'vi',verification:'metadata_only',rows:[{scenarioId:replacementId,localizationId:scLoc,withdrawnAt:expect.any(String),holdReason:'language_revoked',previousScenarioId:null,previousLocalizationId:null},{scenarioId:replacementId,localizationId:nextLoc,withdrawnAt:null,holdReason:null,previousScenarioId:replacementId,previousLocalizationId:scLoc}]});
+   expect(Object.keys(history.rows[0]).sort()).toEqual(['approvedAt','createdAt','heldAt','holdReason','localizationId','previousLocalizationId','previousScenarioId','scenarioId','withdrawnAt']);
+   await db.exec('savepoint lineage_wrong_site');await expect(sl('lineage',nextLoc,null,null,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_wrong_site;release savepoint lineage_wrong_site');
+   await who(field);await db.exec('savepoint lineage_denied');await expect(sl('lineage',nextLoc)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_denied;release savepoint lineage_denied');
+   // Second replacement across a new canonical version in the same release.
+   const thirdScenario=uuid(937),thirdLoc=uuid(938),staleThird=uuid(939);
+   await who(reviewer);await scenario('revoke',replacementId,'hazard-awareness',null,'Withdraw synthetic canonical version','SYNTH-REVOKE-REF');
+   await who(owner);const thirdCanonical=await scenario('submit',thirdScenario,'hazard-awareness',{...hazard,zone:'세 번째 합성 구간'});
+   await who(reviewer);await scenario('approve',thirdScenario,'hazard-awareness',null,'Independent synthetic review','SYNTH-EXPERT-REF');
+   await who(owner);await sl('submit',staleThird,'vi',candidate2,newBody,null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   await who(reviewer);await db.exec('savepoint cross_duplicate');await expect(sl('approve',staleThird,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint cross_duplicate;release savepoint cross_duplicate');
+   await sl('revoke',nextLoc,null,null,null,'version_withdrawn');
+   await db.exec('savepoint cross_stale');await expect(sl('approve',staleThird,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint cross_stale;release savepoint cross_stale');
+   await who(owner);await sl('submit',thirdLoc,'vi',candidate2,{...newBody,zone:'Khu vuc thu ba'},null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   await who(reviewer);await sl('approve',thirdLoc,null,null,null,'equivalence_verified',nextRef,site,thirdCanonical.rubricHash,thirdScenario);
+   const chain=await sl('lineage',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario);
+   expect(chain.rows.map((x:any)=>({id:x.localizationId,previous:x.previousLocalizationId,scenario:x.scenarioId,hold:x.holdReason}))).toEqual([{id:scLoc,previous:null,scenario:replacementId,hold:'language_revoked'},{id:nextLoc,previous:scLoc,scenario:replacementId,hold:'canonical_withdrawn'},{id:thirdLoc,previous:nextLoc,scenario:thirdScenario,hold:null}]);
+   expect((await sl('lineage',scLoc)).rows).toEqual(chain.rows);
+   expect(await sl('read',thirdLoc,null,null,null,null,null,site,thirdCanonical.rubricHash,thirdScenario)).toMatchObject({reviewEligible:true,assessmentEnabled:false});
+   // Run the actual recovery assertion block inside the rollback fixture and reject a missing predecessor.
+   await db.exec('reset role');
+   const recoveryCheck=(await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8')).replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';').replace('begin isolation level repeatable read read only;','').replace(/commit;\s*$/,'');
+   await db.exec('savepoint lineage_snapshot');await db.exec(recoveryCheck);await db.exec('rollback to savepoint lineage_snapshot;release savepoint lineage_snapshot');
+   await db.exec('savepoint lineage_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_localization_events set previous_scenario_id=null,previous_localization_id=null,previous_revision=null where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,thirdLoc]);
+   await expect(db.exec(recoveryCheck)).rejects.toThrow('Localization predecessor evidence mismatch');
+   await db.exec('rollback to savepoint lineage_tamper;release savepoint lineage_tamper');
 
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
