@@ -64,6 +64,12 @@ begin
   where l.tenant_id=c.tenant_id and l.release_id=c.release_id and l.scenario_id=c.scenario_id and a.occurred_at<=c.created_at and v=jsonb_build_object('language',l.language,'localizationId',l.id,'localizedHash',l.localized_hash,'translationId',l.translation_id,'translationHash',l.translation_hash)) end)
  )) then raise exception 'Deployment candidate evidence mismatch';end if;
  if exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events e join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=e.tenant_id and c.release_id=e.release_id and c.id=e.candidate_id where e.tenant_id=t and (e.occurred_at<c.created_at or (e.action='approve' and (e.actor_id=c.author_id or e.occurred_at>=(c.snapshot->>'startsAt')::timestamptz)) or (e.revision=2 and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events a where a.tenant_id=e.tenant_id and a.release_id=e.release_id and a.candidate_id=e.candidate_id and a.revision=1 and a.action='approve' and a.occurred_at<=e.occurred_at)))) then raise exception 'Deployment decision evidence mismatch';end if;
+ -- Every replacement must point to its immediate withdrawn predecessor in the same scope.
+ if exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates c where c.tenant_id=t and (
+ (c.previous_candidate_id is null and exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates p where p.tenant_id=c.tenant_id and p.site_id=c.site_id and p.release_id=c.release_id and p.dimension=c.dimension and p.id<>c.id and p.created_at<c.created_at))
+ or (c.previous_candidate_id is not null and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates p join psi_enterprise_private.safety_scenario_deployment_events z on z.tenant_id=p.tenant_id and z.release_id=p.release_id and z.candidate_id=p.id and z.action='revoke' where p.tenant_id=c.tenant_id and p.site_id=c.site_id and p.release_id=c.release_id and p.dimension=c.dimension and p.id=c.previous_candidate_id and p.created_at<c.created_at and z.occurred_at between p.created_at and c.created_at
+ and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates x where x.tenant_id=c.tenant_id and x.site_id=c.site_id and x.release_id=c.release_id and x.dimension=c.dimension and x.id<>c.id and x.created_at between p.created_at and c.created_at and x.id<>p.id)))
+ )) then raise exception 'Deployment predecessor evidence mismatch';end if;
  -- First observed hold is immutable; source-triggered reasons must match their exact historical evidence.
  if exists(select 1 from psi_enterprise_private.safety_scenario_deployment_recheck_holds h
  join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=h.tenant_id and c.release_id=h.release_id and c.id=h.candidate_id
@@ -203,5 +209,5 @@ with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), invent
  select 'safety_scenario_deployment_recheck_holds' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
  from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.safety_scenario_deployment_recheck_holds r where r.tenant_id=(select t from scope)) x
 )
-select jsonb_build_object('version',15,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
+select jsonb_build_object('version',16,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
 commit;
