@@ -15,7 +15,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody,locAuditBody,locAuditAttempts=0,locAuditDenied=false;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody,locAuditBody,locAuditAttempts=0,locAuditDenied=false,locHoldReason=null,locSweepAttempts=0;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -43,12 +43,13 @@ try{
   if(o.resource==='scenario-language-qualifications'){
    assert.equal(q.site,site);assert.deepEqual(Object.keys(q),['site']);const self=o.role==='language-self'||o.role==='scenario-reviewer';
    if(!post)return ok({siteId:site,definitionVersion:'scenario-language-v1-pilot',canDecide:!self,rows:languageQualification?[{...languageQualification,own_submission:self}]:[]});
+   if(b.action==='hold-localization-recheck'){assert.equal(self,false);assert.deepEqual(b,{action:'hold-localization-recheck'});locSweepAttempts++;return ok({siteId:site,state:'held',heldCount:locHoldReason?1:0});}
    if(b.action==='submit'){
     assert.ok(self);assert.equal(b.qualificationId,qualification.id);assert.equal(b.language,'vi');assert.equal(b.evidenceReference,'SYNTH-LANG-REF');languageAttempts++;
     if(!languageBody){languageBody=structuredClone(b);languageQualification={id:b.id,qualification_id:qualification.id,reviewer_id:id(8),dimension:'hazard-awareness',language:b.language,evidence_ref:b.evidenceReference,evidence_type:b.evidenceType,expires_at:b.expiresAt,created_at:stamp,state:'pending',current:false};return fail(503,'SYNTH_LANGUAGE_ACK_LOST');}
     assert.deepEqual(b,languageBody);return ok({id:b.id,state:'submitted'});
    }
-   assert.equal(self,false);assert.equal(b.id,languageQualification.id);assert.equal(b.reasonCode,b.action==='approve'?'evidence_verified':'qualification_withdrawn');languageQualification.state=b.action;languageQualification.current=b.action==='approve';return ok({id:b.id,state:b.action});
+   assert.equal(self,false);assert.equal(b.id,languageQualification.id);assert.equal(b.reasonCode,b.action==='approve'?'evidence_verified':'qualification_withdrawn');languageQualification.state=b.action;languageQualification.current=b.action==='approve';if(b.action==='revoke'&&scenarioLoc?.state==='approve')locHoldReason='language_revoked';return ok({id:b.id,state:b.action});
   }
   if(o.resource==='scenario-reviewer-qualifications'){
    assert.equal(q.site,site);assert.deepEqual(Object.keys(q),['site']);
@@ -97,8 +98,8 @@ try{
   if(o.resource==='scenario-localizations'){
    const self=o.role==='scenario-author',rubricHash='b'.repeat(64),localizedHash='c'.repeat(64);
    assert.equal(q.scenarioId,scenarioRow.id);assert.equal(q.rubricHash,rubricHash);assert.equal(q.sourceHash,sourceHash);assert.equal(q.dimension,'hazard-awareness');
-   if(!post&&!q.id)return ok({scenarioId:scenarioRow.id,rubricHash,canonicalCurrent:!locCanonicalBlocked&&scenarioRow.state==='approve'&&qualification.state==='approve',assessmentEnabled:false,rows:scenarioLoc?[{id:scenarioLoc.id,language:'vi',translation_id:translationId,translation_hash:bodyHash,localized_hash:localizedHash,created_at:stamp,own_submission:self,state:scenarioLoc.state}]:[]});
-   if(!post){assert.equal(q.id,scenarioLoc.id);return ok({...scenarioLoc,scenarioId:scenarioRow.id,sourceHash,rubricHash,translationId,translationHash:bodyHash,localizedHash,ownSubmission:self,reviewEligible:scenarioLoc.state==='approve'&&languageQualification.current,assessmentEnabled:false});}
+   if(!post&&!q.id)return ok({scenarioId:scenarioRow.id,rubricHash,canonicalCurrent:!locCanonicalBlocked&&scenarioRow.state==='approve'&&qualification.state==='approve',assessmentEnabled:false,rows:scenarioLoc?[{id:scenarioLoc.id,language:'vi',translation_id:translationId,translation_hash:bodyHash,localized_hash:localizedHash,created_at:stamp,own_submission:self,state:scenarioLoc.state,hold_reason:locHoldReason,held_at:locHoldReason?stamp:null}]:[]});
+   if(!post){assert.equal(q.id,scenarioLoc.id);return ok({...scenarioLoc,scenarioId:scenarioRow.id,sourceHash,rubricHash,translationId,translationHash:bodyHash,localizedHash,ownSubmission:self,reviewEligible:scenarioLoc.state==='approve'&&languageQualification.current&&!locHoldReason,holdReason:locHoldReason,heldAt:locHoldReason?stamp:null,assessmentEnabled:false});}
    if(b.action==='receipt-submit'){
     assert.equal(self,true);assert.deepEqual(b,{...scenarioLocBody,action:'receipt-submit',translationHash:bodyHash});locReceiptChecks++;
     const baseReceipt={id:b.id,action:'submit',verification:'self_exact',checkedAt:stamp};
@@ -309,10 +310,11 @@ try{
  await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByLabel('다국어 검수 자격',{exact:true}).selectOption(languageQualification.id);await page.getByLabel('다국어 독립 검수 확인',{exact:true}).check();await qualPass();await button('다국어 승인').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLoc.state,'approve');assert.equal(locReviewAttempts,1);
  await languageOpen('language-owner');
  await button('언어 자격 목록 조회').click();await button('언어 자격 회수').waitFor();await qualPass();await button('언어 자격 회수').click();await page.getByText('언어 자격 서버 처리 확인 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(languageQualification.current,false);
+ await button('언어 자격 목록 조회').click();await button('다국어 평가자료 재검토 기록').click();await page.getByText('다국어 재검토 보류 확인 · 현재 미회수 자료 1건',{exact:true}).waitFor();assert.equal(locSweepAttempts,1);await languageOpen('language-self');await button('언어 자격 목록 조회').click();await page.getByText('본인 자격 조회·등록만 가능',{exact:false}).waitFor();assert.equal(await button('다국어 평가자료 재검토 기록').count(),0);
  await locOpen('scenario-reviewer');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();
  await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('과거 동일 요청 접수 확인').click();await page.getByText('과거 동일 요청 서버 접수 확인 · 현재 승인 또는 사용 가능 상태를 의미하지 않습니다. 목록을 다시 조회하세요.',{exact:true}).waitFor();
  await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();assert.equal(locReviewAttempts,1);
- await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByText('베트남어 · 승인 · 현재 검토 적격성 미확인',{exact:true}).waitFor();
+ await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByText('베트남어 · 승인 · 현재 검토 적격성 미확인',{exact:true}).waitFor();await page.getByText('재검토 보류 · 사용 후보 제외',{exact:true}).waitFor();await page.getByText('언어 자격 회수',{exact:true}).waitFor();assert.equal(await button('다국어 승인').count(),0);for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'localization hold overflow '+width);}
  const openLocAudit=async()=>{await page.goto(base+'?role=localization-audit');await page.getByText('다국어 평가자료 접수 감사 · 지정 관리자',{exact:true}).click();};
  const fillLocAudit=async()=>{await page.getByLabel('다국어 감사 현장',{exact:true}).selectOption(site);await page.getByLabel('다국어 감사 배포 UUID',{exact:true}).fill(releaseId);await page.getByLabel('다국어 감사 시나리오 UUID',{exact:true}).fill(scenarioRow.id);await page.getByLabel('다국어 감사 번역 UUID',{exact:true}).fill(scenarioLoc.id);await page.getByLabel('한국어 교육 원본 해시',{exact:true}).fill(sourceHash);await page.getByLabel('평가 기준 원본 해시',{exact:true}).fill('b'.repeat(64));await page.getByLabel('승인 교육 번역 해시',{exact:true}).fill(bodyHash);await page.getByLabel('다국어 평가 원본 해시',{exact:true}).fill('c'.repeat(64));await page.getByLabel('다국어 감사 행위',{exact:true}).selectOption('approve');};
  await openLocAudit();assert.ok(await button('다국어 접수 감사 확인').isDisabled());assert.equal(await page.getByRole('option',{name:'Inactive synthetic site',exact:true}).count(),0);
