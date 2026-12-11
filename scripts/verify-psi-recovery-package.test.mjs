@@ -76,3 +76,24 @@ test('rejects incomplete, duplicated, foreign or altered safety inventories',asy
  await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest),/inventory mismatch/);
  const foreign=await safetyFixture(t,{...safety,tenantId:id(99)});await assert.rejects(compareSafetyInventories(a.root,a.digest,foreign.root,foreign.digest),/inventory mismatch/);
 });
+
+const v20={...safety,version:20,tables:[...safety.tables,{name:'safety_scenario_assessment_requests',count:2,digest:hash('requests')},{name:'safety_scenario_assessment_decisions',count:3,digest:hash('decisions')}]};
+test('explicit V20 preserves all 41 table identities without accepting a V19 downgrade',async t=>{
+ const a=await safetyFixture(t,v20),b=await safetyFixture(t,{...v20,tables:[...v20.tables].reverse(),capturedAt:'2026-12-10T11:10:00.000Z'});
+ const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest,20);
+ assert.equal(ok.tables.length,41);assert.equal(ok.databaseRestoreVerified,false);
+ assert.equal(ok.tables.find(x=>x.name==='safety_scenario_assessment_decisions').count,3);
+ await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest),/Invalid/);
+ const old=await safetyFixture(t,safety);
+ await assert.rejects(compareSafetyInventories(a.root,a.digest,old.root,old.digest,20),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...v20,tables:v20.tables.slice(0,-1)},20),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...v20,tables:[...v20.tables.slice(0,-1),v20.tables[0]]},20),/Invalid/);
+ assert.throws(()=>validateSafetyInventory(v20,21),/Unsupported/);
+});
+test('V20 refuses altered or missing lifecycle events even with a freshly pinned restored file',async t=>{
+ const a=await safetyFixture(t,v20);
+ for(const changed of [{count:2},{digest:hash('altered decision')}]){
+  const b=await safetyFixture(t,{...v20,tables:v20.tables.map(x=>x.name==='safety_scenario_assessment_decisions'?{...x,...changed}:x)});
+  await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest,20),/inventory mismatch/);
+ }
+});
