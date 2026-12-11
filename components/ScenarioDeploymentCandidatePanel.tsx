@@ -12,7 +12,8 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
  const valid=sites.some(x=>x.active&&x.id===site)&&deploymentId(release.trim()),releaseId=release.trim().toLowerCase();
  const clear=(all=false)=>{generation.current++;controller.current?.abort();controller.current=null;setResult(null);setBusy(null);setError('');if(all){setList(null);setScenario('');}};
  useEffect(()=>()=>{generation.current++;controller.current?.abort();},[]);
- useEffect(()=>{if(!valid)clear(true);},[valid]);
+ // Scope invalidation must not erase the explicit access-denied message.
+ useEffect(()=>{if(!valid){generation.current++;controller.current?.abort();controller.current=null;setResult(null);setList(null);setScenario('');setBusy(null);}},[valid]);
  useEffect(()=>{
   const offline=()=>clear(true),hidden=()=>{if(document.visibilityState!=='visible')clear(true);};
   window.addEventListener('offline',offline);document.addEventListener('visibilitychange',hidden);
