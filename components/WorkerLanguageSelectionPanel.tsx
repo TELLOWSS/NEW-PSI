@@ -5,15 +5,15 @@ import {workerUiLanguages,workerEducationUi} from '../utils/workerEducationUi';
 import {parseWorkerLinkCandidate,type WorkerLinkCandidate} from '../utils/workerScenarioCandidate';
 import {parseWorkerLanguagePending,prepareWorkerLanguagePending,workerLanguageBody,parseWorkerLanguageAck,parseWorkerLanguageReceipt,type WorkerLanguagePending} from '../utils/workerLanguageSelection';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
-type Props={userId:string;accessId:string;language:string;candidate:WorkerLinkCandidate|null;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
+type Props={key?:string;parentBusy:boolean;onBusy:(v:boolean)=>void;userId:string;accessId:string;language:string;candidate:WorkerLinkCandidate|null;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
 const btn='min-h-12 w-full rounded-lg border px-3 py-3 text-base font-semibold break-words disabled:opacity-50';
-export default function WorkerLanguageSelectionPanel({userId,accessId,language,candidate,request}:Props){
+export default function WorkerLanguageSelectionPanel({userId,accessId,language,candidate,request,parentBusy,onBusy}:Props){
  const copy=workerLanguageCopy(language),ui=workerEducationUi(language);
  const box=useSafetyOutbox<WorkerLanguagePending>({kind:'worker-language-selection',role:'worker',userId,accessId});
  const [busy,setBusy]=useState(false),[denied,setDenied]=useState(false),[status,setStatus]=useState<'success'|'uncertain'|null>(null);
  const [savedLanguage,setSavedLanguage]=useState<string|null>(null);
  const alive=useRef(false),generation=useRef(0),lock=useRef(false),abort=useRef<AbortController|null>(null);
- const latest=useRef({request,candidate,box});latest.current={request,candidate,box};
+ const latest=useRef({request,candidate,box,onBusy,parentBusy});latest.current={request,candidate,box,onBusy,parentBusy};
  const invalidate=()=>{generation.current++;abort.current?.abort();latest.current.box.setPass('');latest.current.box.setConfirm('');setSavedLanguage(null);setStatus(null);};
  useEffect(()=>{
   alive.current=true;
@@ -24,12 +24,12 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
  const current=candidate&&candidate.languageSelectionEnabled===true&&candidate.selectedLanguage!==null?parseWorkerLinkCandidate(candidate,accessId,candidate.selectedLanguage):null;
  const guard=(signal:AbortSignal,ticket:number)=>{if(!alive.current||ticket!==generation.current||signal.aborted||!navigator.onLine||document.visibilityState!=='visible')throw Error('cancelled');};
  const run=async(fn:(signal:AbortSignal,ticket:number)=>Promise<void>)=>{
-  if(!alive.current||lock.current||denied)return;
-  lock.current=true;setBusy(true);setStatus(null);setSavedLanguage(null);
+  if(!alive.current||lock.current||denied||latest.current.parentBusy)return;
+  lock.current=true;setBusy(true);latest.current.onBusy(true);setStatus(null);
   const ticket=++generation.current,c=new AbortController();abort.current=c;const timer=window.setTimeout(()=>c.abort(),20000);
   try{guard(c.signal,ticket);await fn(c.signal,ticket);}
   catch(e){if(alive.current&&ticket===generation.current){setStatus('uncertain');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status))setDenied(true);}}
-  finally{window.clearTimeout(timer);lock.current=false;if(alive.current){setBusy(false);if(ticket===generation.current&&c.signal.aborted)setStatus('uncertain');}}
+  finally{window.clearTimeout(timer);lock.current=false;if(alive.current){setBusy(false);latest.current.onBusy(false);if(ticket===generation.current&&c.signal.aborted)setStatus('uncertain');}}
  };
  const call=async(p:WorkerLanguagePending,action:'select'|'receipt',signal:AbortSignal,ticket:number)=>{
   guard(signal,ticket);const r=await latest.current.request({resource:'scenario-worker-language-selection',method:'POST',body:workerLanguageBody(p,action),signal});guard(signal,ticket);return r.result;
@@ -58,7 +58,7 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   guard(signal,ticket);await box.ack(slotId);guard(signal,ticket);setSavedLanguage(p.language);setStatus('success');
  };
  const save=()=>{
-  if(!current||!box.canSave||busy||denied||lock.current)return;
+  if(!current||!box.canSave||busy||parentBusy||denied||lock.current||savedLanguage===current.selectedLanguage)return;
   if(!window.confirm(copy.ask+' · '+(workerUiLanguages.find(x=>x.code===current.selectedLanguage)?.label||'')))return;
   const p=prepareWorkerLanguagePending(current,accessId,crypto.randomUUID());if(!p)return;
   void run(async(signal,ticket)=>{
@@ -68,9 +68,9 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   });
  };
  const retry=(receiptOnly:boolean)=>{
-  if(busy||denied||lock.current||!box.canRetry)return;
+  if(busy||parentBusy||denied||lock.current||!box.canRetry)return;
   // Retry is explicit and requires a fresh current proof in transmit; receipt-only never writes.
-  void run(async(signal,ticket)=>{const restored=await box.restore();guard(signal,ticket);const p=parseWorkerLanguagePending(restored.payload,accessId);if(!p)throw Error('scope');await transmit(p,restored.slotId,receiptOnly,signal,ticket);});
+  void run(async(signal,ticket)=>{const restored=await box.restore();guard(signal,ticket);const p=parseWorkerLanguagePending(restored.payload,accessId);if(!p)throw Error('scope');if(!receiptOnly){const selected=latest.current.candidate;if(!selected||selected.selectedLanguage!==p.language||selected.languageSelectionEnabled!==true)throw Error('selection');if(!window.confirm(copy.retry+' · '+(workerUiLanguages.find(x=>x.code===p.language)?.label||'')))return;}await transmit(p,restored.slotId,receiptOnly,signal,ticket,receiptOnly?undefined:latest.current.candidate||undefined);});
  };
  const refresh=()=>{setStatus(null);void box.refresh().catch(()=>setStatus('uncertain'));};
  // An encrypted pending slot remains recoverable after expiry/revoke/reload; no new
@@ -84,12 +84,12 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   {box.status==='error'&&<p role="alert" className="text-sm">{copy.error}</p>}
   {!denied&&(box.status==='stored'||(box.status==='empty'&&current))&&<>
    <p className="break-words text-xs leading-relaxed">{copy.warning}</p>
-   <label className="block break-words text-sm">{copy.pass}<input data-testid="worker-language-pass" type="password" autoComplete="new-password" value={box.pass} disabled={busy} maxLength={256} onChange={e=>box.setPass(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
-   {box.status==='empty'&&current&&<><label className="block break-words text-sm">{copy.confirm}<input data-testid="worker-language-confirm" type="password" autoComplete="new-password" value={box.confirm} disabled={busy} maxLength={256} onChange={e=>box.setConfirm(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
-    <button type="button" data-testid="worker-language-save" disabled={busy||!box.canSave||savedLanguage===current.selectedLanguage} onClick={save} className={btn+' bg-indigo-700 text-white'}>{busy?ui.busy:copy.save}</button></>}
-   {box.status==='stored'&&<><button type="button" data-testid="worker-language-receipt" disabled={busy||!box.canRetry} onClick={()=>retry(true)} className={btn+' bg-indigo-700 text-white'}>{copy.receipt}</button>
-    {current&&<button type="button" data-testid="worker-language-retry" disabled={busy||!box.canRetry} onClick={()=>retry(false)} className={btn+' bg-white'}>{copy.retry}</button>}</>}
+   <label className="block break-words text-sm">{copy.pass}<input data-testid="worker-language-pass" type="password" autoComplete="new-password" value={box.pass} disabled={busy||parentBusy} maxLength={256} onChange={e=>box.setPass(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
+   {box.status==='empty'&&current&&<><label className="block break-words text-sm">{copy.confirm}<input data-testid="worker-language-confirm" type="password" autoComplete="new-password" value={box.confirm} disabled={busy||parentBusy} maxLength={256} onChange={e=>box.setConfirm(e.target.value)} className="mt-1 block min-h-12 w-full min-w-0 rounded-lg border bg-white p-3 text-base"/></label>
+    <button type="button" data-testid="worker-language-save" disabled={busy||parentBusy||!box.canSave||savedLanguage===current.selectedLanguage} onClick={save} className={btn+' bg-indigo-700 text-white'}>{busy?ui.busy:copy.save}</button></>}
+   {box.status==='stored'&&<><button type="button" data-testid="worker-language-receipt" disabled={busy||parentBusy||!box.canRetry} onClick={()=>retry(true)} className={btn+' bg-indigo-700 text-white'}>{copy.receipt}</button>
+    {current&&<button type="button" data-testid="worker-language-retry" disabled={busy||parentBusy||!box.canRetry} onClick={()=>retry(false)} className={btn+' bg-white'}>{copy.retry}</button>}</>}
   </>}
-  {!denied&&<button type="button" data-testid="worker-language-refresh" disabled={busy||box.status==='checking'} onClick={refresh} className="min-h-11 w-full break-words text-sm underline">{copy.refresh}</button>}
+  {!denied&&<button type="button" data-testid="worker-language-refresh" disabled={busy||parentBusy||box.status==='checking'} onClick={refresh} className="min-h-11 w-full break-words text-sm underline">{copy.refresh}</button>}
  </section>;
 }
