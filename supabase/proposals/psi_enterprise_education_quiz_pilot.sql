@@ -1488,9 +1488,9 @@ create trigger deployment_hold_localization_recheck after insert on psi_enterpri
 
 create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record; previous_id uuid; tips int; previous_withdrawn timestamptz; submitted_at timestamptz;
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record; previous_id uuid; tips int; previous_withdrawn timestamptz; submitted_at timestamptz; lineage_rows jsonb:='[]'::jsonb; lineage_prev uuid; lineage_prev_created timestamptz; lineage_prev_revoke timestamptz; lineage_found boolean:=false; lineage_count int:=0;
 begin
- if p_op is null or p_op not in ('list','submit','read','approve','revoke','receipt-submit','receipt-approve','receipt-revoke','hold-recheck') or (p_op in ('list','hold-recheck'))<>(p_id is null) then raise exception 'Invalid deployment operation' using errcode='22023';end if;
+ if p_op is null or p_op not in ('list','submit','read','approve','revoke','receipt-submit','receipt-approve','receipt-revoke','hold-recheck','lineage') or (p_op in ('list','hold-recheck'))<>(p_id is null) then raise exception 'Invalid deployment operation' using errcode='22023';end if;
  -- Historical read/revoke must still work after source withdrawal; reuse list's authorization and lock.
  perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'list',null,null,null);
  if p_op='hold-recheck' then
@@ -1527,6 +1527,30 @@ begin
  end if;
  select * into c from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=p_tenant and release_id=p_release and id=p_id;
  if c.id is not null and c.site_id<>p_site then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_op='lineage' then
+  if p_snapshot is not null or p_hash is not null or p_reason is not null then raise exception 'Invalid lineage' using errcode='22023';end if;
+  if c.id is null then raise exception 'Forbidden' using errcode='42501';end if;
+  -- Historical metadata only, same scope. Validate the whole chain at the direct RPC boundary.
+  for item in select x.id,x.previous_candidate_id,x.scenario_id,x.created_at,
+    ap.occurred_at approved_at,rv.occurred_at withdrawn_at,h.held_at,h.reason_code hold_reason
+   from psi_enterprise_private.safety_scenario_deployment_candidates x
+   left join psi_enterprise_private.safety_scenario_deployment_events ap on ap.tenant_id=x.tenant_id and ap.release_id=x.release_id and ap.candidate_id=x.id and ap.action='approve'
+   left join psi_enterprise_private.safety_scenario_deployment_events rv on rv.tenant_id=x.tenant_id and rv.release_id=x.release_id and rv.candidate_id=x.id and rv.action='revoke'
+   left join psi_enterprise_private.safety_scenario_deployment_recheck_holds h on h.tenant_id=x.tenant_id and h.release_id=x.release_id and h.candidate_id=x.id
+   where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.dimension=c.dimension
+   order by x.created_at,x.id limit 201
+  loop
+   lineage_count:=lineage_count+1;
+   if lineage_count>200 then raise exception 'Deployment lineage bound exceeded' using errcode='23514';end if;
+   if item.previous_candidate_id is distinct from lineage_prev or (lineage_prev is not null and (lineage_prev_created>=item.created_at or lineage_prev_revoke is null or lineage_prev_revoke>item.created_at)) then raise exception 'Deployment lineage predecessor mismatch' using errcode='40001';end if;
+   if item.approved_at<item.created_at or item.withdrawn_at<item.created_at or item.withdrawn_at<item.approved_at or (item.hold_reason is null)<>(item.held_at is null) or (item.held_at is not null and (item.approved_at is null or item.held_at<item.approved_at or item.held_at>item.withdrawn_at)) then raise exception 'Deployment lineage event mismatch' using errcode='40001';end if;
+   lineage_rows:=lineage_rows||jsonb_build_array(jsonb_build_object('id',item.id,'scenarioId',item.scenario_id,'previousCandidateId',item.previous_candidate_id,'createdAt',item.created_at,'approvedAt',item.approved_at,'withdrawnAt',item.withdrawn_at,'holdReason',item.hold_reason,'heldAt',item.held_at,'state',case when item.withdrawn_at is not null then 'revoke' when item.approved_at is not null then 'approve' else 'pending' end));
+   if item.id=p_id then lineage_found:=true;end if;
+   lineage_prev:=item.id;lineage_prev_created:=item.created_at;lineage_prev_revoke:=item.withdrawn_at;
+  end loop;
+  if not lineage_found then raise exception 'Deployment lineage selected candidate missing' using errcode='40001';end if;
+  return jsonb_build_object('siteId',p_site,'releaseId',p_release,'id',p_id,'dimension',c.dimension,'assessmentEnabled',false,'verification','metadata_only','rows',lineage_rows);
+ end if;
  if p_op in ('receipt-submit','receipt-approve','receipt-revoke') then
   action_name:=substring(p_op from 9);
   if action_name='submit' then
