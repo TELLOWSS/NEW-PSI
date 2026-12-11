@@ -26,7 +26,7 @@ async function waitBlocked(m:Session,waiting:number,blocker:number){
 }
 export async function verifyNativeDeploymentRace(primary:Session,a:Args){
  const mode=process.env.PSI_NATIVE_MUTATION,order=process.env.PSI_NATIVE_ORDER;
- if(!['account','release'].includes(mode||'')||!['approval_first','mutation_first'].includes(order||''))throw Error('Unknown synthetic race scenario');
+ if(!['account','release'].includes(mode||'')||!['approval_first','mutation_first','selection_mutation_first'].includes(order||''))throw Error('Unknown synthetic race scenario');
  const mutation=await nativeSession();let monitor:Session|undefined;
  try{
   monitor=await nativeSession();const ap=await pid(primary),mp=await pid(mutation);expect(ap).not.toBe(mp);
@@ -51,7 +51,7 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
   const afterRollback=await rollbackApproval;expect(afterRollback).toMatchObject({ok:true,value:{state:'approve',assessmentEnabled:false}});
   await primary.exec('rollback');expect(await count()).toBe(0);
   expect(await review(primary,'read')).toMatchObject({state:'pending',eligibility:'review_ready',holdReason:null});
-  if(order==='approval_first'){
+  if(order==='approval_first'||order==='selection_mutation_first'){
    await primary.exec('begin');const ack=await approve();expect(ack).toMatchObject({state:'approve',assessmentEnabled:false});
    await mutation.exec('begin');const pending=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
    expect(await pending).toMatchObject({ok:true});await mutation.exec('rollback');
@@ -107,11 +107,23 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    await mutation.exec('begin');await change();await primary.exec('begin');
    const afterAccountRollback=outcome(selectLanguage(rollbackRequest,accountLocator));await waitBlocked(monitor,ap,mp);await mutation.exec('rollback');
    expect(await afterAccountRollback).toMatchObject({ok:true,value:{state:'recorded'}});await primary.exec('rollback');expect(await selectionCount(rollbackRequest)).toBe(0);
-   // Selection-first: account/release mutation blocks until the record commits.
-   await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
-   expect(await selectLanguage(accountRequest,accountLocator)).toMatchObject({state:'recorded',requestId:accountRequest});
-   await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
-   expect(await waitingChange).toMatchObject({ok:true});await mutation.exec('commit');
+   if(order==='selection_mutation_first'){
+    // Persist one historical receipt, then commit a competing mutation before the next selection.
+    expect(await selectLanguage(accountRequest,accountLocator)).toMatchObject({state:'recorded',requestId:accountRequest});
+    await mutation.exec('begin');await change();await primary.exec('begin');
+    const blockedSelection=outcome(selectLanguage(afterChangeRequest,accountLocator));
+    await waitBlocked(monitor,ap,mp);await mutation.exec('commit');
+    expect(await blockedSelection).toMatchObject({ok:false,error:{code:'42501'}});
+    await primary.exec('rollback');
+    expect(await selectionCount(afterChangeRequest)).toBe(0);
+    console.info('Native worker language mutation-first commit verified:',mode,'actual blocked selection rejected, no new receipt');
+   }else{
+    // Selection-first: account/release mutation blocks until the record commits.
+    await primary.exec('begin');expect(await workerPreview()).toMatchObject({state:'selection_only',selectedLanguage:'vi',assessmentEnabled:false});
+    expect(await selectLanguage(accountRequest,accountLocator)).toMatchObject({state:'recorded',requestId:accountRequest});
+    await mutation.exec('begin');const waitingChange=outcome(change());await waitBlocked(monitor,mp,ap);await primary.exec('commit');
+    expect(await waitingChange).toMatchObject({ok:true});await mutation.exec('commit');
+   }
    await expect(workerPreview()).rejects.toMatchObject({code:'42501'});
    await expect(selectLanguage(afterChangeRequest,accountLocator)).rejects.toMatchObject({code:'42501'});
    expect(await selectionCount(accountRequest)).toBe(1);expect(await selectionCount(afterChangeRequest)).toBe(0);
