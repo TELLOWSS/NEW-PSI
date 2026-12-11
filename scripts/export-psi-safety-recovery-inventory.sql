@@ -43,6 +43,24 @@ begin
  or (h.reason_code='canonical_withdrawn' and not exists(select 1 from psi_enterprise_private.safety_scenario_events z where z.tenant_id=h.tenant_id and z.release_id=h.release_id and z.scenario_id=h.scenario_id and z.action='revoke' and z.actor_id=h.actor_id and z.occurred_at<=h.held_at))
  or (h.reason_code='canonical_held' and not exists(select 1 from psi_enterprise_private.safety_scenario_recheck_holds z where z.tenant_id=h.tenant_id and z.release_id=h.release_id and z.scenario_id=h.scenario_id and z.actor_id=h.actor_id and z.held_at<=h.held_at))
  or (h.reason_code='translation_withdrawn' and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=h.tenant_id and z.release_id=h.release_id and z.candidate_id=l.translation_id and z.action='revoke' and z.actor_id=h.actor_id and z.occurred_at<=h.held_at)))) then raise exception 'Localization recheck hold evidence mismatch';end if;
+ -- A replacement approval must follow the withdrawn tip in the same release/site/dimension/language.
+ if exists(select 1
+  from psi_enterprise_private.safety_scenario_localization_events a
+  join psi_enterprise_private.safety_scenario_localizations l on l.tenant_id=a.tenant_id and l.release_id=a.release_id and l.scenario_id=a.scenario_id and l.id=a.localization_id
+  join psi_enterprise_private.safety_scenario_sets c on c.tenant_id=l.tenant_id and c.release_id=l.release_id and c.id=l.scenario_id
+  where a.tenant_id=t and a.action='approve' and (
+   (a.previous_localization_id is not null and not exists(
+    select 1 from psi_enterprise_private.safety_scenario_localizations p
+    join psi_enterprise_private.safety_scenario_sets pc on pc.tenant_id=p.tenant_id and pc.release_id=p.release_id and pc.id=p.scenario_id
+    join psi_enterprise_private.safety_scenario_localization_events pa on pa.tenant_id=p.tenant_id and pa.release_id=p.release_id and pa.scenario_id=p.scenario_id and pa.localization_id=p.id and pa.action='approve'
+    join psi_enterprise_private.safety_scenario_localization_events z on z.tenant_id=p.tenant_id and z.release_id=p.release_id and z.scenario_id=p.scenario_id and z.localization_id=p.id and z.action='revoke' and z.revision=a.previous_revision
+    where p.tenant_id=a.tenant_id and p.release_id=a.release_id and p.scenario_id=a.previous_scenario_id and p.id=a.previous_localization_id and pc.site_id=c.site_id and pc.dimension=c.dimension and p.language=l.language and pa.occurred_at<=z.occurred_at and z.occurred_at<=l.created_at and l.created_at<=a.occurred_at))
+   or (a.previous_localization_id is null and exists(
+    select 1 from psi_enterprise_private.safety_scenario_localizations p
+    join psi_enterprise_private.safety_scenario_sets pc on pc.tenant_id=p.tenant_id and pc.release_id=p.release_id and pc.id=p.scenario_id
+    join psi_enterprise_private.safety_scenario_localization_events pa on pa.tenant_id=p.tenant_id and pa.release_id=p.release_id and pa.scenario_id=p.scenario_id and pa.localization_id=p.id and pa.action='approve'
+    where p.tenant_id=a.tenant_id and p.release_id=a.release_id and pc.site_id=c.site_id and pc.dimension=c.dimension and p.language=l.language and (p.scenario_id<>a.scenario_id or p.id<>a.localization_id) and pa.occurred_at<=a.occurred_at))
+  )) then raise exception 'Localization predecessor evidence mismatch';end if;
 end $fn$;
 with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), inventory as (
  select 'safety_work_records' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
@@ -141,5 +159,5 @@ with scope as (select current_setting('psi.recovery_tenant_id')::uuid t), invent
  select 'safety_scenario_localization_recheck_holds' name,count(*) count,encode(pg_catalog.sha256(convert_to(coalesce(string_agg(h,'' order by h),''),'UTF8')),'hex') digest
  from (select encode(pg_catalog.sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') h from psi_enterprise_private.safety_scenario_localization_recheck_holds r where r.tenant_id=(select t from scope)) x
 )
-select jsonb_build_object('version',12,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
+select jsonb_build_object('version',13,'tenantId',(select t from scope),'capturedAt',to_char(transaction_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'tables',(select jsonb_agg(to_jsonb(i) order by name) from inventory i));
 commit;
