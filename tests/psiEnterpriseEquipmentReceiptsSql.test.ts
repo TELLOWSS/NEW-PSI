@@ -549,6 +549,9 @@ describe('scoped original photo receipts',()=>{
   // Native mode runs the same real SQL fixture up to the pending candidate, then independent sessions.
   // The ordinary PGlite test continues through all historical and recovery assertions.
   if(nativeMode){
+   await db.exec('reset role;begin');
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
+   await db.exec('commit');
    await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
    return;
   }
