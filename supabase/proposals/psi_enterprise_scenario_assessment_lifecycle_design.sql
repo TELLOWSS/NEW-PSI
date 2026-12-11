@@ -119,3 +119,68 @@ begin
  return jsonb_build_object('id',q.id,'eventId',e.event_id,'state',e.action,'revision',e.revision,'recordedAt',e.occurred_at,'assessmentEnabled',false);
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_lifecycle(uuid,uuid,uuid,uuid,uuid,uuid,text,uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
+
+-- Event-derived access proof, without updating or inserting a legacy design grant.
+create function psi_enterprise_private.scenario_assessment_lifecycle_at(p_id uuid,p_at timestamptz) returns jsonb
+language plpgsql security invoker set search_path='' set timezone='UTC' as $fn$
+declare a psi_enterprise_private.safety_scenario_assessment_access_design%rowtype;
+ q psi_enterprise_private.safety_scenario_assessment_requests%rowtype;
+ e psi_enterprise_private.safety_scenario_assessment_decisions%rowtype;
+ r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
+ l psi_enterprise_private.safety_scenario_worker_links%rowtype;
+ c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype;
+ actor uuid:=auth.uid(); proof jsonb; historical jsonb; n int;
+ unavailable jsonb:=jsonb_build_object('state','unavailable','assessmentEnabled',false);
+begin
+ if actor is null or p_id is null then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_at is null or not isfinite(p_at) then return unavailable;end if;
+ select g.* into q from psi_enterprise_private.safety_scenario_assessment_requests g join psi_enterprise_private.safety_scenario_worker_language_receipts x on x.request_id=g.language_receipt_id and x.user_id=actor where g.id=p_id;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(q.tenant_id::text,0));
+ select g.* into q from psi_enterprise_private.safety_scenario_assessment_requests g where g.id=p_id for share;
+ if not found or p_at<q.starts_at or p_at>=q.ends_at or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=q.id and z.action='revoke') or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests z where z.previous_id=q.id) then return unavailable;end if;
+ select * into e from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=q.id and revision=1 and action='approve' and actor_id<>q.requested_by and occurred_at>=q.requested_at and occurred_at<q.starts_at and occurred_at<=clock_timestamp();
+ if not found then return unavailable;end if;
+ if q.previous_id is not null and not exists(
+  select 1 from psi_enterprise_private.safety_scenario_assessment_requests p
+  join psi_enterprise_private.safety_scenario_assessment_decisions z on z.request_id=p.id and z.action='revoke' and z.occurred_at between p.requested_at and q.requested_at
+  join psi_enterprise_private.safety_scenario_worker_language_receipts old_receipt on old_receipt.request_id=p.language_receipt_id
+  join psi_enterprise_private.safety_scenario_worker_language_receipts new_receipt on new_receipt.request_id=q.language_receipt_id and new_receipt.recorded_at>old_receipt.recorded_at
+  where p.id=q.previous_id and p.tenant_id=q.tenant_id and p.site_id=q.site_id and p.release_id=q.release_id and p.candidate_id=q.candidate_id and p.worker_id=q.worker_id
+ ) then return unavailable;end if;
+ -- Use the existing C6B composite only as a transient local record; no mutable grant is inserted.
+ a.id:=q.id;a.tenant_id:=q.tenant_id;a.site_id:=q.site_id;a.release_id:=q.release_id;a.candidate_id:=q.candidate_id;a.worker_id:=q.worker_id;
+ a.language_receipt_id:=q.language_receipt_id;a.snapshot_hash:=q.snapshot_hash;a.requested_by:=q.requested_by;a.approved_by:=e.actor_id;
+ a.requested_at:=q.requested_at;a.approved_at:=e.occurred_at;a.starts_at:=q.starts_at;a.ends_at:=q.ends_at;
+ select x.* into r from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.request_id=a.language_receipt_id and x.user_id=actor and x.tenant_id=a.tenant_id and x.site_id=a.site_id and x.release_id=a.release_id and x.candidate_id=a.candidate_id and x.worker_id=a.worker_id and x.snapshot_hash=a.snapshot_hash;
+ if not found or r.recorded_at>a.requested_at or not psi_enterprise_private.scenario_worker_language_receipt_integrity(r.request_id) then return unavailable;end if;
+ select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=r.access_id and x.user_id=actor;
+ -- Expiry of the PREVIEW locator is expected; revocation is a conservative deny for this new design.
+ if not found or l.revoked_at is not null then return unavailable;end if;
+ select x.* into c from psi_enterprise_private.safety_scenario_deployment_candidates x where x.tenant_id=a.tenant_id and x.site_id=a.site_id and x.release_id=a.release_id and x.id=a.candidate_id and x.snapshot_hash=a.snapshot_hash;
+ if not found or a.starts_at is distinct from (c.snapshot->>'startsAt')::timestamptz or a.ends_at is distinct from (c.snapshot->>'endsAt')::timestamptz then return unavailable;end if;
+ -- A later language choice before start invalidates this access candidate; no implicit fallback.
+ if exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.candidate_id=r.candidate_id and x.worker_id=r.worker_id and x.user_id=r.user_id and x.account_revision=r.account_revision and x.request_id<>r.request_id and x.recorded_at>=r.recorded_at) then return unavailable;end if;
+ -- Both actors must still be verified designated managers; the independent approver must be an owner.
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=a.tenant_id and g.active and m.status='active' and ((g.user_id=a.requested_by and m.role in ('owner','admin')) or (g.user_id=a.approved_by and m.role='owner')) and not psi_creator_private.command_target_blocked(g.user_id,a.tenant_id,a.site_id) for share of g,m,u;
+ get diagnostics n=row_count;
+ if n<>2 or a.requested_by=actor or a.approved_by=actor then return unavailable;end if;
+ historical:=psi_enterprise_private.scenario_worker_language_receipt(r.access_id,r.request_id,r.language);
+ if historical->>'state' is distinct from 'received' or (historical->>'recordedAt')::timestamptz is distinct from r.recorded_at then return unavailable;end if;
+ proof:=psi_enterprise_private.scenario_assessment_candidate_at(r.release_id,r.worker_id,r.candidate_id,r.language,p_at);
+ if proof->>'state' is distinct from 'design_only' or proof->>'selectedLanguage' is distinct from r.language then return unavailable;end if;
+ -- No approved material, personal metadata, PIN, credential, or capability is returned.
+ return jsonb_build_object('state','design_only','assessmentEnabled',false,'language',r.language,'dimension',c.dimension,'startsAt',a.starts_at,'endsAt',a.ends_at);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_lifecycle_at(uuid,timestamptz) from public,anon,authenticated,service_role;
+create function psi_enterprise_private.scenario_assessment_lifecycle_design(p_id uuid) returns jsonb
+language plpgsql security invoker set search_path='' as $fn$
+declare proof jsonb;
+begin
+ proof:=psi_enterprise_private.scenario_assessment_lifecycle_at(p_id,clock_timestamp());
+ if proof->>'state'='design_only' and clock_timestamp()>=(proof->>'endsAt')::timestamptz then return jsonb_build_object('state','unavailable','assessmentEnabled',false);end if;
+ return proof;
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_lifecycle_design(uuid) from public,anon,authenticated,service_role;
