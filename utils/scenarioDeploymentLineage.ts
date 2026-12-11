@@ -6,7 +6,7 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{
 const stamp=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(v)&&Number.isFinite(Date.parse(v));
 // Compare UTC instants including PostgreSQL microseconds rather than losing precision in Date.parse.
 const instant=(v:string)=>Date.parse(v)*1000+Number(((v.match(/\.(\d+)/)?.[1]||'').padEnd(6,'0')).slice(3,6));
-const reasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed'];
+const reasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed','worker_account_changed','education_release_revoked'];
 export function parseDeploymentLineage(d:any,s:DeploymentLineageScope):DeploymentLineage|null{
  if(!d||d.siteId!==s.siteId||d.releaseId!==s.releaseId||d.id!==s.id||!scenarioDimension(d.dimension)||(s.dimension!==undefined&&d.dimension!==s.dimension)||d.assessmentEnabled!==false||d.verification!=='metadata_only'||!Array.isArray(d.rows)||d.rows.length<1||d.rows.length>200)return null;
  const rows:DeploymentLineageRow[]=[],seen=new Set<string>();
