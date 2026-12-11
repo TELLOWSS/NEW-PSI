@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - feat/psi-enterprise-operations-p0
+      - feat/psi-enterprise-education-comprehension
     paths:
       - 'supabase/**'
       - 'tests/psiEnterpriseEquipmentReceiptsSql.test.ts'
