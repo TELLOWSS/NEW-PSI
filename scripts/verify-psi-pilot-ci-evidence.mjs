@@ -16,7 +16,10 @@ const restoreMarkers=[
  'PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)',
  'PASS restored risk evidence before/after binary bytes and digests identical',
  'PASS restored historical RPC, forced RLS, private helper ACL and other-account denial',
- 'PASS restored deletion and chronology tamper rejected; source and dump unchanged'
+ 'PASS restored deletion and chronology tamper rejected; source and dump unchanged',
+ 'PASS native V20 restore: 41 tables, two assessment requests and three decision events match',
+ 'PASS restored V20 historical lineage, forced RLS and direct API denial',
+ 'PASS V20 missing approval and ancestor chronology tamper rejected; source and dump unchanged'
 ];
 const mobileMarkers=[
  'PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',
@@ -47,6 +50,10 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
+   for(const job of jobs.filter(j=>/approval_first|selection_mutation_first/.test(j.name))){
+    const mode=job.name.includes('(account,')?'account':'release';
+    if(!(logsByJob[job.id]||'').includes('PASS native assessment lifecycle race: '+mode+' approval/mutation rollback and commit, language-first withdrawal, stale approval zero events, terminal withdrawal'))blockers.push('native lifecycle: missing marker '+job.name);
+   }
   }
   if(name==='mobile'){
    const logs=jobs.map(j=>logsByJob[j.id]||'');
@@ -70,7 +77,7 @@ export function collectPilotEvidence(sha){
  for(const [name,path] of Object.entries(paths)){
   const r=latest(runs,sha,path);if(!good(r))continue;
   const j=list(base+'/runs/'+r.id+'/attempts/'+r.run_attempt+'/jobs?per_page=100','jobs');jobs[r.id]=j;
-  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&x.name==='native-isolated-restore'))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
+  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&(x.name==='native-isolated-restore'||/approval_first|selection_mutation_first/.test(x.name))))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
  }
  // Reject changed PR head, newer rerun or attempt while collecting evidence.
  checkPr(sha);
