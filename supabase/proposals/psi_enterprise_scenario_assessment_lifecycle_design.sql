@@ -54,6 +54,69 @@ begin
 end $fn$;
 revoke all on function psi_enterprise_private.scenario_assessment_request_evidence(uuid,uuid,uuid,uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
+-- Validate the historical evidence at the request/approval instant, not today's
+-- authority. Later withdrawal is not evidence of a defect in an earlier receipt.
+-- Manager role history is not independently reconstructed by this helper.
+create function psi_enterprise_private.scenario_assessment_history_at(p_receipt uuid,p_time timestamptz) returns boolean
+language sql stable security invoker set search_path='' as $fn$
+ select exists(
+  select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts r
+  join psi_enterprise_private.safety_scenario_worker_links l on l.id=r.access_id
+  where r.request_id=p_receipt and r.recorded_at<=p_time
+   and psi_enterprise_private.scenario_worker_language_receipt_integrity(r.request_id)
+   and psi_enterprise_private.scenario_receipt_material_history(r.tenant_id,r.release_id,r.candidate_id,p_time)
+   and (l.revoked_at is null or l.revoked_at>p_time)
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.candidate_id=r.candidate_id and x.worker_id=r.worker_id and x.request_id<>r.request_id and x.recorded_at>=r.recorded_at and x.recorded_at<=p_time)
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.candidate_id=r.candidate_id and x.action='revoke' and x.occurred_at<=p_time)
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_recheck_holds x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.candidate_id=r.candidate_id and x.held_at<=p_time)
+   and not exists(select 1 from public.psi_tenant_worker_account_events x where x.tenant_id=r.tenant_id and x.worker_id=r.worker_id and x.revision>r.account_revision and x.occurred_at<=p_time)
+   and not exists(select 1 from public.psi_tenant_education_release_events x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.action='revoked' and x.occurred_at<=p_time)
+ )
+$fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_history_at(uuid,timestamptz) from public,anon,authenticated,service_role;
+
+-- A whole linear chain, including revoked ancestors, must be internally consistent.
+-- Callers hold the tenant lock. Bound work and reject cycles/disconnected rows.
+create function psi_enterprise_private.scenario_assessment_lineage_integrity(p_id uuid,p_limit int) returns boolean
+language plpgsql security invoker set search_path='' set timezone='UTC' as $fn$
+declare tip psi_enterprise_private.safety_scenario_assessment_requests%rowtype;
+ q psi_enterprise_private.safety_scenario_assessment_requests%rowtype;
+ r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
+ c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype;
+ e psi_enterprise_private.safety_scenario_assessment_decisions%rowtype;
+ next_id uuid:=p_id; visited uuid[]:=array[]::uuid[]; child_requested timestamptz; child_receipt_at timestamptz;
+ last_at timestamptz; last_action text; rev int; checked timestamptz:=clock_timestamp();
+begin
+ if p_id is null or p_limit is null or p_limit not between 1 and 128 then return false;end if;
+ select * into tip from psi_enterprise_private.safety_scenario_assessment_requests where id=p_id;
+ if not found or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests where previous_id=tip.id) then return false;end if;
+ select * into c from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=tip.tenant_id and site_id=tip.site_id and release_id=tip.release_id and id=tip.candidate_id and snapshot_hash=tip.snapshot_hash;
+ if not found then return false;end if;
+ while next_id is not null loop
+  if next_id=any(visited) or cardinality(visited)>=p_limit then return false;end if;
+  visited:=array_append(visited,next_id);
+  select * into q from psi_enterprise_private.safety_scenario_assessment_requests where id=next_id and tenant_id=tip.tenant_id and site_id=tip.site_id and release_id=tip.release_id and candidate_id=tip.candidate_id and worker_id=tip.worker_id and snapshot_hash=tip.snapshot_hash;
+  if not found or q.starts_at is distinct from (c.snapshot->>'startsAt')::timestamptz or q.ends_at is distinct from (c.snapshot->>'endsAt')::timestamptz or q.requested_at>checked then return false;end if;
+  select * into r from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=q.language_receipt_id and tenant_id=q.tenant_id and site_id=q.site_id and release_id=q.release_id and candidate_id=q.candidate_id and worker_id=q.worker_id and snapshot_hash=q.snapshot_hash;
+  if not found or r.user_id=q.requested_by or not psi_enterprise_private.scenario_assessment_history_at(r.request_id,q.requested_at) then return false;end if;
+  rev:=0;last_at:=q.requested_at;last_action:=null;
+  for e in select * from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=q.id order by revision loop
+   rev:=rev+1;
+   if e.revision<>rev or e.occurred_at<last_at or e.occurred_at>checked or e.actor_id=r.user_id or last_action='revoke' then return false;end if;
+   if e.action='approve' then
+    if rev<>1 or e.actor_id=q.requested_by or e.occurred_at>=q.starts_at or not psi_enterprise_private.scenario_assessment_history_at(r.request_id,e.occurred_at) then return false;end if;
+   elsif e.action='revoke' then
+    if rev>2 or (rev=2 and last_action is distinct from 'approve') then return false;end if;
+   else return false;end if;
+   last_at:=e.occurred_at;last_action:=e.action;
+  end loop;
+  if child_requested is not null and (last_action is distinct from 'revoke' or last_at>child_requested or r.recorded_at>=child_receipt_at) then return false;end if;
+  child_requested:=q.requested_at;child_receipt_at:=r.recorded_at;next_id:=q.previous_id;
+ end loop;
+ return cardinality(visited)=(select count(*) from psi_enterprise_private.safety_scenario_assessment_requests where tenant_id=tip.tenant_id and site_id=tip.site_id and release_id=tip.release_id and candidate_id=tip.candidate_id and worker_id=tip.worker_id);
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_lineage_integrity(uuid,int) from public,anon,authenticated,service_role;
+
 -- Explicit manager request and owner decision; all scope/identity/clock fields are server checked.
 -- Replays confirm historical events, not current eligibility. Replacement requires a newer
 -- language selection and a terminal predecessor, and may not fork the chain.
@@ -82,7 +145,7 @@ begin
   if actor=r.user_id then raise exception 'Independent manager required' using errcode='42501';end if;
   if p_previous is not null then
    select * into prev from psi_enterprise_private.safety_scenario_assessment_requests where id=p_previous and tenant_id=p_tenant and site_id=p_site and release_id=p_release and candidate_id=p_candidate and worker_id=p_worker;
-   if not found or not exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=prev.id and z.action='revoke' and z.occurred_at between prev.requested_at and clock_timestamp())
+   if not found or not psi_enterprise_private.scenario_assessment_lineage_integrity(prev.id,127) or not exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=prev.id and z.action='revoke' and z.occurred_at between prev.requested_at and clock_timestamp())
     or not exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.request_id=prev.language_receipt_id and x.recorded_at<r.recorded_at)
     or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests x where x.previous_id=prev.id) then raise exception 'Invalid predecessor' using errcode='40001';end if;
   elsif exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests x where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.candidate_id=p_candidate and x.worker_id=p_worker) then raise exception 'Root already exists' using errcode='40001';end if;
@@ -105,7 +168,7 @@ begin
  if exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=q.id and action='revoke') then raise exception 'Terminal request' using errcode='40001';end if;
  if p_op='approve' then
   if q.requested_by=actor then raise exception 'Independent approval required' using errcode='42501';end if;
-  if rev<>0 or not psi_enterprise_private.scenario_assessment_request_evidence(q.language_receipt_id,p_tenant,p_site,p_release,p_candidate,p_worker) then raise exception 'Evidence unavailable' using errcode='40001';end if;
+  if rev<>0 or not psi_enterprise_private.scenario_assessment_lineage_integrity(q.id,128) or not psi_enterprise_private.scenario_assessment_request_evidence(q.language_receipt_id,p_tenant,p_site,p_release,p_candidate,p_worker) then raise exception 'Evidence unavailable' using errcode='40001';end if;
   -- Requester remains authorized at decision time; worker cannot be the approver.
   perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
    join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
@@ -141,13 +204,7 @@ begin
  if not found or p_at<q.starts_at or p_at>=q.ends_at or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=q.id and z.action='revoke') or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests z where z.previous_id=q.id) then return unavailable;end if;
  select * into e from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=q.id and revision=1 and action='approve' and actor_id<>q.requested_by and occurred_at>=q.requested_at and occurred_at<q.starts_at and occurred_at<=clock_timestamp();
  if not found then return unavailable;end if;
- if q.previous_id is not null and not exists(
-  select 1 from psi_enterprise_private.safety_scenario_assessment_requests p
-  join psi_enterprise_private.safety_scenario_assessment_decisions z on z.request_id=p.id and z.action='revoke' and z.occurred_at between p.requested_at and q.requested_at
-  join psi_enterprise_private.safety_scenario_worker_language_receipts old_receipt on old_receipt.request_id=p.language_receipt_id
-  join psi_enterprise_private.safety_scenario_worker_language_receipts new_receipt on new_receipt.request_id=q.language_receipt_id and new_receipt.recorded_at>old_receipt.recorded_at
-  where p.id=q.previous_id and p.tenant_id=q.tenant_id and p.site_id=q.site_id and p.release_id=q.release_id and p.candidate_id=q.candidate_id and p.worker_id=q.worker_id
- ) then return unavailable;end if;
+ if not psi_enterprise_private.scenario_assessment_lineage_integrity(q.id,128) then return unavailable;end if;
  -- Use the existing C6B composite only as a transient local record; no mutable grant is inserted.
  a.id:=q.id;a.tenant_id:=q.tenant_id;a.site_id:=q.site_id;a.release_id:=q.release_id;a.candidate_id:=q.candidate_id;a.worker_id:=q.worker_id;
  a.language_receipt_id:=q.language_receipt_id;a.snapshot_hash:=q.snapshot_hash;a.requested_by:=q.requested_by;a.approved_by:=e.actor_id;
