@@ -354,6 +354,33 @@ try{
  workerLanguageEnabled=true;workerLanguageReceiptMode='received';await passInput.fill(recoveryPass);await receiptButton.click();
  await page.getByTestId('worker-language-status').filter({hasText:'서버 접수 확인 완료'}).waitFor();await pendingText.waitFor({state:'detached'});
  console.info('PASS worker language normal save, explicit same-request retry, mismatched receipt retention, capability withdrawal, 12-language mobile widths and hidden-state guard');
+ // Same-origin, separate Chromium tabs exercise actual IndexedDB unique-key CAS.
+ // Use isolated synthetic locator keys, never a real worker record or credential.
+ const otherTab=await context.newPage();
+ try{
+  await otherTab.goto(base+'?role=worker-candidate-other');
+  const scope={kind:'worker-language-selection',role:'worker',userId,accessId:id(992)},otherScope={...scope,accessId:id(993)};
+  const stage=async(tab,req)=>tab.evaluate(async({scope,req,recoveryPass})=>{
+   const m=await import('/utils/enterpriseSafetyOutbox.ts'),key=await m.safetyScopeKey(scope);
+   const e=await m.sealSafetyRequest(key,{accessId:scope.accessId,requestId:req,language:'vi'},recoveryPass);
+   try{await m.addSafetyOutbox(e);return {ok:true,slotId:e.slotId,req};}catch{return {ok:false,slotId:e.slotId,req};}
+  },{scope,req,recoveryPass});
+  const contenders=await Promise.all([stage(page,id(994)),stage(otherTab,id(995))]);
+  assert.equal(contenders.filter(x=>x.ok).length,1);
+  const winner=contenders.find(x=>x.ok),loser=contenders.find(x=>!x.ok);
+  const inspect=async(tab)=>tab.evaluate(async({scope,otherScope,recoveryPass})=>{
+   const m=await import('/utils/enterpriseSafetyOutbox.ts'),key=await m.safetyScopeKey(scope),otherKey=await m.safetyScopeKey(otherScope),row=await m.readSafetyOutbox(key);
+   const p=await m.openSafetyRequest(key,row,recoveryPass);let crossDenied=false;
+   try{await m.openSafetyRequest(otherKey,row,recoveryPass);}catch{crossDenied=true;}
+   return {payload:p,slotId:row.slotId,otherEmpty:(await m.readSafetyOutbox(otherKey))===null,crossDenied};
+  },{scope,otherScope,recoveryPass});
+  for(const tab of [page,otherTab]){const saved=await inspect(tab);assert.equal(saved.payload.requestId,winner.req);assert.equal(saved.slotId,winner.slotId);assert.equal(saved.otherEmpty,true);assert.equal(saved.crossDenied,true);}
+  const stale=await otherTab.evaluate(async({scope,slot})=>{const m=await import('/utils/enterpriseSafetyOutbox.ts');try{await m.acknowledgeSafetyOutbox(await m.safetyScopeKey(scope),slot);return false;}catch{return true;}},{scope,slot:loser.slotId});
+  assert.equal(stale,true);assert.equal((await inspect(page)).payload.requestId,winner.req);
+  await page.evaluate(async({scope,slot})=>{const m=await import('/utils/enterpriseSafetyOutbox.ts');await m.acknowledgeSafetyOutbox(await m.safetyScopeKey(scope),slot);},{scope,slot:winner.slotId});
+  const empty=await otherTab.evaluate(async scope=>{const m=await import('/utils/enterpriseSafetyOutbox.ts');return (await m.readSafetyOutbox(await m.safetyScopeKey(scope)))===null;},scope);assert.equal(empty,true);
+  console.info('PASS worker language cross-tab IndexedDB CAS, cross-QR isolation, stale slot cannot delete winner');
+ }finally{await otherTab.close();}
  workerLanguageEnabled=false;
  await page.goto(base+'?role=audit');await page.getByText('본사 접수 사실 확인 · 감사기록',{exact:true}).click();
  await page.getByLabel('접수 확인 현장',{exact:true}).selectOption(site);await page.getByLabel('교육 배포 UUID').fill(releaseId);await page.getByLabel('기존 응답 요청 UUID').fill(receipt.requestId);await page.getByLabel('접수 확인 사유').selectOption('access_revoked');
