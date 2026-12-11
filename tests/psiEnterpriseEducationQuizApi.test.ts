@@ -358,6 +358,14 @@ describe('immutable scenario deployment review API',()=>{
   for(const data of [{...detail,previousCandidateId:candidateId},{...detail,previousCandidateId:'invalid'}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
   const held={...detail,holdReason:'localization_held',heldAt:createdAt};
   m.rpc.mockResolvedValueOnce({data:{...held,actorId:workerId,evidenceId:id(99)}});const heldRead=res();await handler(detailReq,heldRead);expect(heldRead.json).toHaveBeenCalledWith({ok:true,result:held});
+  for(const holdReason of ['worker_account_changed','education_release_revoked']){
+   const causal={...held,holdReason};
+   m.rpc.mockResolvedValueOnce({data:{...causal,evidenceId:workerId,evidenceRevision:2,evidenceAt:createdAt,actorId:workerId}});
+   const causalRead=res();await handler(detailReq,causalRead);expect(causalRead.json).toHaveBeenCalledWith({ok:true,result:causal});
+   const causalLineage={...lineage,rows:[{...root,holdReason},next]};
+   m.rpc.mockResolvedValueOnce({data:{...causalLineage,rows:[{...causalLineage.rows[0],evidenceId:workerId,evidenceRevision:2,actorId:workerId},next]}});
+   const causeHistory=res();await handler(lineageReq,causeHistory);expect(causeHistory.json).toHaveBeenCalledWith({ok:true,result:causalLineage});
+  }
   for(const data of [{...held,eligibility:'review_ready'},{...held,heldAt:null},{...held,holdReason:'unknown'},{...held,state:'pending',decidedAt:null},{...held,heldAt:endsAt}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
   const sweepReq={...req,body:{action:'hold-recheck'}};
   vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_HOLDS_ENABLED','false');const sweepOff=res();await handler(sweepReq,sweepOff);expect(sweepOff.status).toHaveBeenCalledWith(503);
