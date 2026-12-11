@@ -1414,10 +1414,17 @@ create table psi_enterprise_private.safety_scenario_deployment_candidates(
  snapshot jsonb not null check(jsonb_typeof(snapshot)='object' and octet_length(snapshot::text)<=16384),
  snapshot_hash text not null check(snapshot_hash=encode(pg_catalog.sha256(convert_to(snapshot::text,'UTF8')),'hex')),
  author_id uuid not null references auth.users(id),created_at timestamptz not null default clock_timestamp(),
+ previous_candidate_id uuid,
  primary key(tenant_id,release_id,id),
+ unique(tenant_id,site_id,release_id,dimension,id),
+ check(previous_candidate_id is null or previous_candidate_id<>id),
+ foreign key(tenant_id,site_id,release_id,dimension,previous_candidate_id) references psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,dimension,id) on delete restrict,
  foreign key(tenant_id,site_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,site_id,release_id) on delete restrict,
  foreign key(tenant_id,release_id,scenario_id) references psi_enterprise_private.safety_scenario_sets(tenant_id,release_id,id) on delete restrict
 );
+-- One root and one successor per version in the same release/site/dimension chain.
+create unique index deployment_candidate_root on psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,dimension) where previous_candidate_id is null;
+create unique index deployment_candidate_successor on psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,dimension,previous_candidate_id) where previous_candidate_id is not null;
 create table psi_enterprise_private.safety_scenario_deployment_events(
  tenant_id uuid not null,release_id uuid not null,candidate_id uuid not null,revision int not null,
  action text not null,actor_id uuid not null references auth.users(id),
@@ -1481,7 +1488,7 @@ create trigger deployment_hold_localization_recheck after insert on psi_enterpri
 
 create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record;
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record; previous_id uuid; tips int; previous_withdrawn timestamptz; submitted_at timestamptz;
 begin
  if p_op is null or p_op not in ('list','submit','read','approve','revoke','receipt-submit','receipt-approve','receipt-revoke','hold-recheck') or (p_op in ('list','hold-recheck'))<>(p_id is null) then raise exception 'Invalid deployment operation' using errcode='22023';end if;
  -- Historical read/revoke must still work after source withdrawal; reuse list's authorization and lock.
@@ -1546,8 +1553,22 @@ begin
   if proof-'checkedAt' is distinct from p_snapshot then raise exception 'Candidate snapshot changed' using errcode='40001';end if;
   if exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates x where x.tenant_id=p_tenant and x.release_id=p_release and x.dimension=dim and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.candidate_id=x.id and z.action='revoke')) then raise exception 'Withdraw previous deployment candidate first' using errcode='40001';end if;
   if (select count(*) from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=p_tenant and release_id=p_release)>=200 then raise exception 'Candidate limit' using errcode='23514';end if;
+  -- Derive predecessor from the single withdrawn chain tip; clients cannot choose lineage.
+  select count(*) into tips from psi_enterprise_private.safety_scenario_deployment_candidates x
+  where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.dimension=dim
+  and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates y where y.tenant_id=x.tenant_id and y.site_id=x.site_id and y.release_id=x.release_id and y.dimension=x.dimension and y.previous_candidate_id=x.id);
+  if tips>1 or (tips=0 and exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates x where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.dimension=dim)) then raise exception 'Deployment predecessor ambiguous' using errcode='40001';end if;
+  if tips=1 then
+   select x.id into previous_id from psi_enterprise_private.safety_scenario_deployment_candidates x
+   where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.dimension=dim
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_candidates y where y.tenant_id=x.tenant_id and y.site_id=x.site_id and y.release_id=x.release_id and y.dimension=x.dimension and y.previous_candidate_id=x.id);
+   select z.occurred_at into previous_withdrawn from psi_enterprise_private.safety_scenario_deployment_events z where z.tenant_id=p_tenant and z.release_id=p_release and z.candidate_id=previous_id and z.action='revoke';
+   if not found then raise exception 'Withdraw predecessor first' using errcode='40001';end if;
+  end if;
+  submitted_at:=clock_timestamp();
+  if submitted_at>=(p_snapshot->>'startsAt')::timestamptz or (previous_id is not null and previous_withdrawn>submitted_at) then raise exception 'Deployment predecessor or window changed' using errcode='40001';end if;
   digest:=encode(pg_catalog.sha256(convert_to(p_snapshot::text,'UTF8')),'hex');
-  insert into psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,id,scenario_id,dimension,snapshot,snapshot_hash,author_id) values(p_tenant,p_site,p_release,p_id,scenario,dim,p_snapshot,digest,actor) returning * into c;
+  insert into psi_enterprise_private.safety_scenario_deployment_candidates(tenant_id,site_id,release_id,id,scenario_id,dimension,snapshot,snapshot_hash,author_id,previous_candidate_id,created_at) values(p_tenant,p_site,p_release,p_id,scenario,dim,p_snapshot,digest,actor,previous_id,submitted_at) returning * into c;
   return jsonb_build_object('id',c.id,'state','submitted','snapshotHash',c.snapshot_hash,'receivedAt',c.created_at,'assessmentEnabled',false);
  end if;
  if c.id is null then raise exception 'Forbidden' using errcode='42501';end if;
@@ -1574,7 +1595,7 @@ begin
   checked:=clock_timestamp();
   if state<>'revoke' and checked>=(c.snapshot->>'endsAt')::timestamptz then eligibility:='window_ended';
   elsif state<>'revoke' and checked>=(c.snapshot->>'startsAt')::timestamptz then eligibility:='window_started';end if;
-  return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'eligibility',eligibility,'checkedAt',checked,'holdReason',hold_row.reason_code,'heldAt',hold_row.held_at,'assessmentEnabled',false);
+  return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'eligibility',eligibility,'checkedAt',checked,'holdReason',hold_row.reason_code,'heldAt',hold_row.held_at,'previousCandidateId',c.previous_candidate_id,'assessmentEnabled',false);
  end if;
  if p_hash is distinct from c.snapshot_hash or p_reason is distinct from (case when p_op='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end) then raise exception 'Decision mismatch' using errcode='40001';end if;
  -- Exact historical replay, even after later withdrawal, is not a new approval.
