@@ -697,3 +697,11 @@
 - 1fbdcb6: PGlite 실제 역사적 receipt의 정본·검수자·언어 검수·현지화·번역 승인시각 위변조 및 번역 본문 변경 반례, Korean 선택에서도 다른 pin 오류가 있으면 not_confirmed, 이후 정상 자격 회수는 received 유지하되 backdated 회수는 불인정, rollback 후 정상 receipt 재확인. a6c122d: V19 inventory에서 실제 나중 translation revoke를 기록 직전으로 위변조 시 receipt-specific 거부, 정확한 microsecond 원본 시각 복원 및 전체 digest 동일 확인. 신규 SQL/시험 결과 미확정. a6c122d recovery 48771655977 PASS(패키지 검사), 신규 release/native 등 진행/대기.
 - 8bd2ce0: docs/PSI_WORKER_LANGUAGE_PILOT_RELEASE_GATE_20261211.md 운영 승인 체크리스트 신설(동일 최종 SHA CI, 실제 격리 restore, 단말/원어민, 개인정보·책임자 승인, flag default OFF, 중단 시 원본 보존). 체크리스트 자체는 승인 아님.
 - 다음: 최종 HEAD CI 확인 및 실패 시정, 특히 PGlite historical receipt/복구 및 native 실제 SQL 로그. 신규 helper SQL이 전체 기존 V19 fixture의 후속 translation 회수와 시간조건에 부합하는지 확인. 두 탭 UI 전체 E2E 추가(기존 helper CAS만 PASS), 실제 격리 환경/독립 restore 및 운영 승인 체크리스트 증빙 준비. 실단말/원어민/실DB 미검증. main/Production/Auth/운영 DB/env/평가 활성화·응답·점수·순위·총점 변경 없음.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C5D3C 전체 UI 경쟁 및 승인 증빙
+- 기준 e113df1 재조회 CI 6종 모두 PASS: release 48771945677, company-wide 48771945667, mobile 48771945747, safety outbox 48771945722, native 48771945673, recovery 48771945974. Release job 149938188642 원본 로그 직접 확인: 337 test files, 2332 tests PASS, psiEnterpriseEquipmentReceiptsSql.test.ts 8 tests PASS(신규 historical material/qualification tamper, later withdrawal, V19 backdated translation revoke/정확 복구 포함). 기준판에 한한 결과.
+- ab10a94: worker language UI 저장·복구 오류 시 복구 암호 및 확인값 초기화; encrypted slot은 삭제하지 않음. 기존 성공·실패 semantics 유지.
+- e69d2ec: 두 실제 Chromium 탭의 동일 synthetic 계정/QR에서 WorkerTenantEducation 로그인·선택·복구 암호 확인·실제 저장 버튼 경쟁 E2E. 두 탭 foreground를 합성 지정(실제 background guard 시험과 구분), 서버 synthetic POST 응답 보류 후 IndexedDB add winner 1건과 패자 uncertain/암호 제거, 두 탭에서 exact payload 복호화 일치, single POST 및 단일 historical receipt, 승자 정상 접수 후 local slot 정리, 패자 명시 refresh 및 잘못된 success 없음 검증. 기존 helper CAS 별도 유지. 미확정 동시 요청 1건 경계이며 모든 단말/시간의 전역 중복 방지 아님.
+- dab9f4f: 운영 승인 체크리스트에 동일 기준 SHA 6종 실행 ID와 시험 수, 신규 전체 UI 시험 범위 및 실환경 미검증 항목 증빙 등록. 체크리스트 승인 상태는 미완료. 신규 소스 최종 CI 미확정.
+- 다음 C5D3D: 최신 HEAD CI/신규 두 탭 PASS 실제 로그 우선 확인·실패 시정. 격리 DB 복구 실증 준비(별도 합성 PostgreSQL 원본→독립 DB 복원 및 V19 inventory 비교 자동화 가능성 확인, 운영 환경은 변경 금지). 실제 Supabase Auth/권한·실제 단말·원어민·개인정보/안전보건 책임자 승인 별도 필수 gate. main/Production/Auth/운영 DB/env/평가 활성화·응답·점수·순위·총점 변경 없음.
