@@ -159,6 +159,7 @@ begin
  if p_event is null or p_receipt is not null or p_previous is not null or p_reason is null or (p_op='approve' and p_reason<>'independent_access_reviewed') or (p_op='revoke' and p_reason not in ('language_changed','access_withdrawn','evidence_changed')) then raise exception 'Invalid decision' using errcode='22023';end if;
  select * into q from psi_enterprise_private.safety_scenario_assessment_requests where id=p_id and tenant_id=p_tenant and site_id=p_site and release_id=p_release and candidate_id=p_candidate and worker_id=p_worker;
  if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.request_id=q.language_receipt_id and x.user_id=actor) then raise exception 'Independent manager required' using errcode='42501';end if;
  select * into e from psi_enterprise_private.safety_scenario_assessment_decisions where event_id=p_event;
  if found then
   if e.request_id<>q.id or e.actor_id<>actor or e.action<>p_op or e.reason_code<>p_reason then raise exception 'Event conflict' using errcode='40001';end if;
