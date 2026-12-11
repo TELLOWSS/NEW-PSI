@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {evaluatePilotEvidence} from './verify-psi-pilot-ci-evidence.mjs';
+const sha='a'.repeat(40),branch='feat/psi-worker-language-receipt-pilot';
+const paths=['verify.yml','psi-company-wide.yml','enterprise-workspace-mobile.yml','enterprise-safety-outbox.yml','psi-native-deployment-concurrency.yml','psi-recovery-verification.yml'];
+function fixture(){
+ const runs=paths.map((p,i)=>({id:i+1,path:'.github/workflows/'+p,head_sha:sha,head_branch:branch,event:'pull_request',run_attempt:1,status:'completed',conclusion:'success'}));
+ const jobs={},logs={};
+ for(const r of runs){
+  const names=r.id===5?['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore'):['synthetic-job'];
+  jobs[r.id]=names.map((name,i)=>({name,id:r.id*100+i,run_id:r.id,run_attempt:1,head_sha:sha,status:'completed',conclusion:'success'}));
+ }
+ logs[506]=[
+ 'PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)',
+ 'PASS restored risk evidence before/after binary bytes and digests identical',
+ 'PASS restored historical RPC, forced RLS, private helper ACL and other-account denial',
+ 'PASS restored deletion and chronology tamper rejected; source and dump unchanged'
+ ].join('\n');
+ logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
+ return {runs,jobs,logs};
+}
+const evaluate=f=>evaluatePilotEvidence(sha,f.runs,f.jobs,f.logs);
+test('all exact runs, native jobs and actual markers pass synthetic gate only',()=>{
+ const r=evaluate(fixture());assert.equal(r.status,'synthetic_technical_gate_pass');assert.equal(r.productionApproved,false);assert.equal(r.workflows.length,6);
+});
+for(const [name,modify] of [
+ ['pending',f=>{f.runs[4].status='pending';f.runs[4].conclusion=null;}],
+ ['cancelled',f=>{f.runs[1].conclusion='cancelled';}],
+ ['wrong commit',f=>{f.runs[4].head_sha='b'.repeat(40);}],
+ ['wrong branch',f=>{f.runs[4].head_branch='main';}],
+ ['newer failed rerun',f=>{f.runs.push({...f.runs[4],id:99,conclusion:'failure'});}],
+ ['stale job attempt',f=>{f.jobs[5][0].run_attempt=2;}],
+ ['wrong job commit',f=>{f.jobs[5][0].head_sha='b'.repeat(40);}],
+ ['missing native matrix',f=>{f.jobs[5].pop();}],
+ ['restore job failed',f=>{f.jobs[5][6].conclusion='failure';}],
+ ['missing restore marker',f=>{f.logs[506]='PASS native pg_dump only';}],
+ ['missing mobile marker',f=>{f.logs[300]='PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh';}],
+ ['duplicate job id',f=>{f.jobs[5][1].id=f.jobs[5][0].id;}],
+]){
+ test('blocks '+name,()=>{const f=fixture();modify(f);assert.equal(evaluate(f).status,'blocked');});
+}
+test('reject abbreviated SHA',()=>assert.throws(()=>evaluatePilotEvidence('abc',[],{},{})));
