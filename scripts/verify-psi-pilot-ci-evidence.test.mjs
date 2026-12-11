@@ -23,7 +23,10 @@ function fixture(){
  'PASS V21 digest tamper, coordinated response and digest change, and missing original rejected; source and dump unchanged',
  'PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected',
  'PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original',
- 'PASS restored V21 other-account historical response receipt denied'
+ 'PASS restored V21 other-account historical response receipt denied',
+ 'PASS native V22 restore: 43 tables and seven authority witnesses match',
+ 'PASS restored V22 whole-lineage authority evidence, forced RLS and private ACL',
+ 'PASS V22 witness digest tamper, missing ancestor witness and coordinated role change rejected; source and dump unchanged'
  ].join('\n');
  for(const job of jobs[5].filter(j=>/approval_first|selection_mutation_first/.test(j.name))){
   const mode=job.name.includes('(account,')?'account':'release';
@@ -64,6 +67,9 @@ for(const [name,modify] of [
  ['missing V21 response race marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V21 response race:')).join('\n');}],
  ['missing V21 mutation rollback marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V21 mutation rollback:')).join('\n');}],
  ['missing V21 other-account marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V21 other-account')).join('\n');}],
+ ['missing V22 restore marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('native V22 restore:')).join('\n');}],
+ ['missing V22 lineage marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('restored V22 whole-lineage')).join('\n');}],
+ ['missing V22 negative marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V22 witness digest tamper')).join('\n');}],
  ['missing V20 marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('V20')).join('\n');}],
  ['missing lifecycle race marker',f=>{delete f.logs[500];}],
  ['missing response account mutation marker',f=>{delete f.logs[508];}],

@@ -89,7 +89,7 @@ test('explicit V20 preserves all 41 table identities without accepting a V19 dow
  assert.throws(()=>validateSafetyInventory({...v20,tables:v20.tables.slice(0,-1)},20),/Invalid/);
  assert.throws(()=>validateSafetyInventory({...v20,tables:[...v20.tables.slice(0,-1),v20.tables[0]]},20),/Invalid/);
  assert.throws(()=>validateSafetyInventory(v20,21),/Invalid/);
- assert.throws(()=>validateSafetyInventory(v20,22),/Unsupported/);
+ assert.throws(()=>validateSafetyInventory(v20,23),/Unsupported/);
 });
 test('V20 refuses altered or missing lifecycle events even with a freshly pinned restored file',async t=>{
  const a=await safetyFixture(t,v20);
@@ -135,4 +135,30 @@ test('V21 exporter preserves all V20 gates and table expressions byte-for-byte',
  assert.ok(i>=0&&j>i&&k>j&&l>k);
  const normalized=(v21sql.slice(0,i)+v21sql.slice(j,k)+v21sql.slice(l)).replace("jsonb_build_object('version',21,","jsonb_build_object('version',20,").replace('export-psi-safety-recovery-inventory-v21.sql','export-psi-safety-recovery-inventory-v20.sql');
  assert.equal(normalized,v20sql);
+});
+
+const v22={...v21,version:22,tables:[...v21.tables,{name:'safety_scenario_assessment_authority_witnesses',count:7,digest:hash('authority witnesses')}]};
+test('V22 strictly compares all 43 table identities including authority witnesses',async t=>{
+ const a=await safetyFixture(t,v22),b=await safetyFixture(t,{...v22,tables:[...v22.tables].reverse()});
+ const ok=await compareSafetyInventories(a.root,a.digest,b.root,b.digest,22);
+ assert.equal(ok.tables.length,43);assert.equal(ok.databaseRestoreVerified,false);
+ assert.equal(ok.tables.find(x=>x.name==='safety_scenario_assessment_authority_witnesses').count,7);
+ const old=await safetyFixture(t,v21);
+ await assert.rejects(compareSafetyInventories(a.root,a.digest,old.root,old.digest,22),/Invalid/);
+ await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest,21),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...v22,tables:v22.tables.slice(0,-1)},22),/Invalid/);
+ assert.throws(()=>validateSafetyInventory({...v22,tables:[...v22.tables.slice(0,-1),v22.tables[0]]},22),/Invalid/);
+ for(const patch of [{count:6},{digest:hash('changed role and valid new digest')}]) {
+  const changed=await safetyFixture(t,{...v22,tables:v22.tables.map(x=>x.name==='safety_scenario_assessment_authority_witnesses'?{...x,...patch}:x)});
+  await assert.rejects(compareSafetyInventories(a.root,a.digest,changed.root,changed.digest,22),/inventory mismatch/);
+ }
+});
+test('V22 exporter preserves all V21 gates and expressions byte-for-byte',async()=>{
+ const v21sql=await readFile(new URL('./export-psi-safety-recovery-inventory-v21.sql',import.meta.url),'utf8');
+ const v22sql=await readFile(new URL('./export-psi-safety-recovery-inventory-v22.sql',import.meta.url),'utf8');
+ const i=v22sql.indexOf('-- V22 includes'),j=v22sql.indexOf('with scope as (select current_setting',i);
+ const k=v22sql.indexOf(" union all\n select 'safety_scenario_assessment_authority_witnesses'",j),l=v22sql.indexOf(")\nselect jsonb_build_object('version',22,",k);
+ assert.ok(i>=0&&j>i&&k>j&&l>k);
+ const normalized=(v22sql.slice(0,i)+v22sql.slice(j,k)+v22sql.slice(l)).replace("jsonb_build_object('version',22,","jsonb_build_object('version',21,").replace('export-psi-safety-recovery-inventory-v22.sql','export-psi-safety-recovery-inventory-v21.sql');
+ assert.equal(normalized,v21sql);
 });

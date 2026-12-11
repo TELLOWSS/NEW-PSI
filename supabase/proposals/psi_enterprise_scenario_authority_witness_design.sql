@@ -107,3 +107,17 @@ language sql stable security invoker set search_path='' set timezone='UTC' as $f
  and not exists(select 1 from psi_enterprise_private.safety_scenario_assessment_authority_witnesses w where w.request_id=p_request and w.digest is distinct from psi_enterprise_private.scenario_authority_witness_digest(w))
 $fn$;
 revoke all on function psi_enterprise_private.scenario_authority_witness_integrity(uuid) from public,anon,authenticated,service_role;
+
+-- Strict V22 lineage gate; do not silently reinterpret the V20/V21 contract.
+-- The existing structural validator establishes the entire bounded linear scope.
+create function psi_enterprise_private.scenario_assessment_lineage_authority_integrity(p_tip uuid,p_limit int) returns boolean
+language sql stable security invoker set search_path='' set timezone='UTC' as $fn$
+ select psi_enterprise_private.scenario_assessment_lineage_integrity(p_tip,p_limit) is true
+ and exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests where id=p_tip)
+ and not exists(
+  select 1 from psi_enterprise_private.safety_scenario_assessment_requests tip
+  join psi_enterprise_private.safety_scenario_assessment_requests q using(tenant_id,site_id,release_id,candidate_id,worker_id)
+  where tip.id=p_tip and psi_enterprise_private.scenario_authority_witness_integrity(q.id) is distinct from true
+ )
+$fn$;
+revoke all on function psi_enterprise_private.scenario_assessment_lineage_authority_integrity(uuid,int) from public,anon,authenticated,service_role;

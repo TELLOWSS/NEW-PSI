@@ -26,7 +26,10 @@ const restoreMarkers=[
  'PASS V21 digest tamper, coordinated response and digest change, and missing original rejected; source and dump unchanged',
  'PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected',
  'PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original',
- 'PASS restored V21 other-account historical response receipt denied'
+ 'PASS restored V21 other-account historical response receipt denied',
+ 'PASS native V22 restore: 43 tables and seven authority witnesses match',
+ 'PASS restored V22 whole-lineage authority evidence, forced RLS and private ACL',
+ 'PASS V22 witness digest tamper, missing ancestor witness and coordinated role change rejected; source and dump unchanged'
 ];
 const mobileMarkers=[
  'PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',

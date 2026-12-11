@@ -11,6 +11,7 @@ on:
       - 'scripts/export-psi-safety-recovery-inventory.sql'
       - 'scripts/export-psi-safety-recovery-inventory-v20.sql'
       - 'scripts/export-psi-safety-recovery-inventory-v21.sql'
+      - 'scripts/export-psi-safety-recovery-inventory-v22.sql'
       - 'scripts/verify-psi-recovery-package.mjs'
       - '.github/workflows/psi-native-deployment-concurrency.yml'
       - 'package-lock.json'
@@ -26,6 +27,7 @@ on:
       - 'scripts/export-psi-safety-recovery-inventory.sql'
       - 'scripts/export-psi-safety-recovery-inventory-v20.sql'
       - 'scripts/export-psi-safety-recovery-inventory-v21.sql'
+      - 'scripts/export-psi-safety-recovery-inventory-v22.sql'
       - 'scripts/verify-psi-recovery-package.mjs'
       - '.github/workflows/psi-native-deployment-concurrency.yml'
       - 'package-lock.json'
@@ -109,7 +111,7 @@ jobs:
           PSI_NATIVE_RESTORE_FIXTURE: '1'
           PSI_NATIVE_PG_MODULE: ${{ runner.temp }}/psi-native-pg/node_modules/pg
         run: npx --no-install vitest run tests/psiEnterpriseEquipmentReceiptsSql.test.ts -t "binds verified worker account snapshot" --maxWorkers=1 --testTimeout=120000 --hookTimeout=60000
-      - name: Dump, restore and compare independently exported V19/V20/V21 inventories
+      - name: Dump, restore and compare independently exported V19/V20/V21/V22 inventories
         env:
           PSI_NATIVE_RESTORE_FIXTURE: '1'
           PSI_SYNTHETIC_PG_CONTAINER: ${{ job.services.postgres.id }}

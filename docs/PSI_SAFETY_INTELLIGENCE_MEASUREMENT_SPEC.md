@@ -185,3 +185,7 @@
 ## PHASE 05-7C6C2F — 승인 당시 권한 관측 증빙 후보 (2026-12-12 KST)
 - 신규 격리 authority witness proposal은 기존 승인 명령의 transaction에서 실제 권한을 다시 조회하여 요청자, 독립 승인자, 승인 당시 요청자, 회수 담당자의 역할 및 검증 상태를 해당 operation ID/tenant/site/time에 결합하고 최소 메타데이터와 digest를 보존한다. 사후 역할 변경은 당시 관측 기록을 덮어쓰지 않는다. 직접 API 접근 및 과거 backfill 금지. 기존 V21은 변경하지 않는다.
 - 현재는 transaction-time 관측 증빙이며 과거 관리자 역할 이력을 독립적으로 재구성하는 원장/외부 서명은 아니다. 신규 V22 inventory·physical restore·lineage gate 연결 및 관리자 변경 원장, 개인정보 보존·삭제 정책 확정 필요. 신규 native 시험/CI 결과 미확정. 실제 운영 적용·평가 활성화·점수·순위 금지.
+
+
+## PHASE 05-7C6C2G — V22 권한 증빙 복구 후보 (2026-12-12 KST)
+- 기준 203526e 동일 SHA 6 CI/18 native jobs/2350 tests/10+35 offline tests PASS. V22는 기존 V21 42개 목록에 권한 증빙 1개 추가, 43개 엄격 버전. 원본과 독립 pin 비교 및 전체 승인 계보 증빙, tenant/site, count, full row digest 검증. 기존 V19~V21 및 운영 runtime 경로 불변. 실제 복원 합성 fixture는 2 requests/3 decisions/7 authority witnesses/1 assessment response를 사용하고 누락/변조/정상형 역할+digest 동시 변경의 반례를 요구한다. 신규 CI 미확정. 독립 권한 변경 사건 원장, runtime gate, 보존/삭제 정책, 외부 증명, 암호화 outbox/API/UI 후속. 운영 활성화 금지.

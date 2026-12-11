@@ -852,6 +852,7 @@ describe('scoped original photo receipts',()=>{
     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_response_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
     const claimRestore=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
     const lifecycleRestore=async(op:string,id:string,receipt:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,deploymentId,worker,id,op,receipt,previous,event,reason])).rows[0].j;
     const saved=[];
@@ -865,6 +866,8 @@ describe('scoped original photo receipts',()=>{
      await claimRestore(owner);expect(await lifecycleRestore('approve',grant,null,null,first?uuid(983):uuid(985),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
     }
     expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_authority_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where tenant_id=$1',[tenant])).rows[0].n).toBe(7);
     // Actual worker response after the approved start; no timestamp injection.
     await claimRestore(user);
     const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[uuid(972)])).rows[0];
