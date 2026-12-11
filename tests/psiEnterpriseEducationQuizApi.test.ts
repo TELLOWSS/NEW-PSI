@@ -345,6 +345,19 @@ describe('immutable scenario deployment review API',()=>{
   const detail={id:candidateId,snapshot,snapshotHash,state:'approve',ownSubmission:false,createdAt,decidedAt:createdAt,eligibility:'recheck_required',checkedAt,holdReason:null,heldAt:null,assessmentEnabled:false};
   m.rpc.mockResolvedValueOnce({data:{...detail,actorId:workerId}});const read=res();await handler(detailReq,read);expect(read.json).toHaveBeenCalledWith({ok:true,result:detail});
   for(const data of [{...detail,eligibility:'withdrawn'},{...detail,state:'revoke',eligibility:'review_ready'},{...detail,checkedAt:endsAt,eligibility:'review_ready'},{...detail,snapshot:{...snapshot,assessmentEnabled:true}},{...detail,snapshot:{...snapshot,workerIds:[workerId]}},{...detail,decidedAt:null}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  const held={...detail,holdReason:'localization_held',heldAt:createdAt};
+  m.rpc.mockResolvedValueOnce({data:{...held,actorId:workerId,evidenceId:id(99)}});const heldRead=res();await handler(detailReq,heldRead);expect(heldRead.json).toHaveBeenCalledWith({ok:true,result:held});
+  for(const data of [{...held,eligibility:'review_ready'},{...held,heldAt:null},{...held,holdReason:'unknown'},{...held,state:'pending',decidedAt:null},{...held,heldAt:endsAt}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  const sweepReq={...req,body:{action:'hold-recheck'}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_HOLDS_ENABLED','false');const sweepOff=res();await handler(sweepReq,sweepOff);expect(sweepOff.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_HOLDS_ENABLED','true');
+  const forgedSweep=res();await handler({...sweepReq,body:{action:'hold-recheck',candidateId}},forgedSweep);expect(forgedSweep.status).toHaveBeenCalledWith(400);
+  const sweepResult={siteId:site,releaseId,state:'held',assessmentEnabled:false,heldCount:1};
+  m.rpc.mockResolvedValueOnce({data:{...sweepResult,actorId:workerId}});const sweep=res();await handler(sweepReq,sweep);expect(sweep.json).toHaveBeenCalledWith({ok:true,result:sweepResult});
+  expect(m.context).toHaveBeenLastCalledWith(sweepReq,['owner']);
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_deployment_review',{p_tenant:tenant,p_site:site,p_release:releaseId,p_id:null,p_op:'hold-recheck',p_snapshot:null,p_hash:null,p_reason:null});
+  for(const data of [{...sweepResult,releaseId:id(99)},{...sweepResult,heldCount:201},{...sweepResult,assessmentEnabled:true}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(sweepReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const sweepDenied=res();await handler(sweepReq,sweepDenied);expect(sweepDenied.status).toHaveBeenCalledWith(403);
   const approveReq={...req,body:{action:'approve',id:candidateId,snapshotHash,reasonCode:'deployment_evidence_verified'}};
   m.rpc.mockResolvedValueOnce({data:{...ack,state:'approve'}});const approved=res();await handler(approveReq,approved);expect(approved.json).toHaveBeenCalledWith({ok:true,result:{...ack,state:'approve'}});
   const checkReq={...approveReq,body:{...approveReq.body,action:'receipt-approve'}};
