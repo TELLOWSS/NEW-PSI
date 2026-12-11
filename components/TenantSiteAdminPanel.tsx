@@ -97,7 +97,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
      <ScenarioLocalizationReceiptCheckPanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationAuditGuard}/>
      <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
-     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} canReconcile={snapshot.members.some(m=>m.user_id===accountId&&m.role==='owner')} userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
