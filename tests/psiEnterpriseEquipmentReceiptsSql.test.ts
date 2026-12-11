@@ -539,17 +539,35 @@ describe('scoped original photo receipts',()=>{
   expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
   expect(await deployment('read')).toMatchObject({id:deploymentId,state:'approve',snapshot:deploymentSnapshot,ownSubmission:false,eligibility:'review_ready',assessmentEnabled:false});
   expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt,verification:'self_exact'});
+  // Automatic material revocation preserves the first causal hold and historical approval.
   await db.exec('reset role;begin');
   try{
-   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
-   await who(reviewer);expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',assessmentEnabled:false});
+   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   const held=await deployment('read');expect(held).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'localization_held',heldAt:expect.any(String),assessmentEnabled:false});
+   expect(await deployment('hold-recheck',null)).toMatchObject({siteId:site,releaseId:release,state:'held',heldCount:1,assessmentEnabled:false});
+   expect((await deployment('read')).heldAt).toBe(held.heldAt);
+   await who(reviewer);expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
+   await db.exec('savepoint deployment_hold_direct_denied');await expect(db.query('delete from psi_enterprise_private.safety_scenario_deployment_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint deployment_hold_direct_denied;release savepoint deployment_hold_direct_denied');
   }finally{await db.exec('rollback');await db.exec('reset role');}
+  // No implicit permanent write on read. Owner explicitly reconciles the observed account failure.
+  await who(reviewer);await expect(deployment('hold-recheck',null)).rejects.toMatchObject({code:'42501'});
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:0,assessmentEnabled:false});
+  await db.exec('reset role');
+  await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+  await who(reviewer);expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null,heldAt:null,assessmentEnabled:false});
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1,assessmentEnabled:false});
+  const persistentDeploymentHold=await deployment('read');
+  expect(persistentDeploymentHold).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed',heldAt:expect.any(String),assessmentEnabled:false});
+  await db.exec('reset role');await db.query('update auth.users set banned_until=null where id=$1',[user]);
+  await who(owner);expect(await deployment('hold-recheck',null)).toMatchObject({heldCount:1});
+  expect(await deployment('read')).toMatchObject({state:'approve',eligibility:'recheck_required',heldAt:persistentDeploymentHold.heldAt});
+  await expect(deployment('submit',secondDeployment,deploymentSnapshot)).rejects.toMatchObject({code:'40001'});
   await who(owner);
   const withdrawnDeployment=await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn');
   expect(withdrawnDeployment).toMatchObject({state:'revoke',assessmentEnabled:false});
   expect(await deployment('revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toEqual(withdrawnDeployment);
   await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toEqual(approvedDeployment);
-  expect(await deployment('read')).toMatchObject({state:'revoke',eligibility:'withdrawn',assessmentEnabled:false});
+  expect(await deployment('read')).toMatchObject({state:'revoke',eligibility:'withdrawn',holdReason:'snapshot_recheck_failed',heldAt:persistentDeploymentHold.heldAt,assessmentEnabled:false});
   expect(await deployment('receipt-approve',deploymentId,null,deploymentAck.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'received',receivedAt:approvedDeployment.receivedAt});
   expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await who(owner);expect(await deployment('receipt-revoke',deploymentId,null,deploymentAck.snapshotHash,'candidate_withdrawn')).toMatchObject({state:'received',receivedAt:withdrawnDeployment.receivedAt});
@@ -984,7 +1002,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(14);expect(inv.tables).toHaveLength(34);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(15);expect(inv.tables).toHaveLength(35);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
@@ -1006,6 +1025,11 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // A hold reason forged to point to nonexistent material withdrawal must fail recovery.
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set reason_code='canonical_withdrawn',evidence_id=$3 where tenant_id=$1 and candidate_id=$2",[tenant,deploymentId,replacementId]);
+  try{await expect(snapshot()).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set reason_code='snapshot_recheck_failed',evidence_id=null where tenant_id=$1 and candidate_id=$2",[tenant,deploymentId]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A forged approval actor must fail historical evidence checks even with intact snapshot hashes.
   await db.query("update psi_enterprise_private.safety_scenario_deployment_events set actor_id=$3 where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,deploymentId,owner]);
