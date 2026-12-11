@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         mutation: [account, release]
-        order: [approval_first, mutation_first]
+        order: [approval_first, mutation_first, selection_mutation_first]
     services:
       postgres:
         image: postgres:16
