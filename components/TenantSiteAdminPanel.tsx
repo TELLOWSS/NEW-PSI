@@ -5,6 +5,7 @@ import ScenarioReviewerQualificationPanel from './ScenarioReviewerQualificationP
 import ScenarioReceiptCheckPanel from './ScenarioReceiptCheckPanel';
 import ScenarioLocalizationReceiptCheckPanel from './ScenarioLocalizationReceiptCheckPanel';
 import SafetyScenarioAdminPanel from './SafetyScenarioAdminPanel';
+import ScenarioDeploymentCandidatePanel from './ScenarioDeploymentCandidatePanel';
 import QuizComprehensionPanel from './QuizComprehensionPanel';
 import QuizReceiptCheckPanel from './QuizReceiptCheckPanel';
 import EducationQuizAdminPanel from './EducationQuizAdminPanel';
@@ -96,6 +97,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
      <ScenarioLocalizationReceiptCheckPanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationAuditGuard}/>
      <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
+     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
