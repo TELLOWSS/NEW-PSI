@@ -414,3 +414,34 @@ describe('worker-selected scenario language preview',()=>{
   m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const forbidden=res();await handler(req,forbidden);expect(forbidden.status).toHaveBeenCalledWith(403);
  });
 });
+
+
+describe('individual worker preview locator',()=>{
+ it('gates owner issuance and self-only resolution; never accepts activation or returns credentials',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED'])vi.stubEnv(k,'true');
+  const accessId=id(97),candidateId=id(98),issuedAt='2026-12-11T03:00:00.000Z',expiresAt='2026-12-11T03:30:00.000Z';
+  const issue={method:'POST',headers:{'x-psi-tenant-id':tenant},query:{resource:'scenario-worker-link-admin',site,releaseId,candidateId},body:{action:'issue',id:accessId,workerId,expiresAt}};
+  const read={method:'GET',headers:{},query:{resource:'scenario-worker-link',accessId}};
+  const off=res();await handler(issue,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED','true');
+  for(const req of [{...issue,body:{...issue.body,action:'activate'}},{...issue,body:{...issue.body,userId:id(99)}},{...issue,body:{...issue.body,expiresAt:'tomorrow'}},{...read,headers:{'x-psi-tenant-id':tenant}},{...read,query:{...read.query,workerId}},{...read,query:{...read.query,language:'invalid'}}]){const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  const wrongMethod=res();await handler({...read,method:'POST'},wrongMethod);expect(wrongMethod.status).toHaveBeenCalledWith(405);
+  expect(m.rpc).not.toHaveBeenCalled();
+  const issued={id:accessId,state:'issued',issuedAt,expiresAt,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...issued,userId:id(99),token:'PRIVATE'}});
+  const ack=res();await handler(issue,ack);expect(ack.json).toHaveBeenCalledWith({ok:true,result:issued});
+  expect(m.context).toHaveBeenLastCalledWith(issue,['owner']);
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_link_admin',{p_tenant:tenant,p_site:site,p_release:releaseId,p_candidate:candidateId,p_worker:workerId,p_id:accessId,p_op:'issue',p_expires:expiresAt});
+  const result={state:'selection_only',assessmentEnabled:false,accessId,workerId,releaseId,candidateId,dimension:'hazard-awareness',languages:['ko','vi'],selectedLanguage:null,checkedAt:issuedAt,startsAt:'2026-12-11T04:00:00.000Z',endsAt:'2026-12-11T05:00:00.000Z',expiresAt};
+  m.rpc.mockResolvedValueOnce({data:{...result,userId:id(99),questions:[canonical],snapshotHash:sourceHash}});
+  const own=res();await handler(read,own);expect(own.json).toHaveBeenCalledWith({ok:true,result});expect(own.setHeader).toHaveBeenCalledWith('Cache-Control','no-store');
+  expect(m.principal).toHaveBeenLastCalledWith(read);expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_link_read',{p_id:accessId,p_language:null});
+  const selected={...read,query:{...read.query,language:'vi'}};
+  m.rpc.mockResolvedValueOnce({data:{...result,selectedLanguage:'vi'}});const chosen=res();await handler(selected,chosen);expect(chosen.json).toHaveBeenCalledWith({ok:true,result:{...result,selectedLanguage:'vi'}});
+  for(const data of [{...result,accessId:id(99)},{...result,assessmentEnabled:true},{...result,workerId:'invalid'},{...result,selectedLanguage:'ko'},{...result,expiresAt:result.checkedAt},{...result,expiresAt:result.endsAt},{...result,languages:['ko','ko']}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(read,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(read,denied);expect(denied.status).toHaveBeenCalledWith(403);
+  m.rpc.mockResolvedValueOnce({data:{state:'unavailable',assessmentEnabled:false,userId:id(99)}});const closed=res();await handler(read,closed);expect(closed.json).toHaveBeenCalledWith({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+  const revoked={id:accessId,state:'revoked',revokedAt:issuedAt,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:revoked});const withdrawn=res();await handler({...issue,body:{action:'revoke',id:accessId,workerId}},withdrawn);expect(withdrawn.json).toHaveBeenCalledWith({ok:true,result:revoked});
+ });
+});
