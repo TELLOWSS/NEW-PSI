@@ -498,7 +498,7 @@ describe('scoped original photo receipts',()=>{
   if(nativeMode&&process.env.PSI_NATIVE_ASSESSMENT_CLOCK==='1'){
    await db.exec('reset role');
    for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
-   const timing=(await db.query<{start:string;end:string}>("select (clock_timestamp()+interval '9 seconds')::text start,(clock_timestamp()+interval '14 seconds')::text end")).rows[0];
+   const timing=(await db.query<{start:string;end:string}>("select (clock_timestamp()+interval '9 seconds')::text as start,(clock_timestamp()+interval '14 seconds')::text as end")).rows[0];
    const cid=uuid(940),locator=uuid(961),rid=uuid(971),grant=uuid(981),decision=uuid(983);
    await who(owner);
    const plan=(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,site,release,replacementId,'hazard-awareness',source,scHash,timing.start,timing.end,['ko','vi']])).rows[0].j;
