@@ -216,14 +216,29 @@ describe('enterprise comprehension API',()=>{
   vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','true');
   for(const bad of [{...req.body,language:'ko'},{...req.body,localized:{...localized,correctIndex:0}},{...req.body,localized:{...localized,opportunities:[{...localized.opportunities[0],choices:[{index:1,text:'Nga cao'},{index:0,text:'Khong nguy co'}]}]}},{action:'approve',id:locId,reasonCode:'equivalence_verified'}]){const r=res();await handler({...req,body:bad},r);expect(r.status).toHaveBeenCalledWith(400);}
   expect(m.rpc).not.toHaveBeenCalled();
-  const ack={id:locId,state:'submitted',localizedHash},row={id:locId,language:'vi',translation_id:translationId,translation_hash:translationHash,localized_hash:localizedHash,created_at:receivedAt,own_submission:true,state:'pending'},list={scenarioId:quizId,rubricHash,canonicalCurrent:true,assessmentEnabled:false,rows:[row]};
-  const detail={id:locId,scenarioId:quizId,sourceHash,rubricHash,language:'vi',translationId,translationHash,localizedHash,localized,state:'pending',ownSubmission:true,reviewEligible:false,assessmentEnabled:false,languageEvidenceReference:null,reasonCode:null};
+  const ack={id:locId,state:'submitted',localizedHash},row={id:locId,language:'vi',translation_id:translationId,translation_hash:translationHash,localized_hash:localizedHash,created_at:receivedAt,own_submission:true,state:'pending',hold_reason:null,held_at:null},list={scenarioId:quizId,rubricHash,canonicalCurrent:true,assessmentEnabled:false,rows:[row]};
+  const detail={id:locId,scenarioId:quizId,sourceHash,rubricHash,language:'vi',translationId,translationHash,localizedHash,localized,state:'pending',ownSubmission:true,reviewEligible:false,holdReason:null,heldAt:null,assessmentEnabled:false,languageEvidenceReference:null,reasonCode:null};
   m.rpc.mockResolvedValueOnce({data:ack}).mockResolvedValueOnce({data:{...list,rows:[{...row,localized,actorId:workerId}]}}).mockResolvedValueOnce({data:{...detail,actorId:workerId}}).mockResolvedValueOnce({data:{...detail,assessmentEnabled:true}}).mockResolvedValueOnce({error:{code:'42501'}});
   const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});
   expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_admin',expect.objectContaining({p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_rubric_hash:rubricHash,p_id:locId,p_localized:localized}));
   const get={...req,method:'GET',body:undefined};const l=res();await handler(get,l);expect(l.json).toHaveBeenCalledWith({ok:true,result:list});
   const read={...get,query:{...query,id:locId}};const d=res();await handler(read,d);expect(d.json).toHaveBeenCalledWith({ok:true,result:detail});
   for(const status of [503,403]){const r=res();await handler(read,r);expect(r.status).toHaveBeenCalledWith(status);}
+  const held={...detail,state:'approve',holdReason:'language_revoked',heldAt:receivedAt,languageEvidenceReference:'SYNTH-LANG-REF',reasonCode:'equivalence_verified'};
+  m.rpc.mockResolvedValueOnce({data:{...held,actorId:workerId}}).mockResolvedValueOnce({data:{...held,reviewEligible:true}}).mockResolvedValueOnce({data:{...held,holdReason:'private'}}).mockResolvedValueOnce({data:{...list,rows:[{...row,hold_reason:'language_revoked',held_at:receivedAt}]}});
+  const h=res();await handler(read,h);expect(h.json).toHaveBeenCalledWith({ok:true,result:held});
+  for(const req of [read,read,get]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(503);}
+ });
+ it('gates owner localization reconciliation and returns only scoped held count',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED'])vi.stubEnv(k,'true');
+  const req={...admin,query:{resource:'scenario-language-qualifications',site},body:{action:'hold-localization-recheck'}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_HOLDS_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_LOCALIZATION_HOLDS_ENABLED','true');const bad=res();await handler({...req,body:{...req.body,actorId:workerId}},bad);expect(bad.status).toHaveBeenCalledWith(400);
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ack={siteId:site,state:'held',heldCount:1};
+  m.rpc.mockResolvedValueOnce({data:{...ack,actorId:workerId}}).mockResolvedValueOnce({data:{...ack,siteId:id(99)}}).mockResolvedValueOnce({error:{code:'42501'}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result:ack});expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_localization_hold_recheck',{p_tenant:tenant,p_site:site});
+  for(const status of [503,403]){const r=res();await handler(req,r);expect(r.status).toHaveBeenCalledWith(status);}
  });
 });
 
