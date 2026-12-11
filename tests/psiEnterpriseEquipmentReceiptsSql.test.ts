@@ -590,6 +590,23 @@ describe('scoped original photo receipts',()=>{
    expect((await deployment('lineage',deploymentId)).rows).toEqual(history.rows);
    await db.exec('savepoint lineage_scope');await expect(deployment('lineage',thirdDeployment,null,null,null,siteB)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_scope;release savepoint lineage_scope');
    await who(user);await db.exec('savepoint lineage_worker');await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_worker;release savepoint lineage_worker');
+   // Legacy durable mutations do not take the enterprise tenant advisory lock.
+   // Exercise their real public RPCs under savepoints; do not add an inverse-order trigger.
+   await who(owner);await db.exec('savepoint lineage_account_change');
+   await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   await db.query("select public.psi_link_worker_account($1,$2,'participation@example.test',2)",[tenant,worker]);
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed'});
+   await db.exec('rollback to savepoint lineage_account_change;release savepoint lineage_account_change');
+   await who(owner);await db.exec('savepoint lineage_release_change');
+   await db.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
+   expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed'});
+   expect((await deployment('lineage',thirdDeployment)).rows[2]).toMatchObject({id:thirdDeployment,state:'approve',holdReason:'snapshot_recheck_failed'});
+   await db.exec('rollback to savepoint lineage_release_change;release savepoint lineage_release_change');
    await db.exec('reset role');
    const deploymentRecoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
    const beginLine=deploymentRecoverySource.indexOf('-- Every replacement must point to its immediate withdrawn predecessor');
