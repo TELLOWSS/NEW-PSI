@@ -2,7 +2,7 @@ import {deploymentId,deploymentLanguages,parseDeploymentCandidate,type Deploymen
 import {scenarioDimension,type ScenarioDimension} from './safetyScenarioRubric';
 export type Snapshot={siteId:string;releaseId:string;scenarioId:string;dimension:ScenarioDimension;sourceHash:string;rubricHash:string;startsAt:string;endsAt:string;state:'candidate_only';assessmentEnabled:false;targetCount:number;cohortHash:string;languages:DeploymentPin[]};
 export type ReviewRow={id:string;scenarioId:string;dimension:ScenarioDimension;snapshotHash:string;createdAt:string;startsAt:string;endsAt:string;targetCount:number;ownSubmission:boolean;state:'pending'|'approve'|'revoke'};
-export const deploymentHoldReasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed'] as const;
+export const deploymentHoldReasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed','worker_account_changed','education_release_revoked'] as const;
 export type DeploymentHoldReason=typeof deploymentHoldReasons[number];
 export type ReviewDetail=ReviewRow&{snapshot:Snapshot;decidedAt:string|null;checkedAt:string;eligibility:'review_ready'|'recheck_required'|'window_started'|'window_ended'|'withdrawn';holdReason:DeploymentHoldReason|null;heldAt:string|null;previousCandidateId:string|null};
 export type ReviewPending={requestId:string;site:string;releaseId:string;id:string}&({action:'submit';snapshot:Snapshot}|{action:'approve'|'revoke';snapshotHash:string;reasonCode:'deployment_evidence_verified'|'candidate_withdrawn'});
