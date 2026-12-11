@@ -39,7 +39,7 @@ declare r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtyp
 begin
  select x.* into r from psi_enterprise_private.safety_scenario_worker_language_receipts x
  where x.request_id=p_receipt and x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.candidate_id=p_candidate and x.worker_id=p_worker;
- if not found or not psi_enterprise_private.scenario_worker_language_receipt_integrity(r.request_id) then return false;end if;
+ if not found or r.recorded_at>clock_timestamp() or not psi_enterprise_private.scenario_worker_language_receipt_integrity(r.request_id) then return false;end if;
  if not exists(select 1 from psi_enterprise_private.safety_scenario_worker_links l where l.id=r.access_id and l.revoked_at is null) then return false;end if;
  if exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.tenant_id=r.tenant_id and x.release_id=r.release_id and x.candidate_id=r.candidate_id and x.worker_id=r.worker_id and x.request_id<>r.request_id and x.recorded_at>=r.recorded_at) then return false;end if;
  select x.* into c from psi_enterprise_private.safety_scenario_deployment_candidates x
@@ -82,7 +82,7 @@ begin
   if actor=r.user_id then raise exception 'Independent manager required' using errcode='42501';end if;
   if p_previous is not null then
    select * into prev from psi_enterprise_private.safety_scenario_assessment_requests where id=p_previous and tenant_id=p_tenant and site_id=p_site and release_id=p_release and candidate_id=p_candidate and worker_id=p_worker;
-   if not found or not exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=prev.id and z.action='revoke' and z.occurred_at>=prev.requested_at)
+   if not found or not exists(select 1 from psi_enterprise_private.safety_scenario_assessment_decisions z where z.request_id=prev.id and z.action='revoke' and z.occurred_at between prev.requested_at and clock_timestamp())
     or not exists(select 1 from psi_enterprise_private.safety_scenario_worker_language_receipts x where x.request_id=prev.language_receipt_id and x.recorded_at<r.recorded_at)
     or exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests x where x.previous_id=prev.id) then raise exception 'Invalid predecessor' using errcode='40001';end if;
   elsif exists(select 1 from psi_enterprise_private.safety_scenario_assessment_requests x where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and x.candidate_id=p_candidate and x.worker_id=p_worker) then raise exception 'Root already exists' using errcode='40001';end if;
