@@ -1,3 +1,4 @@
+import {parseDeploymentLineage} from '../../utils/scenarioDeploymentLineage.js';
 import {validScenarioLocalization} from '../../utils/safetyScenarioLocalization.js';
 import {parseLocalizationLineage} from '../../utils/scenarioLocalizationLineage.js';
 import {validScenarioRubric,scenarioDimension} from '../../utils/safetyScenarioRubric.js';
@@ -79,9 +80,10 @@ export default async function tenantEducationQuiz(req:any,res:any){
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
   if(resource==='scenario-deployment-review'){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_REVIEW_NOT_READY'});
-   const read=req.method==='GET',list=read&&q.id===undefined;
-   if(!keys(q,read&&!list?['resource','site','releaseId','id']:['resource','site','releaseId']))return invalid();
-   const site=id(q.site),release=id(q.releaseId),b=read?{}:body(req),op=read?(list?'list':'read'):b.action;
+   const read=req.method==='GET',lineage=read&&q.view==='lineage',list=read&&q.id===undefined&&!lineage;
+   if(!keys(q,lineage?['resource','site','releaseId','id','view']:read&&!list?['resource','site','releaseId','id']:['resource','site','releaseId']))return invalid();
+   if(lineage&&process.env.PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_LINEAGE_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_LINEAGE_NOT_READY'});
+   const site=id(q.site),release=id(q.releaseId),b=read?{}:body(req),op=read?(lineage?'lineage':list?'list':'read'):b.action;
    if(!read&&op==='hold-recheck'){
     if(process.env.PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_HOLDS_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_HOLDS_NOT_READY'});
     if(!keys(b,['action']))return invalid();
@@ -113,6 +115,7 @@ export default async function tenantEducationQuiz(req:any,res:any){
     return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,assessmentEnabled:false,verification:'historical_only',rows}});
    }
    if(data.id!==candidateId)return unavailable();
+   if(lineage){const projected=parseDeploymentLineage(data,{siteId:site,releaseId:release,id:candidateId!});if(!projected)return unavailable();return res.status(200).json({ok:true,result:projected});}
    if(read){
     if(!stateOk(data.state)||!isHash(data.snapshotHash)||typeof data.ownSubmission!=='boolean'||!stamp(data.createdAt)||!stamp(data.checkedAt)||Date.parse(data.checkedAt)<Date.parse(data.createdAt)||!(data.state==='pending'?data.decidedAt===null:stamp(data.decidedAt)&&Date.parse(data.decidedAt)>=Date.parse(data.createdAt)&&Date.parse(data.decidedAt)<=Date.parse(data.checkedAt))||!['withdrawn','window_ended','window_started','recheck_required','review_ready'].includes(data.eligibility))return unavailable();
     const saved=deploymentSnapshot(data.snapshot,site,release,unavailable),checked=Date.parse(data.checkedAt),starts=Date.parse(saved.startsAt),ends=Date.parse(saved.endsAt);
