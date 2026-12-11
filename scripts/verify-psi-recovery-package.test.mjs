@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtemp,writeFile,mkdir,rm,symlink} from 'node:fs/promises';
+import {mkdtemp,writeFile,mkdir,rm,symlink,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {verifyPackage,compareRestoredPackages,validateInventory,validateSafetyInventory,compareSafetyInventories} from './verify-psi-recovery-package.mjs';
@@ -96,4 +96,17 @@ test('V20 refuses altered or missing lifecycle events even with a freshly pinned
   const b=await safetyFixture(t,{...v20,tables:v20.tables.map(x=>x.name==='safety_scenario_assessment_decisions'?{...x,...changed}:x)});
   await assert.rejects(compareSafetyInventories(a.root,a.digest,b.root,b.digest,20),/inventory mismatch/);
  }
+});
+
+test('V20 exporter retains byte-identical V19 evidence gates and table expressions',async()=>{
+ const v19sql=await readFile(new URL('./export-psi-safety-recovery-inventory.sql',import.meta.url),'utf8');
+ const v20sql=await readFile(new URL('./export-psi-safety-recovery-inventory-v20.sql',import.meta.url),'utf8');
+ const guard='-- V20 adds the two immutable lifecycle tables';
+ const scope='with scope as (select current_setting';
+ const added=" union all\n select 'safety_scenario_assessment_requests'";
+ const tail=")\nselect jsonb_build_object('version',20,";
+ const i=v20sql.indexOf(guard),j=v20sql.indexOf(scope,i),k=v20sql.indexOf(added,j),l=v20sql.indexOf(tail,k);
+ assert.ok(i>=0&&j>i&&k>j&&l>k);
+ const normalized=(v20sql.slice(0,i)+v20sql.slice(j,k)+v20sql.slice(l)).replace("jsonb_build_object('version',20,","jsonb_build_object('version',19,").replace('export-psi-safety-recovery-inventory-v20.sql','export-psi-safety-recovery-inventory.sql');
+ assert.equal(normalized,v19sql);
 });
