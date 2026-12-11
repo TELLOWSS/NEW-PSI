@@ -1,11 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {workerUiLanguages,workerEducationUi} from '../utils/workerEducationUi';
-import {parseWorkerCandidate,workerCandidateCopy,type WorkerCandidate} from '../utils/workerScenarioCandidate';
+import {parseWorkerCandidate,parseWorkerLinkCandidate,workerCandidateCopy,type WorkerCandidate,type WorkerLinkCandidate} from '../utils/workerScenarioCandidate';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
-type Props={key?:string;userId:string;link:{releaseId:string;workerId:string};candidateId:string;language:string;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
-export default function WorkerScenarioCandidatePanel({userId,link,candidateId,language,request}:Props){
+type Props={key?:string;userId:string;language:string;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>}&({accessId:string;link?:never;candidateId?:never}|{accessId?:never;link:{releaseId:string;workerId:string};candidateId:string});
+export default function WorkerScenarioCandidatePanel({userId,link,candidateId,accessId,language,request}:Props){
  const ui=workerCandidateCopy(language),educationUi=workerEducationUi(language);
- const [data,setData]=useState<WorkerCandidate|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(false),[denied,setDenied]=useState(false);
+ const [data,setData]=useState<WorkerCandidate|WorkerLinkCandidate|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(false),[denied,setDenied]=useState(false);
  const latest=useRef(request),alive=useRef(false),generation=useRef(0),controller=useRef<AbortController|null>(null),lock=useRef(false);
  latest.current=request;
  const invalidate=()=>{generation.current++;controller.current?.abort();setData(null);setMessage(true);};
@@ -14,21 +14,24 @@ export default function WorkerScenarioCandidatePanel({userId,link,candidateId,la
   const hidden=()=>{if(document.visibilityState!=='visible')invalidate();};
   window.addEventListener('offline',invalidate);document.addEventListener('visibilitychange',hidden);
   return()=>{alive.current=false;generation.current++;controller.current?.abort();window.removeEventListener('offline',invalidate);document.removeEventListener('visibilitychange',hidden);};
- },[userId,link.releaseId,link.workerId,candidateId]);
+ },[userId,link?.releaseId,link?.workerId,candidateId,accessId]);
  useEffect(()=>{
-  if(!data)return;const timer=window.setTimeout(invalidate,Math.max(0,Math.min(Date.parse(data.checkedAt)+60000,Date.parse(data.startsAt))-Date.now()));
+  if(!data)return;const timer=window.setTimeout(invalidate,Math.max(0,Math.min(Date.parse(data.checkedAt)+60000,Date.parse(data.startsAt),'expiresAt' in data?Date.parse(data.expiresAt):Infinity)-Date.now()));
   return()=>window.clearTimeout(timer);
  },[data]);
  const read=async(selected:string|null)=>{
   if(!alive.current||lock.current||denied)return;
   if(!navigator.onLine||document.visibilityState!=='visible'){invalidate();return;}
-  if(selected!==null&&(!data||!data.languages.includes(selected)||!parseWorkerCandidate(data,link.releaseId,candidateId,data.selectedLanguage))){invalidate();return;}
+  const previous=data&&'accessId' in data?data:null;
+  if(selected!==null&&(!data||!data.languages.includes(selected)||!(accessId?parseWorkerLinkCandidate(data,accessId,data.selectedLanguage):link&&candidateId&&parseWorkerCandidate(data,link.releaseId,candidateId,data.selectedLanguage)))){invalidate();return;}
   const ticket=++generation.current,ctrl=new AbortController();controller.current=ctrl;lock.current=true;setBusy(true);setData(null);setMessage(false);
   const timeout=window.setTimeout(()=>ctrl.abort(),20000);
   try{
-   const result=await latest.current({resource:'scenario-worker-access-candidate',method:'GET',query:{releaseId:link.releaseId,workerId:link.workerId,candidateId,...(selected===null?{}:{language:selected})},signal:ctrl.signal});
+   const scope:Record<string,string>|null=accessId?{accessId}:link&&candidateId?{releaseId:link.releaseId,workerId:link.workerId,candidateId}:null;
+   if(!scope){setMessage(true);return;}
+   const result=await latest.current({resource:accessId?'scenario-worker-link':'scenario-worker-access-candidate',method:'GET',query:{...scope,...(selected===null?{}:{language:selected})},signal:ctrl.signal});
    if(!alive.current||ticket!==generation.current||ctrl.signal.aborted||!navigator.onLine||document.visibilityState!=='visible')return;
-   const verified=parseWorkerCandidate(result.result,link.releaseId,candidateId,selected);
+   const verified=accessId?parseWorkerLinkCandidate(result.result,accessId,selected,Date.now(),selected===null?null:previous):link&&candidateId?parseWorkerCandidate(result.result,link.releaseId,candidateId,selected):null;
    if(!verified){setMessage(true);return;}setData(verified);
   }catch(e){
    if(alive.current&&ticket===generation.current){setMessage(true);if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status))setDenied(true);}
