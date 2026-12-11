@@ -166,12 +166,40 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
    if(order==='selection_mutation_first'){
     // Persist one historical receipt, then commit a competing mutation before the next selection.
     expect(await selectLanguage(accountRequest,accountLocator)).toMatchObject({state:'recorded',requestId:accountRequest});
-    await mutation.exec('begin');await change();await primary.exec('begin');
-    const blockedSelection=outcome(selectLanguage(afterChangeRequest,accountLocator));
-    await waitBlocked(monitor,ap,mp);await mutation.exec('commit');
-    expect(await blockedSelection).toMatchObject({ok:false,error:{code:'42501'}});
-    await primary.exec('rollback');
-    expect(await selectionCount(afterChangeRequest)).toBe(0);
+    // A fresh, valid pending lifecycle request exists before the mutation wins.
+    // A third session attempts approval while the original worker attempts selection.
+    const approvalSession=await nativeSession();
+    const req='e9950000-0000-4000-8000-000000000011',previous='e9950000-0000-4000-8000-000000000007',event='e9950000-0000-4000-8000-000000000012';
+    const claim=async(actor:string)=>{await approvalSession.exec('reset role');await approvalSession.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
+    const cmd=async(op:string,lang:string|null,prev:string|null,evt:string|null,reason:string|null)=>(await approvalSession.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[a.tenant,a.site,a.release,a.candidateId,a.worker,req,op,lang,prev,evt,reason])).rows[0].j;
+    try{
+     await claim(a.reviewer);expect(await cmd('submit',accountRequest,previous,null,null)).toMatchObject({state:'submitted'});
+     await claim(a.owner);
+     const approvalPid=await pid(approvalSession);
+     await mutation.exec('begin');await change();await primary.exec('begin');await approvalSession.exec('begin');
+     const blockedSelection=outcome(selectLanguage(afterChangeRequest,accountLocator));
+     const blockedApproval=outcome(cmd('approve',null,null,event,'independent_access_reviewed'));
+     await waitBlocked(monitor,ap,mp);
+     // The tenant lock wait queue can report either the holder or an earlier waiter.
+     for(let n=0;n<100;n++){
+      const r=await monitor.query<{blocked:boolean}>('select cardinality(pg_blocking_pids($1::int))>0 blocked',[approvalPid]);
+      if(r.rows[0].blocked)break;
+      if(n===99)throw Error('Expected approval to wait on tenant lock');
+      await delay(50);
+     }
+     await mutation.exec('commit');
+     expect(await blockedSelection).toMatchObject({ok:false,error:{code:'42501'}});
+     await primary.exec('rollback');
+     expect(await blockedApproval).toMatchObject({ok:false,error:{code:'40001'}});
+     await approvalSession.exec('rollback');
+     expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[req])).rows[0].n).toBe(0);
+     expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_requests where id=$1',[req])).rows[0].n).toBe(1);
+     expect(await selectionCount(afterChangeRequest)).toBe(0);
+     console.info('PASS native assessment mutation-first commit:',mode,'pending approval rejected, no decision event, request preserved');
+    }finally{
+     await Promise.allSettled([primary.exec('rollback'),mutation.exec('rollback'),approvalSession.exec('rollback')]);
+     await approvalSession.close();
+    }
     console.info('Native worker language mutation-first commit verified:',mode,'actual blocked selection rejected, no new receipt');
    }else{
     // Selection-first: account/release mutation blocks until the record commits.
