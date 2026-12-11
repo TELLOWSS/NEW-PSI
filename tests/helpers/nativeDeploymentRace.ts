@@ -178,8 +178,8 @@ export async function verifyNativeDeploymentRace(primary:Session,a:Args){
      const approvalPid=await pid(approvalSession);
      await mutation.exec('begin');await change();await primary.exec('begin');await approvalSession.exec('begin');
      const blockedSelection=outcome(selectLanguage(afterChangeRequest,accountLocator));
-     const blockedApproval=outcome(cmd('approve',null,null,event,'independent_access_reviewed'));
      await waitBlocked(monitor,ap,mp);
+     const blockedApproval=outcome(cmd('approve',null,null,event,'independent_access_reviewed'));
      // The tenant lock wait queue can report either the holder or an earlier waiter.
      for(let n=0;n<100;n++){
       const r=await monitor.query<{blocked:boolean}>('select cardinality(pg_blocking_pids($1::int))>0 blocked',[approvalPid]);
