@@ -714,3 +714,11 @@
 - e839f07: 기존 native workflow 별도 native-isolated-restore job 추가, 기존 6개 matrix 유지(총 7 jobs), 관련 파일 path trigger 추가. 독립 DB는 동일 합성 CI 서버 내 별도 DB이며 실제 Supabase 프로젝트/스토리지 객체/운영 Auth/전체 운영 백업은 아님. 39개 테이블에 빈 테이블 가능. 실제 외부 운영 DB/환경 변수 접근·변경 없음.
 - dc8a4ad: release gate 문서 F에 실제 dump/restore 시험 설계, 제한, 승인 조건 등록. 신규 HEAD CI 확인 전 완료 표시 금지.
 - 다음 C5D3E: 신규 HEAD release/native restore/mobile/company-wide 및 전체 CI 실제 로그 확인·실패 시정. 특히 source inventory export, pg_dump/restore, historical RPC/ACL, negative cases 로그, 전체 두 탭 UI E2E 확인. 이후 독립 restore 증빙 등록 및 pilot 승인 패키지 정리. 실제 Supabase 격리 프로젝트·스토리지/실제 단말/원어민/개인정보·안전보건 책임자 승인 별도 필수. main/Production/Auth/운영 DB/env/평가 활성화·응답·점수·순위·총점 변경 없음.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C5D3E 복원 fixture 시정·다중 탭 UI 검증 완료
+- 기준 b7572eb release 48774011412, mobile 48774011476, safety outbox 48774011373, recovery 48774011421 PASS. company-wide 48774011369 CANCELLED(후속 commit). Mobile job 149945115758에서 실제 full two-tab UI race PASS 로그 직접 확인(단일 POST, shared encrypted winner, loser false receipt 없음, 명시 refresh).
+- Native 48774011452 기존 6 matrix PASS, native-isolated-restore job 149945140932 FAIL: 실제 승인/QR 회수/2 receipt fixture 생성 성공, V19 source inventory export 단계에서 relation "psi_enterprise_private.participation_action_originals" does not exist. dump/restore 미도달. 초기 native 분기가 later risk evidence proposal 설치 전에 종료되어 39개 테이블 중 누락. 검증 완화 없음.
+- 6ef0cd9: restore-only fixture에 기존 psi_enterprise_risk_evidence_pilot.sql 설치 및 기존 text action rev5 이후 실제 before/after PNG field report rev6, HQ confirm rev7, 2개 원본 count 검사 추가. 기존 concurrency matrix/ordinary PGlite 흐름 불변.
+- ca8ee79: 원본/복원 V19에 binary risk originals 2건 필수, 실제 bytea hex·length·stored/calculated SHA256 별도 비교. 290e9df: 두 DB의 타계정 historical RPC 42501 확인, 모든 긍정/부정 시험 종료 후 synthetic CI step summary(archive hash, inventory hashes, fingerprint, table/nonempty/row count, 복원 한계) 생성. 399686f: release gate G에 실패 원인 및 UI PASS 증빙 등록. 신규 소스 CI 결과 미확정.
+- 다음 C5D3F: 최신 HEAD CI 확인 및 복원 source export→pg_dump→별도 DB pg_restore→V19 compare→실제 역사 RPC/권한→원본 binary→negative tests→source/dump 불변 로그와 step summary 확인. 실패 시 정확한 원인 시정, 6 matrix 및 기존 release/mobile/safety/recovery/company-wide 모두 동일 SHA 재검증. 모든 자동검증 성공 후에만 합성 pilot 승인 패키지 기술검증 완료 표시. 실제 Supabase 독립 프로젝트/Storage/Auth/실단말/원어민/책임자 서면 승인 별도 미실시. main/Production/운영 DB/env/Auth 및 평가 활성화·응답·점수·순위·총점 변경 없음.
