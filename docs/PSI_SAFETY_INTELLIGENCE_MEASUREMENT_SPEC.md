@@ -130,3 +130,12 @@
 - 선택 응답은 code/state:selected/index, 명시 응답 거절은 code/state:declined, 작성되지 않은 문항은 별도 missingCodes로 분리. 미작성·거절을 오답/0점·위험 무인지로 해석하지 않는다. 중복/알 수 없는 문항/선택지 범위/추가 점수·신원 필드 거부. 입력 순서와 무관하게 승인된 문항 순서로 재구성. readyForReview는 모든 문항에 명시 상태가 있다는 뜻이며 제출/교육이수/실제 현장 행동을 뜻하지 않는다. 명시 거절 사유나 건강/국적 정보는 수집하지 않는다.
 - **자기규율 5단계(위험작업→위험요소→등급→안전조치→안전실천 약속) 원본과 선택형 판단 시나리오를 별도 유지한다.** 선택형 문항은 위험인지·중지/보고 판단 근거 후보에 한정. 실제 조치·보호구·보고·작업중지 행동에는 별도 현장 관찰 기회/관찰자/시각/독립 확인이 필요. 기존 교육이해도 quiz와도 혼합 집계 금지. language receipt는 단지 언어 선택 사실.
 - 현 모듈은 route/SQL/UI 미연결, assessmentEnabled=false 고정, 서버 저장·평가 시간 개시·점수 산정 없음. 기존 QR은 startsAt 이전에만 유효하며 이후 평가 접근 토큰으로 사용하지 않는다. 후속 실제 pilot은 독립 승인된 개시/종료/접근 모델, 명시 본인 언어 선택 원본, exact pin, 1인 1회 또는 재응답 정책, 고정 분모·결측·이의제기/보존 승인, 별도 암호화 원본/접수 복구, V20 후보 inventory를 먼저 설계해야 한다. 현재 V19 39 tables 변경 없음. 모든 지표 기존 상태 유지, 총점·순위 금지. 
+
+
+## PHASE 05-7C6B — 별도 평가 접근 및 시간 검증 후보
+- 기존 시작 전 개인 QR은 그대로 유지한다. 새로운 접근 후보는 다른 opaque UUID이며 QR UUID, 언어 선택 receipt 자체 또는 JWT만으로 평가 권한을 부여하지 않는다.
+- 격리 proposal `supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql`: 정확한 기업·현장·배포·후보·근로자·snapshot hash 및 본인의 언어 receipt, 지정 요청자와 독립 기업 owner 승인자, 요청/승인시각, 고정 시작/종료를 묶은 후보 테이블. 한 근로자·배포 후보당 1행의 보수적 설계. 후보 승인 이전의 명시 선택, 최신 언어 receipt만 인정하며 동일 시각 복수 선택도 차단. 언어 변경 시 이전 후보는 불인정; 새 승인/후보 교체·이의제기 정책과 append-only 계보는 후속 설계가 필요하다. 현재 withdrawn 필드는 합성 반례용이며 실제 변경 RPC는 없다.
+- 비공개 invoker 검증 함수는 동일 tenant advisory lock, 기존 historical receipt의 현재 본인 identity 및 과거 무결성, 현재 cohort/교육 배포/자료·검수자 자격·승인·회수·hold 및 snapshot 검사를 재사용한다. 시작 전 QR의 자연 만료는 별개이며 QR 회수는 보수적으로 신규 평가 후보도 차단한다. 요청자 및 독립 승인자의 현재 지정 권한·활성 Auth·중앙 차단 확인. 평가 구간 [startsAt, endsAt), 종료 포함 금지; real-clock entry와 격리된 private synthetic-clock helper 구분. 기존 worker preview proof의 검증 본문을 별도 함수로 복제하였으므로 후속 공통화 및 drift test 필요. 실제 시스템 시간 경과/장기 세션/권한 변경 동시성 검증은 미완료.
+- 결과 design_only/assessmentEnabled=false 및 언어·지표·기간만. 문항/답안/정답/개인정보/권한 토큰 반환 없음. public wrapper 없음, anon/authenticated/service_role 직접 table/function 권한 모두 revoke, RLS force. 승인행은 격리 테스트 관리자만 seed하며 실제 승인/발급/회수 API는 없다. 신규 SQL을 운영 DB에 설치하지 않는다.
+- PGlite 테스트의 savepoint 안에서만 신규 테이블 및 함수 설치, synthetic time 시작·종료 경계, 이전 QR/타인/직접 권한·잘못된 receipt/snapshot/회수/승인자 권한 상실 반례 실행 후 전부 rollback. 따라서 기존 V19 39 tables 및 기존 운영/복구 계약 불변. 실제 도입 시 별도 V20 이상(신규 접근/결정/회수/감사/응답 테이블 수에 맞춰 버전 확정) 및 백업/복원 검증 필수.
+- 지표의 실제 계산, 답안 영속화, 실천행동 관찰, 개인 점수·순위·총점과 평가 활성화는 이 단계에서 구현하지 않음. 신규 SQL CI 결과는 미확정.
