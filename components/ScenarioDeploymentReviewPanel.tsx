@@ -7,8 +7,8 @@ const btn='min-h-11 w-full rounded-lg border px-3 py-2 text-sm font-bold disable
 const fmt=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
 const holdLabels={canonical_withdrawn:'한국어 기준 회수',canonical_held:'한국어 기준 재검토 보류',localization_withdrawn:'언어별 평가자료 회수',localization_held:'언어별 평가자료 재검토 보류',snapshot_recheck_failed:'서버 재점검 불일치'};
 const states={pending:'독립 승인 대기',approve:'승인 이력',revoke:'회수 이력'},eligibility={review_ready:'현재 검토 적격',recheck_required:'재검토 필요',window_started:'예정기간 시작',window_ended:'예정기간 종료',withdrawn:'회수 완료'};
-type Props={key?:string;site:string;releaseId:string;userId:string;tenantId:string;candidate:DeploymentCandidate|null;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
-export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,tenantId,candidate,request,onAccessLost}:Props){
+type Props={key?:string;site:string;releaseId:string;userId:string;tenantId:string;candidate:DeploymentCandidate|null;canReconcile?:boolean;onInvalidateCandidate?:()=>void;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
+export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,tenantId,candidate,request,onAccessLost,canReconcile=false,onInvalidateCandidate}:Props){
  const box=useSafetyOutbox<ReviewPending>({kind:'scenario-deployment-review',role:'hq',userId,tenantId,siteId:site,releaseId});
  const [rows,setRows]=useState<ReviewRow[]|null>(null),[detail,setDetail]=useState<ReviewDetail|null>(null),[busy,setBusy]=useState(false),[denied,setDenied]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const alive=useRef(false),lock=useRef(false),controller=useRef<AbortController|null>(null),generation=useRef(0);
@@ -57,6 +57,17 @@ export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,ten
   if(!window.confirm('배포 후보 '+(action==='submit'?'제출':action==='approve'?'독립 승인':'회수')+' 요청을 암호화 보관 후 전송합니다. 실제 근로자 평가 배포는 하지 않습니다. 계속하시겠습니까?'))return;
   void run(async(signal,ticket)=>{const slot=await box.save(p);guard(signal,ticket);await transmit(p,slot,false,signal,ticket);});
  };
+ const reconcile=()=>{
+  if(!canReconcile||busy||lock.current||denied||box.status!=='empty'||!navigator.onLine)return;
+  if(!window.confirm('선택한 현장·교육 배포의 기존 승인 후보를 재검증합니다. 불일치하면 최초 보류가 영속 기록되며 자동 해제되지 않습니다. 실제 배포는 하지 않습니다. 진행하시겠습니까?'))return;
+  clearView();onInvalidateCandidate?.();
+  void run(async(signal,ticket)=>{
+   const pending=await box.refresh();guard(signal,ticket);if(pending)throw Error('미접수 요청을 먼저 확인하세요. 기존 기록은 보존됩니다.');
+   const r=await call({method:'POST',query:{site,releaseId},body:{action:'hold-recheck'}},signal,ticket);
+   if(r?.siteId!==site||r.releaseId!==releaseId||r.state!=='held'||r.assessmentEnabled!==false||!Number.isInteger(r.heldCount)||r.heldCount<0||r.heldCount>200)throw Error('재점검 접수 미확인 · 목록을 다시 확인하세요.');
+   setNotice('서버 재점검 확인 · 미회수 보류 '+r.heldCount+'건 · 목록을 다시 조회하세요.');
+  });
+ };
  const retry=(receipt=false)=>void run(async(signal,ticket)=>{const {payload,slotId}=await box.restore();guard(signal,ticket);await transmit(payload,slotId,receipt,signal,ticket);});
  return <section className="min-w-0 space-y-3 rounded-lg border p-3" aria-label="영속 평가 배포 후보 관리">
   <h3 className="font-bold">영속 평가 배포 후보 관리</h3><p className="text-xs">독립 승인 후보만 기록합니다. 승인 이력은 실제 근로자 배포 또는 현재 적격성을 의미하지 않습니다.</p>
@@ -65,6 +76,7 @@ export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,ten
    <SafetyOutboxControls box={box} busy={busy} onRetry={()=>retry()} allowNew={fresh||!!detail}/>
    {box.status==='stored'&&<button type="button" className={btn} disabled={busy||!box.canRetry} onClick={()=>retry(true)}>배포 후보 과거 동일 요청 접수 확인</button>}
    {fresh&&<button type="button" className={btn} disabled={busy||!box.canSave} onClick={()=>send('submit')}>검증된 배포 후보 저장 요청</button>}
+   {canReconcile&&<div className="space-y-1 rounded border p-2"><p className="text-xs">기업 책임자 전용 · 선택 교육 배포의 미회수 승인 후보 재검증. 보류 해제나 실제 배포는 하지 않습니다.</p><button type="button" className={btn} disabled={busy||box.status!=='empty'} onClick={reconcile}>승인 후보 영속 재점검 기록</button></div>}
    <button type="button" className={btn} disabled={busy} onClick={load}>영속 배포 후보 목록 조회</button>
    {rows&&<div className="space-y-2"><p className="text-xs">과거 결정 이력 · {rows.length}건 · 상세에서 현재 적격성 확인</p>{rows.map(r=><button key={r.id} type="button" className={btn+' text-left break-all'} disabled={busy} onClick={()=>open(r)}>{deploymentDimensions[r.dimension]} · {states[r.state]} · {r.id}</button>)}</div>}
    {detail&&<section data-testid="scenario-deployment-review-detail" className="min-w-0 space-y-2 rounded border p-3">
