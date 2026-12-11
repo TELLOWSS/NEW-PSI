@@ -109,7 +109,7 @@ language sql stable security invoker set search_path='' as $fn$
     and p=jsonb_build_object('language',l.language,'localizationId',l.id,'localizedHash',l.localized_hash,'translationId',l.translation_id,'translationHash',l.translation_hash)
     and l.localized_hash=encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') and psi_enterprise_private.validate_scenario_localization(s.rubric,l.localized)
     and tr.body_hash=encode(pg_catalog.sha256(convert_to(tr.body,'UTF8')),'hex')
-    and tr.created_at<=ta.occurred_at and ta.occurred_at<=l.created_at and l.created_at<=la.occurred_at and la.occurred_at<=c.created_at
+    and tr.submitted_at<=ta.occurred_at and ta.occurred_at<=l.created_at and l.created_at<=la.occurred_at and la.occurred_at<=c.created_at
     and a.occurred_at<=l.created_at and q.created_at<=qa.occurred_at and qa.occurred_at<=la.occurred_at and q.expires_at>(c.snapshot->>'endsAt')::timestamptz
     and psi_enterprise_private.scenario_receipt_reviewer_history(c.tenant_id,c.site_id,c.dimension,la.actor_id,la.qualification_id,la.occurred_at,p_recorded,(c.snapshot->>'endsAt')::timestamptz)
     and not exists(select 1 from psi_enterprise_private.safety_scenario_language_events z where z.tenant_id=q.tenant_id and z.language_qualification_id=q.id and z.action='revoke' and z.occurred_at<=p_recorded)
