@@ -526,10 +526,25 @@ describe('scoped original photo receipts',()=>{
    expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2)).toMatchObject({state:'not_confirmed',receivedAt:null});
   }finally{await db.exec('reset role;rollback');}
 
+  const locHolds=async()=>{await db.exec('reset role');return (await db.query<any>('select localization_id,reason_code from psi_enterprise_private.safety_scenario_localization_recheck_holds where tenant_id=$1',[tenant])).rows;};
+  const sweepLoc=async(s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_hold_recheck($1,$2) j',[tenant,s])).rows[0].j;
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);await db.exec('savepoint denied_loc_sweep');await expect(sweepLoc()).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_loc_sweep;release savepoint denied_loc_sweep');
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:0});
+   await db.exec('reset role');await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(owner);expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});expect(await sweepLoc()).toMatchObject({state:'held',heldCount:1});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:expect.stringMatching(/^(canonical_not_current|language_not_current)$/)}]);
+   await db.query("update public.psi_enterprise_provisioners set active=true where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received'});
+   await db.exec('savepoint denied_loc_hold_read');await expect(db.query('select * from psi_enterprise_private.safety_scenario_localization_recheck_holds')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint denied_loc_hold_read;release savepoint denied_loc_hold_read');
+  }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
   try{
    await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
-   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'language_revoked'}]);
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
    await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
    await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
   }finally{await db.exec('reset role;rollback');}
@@ -543,13 +558,15 @@ describe('scoped original photo receipts',()=>{
   await db.exec('reset role;begin');
   try{
    await who(owner);await qual('revoke',qHaz,null,null,null,null,'qualification_withdrawn');
-   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,assessmentEnabled:false});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'safety_revoked'}]);
+   await who(owner);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false,assessmentEnabled:false});
    await db.exec('savepoint loc_hold');await expect(sl('submit',uuid(922),'vi',candidate2,scenarioLocalized)).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint loc_hold;release savepoint loc_hold');
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
   try{
    await who(reviewer);await translate('revoke',candidate2,source,null,null,'Withdraw translated education in synthetic rollback');
-   expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
+   expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'translation_withdrawn'}]);
+   await who(reviewer);expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
   }finally{await db.exec('reset role;rollback');}
   await who(reviewer);await expect(db.query('select * from psi_enterprise_private.safety_scenario_localizations')).rejects.toMatchObject({code:'42501'});
 
@@ -813,10 +830,11 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(11);expect(inv.tables).toHaveLength(31);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(12);expect(inv.tables).toHaveLength(32);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds').count).toBe(0);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_events').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
