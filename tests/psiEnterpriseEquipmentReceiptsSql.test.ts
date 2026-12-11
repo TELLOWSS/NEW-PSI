@@ -488,6 +488,24 @@ describe('scoped original photo receipts',()=>{
   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
   const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
+  // Roll back historical reject/revoke cases so existing inventory counts remain unchanged.
+  await db.exec('reset role;begin');
+  try{
+   await who(reviewer);
+   await sl('reject',scLoc2,null,null,null,'equivalence_insufficient','SYNTH-LANGUAGE-REF');
+   const rejectedReceipt=await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2);
+   expect(rejectedReceipt).toMatchObject({id:scLoc2,action:'reject',state:'received',verification:'self_exact',receivedAt:expect.any(String)});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2)).toMatchObject({state:'not_confirmed',receivedAt:null});
+   await sl('revoke',scLoc,null,null,null,'version_withdrawn');
+   expect(await sl('read',scLoc)).toMatchObject({state:'revoke',reviewEligible:false});
+   expect(await slReceipt('revoke',null,'version_withdrawn')).toMatchObject({id:scLoc,action:'revoke',state:'received',verification:'self_exact'});
+   expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({action:'approve',state:'received'});
+   await who(owner);
+   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({action:'submit',state:'received'});
+   expect(await slReceipt('revoke',null,'version_withdrawn')).toMatchObject({state:'not_confirmed',receivedAt:null});
+   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF',listedLoc.rows[0].translation_hash,scLoc2)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  }finally{await db.exec('reset role;rollback');}
+
   await db.exec('reset role;begin');
   try{
    await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
