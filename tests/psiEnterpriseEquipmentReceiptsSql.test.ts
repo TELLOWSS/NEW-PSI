@@ -571,7 +571,17 @@ describe('scoped original photo receipts',()=>{
      expect(h).toMatchObject({state:'received',recordedAt:r.recordedAt,assessmentEnabled:false});
     }
     await db.exec('reset role');
-    console.info('Native isolated restore fixture seeded: approved materials, revoked QR and two exact historical receipts');
+    // V19 includes the later risk-evidence proposal too. Install it only in the restore fixture,
+    // after the prior text-only action flow reached revision 5. Preserve real binary originals.
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_risk_evidence_pilot.sql','utf8'));
+    const restoredAfter='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+    const restoredAfterHash=createHash('sha256').update(Buffer.from(restoredAfter,'base64')).digest('hex');
+    const evidence=async(op:string,expected:number,req:string,b:string|null=null,a:string|null=null,bh:string|null=null,ah:string|null=null)=>(await db.query<any>('select public.psi_enterprise_risk_evidence_write($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) j',[tenant,site,release,response,req,expected,op,'Synthetic actual risk evidence',b?'image/png':null,b,a?'image/png':null,a,bh,ah])).rows[0].j;
+    await who(field);expect(await evidence('report',5,uuid(730),photo,restoredAfter)).toMatchObject({revision:6,state:'reported',beforeHash:hash,afterHash:restoredAfterHash});
+    await who(hq);expect(await evidence('confirm',6,uuid(731),null,null,hash,restoredAfterHash)).toMatchObject({revision:7,state:'confirmed',beforeHash:hash,afterHash:restoredAfterHash});
+    await db.exec('reset role');
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.participation_action_originals where tenant_id=$1',[tenant])).rows[0].n).toBe(2);
+    console.info('Native isolated restore fixture seeded: approved materials, revoked QR, two exact historical receipts and two binary risk originals');
     return;
    }
    await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
