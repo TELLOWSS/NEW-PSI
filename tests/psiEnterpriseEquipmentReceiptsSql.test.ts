@@ -1297,6 +1297,14 @@ describe('scoped original photo receipts',()=>{
   // Restore the exact timestamp through text round-trip (microseconds, not JS Date).
   await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=$2 where request_id=$1",[uuid(971),originalReceipt.recorded_at]);
   expect((await snapshot()).tables).toEqual(inv.tables);
+  // The actual later translation withdrawal preserves prior receipts. A backdated withdrawal
+  // after material approval but before selection must fail the V19 receipt-specific gate.
+  const originalWithdrawal=(await db.query<{at:string}>("select occurred_at::text at from psi_enterprise_private.education_translation_events where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2])).rows[0];
+  expect(originalWithdrawal).toBeDefined();
+  await db.query("update psi_enterprise_private.education_translation_events set occurred_at=(select recorded_at-interval '1 microsecond' from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$4) where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2,uuid(971)]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.education_translation_events set occurred_at=$4 where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2,originalWithdrawal.at]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
   const removed=(await db.query<{row_json:string}>('delete from psi_enterprise_private.safety_scenario_worker_language_receipts r where request_id=$1 returning to_jsonb(r)::text row_json',[uuid(972)])).rows[0];
   const missingLanguageReceipt=await snapshot();
   expect(missingLanguageReceipt.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(1);
