@@ -1444,10 +1444,10 @@ create table psi_enterprise_private.safety_scenario_deployment_recheck_holds(
  tenant_id uuid not null,release_id uuid not null,candidate_id uuid not null,
  approval_revision int not null default 1 check(approval_revision=1),
  actor_id uuid not null references auth.users(id),reason_code text not null,
- evidence_id uuid,held_at timestamptz not null default clock_timestamp(),
+ evidence_id uuid,evidence_revision int,evidence_at timestamptz,held_at timestamptz not null default clock_timestamp(),
  primary key(tenant_id,release_id,candidate_id),
  foreign key(tenant_id,release_id,candidate_id,approval_revision) references psi_enterprise_private.safety_scenario_deployment_events(tenant_id,release_id,candidate_id,revision) on delete restrict,
- check((reason_code='snapshot_recheck_failed' and evidence_id is null) or (reason_code in ('canonical_withdrawn','canonical_held','localization_withdrawn','localization_held') and evidence_id is not null))
+ check((reason_code='snapshot_recheck_failed' and evidence_id is null and evidence_revision is null and evidence_at is null) or (reason_code in ('canonical_withdrawn','canonical_held','localization_withdrawn','localization_held') and evidence_id is not null and evidence_revision is null and evidence_at is null) or (reason_code in ('worker_account_changed','education_release_revoked') and evidence_id is not null and evidence_revision is not null and evidence_revision>=2 and evidence_at is not null and evidence_at<=held_at and (reason_code<>'education_release_revoked' or (evidence_id=release_id and evidence_revision=2))))
 );
 alter table psi_enterprise_private.safety_scenario_deployment_recheck_holds enable row level security;
 alter table psi_enterprise_private.safety_scenario_deployment_recheck_holds force row level security;
@@ -1488,7 +1488,7 @@ create trigger deployment_hold_localization_recheck after insert on psi_enterpri
 
 create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record; previous_id uuid; tips int; previous_withdrawn timestamptz; submitted_at timestamptz; lineage_rows jsonb:='[]'::jsonb; lineage_prev uuid; lineage_prev_created timestamptz; lineage_prev_revoke timestamptz; lineage_found boolean:=false; lineage_count int:=0;
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz; hold_row psi_enterprise_private.safety_scenario_deployment_recheck_holds%rowtype; item record; previous_id uuid; tips int; previous_withdrawn timestamptz; submitted_at timestamptz; lineage_rows jsonb:='[]'::jsonb; lineage_prev uuid; lineage_prev_created timestamptz; lineage_prev_revoke timestamptz; lineage_found boolean:=false; lineage_count int:=0; cause record; observed_at timestamptz;
 begin
  if p_op is null or p_op not in ('list','submit','read','approve','revoke','receipt-submit','receipt-approve','receipt-revoke','hold-recheck','lineage') or (p_op in ('list','hold-recheck'))<>(p_id is null) then raise exception 'Invalid deployment operation' using errcode='22023';end if;
  -- Historical read/revoke must still work after source withdrawal; reuse list's authorization and lock.
@@ -1497,7 +1497,7 @@ begin
   if p_snapshot is not null or p_hash is not null or p_reason is not null then raise exception 'Invalid recheck' using errcode='22023';end if;
   if not exists(select 1 from public.psi_tenant_memberships m where m.tenant_id=p_tenant and m.user_id=actor and m.role='owner' and m.status='active') then raise exception 'Owner recheck required' using errcode='42501';end if;
   -- Reconcile observed current failures before the planned start. No scheduler or auth table trigger.
-  for item in select x.* from psi_enterprise_private.safety_scenario_deployment_candidates x
+  for item in select x.*,ap.occurred_at approval_at from psi_enterprise_private.safety_scenario_deployment_candidates x
    join psi_enterprise_private.safety_scenario_deployment_events ap on ap.tenant_id=x.tenant_id and ap.release_id=x.release_id and ap.candidate_id=x.id and ap.revision=1 and ap.action='approve'
    where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release and (x.snapshot->>'startsAt')::timestamptz>clock_timestamp()
     and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events z where z.tenant_id=x.tenant_id and z.release_id=x.release_id and z.candidate_id=x.id and z.action='revoke')
@@ -1511,7 +1511,23 @@ begin
    exception when sqlstate '40001' or sqlstate '42501' or sqlstate '55000' or sqlstate '22023' then eligibility:='recheck_required';
    end;
    if eligibility='recheck_required' and clock_timestamp()<(item.snapshot->>'startsAt')::timestamptz then
-    insert into psi_enterprise_private.safety_scenario_deployment_recheck_holds(tenant_id,release_id,candidate_id,actor_id,reason_code) values(p_tenant,p_release,item.id,actor,'snapshot_recheck_failed') on conflict do nothing;
+    -- Read only committed legacy events. Do not install a trigger acquiring a tenant lock after legacy row locks.
+    observed_at:=clock_timestamp();
+    select v.reason,v.evidence_id,v.revision,v.occurred_at into cause from (
+     select 'worker_account_changed'::text reason,e.worker_id evidence_id,e.revision,e.occurred_at
+     from psi_enterprise_private.participation_targets t
+     join public.psi_tenant_worker_account_events e on e.tenant_id=t.tenant_id and e.worker_id=t.worker_id and e.revision>t.account_revision
+     where t.tenant_id=p_tenant and t.site_id=p_site and t.release_id=p_release
+       and e.occurred_at between item.approval_at and observed_at
+     union all
+     select 'education_release_revoked'::text,e.release_id,e.revision,e.occurred_at
+     from public.psi_tenant_education_release_events e where e.tenant_id=p_tenant and e.release_id=p_release
+       and e.action='revoked' and e.revision=2 and e.occurred_at between item.approval_at and observed_at
+    ) v order by v.occurred_at,v.reason,v.evidence_id,v.revision limit 1;
+    if observed_at<(item.snapshot->>'startsAt')::timestamptz then
+     insert into psi_enterprise_private.safety_scenario_deployment_recheck_holds(tenant_id,release_id,candidate_id,actor_id,reason_code,evidence_id,evidence_revision,evidence_at,held_at)
+     values(p_tenant,p_release,item.id,actor,coalesce(cause.reason,'snapshot_recheck_failed'),cause.evidence_id,cause.revision,cause.occurred_at,observed_at) on conflict do nothing;
+    end if;
    end if;
   end loop;
   return jsonb_build_object('siteId',p_site,'releaseId',p_release,'state','held','assessmentEnabled',false,'heldCount',(select count(*) from psi_enterprise_private.safety_scenario_deployment_recheck_holds h join psi_enterprise_private.safety_scenario_deployment_candidates x on x.tenant_id=h.tenant_id and x.release_id=h.release_id and x.id=h.candidate_id where h.tenant_id=p_tenant and h.release_id=p_release and x.site_id=p_site and not exists(select 1 from psi_enterprise_private.safety_scenario_deployment_events z where z.tenant_id=h.tenant_id and z.release_id=h.release_id and z.candidate_id=h.candidate_id and z.action='revoke')));
