@@ -137,7 +137,7 @@ begin
  get diagnostics n=row_count;
  if n<>2 or a.requested_by=actor or a.approved_by=actor then return unavailable;end if;
  historical:=psi_enterprise_private.scenario_worker_language_receipt(r.access_id,r.request_id,r.language);
- if historical->>'state' is distinct from 'received' or historical->>'recordedAt' is distinct from to_jsonb(r.recorded_at)#>>'{}' then return unavailable;end if;
+ if historical->>'state' is distinct from 'received' or (historical->>'recordedAt')::timestamptz is distinct from r.recorded_at then return unavailable;end if;
  proof:=psi_enterprise_private.scenario_assessment_candidate_at(r.release_id,r.worker_id,r.candidate_id,r.language,p_at);
  if proof->>'state' is distinct from 'design_only' or proof->>'selectedLanguage' is distinct from r.language then return unavailable;end if;
  -- No approved material, personal metadata, PIN, credential, or capability is returned.
