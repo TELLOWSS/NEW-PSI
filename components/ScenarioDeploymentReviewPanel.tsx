@@ -6,7 +6,7 @@ import {deploymentDimensions,deploymentLanguageNames,type DeploymentCandidate} f
 import {parseReviewList,parseReviewDetail,reviewSnapshot,reviewBody,validReviewPending,reviewHash,reviewStamp,sameReview,type ReviewRow,type ReviewDetail,type ReviewPending} from '../utils/scenarioDeploymentReview';
 const btn='min-h-11 w-full rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50';
 const fmt=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-const holdLabels={canonical_withdrawn:'한국어 기준 회수',canonical_held:'한국어 기준 재검토 보류',localization_withdrawn:'언어별 평가자료 회수',localization_held:'언어별 평가자료 재검토 보류',snapshot_recheck_failed:'서버 재점검 불일치'};
+const holdLabels={canonical_withdrawn:'한국어 기준 회수',canonical_held:'한국어 기준 재검토 보류',localization_withdrawn:'언어별 평가자료 회수',localization_held:'언어별 평가자료 재검토 보류',snapshot_recheck_failed:'서버 재점검 불일치',worker_account_changed:'대상 근로자 계정 변경 이력 확인',education_release_revoked:'교육 배포 회수 이력 확인'};
 const states={pending:'독립 승인 대기',approve:'승인 이력',revoke:'회수 이력'},eligibility={review_ready:'현재 검토 적격',recheck_required:'재검토 필요',window_started:'예정기간 시작',window_ended:'예정기간 종료',withdrawn:'회수 완료'};
 type Props={key?:string;site:string;releaseId:string;userId:string;tenantId:string;candidate:DeploymentCandidate|null;canReconcile?:boolean;onInvalidateCandidate?:()=>void;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
 export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,tenantId,candidate,request,onAccessLost,canReconcile=false,onInvalidateCandidate}:Props){
