@@ -1,6 +1,9 @@
 // Real React components in isolated Chromium; mocked authorization and API, no real accounts.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+const qrDecoderPath=process.env.PSI_QR_DECODER_PATH;
+const decodeQr=qrDecoderPath?createRequire(import.meta.url)(qrDecoderPath):null;
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join,basename} from 'node:path';
 import {createServer} from 'vite';
@@ -432,6 +435,35 @@ try{
  adminQrReceiptMode='missing';await qrRestore();await qrPanel.getByText('과거 동일 요청 미확인 · 암호화 기록 보존',{exact:true}).waitFor();assert.equal(await qrImage.count(),0);
  adminQrReceiptMode='valid';await qrRestore();await qrPanel.getByText('서버 접수 확인 완료 · QR 대상 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(adminQrMutations,1);assert.equal(await qrImage.count(),0);
  await qrOpenTargets();await qb('QR 재검증 및 표시').click();await qrImage.waitFor();assert.equal(await qrImage.locator('svg').count(),1);
+ // Independent test-only decoder: rasterize the actual rendered SVG, not its input.
+ if(decodeQr){
+  const raster=await qrImage.locator('svg').evaluate(async svg=>{
+   const box=svg.viewBox.baseVal;
+   if(!Number.isInteger(box.width)||box.width!==box.height||box.width<29||box.width>185)throw Error('unexpected QR viewBox');
+   const size=box.width*5;
+   const clone=svg.cloneNode(true);
+   clone.setAttribute('width',String(size));clone.setAttribute('height',String(size));
+   const blob=new Blob([new XMLSerializer().serializeToString(clone)],{type:'image/svg+xml;charset=utf-8'});
+   const url=URL.createObjectURL(blob);
+   try{
+    const img=new Image();img.src=url;await img.decode();
+    const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('QR raster context unavailable');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,size,size);ctx.drawImage(img,0,0,size,size);
+    return {size,pixels:Array.from(ctx.getImageData(0,0,size,size).data)};
+   }finally{URL.revokeObjectURL(url);}
+  });
+  const decoded=decodeQr(Uint8ClampedArray.from(raster.pixels),raster.size,raster.size,{inversionAttempts:'dontInvert'});
+  assert.ok(decoded,'Independent decoder could not read rendered QR SVG');
+  const expected=origin+'/saas/education?accessId='+adminQrRecord.id;
+  assert.equal(decoded.data,expected,'QR decoded URL must match the issued locator exactly');
+  const target=new URL(decoded.data);
+  assert.equal(target.origin,origin);assert.equal(target.pathname,'/saas/education');
+  assert.deepEqual([...target.searchParams.entries()],[['accessId',adminQrRecord.id]]);
+  assert.equal(target.hash,'');assert.equal(target.username,'');assert.equal(target.password,'');
+  console.log('PASS independent rendered QR decode: exact same-origin locator, no additional query or credentials');
+ }else console.log('SKIP independent QR decode: local test-only decoder not configured');
+
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'admin QR overflow '+width);}
  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
  await qb('QR 링크 복사').click();await qrPanel.getByText('링크 복사 완료 · 전달 대상자를 다시 확인하세요.',{exact:true}).waitFor();
