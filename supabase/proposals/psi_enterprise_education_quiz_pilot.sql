@@ -1029,6 +1029,24 @@ create function public.psi_enterprise_scenario_language_admin(p_tenant uuid,p_si
 revoke all on function public.psi_enterprise_scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_language_admin(uuid,uuid,text,uuid,uuid,text,text,text,timestamptz,text) to authenticated;
 
+
+-- B3B4A: immutable recheck hold, independent of subsequent reviewer access restoration.
+create table psi_enterprise_private.safety_scenario_localization_recheck_holds(
+ tenant_id uuid not null,release_id uuid not null,scenario_id uuid not null,localization_id uuid not null,
+ approval_revision int not null default 1 check(approval_revision=1),
+ qualification_id uuid not null,language_qualification_id uuid not null,
+ actor_id uuid not null references auth.users(id),
+ reason_code text not null check(reason_code in ('language_revoked','safety_revoked','canonical_withdrawn','canonical_held','translation_withdrawn','language_not_current','canonical_not_current','translation_not_current','release_not_current')),
+ held_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,release_id,scenario_id,localization_id),
+ foreign key(tenant_id,release_id,scenario_id,localization_id,approval_revision) references psi_enterprise_private.safety_scenario_localization_events(tenant_id,release_id,scenario_id,localization_id,revision) on delete restrict,
+ foreign key(tenant_id,qualification_id) references psi_enterprise_private.safety_scenario_reviewer_qualifications(tenant_id,id) on delete restrict,
+ foreign key(tenant_id,language_qualification_id) references psi_enterprise_private.safety_scenario_language_qualifications(tenant_id,id) on delete restrict
+);
+alter table psi_enterprise_private.safety_scenario_localization_recheck_holds enable row level security;
+alter table psi_enterprise_private.safety_scenario_localization_recheck_holds force row level security;
+revoke all on psi_enterprise_private.safety_scenario_localization_recheck_holds from public,anon,authenticated,service_role;
+
 create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text;
@@ -1061,7 +1079,7 @@ begin
  select * into e from psi_enterprise_private.safety_scenario_localization_events where tenant_id=p_tenant and release_id=p_release and scenario_id=p_scenario and localization_id=p_id order by revision desc limit 1;
  if p_op='read' then
   if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid read' using errcode='22023';end if;
-  eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and e.language_qualification_id is not null and psi_enterprise_private.scenario_language_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id,l.language,e.language_qualification_id);
+  eligible:=base_current and tr.id is not null and l.translation_hash=tr.body_hash and coalesce(e.action='approve',false) and e.qualification_id is not null and e.language_qualification_id is not null and psi_enterprise_private.scenario_language_current(p_tenant,p_site,p_dimension,e.actor_id,e.qualification_id,l.language,e.language_qualification_id) and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_recheck_holds h where h.tenant_id=l.tenant_id and h.release_id=l.release_id and h.scenario_id=l.scenario_id and h.localization_id=l.id);
   return jsonb_build_object('id',p_id,'scenarioId',p_scenario,'language',l.language,'sourceHash',p_source,'rubricHash',p_rubric_hash,'translationId',l.translation_id,'translationHash',l.translation_hash,'localizedHash',l.localized_hash,'localized',l.localized,'state',coalesce(e.action,'pending'),'ownSubmission',l.author_id=actor,'reviewEligible',eligible,'assessmentEnabled',false,'languageEvidenceReference',e.language_evidence_ref,'reasonCode',e.reason_code);
  end if;
  if p_op in ('submit','approve') and (not base_current or tr.id is null) then raise exception 'Current canonical and approved education translation required' using errcode='40001';end if;
@@ -1199,5 +1217,89 @@ grant execute on function psi_enterprise_private.scenario_localization_receipt_c
 create function public.psi_enterprise_scenario_localization_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_localization uuid,p_dimension text,p_action text,p_source text,p_rubric_hash text,p_translation_hash text,p_localized_hash text,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_receipt_check(p_tenant,p_site,p_release,p_audit,p_scenario,p_localization,p_dimension,p_action,p_source,p_rubric_hash,p_translation_hash,p_localized_hash,p_purpose) $fn$;
 revoke all on function public.psi_enterprise_scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) to authenticated;
+
+
+-- Internal only: called under the existing tenant transaction lock by revocation triggers or an owner sweep.
+create function psi_enterprise_private.record_localization_recheck_holds(p_tenant uuid,p_site uuid,p_actor uuid,p_reason text default null,p_target uuid default null,p_release uuid default null) returns void
+language plpgsql security definer set search_path='' as $fn$
+begin
+ if p_tenant is null or p_site is null or p_actor is null or (p_reason is not null and (p_target is null or p_reason not in ('language_revoked','safety_revoked','canonical_withdrawn','canonical_held','translation_withdrawn'))) then raise exception 'Invalid hold scope' using errcode='22023';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ insert into psi_enterprise_private.safety_scenario_localization_recheck_holds(tenant_id,release_id,scenario_id,localization_id,qualification_id,language_qualification_id,actor_id,reason_code)
+ select tenant_id,release_id,scenario_id,localization_id,qualification_id,language_qualification_id,p_actor,reason_code from (
+  select l.tenant_id,l.release_id,l.scenario_id,l.id localization_id,a.qualification_id,a.language_qualification_id,
+   case when p_reason is not null then p_reason
+    when not exists(select 1 from public.psi_tenant_education_releases r join public.psi_tenant_training_drafts d on d.tenant_id=r.tenant_id and d.id=r.draft_id and d.revision=r.draft_revision and d.worker_ids=r.worker_ids join public.psi_tenant_memberships m on m.tenant_id=r.tenant_id and m.user_id=r.created_by and m.status='active' and m.role in ('owner','admin') where r.tenant_id=l.tenant_id and r.id=l.release_id and not r.revoked and r.expires_at>clock_timestamp() and l.source_hash=encode(pg_catalog.sha256(convert_to(r.source_text_ko,'UTF8')),'hex')) then 'release_not_current'
+    when c.rubric_hash<>l.rubric_hash or c.source_hash<>l.source_hash or c.rubric_hash<>encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') or not exists(select 1 from psi_enterprise_private.safety_scenario_events ca where ca.tenant_id=c.tenant_id and ca.release_id=c.release_id and ca.scenario_id=c.id and ca.action='approve' and psi_enterprise_private.scenario_qualification_current(c.tenant_id,c.site_id,c.dimension,ca.actor_id,ca.qualification_id)) or exists(select 1 from psi_enterprise_private.safety_scenario_events z where z.tenant_id=c.tenant_id and z.release_id=c.release_id and z.scenario_id=c.id and z.action='revoke') or exists(select 1 from psi_enterprise_private.safety_scenario_recheck_holds h where h.tenant_id=c.tenant_id and h.release_id=c.release_id and h.scenario_id=c.id) then 'canonical_not_current'
+    when not exists(select 1 from psi_enterprise_private.education_translation_candidates tr join psi_enterprise_private.education_translation_events e on e.tenant_id=tr.tenant_id and e.release_id=tr.release_id and e.candidate_id=tr.id and e.action='approve' and e.actor_id<>tr.author_id where tr.tenant_id=l.tenant_id and tr.release_id=l.release_id and tr.id=l.translation_id and tr.language=l.language and tr.source_hash=l.source_hash and tr.body_hash=l.translation_hash and tr.body_hash=encode(pg_catalog.sha256(convert_to(tr.body,'UTF8')),'hex') and not exists(select 1 from psi_enterprise_private.education_translation_events z where z.tenant_id=tr.tenant_id and z.release_id=tr.release_id and z.candidate_id=tr.id and z.action='revoke')) then 'translation_not_current'
+    when not psi_enterprise_private.scenario_language_current(l.tenant_id,c.site_id,c.dimension,a.actor_id,a.qualification_id,l.language,a.language_qualification_id) then 'language_not_current'
+    else null end reason_code
+  from psi_enterprise_private.safety_scenario_localizations l
+  join psi_enterprise_private.safety_scenario_sets c on c.tenant_id=l.tenant_id and c.release_id=l.release_id and c.id=l.scenario_id
+  join psi_enterprise_private.safety_scenario_localization_events a on a.tenant_id=l.tenant_id and a.release_id=l.release_id and a.scenario_id=l.scenario_id and a.localization_id=l.id and a.action='approve'
+  where l.tenant_id=p_tenant and c.site_id=p_site and (p_release is null or l.release_id=p_release)
+   and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=l.tenant_id and z.release_id=l.release_id and z.scenario_id=l.scenario_id and z.localization_id=l.id and z.action='revoke')
+   and (p_reason is null or (p_reason='language_revoked' and a.language_qualification_id=p_target) or (p_reason='safety_revoked' and a.qualification_id=p_target) or (p_reason in ('canonical_withdrawn','canonical_held') and l.scenario_id=p_target) or (p_reason='translation_withdrawn' and l.translation_id=p_target))
+ ) affected where reason_code is not null
+ on conflict(tenant_id,release_id,scenario_id,localization_id) do nothing;
+end $fn$;
+revoke all on function psi_enterprise_private.record_localization_recheck_holds(uuid,uuid,uuid,text,uuid,uuid) from public,anon,authenticated,service_role;
+
+create function psi_enterprise_private.localization_recheck_on_revocation() returns trigger
+language plpgsql security definer set search_path='' as $fn$
+declare scope_site uuid; reason text; target uuid; release_scope uuid;
+begin
+ if tg_table_name='safety_scenario_language_events' then
+  if new.action<>'revoke' then return new;end if;
+  select q.site_id into scope_site from psi_enterprise_private.safety_scenario_language_qualifications l join psi_enterprise_private.safety_scenario_reviewer_qualifications q on q.tenant_id=l.tenant_id and q.id=l.qualification_id where l.tenant_id=new.tenant_id and l.id=new.language_qualification_id;
+  reason:='language_revoked';target:=new.language_qualification_id;
+ elsif tg_table_name='safety_scenario_reviewer_events' then
+  if new.action<>'revoke' then return new;end if;
+  select q.site_id into scope_site from psi_enterprise_private.safety_scenario_reviewer_qualifications q where q.tenant_id=new.tenant_id and q.id=new.qualification_id;
+  reason:='safety_revoked';target:=new.qualification_id;
+ elsif tg_table_name in ('safety_scenario_events','safety_scenario_recheck_holds') then
+  if tg_table_name='safety_scenario_events' then
+   if new.action<>'revoke' then return new;end if;
+   reason:='canonical_withdrawn';
+  else reason:='canonical_held';end if;
+  select c.site_id into scope_site from psi_enterprise_private.safety_scenario_sets c where c.tenant_id=new.tenant_id and c.release_id=new.release_id and c.id=new.scenario_id;
+  target:=new.scenario_id;release_scope:=new.release_id;
+ elsif tg_table_name='education_translation_events' then
+  if new.action<>'revoke' then return new;end if;
+  select r.site_id into scope_site from psi_enterprise_private.participation_releases r where r.tenant_id=new.tenant_id and r.release_id=new.release_id;
+  if scope_site is null then return new;end if;
+  reason:='translation_withdrawn';target:=new.candidate_id;release_scope:=new.release_id;
+ else raise exception 'Invalid hold trigger';end if;
+ perform psi_enterprise_private.record_localization_recheck_holds(new.tenant_id,scope_site,new.actor_id,reason,target,release_scope);
+ return new;
+end $fn$;
+revoke all on function psi_enterprise_private.localization_recheck_on_revocation() from public,anon,authenticated,service_role;
+create trigger localization_hold_language after insert on psi_enterprise_private.safety_scenario_language_events for each row execute function psi_enterprise_private.localization_recheck_on_revocation();
+create trigger localization_hold_safety after insert on psi_enterprise_private.safety_scenario_reviewer_events for each row execute function psi_enterprise_private.localization_recheck_on_revocation();
+create trigger localization_hold_canonical after insert on psi_enterprise_private.safety_scenario_events for each row execute function psi_enterprise_private.localization_recheck_on_revocation();
+create trigger localization_hold_canonical_recheck after insert on psi_enterprise_private.safety_scenario_recheck_holds for each row execute function psi_enterprise_private.localization_recheck_on_revocation();
+create trigger localization_hold_translation after insert on psi_enterprise_private.education_translation_events for each row execute function psi_enterprise_private.localization_recheck_on_revocation();
+
+create function psi_enterprise_private.scenario_localization_hold_recheck(p_tenant uuid,p_site uuid) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid();
+begin
+ if actor is null or p_tenant is null or p_site is null then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role='owner' for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from public.psi_tenant_sites where tenant_id=p_tenant and id=p_site and active for share;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ perform psi_enterprise_private.record_localization_recheck_holds(p_tenant,p_site,actor);
+ return jsonb_build_object('siteId',p_site,'state','held','heldCount',(select count(*) from psi_enterprise_private.safety_scenario_localization_recheck_holds h join psi_enterprise_private.safety_scenario_sets c on c.tenant_id=h.tenant_id and c.release_id=h.release_id and c.id=h.scenario_id where h.tenant_id=p_tenant and c.site_id=p_site and not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events z where z.tenant_id=h.tenant_id and z.release_id=h.release_id and z.scenario_id=h.scenario_id and z.localization_id=h.localization_id and z.action='revoke')));
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_localization_hold_recheck(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_localization_hold_recheck(uuid,uuid) to authenticated;
+create function public.psi_enterprise_scenario_localization_hold_recheck(p_tenant uuid,p_site uuid) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_hold_recheck(p_tenant,p_site) $fn$;
+revoke all on function public.psi_enterprise_scenario_localization_hold_recheck(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_localization_hold_recheck(uuid,uuid) to authenticated;
 
 commit;
