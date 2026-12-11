@@ -1,0 +1,87 @@
+// Read-only GitHub Actions evidence gate for draft PR #274. No deployment or DB access.
+import {execFileSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const repo='TELLOWSS/NEW-PSI',pr=274,expectedBranch='feat/psi-worker-language-receipt-pilot';
+const paths={
+ release:'.github/workflows/verify.yml',
+ company:'.github/workflows/psi-company-wide.yml',
+ mobile:'.github/workflows/enterprise-workspace-mobile.yml',
+ outbox:'.github/workflows/enterprise-safety-outbox.yml',
+ native:'.github/workflows/psi-native-deployment-concurrency.yml',
+ recovery:'.github/workflows/psi-recovery-verification.yml'
+};
+const nativeNames=['account','release'].flatMap(m=>['approval_first','mutation_first','selection_mutation_first'].map(o=>'native-deployment-race ('+m+', '+o+')')).concat('native-isolated-restore');
+const restoreMarkers=[
+ 'PASS native pg_dump/pg_restore into distinct database; V19 counts and digests match (39 tables; 2 receipts; 2 binary originals)',
+ 'PASS restored risk evidence before/after binary bytes and digests identical',
+ 'PASS restored historical RPC, forced RLS, private helper ACL and other-account denial',
+ 'PASS restored deletion and chronology tamper rejected; source and dump unchanged'
+];
+const mobileMarkers=[
+ 'PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',
+ ...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')
+];
+const validSha=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
+const good=x=>x?.status==='completed'&&x?.conclusion==='success';
+function latest(runs,sha,path){
+ return runs.filter(r=>r.head_sha===sha&&r.head_branch===expectedBranch&&r.event==='pull_request'&&r.path===path).sort((a,b)=>b.id-a.id||b.run_attempt-a.run_attempt)[0];
+}
+// Pure evaluator. Inputs must come from GitHub's read-only API; no raw logs are emitted.
+export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
+ if(!validSha(sha))throw Error('Exact 40-character candidate SHA required');
+ const blockers=[],workflows=[];
+ for(const [name,path] of Object.entries(paths)){
+  const r=latest(runs,sha,path);
+  if(!r){blockers.push(name+': missing exact candidate run');continue;}
+  const row={name,path,runId:r.id,attempt:r.run_attempt,status:r.status,conclusion:r.conclusion,jobs:[]};
+  workflows.push(row);
+  if(!good(r)){blockers.push(name+': '+r.status+'/'+(r.conclusion||'unconfirmed'));continue;}
+  const jobs=jobsByRun[r.id]||[];
+  row.jobs=jobs.map(j=>({name:j.name,id:j.id,status:j.status,conclusion:j.conclusion}));
+  if(!jobs.length||jobs.some(j=>!good(j)||j.head_sha!==sha||j.run_id!==r.id||j.run_attempt!==r.run_attempt)||new Set(jobs.map(j=>j.id)).size!==jobs.length){
+   blockers.push(name+': missing, stale, or unsuccessful jobs');continue;
+  }
+  if(name==='native'){
+   if(jobs.length!==nativeNames.length||nativeNames.some(n=>jobs.filter(j=>j.name===n).length!==1)){blockers.push('native: six matrix jobs and restore job required');continue;}
+   const restore=jobs.find(j=>j.name==='native-isolated-restore');
+   const log=logsByJob[restore.id]||'';
+   for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
+  }
+  if(name==='mobile'){
+   const logs=jobs.map(j=>logsByJob[j.id]||'');
+   if(!logs.some(log=>mobileMarkers.every(marker=>log.includes(marker))))blockers.push('mobile: missing complete two-tab/interruption evidence');
+  }
+ }
+ return {candidateSha:sha,pr,workflows,blockers,status:blockers.length?'blocked':'synthetic_technical_gate_pass',productionApproved:false,scope:'synthetic CI only; actual Supabase, Storage, devices, language review and authorized approval remain separate'};
+}
+const gh=path=>execFileSync('gh',['api',path],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']});
+function json(path){return JSON.parse(gh(path));}
+function list(path,key){const x=json(path);if(!Array.isArray(x[key])||x.total_count!==x[key].length)throw Error('Incomplete GitHub API result: '+key);return x[key];}
+function checkPr(sha){
+ const p=json('repos/'+repo+'/pulls/'+pr);
+ if(p.head?.sha!==sha||p.head?.ref!==expectedBranch||p.head?.repo?.full_name!==repo||p.state!=='open'||p.merged||!p.draft)throw Error('PR candidate changed or no longer a draft');
+}
+export function collectPilotEvidence(sha){
+ if(!validSha(sha))throw Error('Usage: node scripts/verify-psi-pilot-ci-evidence.mjs <exact PR head SHA>');
+ checkPr(sha);
+ const base='repos/'+repo+'/actions';
+ const runs=list(base+'/runs?head_sha='+sha+'&per_page=100','workflow_runs'),jobs={},logs={};
+ for(const [name,path] of Object.entries(paths)){
+  const r=latest(runs,sha,path);if(!good(r))continue;
+  const j=list(base+'/runs/'+r.id+'/attempts/'+r.run_attempt+'/jobs?per_page=100','jobs');jobs[r.id]=j;
+  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&x.name==='native-isolated-restore'))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
+ }
+ // Reject changed PR head, newer rerun or attempt while collecting evidence.
+ checkPr(sha);
+ const recheck=list(base+'/runs?head_sha='+sha+'&per_page=100','workflow_runs');
+ for(const path of Object.values(paths)){
+  const a=latest(runs,sha,path),b=latest(recheck,sha,path);
+  if(a?.id!==b?.id||a?.run_attempt!==b?.run_attempt||a?.status!==b?.status||a?.conclusion!==b?.conclusion)throw Error('Workflow evidence changed during collection; run again');
+ }
+ return evaluatePilotEvidence(sha,runs,jobs,logs);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+ try{const report=collectPilotEvidence(process.argv[2]);console.log(JSON.stringify(report,null,2));if(report.status==='blocked')process.exitCode=1;}
+ catch(e){console.error('BLOCKED: '+(e instanceof Error?e.message:'Evidence collection failed'));process.exitCode=1;}
+}
