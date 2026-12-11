@@ -164,6 +164,19 @@ export default async function tenantEducationQuiz(req:any,res:any){
    if(data?.id!==qualificationId||data.state!==(submit?'submitted':op))return unavailable();
    return res.status(200).json({ok:true,result:{id:qualificationId,state:data.state}});
   }
+  if(resource==='scenario-localization-receipt-check'){
+   if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_LOCALIZATION_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_LOCALIZATION_RECEIPT_NOT_READY',message:'다국어 평가자료 접수 감사는 운영 승인 전입니다.'});
+   if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','site','releaseId']))return invalid();
+   const b=body(req);
+   if(!keys(b,['auditId','scenarioId','localizationId','dimension','action','sourceHash','rubricHash','translationHash','localizedHash','purpose'])||!scenarioDimension(b.dimension)||!['submit','approve','reject','revoke'].includes(b.action)||!['ack_lost','access_revoked','release_expired','version_withdrawn','qualification_changed'].includes(b.purpose))return invalid();
+   const site=id(q.site),release=id(q.releaseId),auditId=id(b.auditId),scenarioId=id(b.scenarioId),localizationId=id(b.localizationId),sourceHash=hash(b.sourceHash),rubricHash=hash(b.rubricHash),translationHash=hash(b.translationHash),localizedHash=hash(b.localizedHash);
+   const c=await requireTenantContext(req,['owner','admin']);
+   const {data,error}=await c.client.rpc('psi_enterprise_scenario_localization_receipt_check',{p_tenant:c.tenantId,p_site:site,p_release:release,p_audit:auditId,p_scenario:scenarioId,p_localization:localizationId,p_dimension:b.dimension,p_action:b.action,p_source:sourceHash,p_rubric_hash:rubricHash,p_translation_hash:translationHash,p_localized_hash:localizedHash,p_purpose:b.purpose});
+   if(error)rpcError(error);
+   if(data?.auditId!==auditId||data.scenarioId!==scenarioId||data.localizationId!==localizationId||data.action!==b.action||data.verification!=='metadata_only'||!stamp(data.checkedAt)||!['received','not_confirmed'].includes(data.state)||(data.state==='received'?(!stamp(data.receivedAt)||Date.parse(data.receivedAt)>Date.parse(data.checkedAt)):data.receivedAt!==null))return unavailable();
+   return res.status(200).json({ok:true,result:{auditId,scenarioId,localizationId,action:b.action,verification:'metadata_only',state:data.state,receivedAt:data.receivedAt,checkedAt:data.checkedAt}});
+  }
   if(resource==='scenario-receipt-check'){
    if(process.env.PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED!=='true'||process.env.PSI_ENTERPRISE_SCENARIO_RECEIPT_CHECK_ENABLED!=='true')return res.status(503).json({ok:false,code:'SCENARIO_RECEIPT_NOT_READY',message:'시나리오 접수 감사 확인은 운영 승인 전입니다.'});
    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
