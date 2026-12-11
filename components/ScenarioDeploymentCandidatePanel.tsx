@@ -1,13 +1,15 @@
 import React,{useEffect,useRef,useState} from 'react';
+import ScenarioDeploymentReviewPanel from './ScenarioDeploymentReviewPanel';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
 import {deploymentId,deploymentDimensions,deploymentLanguages,deploymentLanguageNames,parseKstInput,parseDeploymentList,parseDeploymentCandidate,type DeploymentCandidate,type DeploymentList,type DeploymentLanguage,type DeploymentScope,type DeploymentInput} from '../utils/scenarioDeploymentCandidate';
 import type {ScenarioDimension} from '../utils/safetyScenarioRubric';
 const field='mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-400 p-2';
 const button='min-h-11 w-full rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50';
 const fmt=(s:string)=>new Date(s).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-type Props={key?:string;sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
-export default function ScenarioDeploymentCandidatePanel({sites,request,onAccessLost}:Props){
+type Props={key?:string;userId?:string;tenantId?:string;sites:{id:string;name:string;active:boolean}[];request:(o:TenantWorkspaceRequestOptions)=>Promise<any>;onAccessLost:(e:TenantWorkspaceRequestError)=>void};
+export default function ScenarioDeploymentCandidatePanel({sites,request,onAccessLost,userId,tenantId}:Props){
  const [site,setSite]=useState(''),[release,setRelease]=useState(''),[list,setList]=useState<DeploymentList|null>(null),[dimension,setDimension]=useState<ScenarioDimension>('hazard-awareness'),[scenario,setScenario]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[languages,setLanguages]=useState<DeploymentLanguage[]>(['ko']),[result,setResult]=useState<DeploymentCandidate|null>(null),[busy,setBusy]=useState<'list'|'check'|null>(null),[error,setError]=useState('');
+ const [expanded,setExpanded]=useState(false);
  const generation=useRef(0),controller=useRef<AbortController|null>(null),panel=useRef<HTMLDetailsElement|null>(null);
  const valid=sites.some(x=>x.active&&x.id===site)&&deploymentId(release.trim()),releaseId=release.trim().toLowerCase();
  const clear=(all=false)=>{generation.current++;controller.current?.abort();controller.current=null;setResult(null);setBusy(null);setError('');if(all){setList(null);setScenario('');}};
@@ -48,7 +50,7 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
   if(!d||Date.parse(d.startsAt)<=receivedAt||Date.parse(d.checkedAt)<receivedAt-60000||Date.parse(d.checkedAt)>receivedAt+5000)throw Error('배포 후보 범위·기간·버전 확인 불일치');
   setResult(d);
  });};
- return <details ref={panel} className="min-w-0 space-y-3 rounded-lg border p-3" onToggle={e=>{if(!e.currentTarget.open)clear(true);}}>
+ return <details ref={panel} className="min-w-0 space-y-3 rounded-lg border p-3" onToggle={e=>{setExpanded(e.currentTarget.open);if(!e.currentTarget.open)clear(true);}}>
   <summary className="cursor-pointer font-bold">다국어 평가 배포 사전점검</summary>
   <div className="space-y-1 rounded-lg border p-3"><p className="font-bold">사전점검 전용 · 실제 배포 비활성</p><p className="text-xs">기존 교육 대상 전체 및 독립 검수된 기준·언어 버전을 확인합니다. 배포 기록 생성, 근로자 알림, 응답 및 점수 산정은 하지 않습니다.</p></div>
   <div className="grid min-w-0 gap-2 sm:grid-cols-2">
@@ -86,5 +88,6 @@ export default function ScenarioDeploymentCandidatePanel({sites,request,onAccess
    <details className="min-w-0 rounded border p-2"><summary className="min-h-11 cursor-pointer text-sm font-bold">검증 범위 및 원본 고정 정보</summary><p className="break-all text-xs">현장: {result.site}</p><p className="break-all text-xs">교육 배포: {result.releaseId}</p><p className="break-all text-xs">교육 원문 SHA-256: {result.sourceHash}</p><p className="break-all text-xs">평가 기준 SHA-256: {result.rubricHash}</p><p className="break-all text-xs">대상자 집합 SHA-256: {result.cohortHash}</p></details>
    <p className="text-xs">조회 시점의 검증 결과이며 영속 저장하지 않습니다. 이후 실제 배포 전 독립 승인과 재검증이 필요합니다.</p>
   </section>}
+  {expanded&&valid&&userId&&tenantId&&<ScenarioDeploymentReviewPanel key={tenantId+':'+userId+':'+site+':'+releaseId} site={site} releaseId={releaseId} tenantId={tenantId} userId={userId} candidate={result} request={request} onAccessLost={onAccessLost}/>}
  </details>;
 }
