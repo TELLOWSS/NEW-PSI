@@ -78,6 +78,19 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-worker-access-candidate'){
+   if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_ACCESS_NOT_READY'});
+   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','releaseId','workerId','candidateId','language'])||req.headers?.['x-psi-tenant-id']!==undefined||(q.language!==undefined&&!lang(q.language))||req.body!==undefined&&req.body!==null&&req.body!=='')return invalid();
+   const release=id(q.releaseId),workerId=id(q.workerId),candidateId=id(q.candidateId),language=q.language===undefined?null:q.language;
+   const c=await authenticateTenantUser(req);
+   const {data,error}=await c.client.rpc('psi_enterprise_scenario_worker_access_candidate',{p_release:release,p_worker:workerId,p_candidate:candidateId,p_language:language});
+   if(error)rpcError(error);
+   if(data?.assessmentEnabled!==false)return unavailable();
+   if(data.state==='unavailable')return res.status(200).json({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+   if(data.state!=='selection_only'||data.releaseId!==release||data.candidateId!==candidateId||!scenarioDimension(data.dimension)||!Array.isArray(data.languages)||data.languages.length<1||data.languages.length>12||!data.languages.every(lang)||new Set(data.languages).size!==data.languages.length||!data.languages.includes('ko')||data.selectedLanguage!==language||(language!==null&&!data.languages.includes(language))||!stamp(data.checkedAt)||!stamp(data.startsAt)||!stamp(data.endsAt)||Date.parse(data.checkedAt)>=Date.parse(data.startsAt)||Date.parse(data.startsAt)>=Date.parse(data.endsAt)||Date.parse(data.endsAt)-Date.parse(data.startsAt)>7*86400000)return unavailable();
+   return res.status(200).json({ok:true,result:{state:'selection_only',assessmentEnabled:false,releaseId:release,candidateId,dimension:data.dimension,languages:[...data.languages],selectedLanguage:language,checkedAt:data.checkedAt,startsAt:data.startsAt,endsAt:data.endsAt}});
+  }
   if(resource==='scenario-deployment-review'){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_DEPLOYMENT_REVIEW_NOT_READY'});
    const read=req.method==='GET',lineage=read&&q.view==='lineage',list=read&&q.id===undefined&&!lineage;
