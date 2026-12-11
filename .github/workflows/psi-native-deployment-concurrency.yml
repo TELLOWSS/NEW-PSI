@@ -189,3 +189,44 @@ jobs:
           PSI_NATIVE_RESPONSE_MUTATION: ${{ matrix.mutation }}
           PSI_NATIVE_PG_MODULE: ${{ runner.temp }}/psi-native-pg/node_modules/pg
         run: npx --no-install vitest run tests/psiEnterpriseEquipmentReceiptsSql.test.ts -t "binds verified worker account snapshot" --maxWorkers=1 --testTimeout=120000 --hookTimeout=60000
+
+  native-assessment-response-first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        mutation: [account, release, qr, canonical, localization]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: psi_concurrency_test
+          POSTGRES_PASSWORD: psi_synthetic_only
+          POSTGRES_DB: psi_concurrency_test
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U psi_concurrency_test -d psi_concurrency_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install native driver only in ephemeral test directory
+        run: npm install --prefix "$RUNNER_TEMP/psi-native-pg" --no-save --no-package-lock --ignore-scripts pg@8.16.3
+      - name: Verify response-first original retention after authority change
+        env:
+          PSI_NATIVE_PG_TEST: '1'
+          PSI_NATIVE_ASSESSMENT_CLOCK: '1'
+          PSI_NATIVE_RESPONSE_ORDER: 'response_first'
+          PSI_NATIVE_RESPONSE_MUTATION: ${{ matrix.mutation }}
+          PSI_NATIVE_PG_MODULE: ${{ runner.temp }}/psi-native-pg/node_modules/pg
+        run: npx --no-install vitest run tests/psiEnterpriseEquipmentReceiptsSql.test.ts -t "binds verified worker account snapshot" --maxWorkers=1 --testTimeout=120000 --hookTimeout=60000

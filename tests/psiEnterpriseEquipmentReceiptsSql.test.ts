@@ -500,6 +500,8 @@ describe('scoped original photo receipts',()=>{
    for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql','psi_enterprise_scenario_assessment_response_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
    const responseMutation=process.env.PSI_NATIVE_RESPONSE_MUTATION||'';
    if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
+   const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
+   if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
    const assessmentLanguage=responseMutation==='localization'?'vi':'ko';
    const timing=(await db.query<{start:string;end:string}>("select (clock_timestamp()+interval '9 seconds')::text as start,(clock_timestamp()+$1::interval)::text as end",[responseMutation?'45 seconds':'19 seconds'])).rows[0];
    const cid=uuid(940),locator=uuid(961),rid=uuid(971),grant=uuid(981),decision=uuid(983);
@@ -560,16 +562,67 @@ describe('scoped original photo receipts',()=>{
      const writerPid=(await db.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
      const mutationPid=(await mutation.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
      expect(writerPid).not.toBe(mutationPid);
-     const waitBlocked=async()=>{
+     const waitBlocked=async(waiting=writerPid,blocker=mutationPid)=>{
       for(let n=0;n<100;n++){
-       const r=(await monitor.query<{ok:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) ok',[mutationPid,writerPid])).rows[0];
+       const r=(await monitor.query<{ok:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) ok',[blocker,waiting])).rows[0];
        if(r.ok)return;
        await monitor.query('select pg_sleep(0.025)');
       }
-      throw Error('Expected actual mutation-first response lock wait');
+      throw Error('Expected actual assessment response/authority lock wait');
      };
      expect(await count()).toBe(0);
      expect(await receipt()).toMatchObject({ok:true,value:{state:'not_confirmed',recordedAt:null}});
+     if(responseOrder==='response_first'){
+      // Capture the exact durable row, not just its ID or response digest.
+      // First commit the writer while the real authority RPC is blocked.
+      const row=async()=>(await monitor.query<{original:string}>('select to_jsonb(r)::text original from psi_enterprise_private.safety_scenario_assessment_responses r where request_id=$1',[responseId])).rows[0]?.original;
+      const mutationResult=()=>change().then(()=>({ok:true}),error=>({ok:false,code:error.code}));
+      await db.exec('begin');
+      const ack=await writeResponse();
+      expect(ack).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
+      await mutation.exec('begin');const pendingRollback=mutationResult();
+      await waitBlocked(mutationPid,writerPid);
+      expect(await count()).toBe(0);expect(await row()).toBeUndefined();
+      await db.exec('commit');
+      expect(await pendingRollback).toEqual({ok:true});
+      expect(await count()).toBe(1);
+      const pinned=await row();expect(typeof pinned).toBe('string');
+      // Roll back the authority change; the confirmed response must survive.
+      await mutation.exec('rollback');
+      expect(await row()).toBe(pinned);
+      expect(await writeResponse()).toEqual(ack);
+      expect(await confirmExact()).toMatchObject({state:'received',recordedAt:ack.recordedAt,responseHash:ack.responseHash});
+      // The exact replay itself holds the tenant lock. Commit a second real
+      // authority change only after that replay has completed.
+      await db.exec('begin');expect(await writeResponse()).toEqual(ack);
+      await mutation.exec('begin');const pendingCommit=mutationResult();
+      await waitBlocked(mutationPid,writerPid);
+      expect(await row()).toBe(pinned);
+      await db.exec('commit');expect(await pendingCommit).toEqual({ok:true});
+      await mutation.exec('commit');
+      const denied=isIdentity||isRelease?{ok:false,code:'42501'}:{ok:true,value:unavailable};
+      expect(await result()).toEqual(denied);
+      const newAttempt=await writeResponse(otherResponse).then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+      expect(newAttempt).toEqual(denied);
+      // Receipt reads require current identity but not current eligibility.
+      // A suspended account cannot read even its own historic receipt.
+      const digestReceipt=()=>confirm(responseId,ack.responseHash).then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+      if(isIdentity){
+       expect(await receipt()).toEqual({ok:false,code:'42501'});
+       expect(await digestReceipt()).toEqual({ok:false,code:'42501'});
+      }else{
+       expect(await receipt()).toMatchObject({ok:true,value:{state:'received',requestId:responseId,recordedAt:ack.recordedAt,responseHash:ack.responseHash,assessmentEnabled:false}});
+       expect(await digestReceipt()).toMatchObject({ok:true,value:{state:'received',recordedAt:ack.recordedAt,responseHash:ack.responseHash}});
+       expect(await confirm(otherResponse,ack.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+       expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
+       const changed=answers.map((o:any,i:number)=>i===0?{code:o.code,state:'declined'}:o);
+       expect(await confirmExact(responseId,material.pin,changed)).toMatchObject({state:'not_confirmed',recordedAt:null});
+      }
+      expect(await count()).toBe(1);expect(await row()).toBe(pinned);
+      // Independent historical integrity does not depend on the caller retaining
+      // current identity. A later valid revocation must not invalidate evidence.
+      expect((await monitor.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
+     }else{
      // Rollback control: same mutation, same real response and scope, both
      // transactions rolled back. Proves the command itself could have succeeded.
      await mutation.exec('begin');await change();
@@ -597,6 +650,7 @@ describe('scoped original photo receipts',()=>{
      if(isIdentity)expect(await receipt()).toEqual({ok:false,code:'42501'});
      else expect(await receipt()).toMatchObject({ok:true,value:{state:'not_confirmed',recordedAt:null}});
      expect(await count()).toBe(0);
+     }
      // Verify the committed change independently from the writer's denial.
      let proof;
      switch(responseMutation){
@@ -610,7 +664,8 @@ describe('scoped original photo receipts',()=>{
      expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_requests where id=$1',[grant])).rows[0].n).toBe(1);
      expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(1);
      expect((await monitor.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.end])).rows[0].ok).toBe(true);
-     console.info('PASS native assessment response mutation-first commit: '+responseMutation+'; blocked write denied, zero originals, no false receipt; rollback control passed');
+     if(responseOrder==='response_first')console.info('PASS native assessment response-first commit: '+responseMutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed');
+     else console.info('PASS native assessment response mutation-first commit: '+responseMutation+'; blocked write denied, zero originals, no false receipt; rollback control passed');
     }finally{
      await db.exec('rollback');await mutation.exec('rollback');
      await Promise.allSettled([mutation.close(),monitor.close()]);
