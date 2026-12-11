@@ -834,7 +834,8 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_qualifications').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_language_events').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_receipt_audits').count).toBe(3);
-  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds').count).toBe(0);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_recheck_holds').count).toBe(1);
+  expect(await locHolds()).toEqual([{localization_id:scLoc,reason_code:'translation_withdrawn'}]);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_localization_events').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_qualification_audits').count).toBe(6);
