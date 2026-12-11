@@ -15,7 +15,7 @@ const translation='Synthetic approved Vietnamese education';
 const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
-const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false;
+const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -88,12 +88,24 @@ try{
    assert.equal(q.scenarioId,scenarioRow.id);assert.equal(q.rubricHash,rubricHash);assert.equal(q.sourceHash,sourceHash);assert.equal(q.dimension,'hazard-awareness');
    if(!post&&!q.id)return ok({scenarioId:scenarioRow.id,rubricHash,canonicalCurrent:!locCanonicalBlocked&&scenarioRow.state==='approve'&&qualification.state==='approve',assessmentEnabled:false,rows:scenarioLoc?[{id:scenarioLoc.id,language:'vi',translation_id:translationId,translation_hash:bodyHash,localized_hash:localizedHash,created_at:stamp,own_submission:self,state:scenarioLoc.state}]:[]});
    if(!post){assert.equal(q.id,scenarioLoc.id);return ok({...scenarioLoc,scenarioId:scenarioRow.id,sourceHash,rubricHash,translationId,translationHash:bodyHash,localizedHash,ownSubmission:self,reviewEligible:scenarioLoc.state==='approve'&&languageQualification.current,assessmentEnabled:false});}
+   if(b.action==='receipt-submit'){
+    assert.equal(self,true);assert.deepEqual(b,{...scenarioLocBody,action:'receipt-submit',translationHash:bodyHash});locReceiptChecks++;
+    const baseReceipt={id:b.id,action:'submit',verification:'self_exact',checkedAt:stamp};
+    if(locReceiptChecks===1)return ok({...baseReceipt,state:'not_confirmed',receivedAt:null});
+    if(locReceiptChecks===2)return ok({...baseReceipt,id:id(99),state:'received',receivedAt:stamp});
+    return ok({...baseReceipt,state:'received',receivedAt:stamp});
+   }
+   if(b.action==='receipt-approve'){
+    assert.equal(self,false);assert.equal(languageQualification.current,false);
+    assert.deepEqual(b,{...locReviewBody,action:'receipt-approve',translationHash:bodyHash,localizedHash});
+    return ok({id:b.id,action:'approve',verification:'self_exact',state:'received',receivedAt:stamp,checkedAt:stamp});
+   }
    if(b.action==='submit'){
     assert.equal(self,true);assert.equal(b.translationId,translationId);assert.equal(b.language,'vi');assert.equal(b.localized.opportunities[0].code,'FALL_01');assert.equal('correctIndex' in b.localized.opportunities[0],false);scenarioLocAttempts++;
     if(!scenarioLocBody){scenarioLocBody=structuredClone(b);scenarioLoc={id:b.id,language:b.language,localized:b.localized,state:'pending'};return fail(503,'SYNTH_SCENARIO_LOC_ACK_LOST');}
     assert.deepEqual(b,scenarioLocBody);return ok({id:b.id,state:'submitted',localizedHash});
    }
-   assert.equal(self,false);assert.equal(b.action,'approve');assert.equal(b.languageEvidenceReference,'SYNTH-LANG-REF');assert.equal(b.id,scenarioLoc.id);scenarioLoc.state='approve';return ok({id:b.id,state:'approve',localizedHash});
+   assert.equal(self,false);assert.equal(b.action,'approve');assert.equal(b.languageEvidenceReference,'SYNTH-LANG-REF');assert.equal(b.id,scenarioLoc.id);locReviewAttempts++;locReviewBody=structuredClone(b);scenarioLoc.state='approve';return fail(503,'SYNTH_LOC_REVIEW_ACK_LOST');
   }
   if(o.resource==='safety-scenarios'){
    const ownScenario=o.role==='scenario-author',rubricHash='b'.repeat(64),definitionVersion='safety-scenario-v1-pilot';
@@ -278,11 +290,18 @@ try{
  await qualPass();for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'scenario localization overflow '+width);}
  await button('다국어 독립 검수 요청').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLocAttempts,1);await page.getByText('보관된 번역 초안 없음',{exact:true}).waitFor();
  await locOpen('scenario-reviewer');await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();
- await locOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('보관된 동일 요청 전송 / Retry saved request').click();await page.getByText('다국어 평가자료 서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioLocAttempts,2);
- await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByLabel('다국어 검수 자격',{exact:true}).selectOption(languageQualification.id);await page.getByLabel('다국어 독립 검수 확인',{exact:true}).check();await qualPass();await button('다국어 승인').click();await page.getByText('다국어 평가자료 서버 원본 확인 완료 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(scenarioLoc.state,'approve');
+ await locOpen('scenario-author');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');locCanonicalBlocked=true;locTranslationChanged=true;
+ await button('과거 동일 요청 접수 확인').click();await page.getByText('과거 동일 요청 접수 미확인 · 암호화 요청 보존 · 재전송하지 않았습니다.',{exact:true}).waitFor();
+ await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await button('과거 동일 요청 접수 확인').click();await page.getByRole('alert').filter({hasText:'과거 접수 응답 불일치'}).waitFor();
+ await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();await button('과거 동일 요청 접수 확인').click();await page.getByText('과거 동일 요청 서버 접수 확인 · 현재 승인 또는 사용 가능 상태를 의미하지 않습니다. 목록을 다시 조회하세요.',{exact:true}).waitFor();
+ await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();assert.equal(scenarioLocAttempts,1);assert.equal(locReceiptChecks,3);locCanonicalBlocked=false;locTranslationChanged=false;
+ await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByLabel('다국어 검수 자격',{exact:true}).selectOption(languageQualification.id);await page.getByLabel('다국어 독립 검수 확인',{exact:true}).check();await qualPass();await button('다국어 승인').click();await page.getByRole('alert').filter({hasText:'Synthetic server receipt unconfirmed'}).waitFor();assert.equal(scenarioLoc.state,'approve');assert.equal(locReviewAttempts,1);
  await languageOpen('language-owner');
  await button('언어 자격 목록 조회').click();await button('언어 자격 회수').waitFor();await qualPass();await button('언어 자격 회수').click();await page.getByText('언어 자격 서버 처리 확인 · 목록을 다시 조회하세요.',{exact:true}).waitFor();assert.equal(languageQualification.current,false);
- await locOpen('scenario-reviewer');await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByText('베트남어 · 승인 · 현재 검토 적격성 미확인',{exact:true}).waitFor();
+ await locOpen('scenario-reviewer');await page.getByText('1 / 1건 · 서버 접수 미확인',{exact:true}).waitFor();
+ await page.getByLabel('보관할 때 사용한 복구 암호 / Recovery passphrase',{exact:true}).fill('synthetic-qualification-pass');await button('과거 동일 요청 접수 확인').click();await page.getByText('과거 동일 요청 서버 접수 확인 · 현재 승인 또는 사용 가능 상태를 의미하지 않습니다. 목록을 다시 조회하세요.',{exact:true}).waitFor();
+ await page.getByText('0 / 1건 · 대기 없음',{exact:true}).waitFor();assert.equal(locReviewAttempts,1);
+ await button('다국어 평가자료 목록 조회').click();await page.getByRole('button',{name:new RegExp(scenarioLoc.id)}).click();await page.getByText('베트남어 · 승인 · 현재 검토 적격성 미확인',{exact:true}).waitFor();
  await page.goto(base+'?role=scenario-audit');await page.getByText('시나리오 접수 감사 · 지정 관리자 확인',{exact:true}).click();
  await page.getByLabel('시나리오 감사 현장',{exact:true}).selectOption(site);
  await page.getByLabel('시나리오 감사 배포 UUID',{exact:true}).fill(releaseId);
