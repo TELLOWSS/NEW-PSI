@@ -16,7 +16,7 @@ import { TenantWorkspaceRequestError, type TenantWorkspaceRequestOptions } from 
 type Site = { id:string; name:string; active:boolean };
 type Member = { user_id:string; role:string };
 type Assignment = { site_id:string; user_id:string; work_role:string; active:boolean };
-type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[] };
+type Snapshot = { sites:Site[]; members:Member[]; assignments:Assignment[]; canReconcileDeployment?:boolean };
 const labels:Record<string,string> = { field:'현장관리자', hq:'본사관리자', executive:'경영진', reviewer:'현장 계정', admin:'기업 관리자', viewer:'조회 계정', owner:'기업 책임자' };
 const allowed:Record<string,string> = { reviewer:'field', admin:'hq', viewer:'executive' };
 export default function TenantSiteAdminPanel({request,onAccessLost,accountId,tenantId,registerExitGuard}:{
@@ -97,7 +97,7 @@ export default function TenantSiteAdminPanel({request,onAccessLost,accountId,ten
      <ScenarioReceiptCheckPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerScenarioAuditGuard}/>
      <ScenarioLocalizationReceiptCheckPanel key={tenantId+':'+accountId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost} registerExitGuard={registerLocalizationAuditGuard}/>
      <SafetyScenarioAdminPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost} userId={accountId} tenantId={tenantId} registerExitGuard={registerScenarioGuard}/>
-     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} canReconcile={snapshot.members.some(m=>m.user_id===accountId&&m.role==='owner')} userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
+     <ScenarioDeploymentCandidatePanel key={tenantId+':'+accountId} canReconcile={snapshot.canReconcileDeployment===true} userId={accountId} tenantId={tenantId} sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <QuizComprehensionPanel sites={snapshot.sites} request={request} onAccessLost={onAccessLost}/>
      <form onSubmit={e=>{e.preventDefault();void mutate({action:'create_site',name,reason:createReason});}} className="space-y-2 rounded-lg border p-3">
        <h3 className="font-bold">신규 현장 개설</h3>
