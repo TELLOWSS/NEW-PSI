@@ -1140,4 +1140,64 @@ create function public.psi_enterprise_scenario_localization_self_receipt(p_tenan
 revoke all on function public.psi_enterprise_scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_localization_self_receipt(uuid,uuid,uuid,uuid,text,text,text,uuid,text,text,text,text,uuid,jsonb,text,text) to authenticated;
 
+
+-- B3B3A: independently authorized metadata-only historical localization audit.
+create table psi_enterprise_private.safety_scenario_localization_receipt_audits(
+ tenant_id uuid not null,site_id uuid not null,release_id uuid not null,id uuid not null,
+ actor_id uuid not null references auth.users(id),scenario_id uuid not null,localization_id uuid not null,
+ dimension text not null check(dimension in ('hazard-awareness','stop-work-sensitivity')),
+ action text not null check(action in ('submit','approve','reject','revoke')),
+ purpose text not null check(purpose in ('ack_lost','access_revoked','release_expired','version_withdrawn','qualification_changed')),
+ source_hash text not null check(source_hash ~ '^[0-9a-f]{64}$'),
+ rubric_hash text not null check(rubric_hash ~ '^[0-9a-f]{64}$'),
+ translation_hash text not null check(translation_hash ~ '^[0-9a-f]{64}$'),
+ localized_hash text not null check(localized_hash ~ '^[0-9a-f]{64}$'),
+ outcome text not null check(outcome in ('received','not_confirmed')),
+ received_at timestamptz,checked_at timestamptz not null default clock_timestamp(),
+ primary key(tenant_id,id),
+ foreign key(tenant_id,site_id,release_id) references psi_enterprise_private.participation_releases(tenant_id,site_id,release_id) on delete restrict,
+ check((outcome='received' and received_at is not null and received_at<=checked_at) or (outcome='not_confirmed' and received_at is null))
+);
+alter table psi_enterprise_private.safety_scenario_localization_receipt_audits enable row level security;
+alter table psi_enterprise_private.safety_scenario_localization_receipt_audits force row level security;
+revoke all on psi_enterprise_private.safety_scenario_localization_receipt_audits from public,anon,authenticated,service_role;
+create function psi_enterprise_private.scenario_localization_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_localization uuid,p_dimension text,p_action text,p_source text,p_rubric_hash text,p_translation_hash text,p_localized_hash text,p_purpose text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare actor uuid:=auth.uid(); a psi_enterprise_private.safety_scenario_localization_receipt_audits%rowtype; receipt_at timestamptz;
+begin
+ if actor is null or p_tenant is null or p_site is null or p_release is null or p_audit is null or p_scenario is null or p_localization is null or p_dimension is null or p_dimension not in ('hazard-awareness','stop-work-sensitivity') or p_action is null or p_action not in ('submit','approve','reject','revoke') or p_purpose is null or p_purpose not in ('ack_lost','access_revoked','release_expired','version_withdrawn','qualification_changed') or p_source is null or p_source !~ '^[0-9a-f]{64}$' or p_rubric_hash is null or p_rubric_hash !~ '^[0-9a-f]{64}$' or p_translation_hash is null or p_translation_hash !~ '^[0-9a-f]{64}$' or p_localized_hash is null or p_localized_hash !~ '^[0-9a-f]{64}$' then raise exception 'Invalid or forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_tenant::text,0));
+ perform 1 from public.psi_enterprise_provisioners g join public.psi_tenant_memberships m using(tenant_id,user_id)
+ join auth.users u on u.id=g.user_id and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=clock_timestamp())
+ where g.tenant_id=p_tenant and g.user_id=actor and g.active and m.status='active' and m.role in ('owner','admin') for share of g,m,u;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ if jsonb_array_length(psi_creator_private.command_pauses())>0 or psi_creator_private.command_target_blocked(actor,p_tenant,p_site) then raise exception 'Paused' using errcode='55000';end if;
+ perform 1 from psi_enterprise_private.participation_releases b join public.psi_tenant_sites s on s.tenant_id=b.tenant_id and s.id=b.site_id and s.active
+ where b.tenant_id=p_tenant and b.site_id=p_site and b.release_id=p_release for share of b,s;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ select * into a from psi_enterprise_private.safety_scenario_localization_receipt_audits where tenant_id=p_tenant and id=p_audit;
+ if found then
+  if a.actor_id<>actor or a.site_id<>p_site or a.release_id<>p_release or a.scenario_id<>p_scenario or a.localization_id<>p_localization or a.dimension<>p_dimension or a.action<>p_action or a.source_hash<>p_source or a.rubric_hash<>p_rubric_hash or a.translation_hash<>p_translation_hash or a.localized_hash<>p_localized_hash or a.purpose<>p_purpose then raise exception 'Conflict' using errcode='23505';end if;
+ else
+  if (select count(*) from psi_enterprise_private.safety_scenario_localization_receipt_audits where tenant_id=p_tenant)>=100000 then raise exception 'Audit limit' using errcode='23514';end if;
+  select case when p_action='submit' then l.created_at else e.occurred_at end into receipt_at
+  from psi_enterprise_private.safety_scenario_sets c
+  join psi_enterprise_private.safety_scenario_localizations l on l.tenant_id=c.tenant_id and l.release_id=c.release_id and l.scenario_id=c.id
+  join psi_enterprise_private.education_translation_candidates tr on tr.tenant_id=l.tenant_id and tr.release_id=l.release_id and tr.id=l.translation_id and tr.language=l.language and tr.source_hash=l.source_hash and tr.body_hash=l.translation_hash
+  left join psi_enterprise_private.safety_scenario_localization_events e on e.tenant_id=l.tenant_id and e.release_id=l.release_id and e.scenario_id=l.scenario_id and e.localization_id=l.id and e.action=p_action
+  where c.tenant_id=p_tenant and c.site_id=p_site and c.release_id=p_release and c.id=p_scenario and c.dimension=p_dimension and c.source_hash=p_source and c.rubric_hash=p_rubric_hash
+   and l.id=p_localization and l.source_hash=p_source and l.rubric_hash=p_rubric_hash and l.translation_hash=p_translation_hash and l.localized_hash=p_localized_hash
+   and c.rubric_hash=encode(pg_catalog.sha256(convert_to(c.rubric::text,'UTF8')),'hex') and l.localized_hash=encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') and tr.body_hash=encode(pg_catalog.sha256(convert_to(tr.body,'UTF8')),'hex')
+   and psi_enterprise_private.validate_safety_scenario(c.dimension,c.rubric) and psi_enterprise_private.validate_scenario_localization(c.rubric,l.localized);
+  insert into psi_enterprise_private.safety_scenario_localization_receipt_audits(tenant_id,site_id,release_id,id,actor_id,scenario_id,localization_id,dimension,action,purpose,source_hash,rubric_hash,translation_hash,localized_hash,outcome,received_at)
+  values(p_tenant,p_site,p_release,p_audit,actor,p_scenario,p_localization,p_dimension,p_action,p_purpose,p_source,p_rubric_hash,p_translation_hash,p_localized_hash,case when receipt_at is null then 'not_confirmed' else 'received' end,receipt_at) returning * into a;
+ end if;
+ return jsonb_build_object('auditId',a.id,'scenarioId',a.scenario_id,'localizationId',a.localization_id,'action',a.action,'state',a.outcome,'receivedAt',a.received_at,'checkedAt',a.checked_at,'verification','metadata_only');
+end $fn$;
+revoke all on function psi_enterprise_private.scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function psi_enterprise_private.scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) to authenticated;
+create function public.psi_enterprise_scenario_localization_receipt_check(p_tenant uuid,p_site uuid,p_release uuid,p_audit uuid,p_scenario uuid,p_localization uuid,p_dimension text,p_action text,p_source text,p_rubric_hash text,p_translation_hash text,p_localized_hash text,p_purpose text) returns jsonb language sql security invoker set search_path='' as $fn$ select psi_enterprise_private.scenario_localization_receipt_check(p_tenant,p_site,p_release,p_audit,p_scenario,p_localization,p_dimension,p_action,p_source,p_rubric_hash,p_translation_hash,p_localized_hash,p_purpose) $fn$;
+revoke all on function public.psi_enterprise_scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_localization_receipt_check(uuid,uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,text) to authenticated;
+
 commit;
