@@ -66,6 +66,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
     const job=jobs.find(j=>j.name==='native-assessment-response-first ('+mutation+')');
     if(!(logsByJob[job.id]||'').includes('PASS native assessment response-first commit: '+mutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed'))blockers.push('native response first: missing marker '+mutation);
    }
+   if(!(logsByJob[clock.id]||'').includes('PASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL'))blockers.push('native: missing authority witness marker');
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);

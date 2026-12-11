@@ -499,6 +499,9 @@ describe('scoped original photo receipts',()=>{
    await db.exec('reset role');
    for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql','psi_enterprise_scenario_assessment_response_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
    const responseMutation=process.env.PSI_NATIVE_RESPONSE_MUTATION||'';
+   // Keep the V21 restore contract unchanged; exercise the new proposal only
+   // in the dedicated real-clock baseline fixture, before any lifecycle row.
+   if(!responseMutation)await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
    if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
    const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
    if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
@@ -736,6 +739,41 @@ describe('scoped original photo receipts',()=>{
    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(1);
    console.info('PASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved');
+   const witness=async()=>(await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_authority_witness_integrity($1) ok',[grant])).rows[0].ok;
+   const witnesses=async()=>(await db.query<any>('select operation_kind,subject_kind,actor_id,manager_role,digest from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 order by operation_kind,subject_kind',[grant])).rows;
+   expect(await witness()).toBe(true);
+   const captured=await witnesses();
+   expect(captured.map(({digest,...row}:any)=>row)).toEqual([
+    {operation_kind:'approve',subject_kind:'actor',actor_id:owner,manager_role:'owner'},
+    {operation_kind:'approve',subject_kind:'requester',actor_id:reviewer,manager_role:'admin'},
+    {operation_kind:'revoke',subject_kind:'actor',actor_id:owner,manager_role:'owner'},
+    {operation_kind:'submit',subject_kind:'actor',actor_id:reviewer,manager_role:'admin'}
+   ]);
+   expect(captured.every((r:any)=>/^[a-f0-9]{64}$/.test(r.digest))).toBe(true);
+   // A later role change must not rewrite or erase the evidence.
+   await db.exec('begin');
+   try{
+    await db.query("update public.psi_tenant_memberships set role='viewer' where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+    await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+    expect(await witness()).toBe(true);expect(await witnesses()).toEqual(captured);
+   }finally{await db.exec('rollback');}
+   for(const [sql,args] of [
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set digest=repeat('0',64) where request_id=$1 and operation_kind='submit'",[grant]],
+    ["delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='requester'",[grant]],
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set actor_id=$2 where request_id=$1 and operation_kind='submit'",[grant,owner]]
+   ] as [string,unknown[]][]){
+    await db.exec('begin');try{await db.query(sql,args);
+     // Even a rehashed wrong actor cannot match the authoritative lifecycle row.
+     if(sql.includes('actor_id'))await db.query("update psi_enterprise_private.safety_scenario_assessment_authority_witnesses w set digest=psi_enterprise_private.scenario_authority_witness_digest(w) where request_id=$1 and operation_kind='submit'",[grant]);
+     expect(await witness()).toBe(false);
+    }finally{await db.exec('rollback');}
+   }
+   expect(await witness()).toBe(true);expect(await witnesses()).toEqual(captured);
+   await who(user);
+   await expect(db.query('select * from psi_enterprise_private.safety_scenario_assessment_authority_witnesses')).rejects.toMatchObject({code:'42501'});
+   await expect(db.query('select psi_enterprise_private.scenario_authority_witness_integrity($1)',[grant])).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   console.info('PASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL');
 
    expect(await preview()).toEqual(unavailable);
    expect((await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,rid,'ko'])).rows[0].j).toMatchObject({state:'received',assessmentEnabled:false});
@@ -1891,6 +1929,6 @@ describe('scoped original photo receipts',()=>{
   try{await expect(snapshot()).rejects.toThrow('Localization receipt audit evidence mismatch');}finally{await db.exec('rollback');}
 
 
- });
+ },nativeMode?120000:30000); // Only this long integrated SQL fixture; preserve all SQL timeouts.
 
 });

@@ -41,6 +41,7 @@ function fixture(){
   const mutation=job.name.slice('native-assessment-response-first ('.length,-1);
   logs[job.id]='PASS native assessment response-first commit: '+mutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed';
  }
+ logs[507]+='\nPASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -71,6 +72,7 @@ for(const [name,modify] of [
  ['missing response canonical mutation marker',f=>{delete f.logs[511];}],
  ['missing response localization mutation marker',f=>{delete f.logs[512];}],
  ...['account','release','qr','canonical','localization'].map((m,i)=>['missing response-first '+m+' marker',f=>{delete f.logs[513+i];}]),
+ ['missing authority witness marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native authority witness:')).join('\n');}],
  ['missing real-clock marker',f=>{delete f.logs[507];}],
  ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
  ['missing expiry crossing marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('expiry lock crossing')).join('\n');}],

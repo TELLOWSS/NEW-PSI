@@ -180,3 +180,8 @@
 - 별도 read-only receipt는 기존 언어 receipt의 현재 본인 identity/site/계정 revision 확인과 원본 요청·승인·자료·언어·회수시각·응답 digest 역사 검증 후 최소 상태/UUID/hash/시각만 반환. 종료 또는 정상적인 사후 회수 뒤에도 역사적 접수 확인 가능, 신규 저장은 불가. digest 없는 lost ACK의 경우 exact 원본 pin/decisions로 서버 digest 재구성 후 동일 receipt gate 실행. 원본을 재작성하거나 신규 UUID를 생성하지 않음. 관리자 직접 원본 조회나 개인 평가 결과 조회는 없음.
 - 실제 native real-clock job의 짧은 합성 구간을 +9초 시작/+19초 종료로 조정하고 유효/무효 원본, 동일 UUID replay/conflict, 다른 UUID 추가 등록 거부, 정확 receipt 및 lost ACK, 타인/직접 API role 거부, 실제 tenant lock 대기 중 종료 경과 시 access 및 write unavailable, 정상 사후 회수와 backdated revoke/hash tamper 반례를 추가. PGlite savepoint의 두 문항 합성 rubric으로 선택/declined/미작성/중복/범위/추가 필드 및 pre-start 원본 0행 검증. 신규 CI 실행 결과 미확정.
 - 승인 증빙 evaluator는 기존 8 native jobs 유지하며 response storage/expiry lock crossing marker 2개 추가, 20개 로직 시험 별도 JS 실행 PASS. 아직 V21+ inventory 및 실제 복원에는 새 응답 테이블을 연결하지 않았다(V20 41 tables 유지). 원어민 의미 검수, 과거 관리자 권한 독립 증거, 응답 원본 보존/이의제기/재평가 정책, client 암호화 outbox와 접근권한/API/UI, V21+ 복구는 후속. 운영 평가 활성화·실제 응답 수집·점수/순위/총점 금지. 안전행동 관찰 및 자기규율 5단계와 선택형 시나리오 판단의 구분 유지.
+
+
+## PHASE 05-7C6C2F — 승인 당시 권한 관측 증빙 후보 (2026-12-12 KST)
+- 신규 격리 authority witness proposal은 기존 승인 명령의 transaction에서 실제 권한을 다시 조회하여 요청자, 독립 승인자, 승인 당시 요청자, 회수 담당자의 역할 및 검증 상태를 해당 operation ID/tenant/site/time에 결합하고 최소 메타데이터와 digest를 보존한다. 사후 역할 변경은 당시 관측 기록을 덮어쓰지 않는다. 직접 API 접근 및 과거 backfill 금지. 기존 V21은 변경하지 않는다.
+- 현재는 transaction-time 관측 증빙이며 과거 관리자 역할 이력을 독립적으로 재구성하는 원장/외부 서명은 아니다. 신규 V22 inventory·physical restore·lineage gate 연결 및 관리자 변경 원장, 개인정보 보존·삭제 정책 확정 필요. 신규 native 시험/CI 결과 미확정. 실제 운영 적용·평가 활성화·점수·순위 금지.
