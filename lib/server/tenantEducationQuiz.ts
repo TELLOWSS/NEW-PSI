@@ -82,15 +82,31 @@ export default async function tenantEducationQuiz(req:any,res:any){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_LINK_NOT_READY'});
    res.setHeader('Cache-Control','no-store');
    if(resource==='scenario-worker-link-admin'){
-    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+    if(req.method==='GET'){
+     if(!keys(q,['resource','site','releaseId','candidateId','after'])||req.body!==undefined&&req.body!==null&&req.body!=='')return invalid();
+     const site=id(q.site),release=id(q.releaseId),candidate=id(q.candidateId),after=q.after===undefined?null:id(q.after);
+     const c=await requireTenantContext(req,['owner']);
+     const {data,error}=await c.client.rpc('psi_enterprise_scenario_worker_link_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_candidate:candidate,p_worker:null,p_id:after,p_op:'list',p_expires:null});
+     if(error)rpcError(error);
+     if(data?.siteId!==site||data.releaseId!==release||data.candidateId!==candidate||data.assessmentEnabled!==false||!stamp(data.checkedAt)||!stamp(data.startsAt)||typeof data.canIssue!=='boolean'||data.canIssue&&Date.parse(data.checkedAt)>=Date.parse(data.startsAt)||!Array.isArray(data.rows)||data.rows.length>100)return unavailable();
+     let previous=after;const rows=data.rows.map((r:any)=>{if(!isId(r?.workerId)||previous!==null&&r.workerId<=previous||!str(r.name,1,200)||!str(r.workerCode,1,200))return unavailable();previous=r.workerId;const l=r.link;if(l!==null&&(!isId(l?.id)||!stamp(l.issuedAt)||!stamp(l.expiresAt)||Date.parse(l.issuedAt)>Date.parse(data.checkedAt)||Date.parse(l.expiresAt)<=Date.parse(data.checkedAt)||Date.parse(l.expiresAt)>Date.parse(data.startsAt)||Date.parse(l.expiresAt)-Date.parse(l.issuedAt)>86400000))return unavailable();return {workerId:r.workerId,name:r.name,workerCode:r.workerCode,link:l===null?null:{id:l.id,issuedAt:l.issuedAt,expiresAt:l.expiresAt}};});
+     if(data.nextAfter!==null&&(rows.length!==100||data.nextAfter!==previous))return unavailable();
+     return res.status(200).json({ok:true,result:{siteId:site,releaseId:release,candidateId:candidate,checkedAt:data.checkedAt,startsAt:data.startsAt,canIssue:data.canIssue,rows,nextAfter:data.nextAfter,assessmentEnabled:false}});
+    }
+    if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
     if(!keys(q,['resource','site','releaseId','candidateId']))return invalid();
     const b=body(req),site=id(q.site),release=id(q.releaseId),candidate=id(q.candidateId);
-    if(!['issue','revoke'].includes(b.action)||!keys(b,b.action==='issue'?['action','id','workerId','expiresAt']:['action','id','workerId']))return invalid();
-    const access=id(b.id),workerId=id(b.workerId),expires=b.action==='issue'?b.expiresAt:null;
-    if(b.action==='issue'&&(!stamp(expires)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(expires)))return invalid();
+    const issuing=b.action==='issue'||b.action==='receipt-issue';
+    if(!['issue','revoke','receipt-issue','receipt-revoke'].includes(b.action)||!keys(b,issuing?['action','id','workerId','expiresAt']:['action','id','workerId']))return invalid();
+    const access=id(b.id),workerId=id(b.workerId),expires=issuing?b.expiresAt:null;
+    if(issuing&&(!stamp(expires)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(expires)))return invalid();
     const c=await requireTenantContext(req,['owner']);
     const {data,error}=await c.client.rpc('psi_enterprise_scenario_worker_link_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_candidate:candidate,p_worker:workerId,p_id:access,p_op:b.action,p_expires:expires});
     if(error)rpcError(error);
+    if(b.action.startsWith('receipt-')){
+     const action=b.action.slice(8);if(data?.id!==access||data.assessmentEnabled!==false||data.action!==action||data.verification!=='self_exact'||!stamp(data.checkedAt)||!(data.state==='not_confirmed'?data.receivedAt===null:data.state==='received'&&stamp(data.receivedAt)&&Date.parse(data.receivedAt)<=Date.parse(data.checkedAt)))return unavailable();
+     return res.status(200).json({ok:true,result:{id:access,action,state:data.state,verification:'self_exact',receivedAt:data.receivedAt,checkedAt:data.checkedAt,assessmentEnabled:false}});
+    }
     if(data?.id!==access||data.assessmentEnabled!==false||data.state!==(b.action==='issue'?'issued':'revoked'))return unavailable();
     if(b.action==='revoke'){if(!stamp(data.revokedAt))return unavailable();return res.status(200).json({ok:true,result:{id:access,state:'revoked',revokedAt:data.revokedAt,assessmentEnabled:false}});}
     if(!stamp(data.issuedAt)||!stamp(data.expiresAt)||Date.parse(data.expiresAt)!==Date.parse(expires)||Date.parse(data.expiresAt)<=Date.parse(data.issuedAt)||Date.parse(data.expiresAt)-Date.parse(data.issuedAt)>86400000)return unavailable();
