@@ -320,3 +320,39 @@ describe('scenario deployment candidate preflight',()=>{
   for(const [code,status] of [['42501',403],['40001',409]] as const){m.rpc.mockResolvedValueOnce({error:{code}});const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(status);}
  });
 });
+
+
+describe('immutable scenario deployment review API',()=>{
+ it('separates historical approval, current eligibility and exact receipt checks',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED'])vi.stubEnv(k,'true');
+  const snapshotHash='a'.repeat(64),candidateId=id(95),dimension='hazard-awareness',createdAt='2026-12-11T01:00:00+00:00',checkedAt='2026-12-11T02:00:00+00:00',startsAt='2026-12-11T03:00:00+00:00',endsAt='2026-12-11T04:00:00+00:00';
+  const snapshot={siteId:site,releaseId,scenarioId:quizId,dimension,sourceHash,rubricHash:sourceHash,startsAt,endsAt,state:'candidate_only',assessmentEnabled:false,targetCount:1,cohortHash:'b'.repeat(64),languages:[{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null},{language:'vi',localizationId,localizedHash:sourceHash,translationId,translationHash:sourceHash}]};
+  const req={...admin,query:{resource:'scenario-deployment-review',site,releaseId},body:{action:'submit',id:candidateId,snapshot}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','true');
+  for(const body of [{...req.body,action:'activate'},{...req.body,snapshot:{...snapshot,assessmentEnabled:true}},{...req.body,snapshot:{...snapshot,workerIds:[workerId]}},{...req.body,snapshot:{...snapshot,checkedAt}},{...req.body,snapshot:{...snapshot,siteId:id(99)}},{...req.body,snapshot:{...snapshot,languages:[snapshot.languages[1]]}},{...req.body,snapshot:{...snapshot,languages:[snapshot.languages[0],{...snapshot.languages[1],correctIndex:0}]}}]){const bad=res();await handler({...req,body},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ack={id:candidateId,state:'submitted',snapshotHash,receivedAt:createdAt,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...ack,actorId:workerId}});
+  const submitted=res();await handler(req,submitted);expect(submitted.json).toHaveBeenCalledWith({ok:true,result:ack});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_deployment_review',{p_tenant:tenant,p_site:site,p_release:releaseId,p_id:candidateId,p_op:'submit',p_snapshot:snapshot,p_hash:null,p_reason:null});
+  const list={siteId:site,releaseId,assessmentEnabled:false,verification:'historical_only',rows:[{id:candidateId,scenarioId:quizId,dimension,snapshotHash,createdAt,startsAt,endsAt,targetCount:1,ownSubmission:false,state:'approve'}]};
+  const listReq={...req,method:'GET',body:undefined};
+  m.rpc.mockResolvedValueOnce({data:{...list,rows:[{...list.rows[0],actorId:workerId,snapshot}]}});
+  const listed=res();await handler(listReq,listed);expect(listed.json).toHaveBeenCalledWith({ok:true,result:list});
+  for(const data of [{...list,siteId:id(99)},{...list,rows:[list.rows[0],list.rows[0]]},{...list,rows:Array.from({length:201},()=>list.rows[0])}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(listReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  const detailReq={...listReq,query:{...req.query,id:candidateId}};
+  const detail={id:candidateId,snapshot,snapshotHash,state:'approve',ownSubmission:false,createdAt,decidedAt:createdAt,eligibility:'recheck_required',checkedAt,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...detail,actorId:workerId}});const read=res();await handler(detailReq,read);expect(read.json).toHaveBeenCalledWith({ok:true,result:detail});
+  for(const data of [{...detail,eligibility:'withdrawn'},{...detail,state:'revoke',eligibility:'review_ready'},{...detail,checkedAt:endsAt,eligibility:'review_ready'},{...detail,snapshot:{...snapshot,assessmentEnabled:true}},{...detail,snapshot:{...snapshot,workerIds:[workerId]}},{...detail,decidedAt:null}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(detailReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  const approveReq={...req,body:{action:'approve',id:candidateId,snapshotHash,reasonCode:'deployment_evidence_verified'}};
+  m.rpc.mockResolvedValueOnce({data:{...ack,state:'approve'}});const approved=res();await handler(approveReq,approved);expect(approved.json).toHaveBeenCalledWith({ok:true,result:{...ack,state:'approve'}});
+  const checkReq={...approveReq,body:{...approveReq.body,action:'receipt-approve'}};
+  const confirmed={id:candidateId,action:'approve',verification:'self_exact',state:'received',snapshotHash,receivedAt:createdAt,checkedAt,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...confirmed,actorId:workerId}});const checked=res();await handler(checkReq,checked);expect(checked.json).toHaveBeenCalledWith({ok:true,result:confirmed});
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_deployment_review',expect.objectContaining({p_op:'receipt-approve',p_hash:snapshotHash,p_reason:'deployment_evidence_verified'}));
+  m.rpc.mockResolvedValueOnce({data:{...confirmed,state:'not_confirmed',receivedAt:null,snapshotHash:null}});const missing=res();await handler(checkReq,missing);expect(missing.json).toHaveBeenCalledWith({ok:true,result:{...confirmed,state:'not_confirmed',receivedAt:null,snapshotHash:null}});
+  for(const data of [{...confirmed,snapshotHash:'0'.repeat(64)},{...confirmed,action:'revoke'},{...confirmed,receivedAt:endsAt},{...confirmed,state:'not_confirmed'}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(checkReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(approveReq,denied);expect(denied.status).toHaveBeenCalledWith(403);
+ });
+});
