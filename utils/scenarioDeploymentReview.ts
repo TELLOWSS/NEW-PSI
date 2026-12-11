@@ -1,4 +1,4 @@
-import {deploymentId,parseDeploymentCandidate,type DeploymentCandidate,type DeploymentPin} from './scenarioDeploymentCandidate';
+import {deploymentId,deploymentLanguages,parseDeploymentCandidate,type DeploymentCandidate,type DeploymentPin} from './scenarioDeploymentCandidate';
 import {scenarioDimension,type ScenarioDimension} from './safetyScenarioRubric';
 export type Snapshot={siteId:string;releaseId:string;scenarioId:string;dimension:ScenarioDimension;sourceHash:string;rubricHash:string;startsAt:string;endsAt:string;state:'candidate_only';assessmentEnabled:false;targetCount:number;cohortHash:string;languages:DeploymentPin[]};
 export type ReviewRow={id:string;scenarioId:string;dimension:ScenarioDimension;snapshotHash:string;createdAt:string;startsAt:string;endsAt:string;targetCount:number;ownSubmission:boolean;state:'pending'|'approve'|'revoke'};
@@ -10,7 +10,7 @@ const stable=(v:any):any=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?
 export const sameReview=(a:unknown,b:unknown)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
 export function reviewSnapshot(d:DeploymentCandidate):Snapshot{return {siteId:d.site,releaseId:d.releaseId,scenarioId:d.scenarioId,dimension:d.dimension,sourceHash:d.sourceHash,rubricHash:d.rubricHash,startsAt:d.startsAt,endsAt:d.endsAt,state:'candidate_only',assessmentEnabled:false,targetCount:d.targetCount,cohortHash:d.cohortHash,languages:d.pins.map(p=>({...p}))};}
 export function parseReviewSnapshot(v:any,site:string,releaseId:string):Snapshot|null{
- if(v?.siteId!==site||v.releaseId!==releaseId||!deploymentId(v.scenarioId)||!scenarioDimension(v.dimension)||!reviewHash(v.sourceHash)||!reviewHash(v.rubricHash)||!reviewStamp(v.startsAt)||!reviewStamp(v.endsAt)||Date.parse(v.endsAt)<=Date.parse(v.startsAt)||Date.parse(v.endsAt)-Date.parse(v.startsAt)>7*86400000||!Array.isArray(v.languages)||v.languages.length<1||v.languages.length>12)return null;
+ if(v?.siteId!==site||v.releaseId!==releaseId||!deploymentId(v.scenarioId)||!scenarioDimension(v.dimension)||!reviewHash(v.sourceHash)||!reviewHash(v.rubricHash)||!reviewStamp(v.startsAt)||!reviewStamp(v.endsAt)||Date.parse(v.endsAt)<=Date.parse(v.startsAt)||Date.parse(v.endsAt)-Date.parse(v.startsAt)>7*86400000||!Array.isArray(v.languages)||v.languages.length<1||v.languages.length>12||!v.languages.every((x:any)=>x&&typeof x==='object'&&(deploymentLanguages as readonly string[]).includes(x.language)))return null;
  const d=parseDeploymentCandidate({...v,checkedAt:new Date(Date.parse(v.startsAt)-1000).toISOString()},{site,releaseId,scenarioId:v.scenarioId,dimension:v.dimension,sourceHash:v.sourceHash,rubricHash:v.rubricHash},{startsAt:v.startsAt,endsAt:v.endsAt,languages:v.languages.map((x:any)=>x?.language)});
  if(!d)return null;const projected=reviewSnapshot(d);return sameReview(v,projected)?projected:null;
 }
