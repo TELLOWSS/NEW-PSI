@@ -705,3 +705,12 @@
 - e69d2ec: 두 실제 Chromium 탭의 동일 synthetic 계정/QR에서 WorkerTenantEducation 로그인·선택·복구 암호 확인·실제 저장 버튼 경쟁 E2E. 두 탭 foreground를 합성 지정(실제 background guard 시험과 구분), 서버 synthetic POST 응답 보류 후 IndexedDB add winner 1건과 패자 uncertain/암호 제거, 두 탭에서 exact payload 복호화 일치, single POST 및 단일 historical receipt, 승자 정상 접수 후 local slot 정리, 패자 명시 refresh 및 잘못된 success 없음 검증. 기존 helper CAS 별도 유지. 미확정 동시 요청 1건 경계이며 모든 단말/시간의 전역 중복 방지 아님.
 - dab9f4f: 운영 승인 체크리스트에 동일 기준 SHA 6종 실행 ID와 시험 수, 신규 전체 UI 시험 범위 및 실환경 미검증 항목 증빙 등록. 체크리스트 승인 상태는 미완료. 신규 소스 최종 CI 미확정.
 - 다음 C5D3D: 최신 HEAD CI/신규 두 탭 PASS 실제 로그 우선 확인·실패 시정. 격리 DB 복구 실증 준비(별도 합성 PostgreSQL 원본→독립 DB 복원 및 V19 inventory 비교 자동화 가능성 확인, 운영 환경은 변경 금지). 실제 Supabase Auth/권한·실제 단말·원어민·개인정보/안전보건 책임자 승인 별도 필수 gate. main/Production/Auth/운영 DB/env/평가 활성화·응답·점수·순위·총점 변경 없음.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C5D3D 격리 native PostgreSQL 실제 dump/restore 시험
+- 기준 514a3e6 release 48773401692, recovery 48773401803, native 48773401688, safety outbox 48773401788 PASS. Mobile 48773401678 및 company-wide 48773401743 후속 commit으로 CANCELLED. 신규 2탭 UI E2E 성공은 아직 미확정. 기존 e113df1의 전체 6종 PASS와 구별.
+- b9f2840: native fixture 전용 명시 PSI_NATIVE_RESTORE_FIXTURE=1 분기. 기존 실제 SQL fixture의 pending 후보까지 동일하게 구축한 후 독립 승인, 실제 개인 QR 발급, 실제 ko/vi receipt 2건 저장, QR 회수, 본인 historical receipt 2건 확인 후 DB 보존. 기존 6개 동시성 matrix는 그대로 유지, 별도 CI job에서만 실행.
+- b6c6969: scripts/verify-psi-native-restore.sh CI-only 정확한 서비스 컨테이너·postgres:16·고정 DB/계정 검사, 원본 V19 export 및 SHA-256 고정→pg_dump custom archive→template0 별도 빈 DB 생성→pg_restore single transaction/exit-on-error→복원 V19 독립 export→기존 compare-safety 39 tables count/digest 비교. 실제 restored historical RPC 및 forced RLS/private helper ACL 비교. 복원본에만 1행 삭제 시 독립 비교 실패, 남은 기록시각을 QR 만료시각으로 변조하면 exporter 실패, 원본 및 dump hash 불변 확인. 임시파일 제거. 기존 verifier 자체는 offline이므로 databaseRestoreVerified=false 유지. 신규 시험 성공은 아직 미확정.
+- e839f07: 기존 native workflow 별도 native-isolated-restore job 추가, 기존 6개 matrix 유지(총 7 jobs), 관련 파일 path trigger 추가. 독립 DB는 동일 합성 CI 서버 내 별도 DB이며 실제 Supabase 프로젝트/스토리지 객체/운영 Auth/전체 운영 백업은 아님. 39개 테이블에 빈 테이블 가능. 실제 외부 운영 DB/환경 변수 접근·변경 없음.
+- dc8a4ad: release gate 문서 F에 실제 dump/restore 시험 설계, 제한, 승인 조건 등록. 신규 HEAD CI 확인 전 완료 표시 금지.
+- 다음 C5D3E: 신규 HEAD release/native restore/mobile/company-wide 및 전체 CI 실제 로그 확인·실패 시정. 특히 source inventory export, pg_dump/restore, historical RPC/ACL, negative cases 로그, 전체 두 탭 UI E2E 확인. 이후 독립 restore 증빙 등록 및 pilot 승인 패키지 정리. 실제 Supabase 격리 프로젝트·스토리지/실제 단말/원어민/개인정보·안전보건 책임자 승인 별도 필수. main/Production/Auth/운영 DB/env/평가 활성화·응답·점수·순위·총점 변경 없음.
