@@ -19,7 +19,7 @@ const bodyHash=createHash('sha256').update(translation).digest('hex');
 const expiresAt='2099-01-01T00:00:00.000Z',stamp='2026-12-10T12:00:00.000Z';
 let server,browser,canonical,localized,receipt,savedBody,withdrawn=false,attempts=0,adminBody,adminAttempts=0;
 const requests=[];let auditBody,auditAttempts=0,metricState='available',overviewState='review_candidate',scenarioRow,scenarioAttempts=0,scenarioBody,scenarioReceiptChecks=0,scenarioAuditBody,scenarioAuditAttempts=0,qualification,qualificationBody,qualificationAttempts=0,qualificationReceiptAttempts=0,qualificationAuditBody,qualificationAuditAttempts=0,languageQualification,languageBody,languageAttempts=0,scenarioLoc,scenarioLocBody,scenarioLocAttempts=0,locCanonicalBlocked=false,locTranslationChanged=false,locReceiptChecks=0,locReviewAttempts=0,locReviewBody,locAuditBody,locAuditAttempts=0,locAuditDenied=false,locHoldReason=null,locSweepAttempts=0,lineageAttempts=0,deploymentAttempts=0,deploymentMode='mismatch',savedDeployment,reviewState='pending',reviewMutationCount=0,reviewReceiptCount=0,reviewEligibility='review_ready',reviewHeldAt=null,deploymentSweepAttempts=0,deploymentSweepMode='valid',deploymentLineageAttempts=0,workerCandidateMode='valid',workerCandidateCalls=0,qrCalls=0,qrRevoked=false,adminQrRecord=null,adminQrIssue=null,adminQrRevoke=null,adminQrReceiptMode='valid',adminQrListMode='valid',adminQrMutations=0,adminQrShortExpiry=null;
-let workerLanguageEnabled=false,workerLanguageSaved=null,workerLanguageWrites=0,workerLanguageChecks=0,workerLanguageReceiptMode='missing',workerLanguageAckMode='lost',workerLanguageRecords=new Map();
+let workerLanguageEnabled=false,workerLanguageSaved=null,workerLanguageWrites=0,workerLanguageChecks=0,workerLanguageReceiptMode='missing',workerLanguageAckMode='lost',workerLanguageRecords=new Map(),workerLanguageHeld=null;
 try{
  await writeFile(join(dir,'index.html'),'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="./main.tsx"></script></body></html>');
  await writeFile(join(dir,'main.tsx'),`
@@ -47,6 +47,13 @@ try{
      const existing=workerLanguageRecords.get(b.requestId);
      if(existing){assert.equal(existing.language,b.language);assert.equal(existing.accessId,b.accessId);}
      workerLanguageSaved=existing||{accessId:b.accessId,requestId:b.requestId,language:b.language,recordedAt:new Date().toISOString(),assessmentEnabled:false};workerLanguageRecords.set(b.requestId,workerLanguageSaved);
+     if(workerLanguageAckMode==='held'){
+      const held=workerLanguageHeld;assert.ok(held);const original=workerLanguageSaved;held.arrive(original);
+      await held.gate;
+      try{await route.fulfill({json:{ok:true,result:{...original,state:'recorded'}}});}catch{/* Client may already have aborted the request. */}
+      finally{held.finish();}
+      return;
+     }
      if(workerLanguageAckMode==='lost')return route.fulfill({status:503,json:{ok:false,code:'SYNTH_ACK_LOST'}});
      return route.fulfill({json:{ok:true,result:{...workerLanguageSaved,state:'recorded',...(workerLanguageAckMode==='mismatch'?{requestId:id(999)}:{})}}});
     }
@@ -354,6 +361,43 @@ try{
  workerLanguageEnabled=true;workerLanguageReceiptMode='received';await passInput.fill(recoveryPass);await receiptButton.click();
  await page.getByTestId('worker-language-status').filter({hasText:'서버 접수 확인 완료'}).waitFor();await pendingText.waitFor({state:'detached'});
  console.info('PASS worker language normal save, explicit same-request retry, mismatched receipt retention, capability withdrawal, 12-language mobile widths and hidden-state guard');
+ // Hold an actual POST response after synthetic persistence, then interrupt the UI.
+ // The independent historical receipt is the only way to clear that exact encrypted slot.
+ for(const interruption of ['offline','hidden','timeout']){
+  await loginQr();await wcCheck.click();await wcOptions.waitFor();await page.getByTestId('worker-candidate-language-vi').click();await saveLanguage.waitFor();
+  workerLanguageAckMode='held';workerLanguageReceiptMode='received';
+  let arrive,release,finish;
+  const arrived=new Promise(resolve=>{arrive=resolve;}),gate=new Promise(resolve=>{release=resolve;}),finished=new Promise(resolve=>{finish=resolve;});
+  workerLanguageHeld={arrive,gate,finish};
+  const writesBefore=workerLanguageWrites,checksBefore=workerLanguageChecks;
+  try{
+   await passInput.fill(recoveryPass);await confirmInput.fill(recoveryPass);await saveLanguage.click();
+   await pendingText.waitFor();
+   const original=await Promise.race([arrived,new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('Held POST did not arrive')),10000);timer.unref();})]);
+   assert.equal(workerLanguageWrites,writesBefore+1);
+   if(interruption==='offline'){
+    await context.setOffline(true);await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+    await wcOptions.waitFor({state:'detached'});await context.setOffline(false);
+   }else if(interruption==='hidden'){
+    await page.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));});
+    await wcOptions.waitFor({state:'detached'});
+    await page.evaluate(()=>{delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));});
+   }else{
+    await page.getByTestId('worker-language-status').filter({hasText:'접수 미확인'}).waitFor({timeout:30000});
+   }
+   release();await finished;
+   await pendingText.waitFor();assert.equal(workerLanguageChecks,checksBefore);assert.equal(workerLanguageWrites,writesBefore+1);
+   assert.equal(await passInput.inputValue(),'');
+   assert.equal(await page.getByText('서버 접수 확인 완료',{exact:false}).count(),0);
+   // No automatic send on reconnect or visibility restore.
+   await passInput.fill(recoveryPass);await receiptButton.click();
+   await page.getByTestId('worker-language-status').filter({hasText:'서버 접수 확인 완료'}).waitFor();await pendingText.waitFor({state:'detached'});
+   assert.equal(workerLanguageChecks,checksBefore+1);assert.equal(workerLanguageWrites,writesBefore+1);assert.equal(workerLanguageSaved.requestId,original.requestId);
+   console.info('PASS worker language in-flight '+interruption+' preserves exact pending slot; no automatic retry');
+  }finally{
+   release();workerLanguageHeld=null;workerLanguageAckMode='ok';await context.setOffline(false);
+  }
+ }
  // Same-origin, separate Chromium tabs exercise actual IndexedDB unique-key CAS.
  // Use isolated synthetic locator keys, never a real worker record or credential.
  const otherTab=await context.newPage();
