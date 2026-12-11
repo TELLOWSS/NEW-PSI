@@ -299,3 +299,24 @@ describe('scenario localization version lineage',()=>{
   m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
 });
+
+
+describe('scenario deployment candidate preflight',()=>{
+ it('defaults off, binds scoped material and projects no answers or worker identities',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED'])vi.stubEnv(k,'true');
+  const startsAt='2026-12-11T04:00:00.000Z',endsAt='2026-12-11T05:00:00.000Z',dimension='hazard-awareness',rubricHash='a'.repeat(64),cohortHash='b'.repeat(64);
+  const req={...admin,query:{resource:'scenario-deployment-candidate',site,releaseId,scenarioId:quizId,dimension,sourceHash,rubricHash},body:{startsAt,endsAt,languages:['ko','vi']}};
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','false');const off=res();await handler(req,off);expect(off.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','true');
+  const get=res();await handler({...req,method:'GET'},get);expect(get.status).toHaveBeenCalledWith(405);
+  for(const body of [{...req.body,workerIds:[workerId]},{...req.body,assessmentEnabled:true},{...req.body,languages:['ko','ko']},{...req.body,languages:['vi']},{...req.body,languages:['ko','xx']},{...req.body,endsAt:startsAt},{...req.body,startsAt:'invalid'},{...req.body,endsAt:'2026-12-20T05:00:00.000Z'}]){const bad=res();await handler({...req,body},bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const ko={language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null},viPin={language:'vi',localizationId,localizedHash:sourceHash,translationId,translationHash:sourceHash};
+  const result={siteId:site,releaseId,scenarioId:quizId,dimension,sourceHash,rubricHash,startsAt,endsAt,checkedAt:'2026-12-11T03:00:00.000Z',state:'candidate_only',assessmentEnabled:false,targetCount:1,cohortHash,languages:[ko,viPin]};
+  m.rpc.mockResolvedValueOnce({data:{...result,workerIds:[workerId],languages:[ko,{...viPin,localized:'PRIVATE',correctIndex:0}]}});
+  const ok=res();await handler(req,ok);expect(ok.json).toHaveBeenCalledWith({ok:true,result});
+  expect(m.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_deployment_candidate',{p_tenant:tenant,p_site:site,p_release:releaseId,p_scenario:quizId,p_dimension:dimension,p_source:sourceHash,p_rubric_hash:rubricHash,p_starts:startsAt,p_ends:endsAt,p_languages:['ko','vi']});
+  for(const data of [{...result,assessmentEnabled:true},{...result,siteId:id(99)},{...result,targetCount:0},{...result,cohortHash:'bad'},{...result,checkedAt:endsAt},{...result,languages:[ko]},{...result,languages:[viPin,ko]},{...result,languages:[{...ko,translationId},viPin]},{...result,languages:[ko,{...viPin,localizedHash:'bad'}]}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  for(const [code,status] of [['42501',403],['40001',409]] as const){m.rpc.mockResolvedValueOnce({error:{code}});const denied=res();await handler(req,denied);expect(denied.status).toHaveBeenCalledWith(status);}
+ });
+});
