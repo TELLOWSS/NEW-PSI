@@ -465,6 +465,10 @@ try{
  }else console.log('SKIP independent QR decode: local test-only decoder not configured');
 
  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'admin QR overflow '+width);}
+ assert.equal(await qrImage.getByRole('img',{name:'개인 교육 접근 QR 코드 · 본인 로그인 필요',exact:true}).count(),1);
+ assert.equal(await qrImage.getByText('선택한 근로자에게만 보여주세요. 스캔이 어려우면 QR 링크 복사를 이용하세요.',{exact:true}).count(),1);
+ await qb('QR 닫기').click();await qrImage.waitFor({state:'detached'});
+ await qb('QR 재검증 및 표시').click();await qrImage.waitFor();
  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
  await qb('QR 링크 복사').click();await qrPanel.getByText('링크 복사 완료 · 전달 대상자를 다시 확인하세요.',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),origin+'/saas/education?accessId='+adminQrRecord.id);
