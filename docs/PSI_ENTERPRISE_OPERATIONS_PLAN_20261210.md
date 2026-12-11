@@ -409,3 +409,10 @@
 - API scenario-localizations POST receipt-submit/approve/reject/revoke(fa0f4ef) 기존 default-OFF flags 유지, 입력 strict allowlist, 서버 tenant, 최소 DTO(id/action/verification/state/receivedAt/checkedAt), mismatch/미확인 차단. UI(9a4bfde) 암호화 제출 outbox 별도 명시 버튼: 현재 원본 및 자격과 무관하게 과거 동일 접수 확인을 요청하되 기존 서버 권한 gate 적용. 정확한 received 응답 시 exact slot만 삭제, 미확인·권한상실·오류 시 보존, 자동 재전송/현재 승인 보증 없음.
 - SQL 합성 회귀(3d4473c), API 계약(699b674) 추가: 본인/타계정·불일치 원문/번역 hash/현장·언어자격 회수 이후 기존 승인 확인·미접수 반려·최소 DTO. 신규 CI/브라우저 E2E 결과 미확인, 실기기 및 운영 DB 미적용. 반려/회수의 실제 성공 사례 SQL·브라우저 회귀 추가 필요.
 - 다음 PHASE 05-7C3F3D2B3B2: 최종 HEAD 6종 CI 우선 확인 및 실패 수정; 신규 수동 접수 확인 버튼 브라우저 합성 E2E, 반려·회수 실제 역사적 동일 요청 회귀. 이후 지정 관리자 metadata-only 접수 감사, 별도 영속 번역 재검토 보류 및 복구 inventory 연계. 근로자 평가 배포·응답/행동 관찰, PHASE 06 2기업/15현장 격리 실증 순서 유지. main/Production/Auth/운영 DB 변경 금지, 실제 점수/순위/총점 미산출.
+
+
+## 2026-12-11 KST 후속 인계 — PHASE 05-7C3F3D2B3B2 접수 복구 CI 시정 및 합성 회귀
+- 직전 a15e4a3: release 48685189161 FAIL(332 test files 중 331 PASS, 2302/2303 tests; PGlite SQL "trailing junk after numeric literal at or near 9a"), recovery 48685189102/mobile 48685189164/equipment 48685189153/safety outbox 48685189120 PASS, company-wide 48685189106 후속 커밋으로 CANCELLED. 원인은 B3B1 SQL 파일 편집 시 치환 문자열의 달러-작은따옴표 조합이 정규표현식 종결 기호를 제거한 것. 4b0b525에서 3곳 정규식 및 SQL 문자열 복원, 재조회 확인. 이 수정 커밋 recovery 48685697085 PASS, 나머지 5개 후속 변경으로 CANCELLED(통과 아님).
+- Chromium mock 기존 quiz browser에 역사적 자체 접수 확인 시험 추가(a0cdd66): 미접수 → 다른 ID ACK → 정확한 ACK 순으로 보관 유지/해당 요청만 삭제, 한국어 원본 보류/교육 번역 hash 변경 후에도 신규 재전송 0, 타계정 보관 격리 유지. 승인 ACK 유실 후 언어 자격 회수, 과거 승인 접수 확인 및 현재 검토 적격성 미확인 분리. 실제 실행 결과는 최신 CI 확인 필요.
+- PGlite 회귀(b4dcb95): 기존 pending 번역의 반려/승인 번역의 회수, 회수 전 승인/작성의 역사적 접수, 타행위/타계정 확인 차단. 별도 트랜잭션 롤백으로 기존 recovery inventory v10 30 tables/기존 fixture 수량 유지. 신규 CI 미확인; 실DB·실기기 미실시.
+- 다음 PHASE 05-7C3F3D2B3B3: 최종 HEAD CI 6종 우선 확인·실패 시정, 지정 관리자 metadata-only 접수 감사(별도 UUID/audit 목적·권한·테넌트 범위·정확한 원본 해시·이벤트 일치, 조회 결과 원문/신원 금지, 감사 replay 충돌 및 복구 목록 연계), 이후 별도 영속 번역 재검토 보류 및 복구 inventory. 근로자 평가 배포·응답/행동 관찰, PHASE 06 2기업/15현장 격리 실증. main/Production/Auth/운영 DB 변경 금지, 실제 점수/순위/총점 미산출.
