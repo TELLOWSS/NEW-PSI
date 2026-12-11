@@ -70,7 +70,18 @@ cmp "$root/$source_db-proof.txt" "$root/$restore_db-proof.txt"
 grep -Fx 't|t|f|f' "$root/$restore_db-proof.txt" >/dev/null
 grep -Fx 'f' "$root/$restore_db-proof.txt" >/dev/null
 [[ "$(grep -c '"state": "received"' "$root/$restore_db-proof.txt")" == 2 ]]
-echo 'PASS restored historical RPC, forced RLS and private helper ACL'
+# A different authenticated synthetic user must not confirm the worker's receipt.
+for db in "$source_db" "$restore_db"; do
+ if sql "$db" -v VERBOSITY=verbose <<'SQL' > "$root/$db-other.log" 2>&1
+select set_config('request.jwt.claim.sub','e9400000-0000-4000-8000-000000000006',false) \gset
+set role authenticated;
+select public.psi_enterprise_scenario_worker_language_receipt('e9400000-0000-4000-8000-000000000961','e9400000-0000-4000-8000-000000000971','vi');
+SQL
+ then echo 'ERROR: another account received historical receipt'; exit 1
+ fi
+ grep -F '42501' "$root/$db-other.log" >/dev/null
+done
+echo 'PASS restored historical RPC, forced RLS, private helper ACL and other-account denial'
 # Destroy only a synthetic restored row: inventory still exports but comparison must reject.
 sql "$restore_db" -c "delete from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id='e9400000-0000-4000-8000-000000000972'" >/dev/null
 export_inventory "$restore_db" "$root/negative/safety-inventory.json"
@@ -95,3 +106,27 @@ assert.equal(a.tenantId,b.tenantId);assert.deepEqual(a.tables,b.tables);
 JS
 [[ "$(hash_file "$root/database.dump")" == "$dump_hash" ]]
 echo 'PASS restored deletion and chronology tamper rejected; source and dump unchanged'
+# Only after every positive and negative assertion passes, publish non-sensitive synthetic evidence.
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+ node --input-type=module - "$root/comparison.json" "$GITHUB_STEP_SUMMARY" "$dump_hash" <<'JS'
+import {readFileSync,appendFileSync} from 'node:fs';
+const [file,summary,dump]=process.argv.slice(2);
+const r=JSON.parse(readFileSync(file,'utf8'));
+const rows=r.tables.reduce((sum,t)=>sum+t.count,0),nonempty=r.tables.filter(t=>t.count>0).length;
+appendFileSync(summary,[
+ '## Synthetic PostgreSQL 16 independent restore — PASS',
+ '',
+ '- Workflow commit: '+process.env.GITHUB_SHA,
+ '- Archive SHA-256: '+dump,
+ '- V19 comparison fingerprint: '+r.fingerprint,
+ '- Source and restored inventory SHA-256: '+r.sourceInventorySha256+' / '+r.restoredInventorySha256,
+ '- Compared tables: 39; nonempty: '+nonempty+'; total rows: '+rows,
+ '- Two exact historical receipts and two binary risk originals preserved.',
+ '- Forced RLS, private helper ACL and other-account denial preserved.',
+ '- Restored deletion and chronology tamper rejected; original and dump unchanged.',
+ '- Scope: separate database on the same isolated CI service; no production or Supabase Storage restore.',
+ ''
+].join('\n'));
+JS
+fi
+
