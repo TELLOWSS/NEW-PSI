@@ -1057,7 +1057,7 @@ create unique index scenario_localization_previous_once on psi_enterprise_privat
 
 create function psi_enterprise_private.scenario_localization_admin(p_tenant uuid,p_site uuid,p_release uuid,p_scenario uuid,p_dimension text,p_source text,p_rubric_hash text,p_op text,p_id uuid,p_language text default null,p_translation uuid default null,p_localized jsonb default null,p_reason_code text default null,p_language_ref text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype; prior record; previous_scenario uuid; previous_localization uuid; previous_revision int;
+declare actor uuid:=auth.uid(); material jsonb;c psi_enterprise_private.safety_scenario_sets%rowtype;l psi_enterprise_private.safety_scenario_localizations%rowtype;e psi_enterprise_private.safety_scenario_localization_events%rowtype;tr psi_enterprise_private.education_translation_candidates%rowtype; eligible boolean:=false; base_current boolean:=false; qualification uuid; language_qualification uuid; lh text; hold_row psi_enterprise_private.safety_scenario_localization_recheck_holds%rowtype; prior record; previous_scenario uuid; previous_localization uuid; previous_revision int; lineage_result jsonb; lineage_row jsonb; lineage_prior jsonb; lineage_selected boolean:=false;
 begin
  if actor is null or p_op is null or p_op not in ('list','read','lineage','submit','approve','reject','revoke') then raise exception 'Forbidden' using errcode='42501';end if;
  -- Existing authenticated site/release/source and central-control checks; same tenant transaction lock.
@@ -1082,7 +1082,7 @@ begin
  if p_op='lineage' then
   if p_language is not null or p_translation is not null or p_localized is not null or p_reason_code is not null or p_language_ref is not null then raise exception 'Invalid lineage query' using errcode='22023';end if;
   if not exists(select 1 from psi_enterprise_private.safety_scenario_localization_events a where a.tenant_id=p_tenant and a.release_id=p_release and a.scenario_id=p_scenario and a.localization_id=p_id and a.action='approve') then raise exception 'Approved history required' using errcode='40001';end if;
-  return jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'localizationId',p_id,'dimension',p_dimension,'language',l.language,'verification','metadata_only','rows',coalesce((
+  lineage_result:=jsonb_build_object('siteId',p_site,'releaseId',p_release,'scenarioId',p_scenario,'localizationId',p_id,'dimension',p_dimension,'language',l.language,'verification','metadata_only','rows',coalesce((
    select jsonb_agg(to_jsonb(v) order by v."approvedAt",v."scenarioId",v."localizationId") from (
     select x.scenario_id "scenarioId",x.id "localizationId",x.created_at "createdAt",a.occurred_at "approvedAt",z.occurred_at "withdrawnAt",h.reason_code "holdReason",h.held_at "heldAt",a.previous_scenario_id "previousScenarioId",a.previous_localization_id "previousLocalizationId"
     from psi_enterprise_private.safety_scenario_localizations x
@@ -1093,6 +1093,18 @@ begin
     where x.tenant_id=p_tenant and x.release_id=p_release and sc.site_id=p_site and sc.dimension=p_dimension and x.language=l.language and x.source_hash=p_source
     order by a.occurred_at,x.scenario_id,x.id limit 201
    ) v),'[]'::jsonb));
+  if jsonb_array_length(lineage_result->'rows') not between 1 and 200 then raise exception 'Localization lineage bound exceeded' using errcode='23514';end if;
+  -- RPC callers must not receive a partial or broken chain, even when bypassing HTTP validation.
+  for lineage_row in select value from jsonb_array_elements(lineage_result->'rows') loop
+   if (lineage_row->>'createdAt')::timestamptz>(lineage_row->>'approvedAt')::timestamptz or (lineage_row->>'withdrawnAt')::timestamptz<(lineage_row->>'approvedAt')::timestamptz or (lineage_row->>'heldAt')::timestamptz<(lineage_row->>'approvedAt')::timestamptz or (lineage_row->>'heldAt')::timestamptz>(lineage_row->>'withdrawnAt')::timestamptz then raise exception 'Localization lineage timestamp mismatch' using errcode='40001';end if;
+   if lineage_prior is null then
+    if lineage_row->>'previousScenarioId' is not null or lineage_row->>'previousLocalizationId' is not null then raise exception 'Localization lineage root mismatch' using errcode='40001';end if;
+   elsif lineage_row->>'previousScenarioId' is distinct from lineage_prior->>'scenarioId' or lineage_row->>'previousLocalizationId' is distinct from lineage_prior->>'localizationId' or lineage_prior->>'withdrawnAt' is null or (lineage_prior->>'withdrawnAt')::timestamptz>(lineage_row->>'createdAt')::timestamptz then raise exception 'Localization lineage predecessor mismatch' using errcode='40001';end if;
+   if lineage_row->>'scenarioId'=p_scenario::text and lineage_row->>'localizationId'=p_id::text then lineage_selected:=true;end if;
+   lineage_prior:=lineage_row;
+  end loop;
+  if not lineage_selected then raise exception 'Localization lineage scope mismatch' using errcode='40001';end if;
+  return lineage_result;
  end if;
  select x.* into tr from psi_enterprise_private.education_translation_candidates x join psi_enterprise_private.education_translation_events a on a.tenant_id=x.tenant_id and a.release_id=x.release_id and a.candidate_id=x.id and a.action='approve' and a.actor_id<>x.author_id
  where x.tenant_id=p_tenant and x.release_id=p_release and x.id=(case when p_op='submit' then p_translation else l.translation_id end)
