@@ -549,7 +549,7 @@ describe('scoped original photo receipts',()=>{
   // Native mode runs the same real SQL fixture up to the pending candidate, then independent sessions.
   // The ordinary PGlite test continues through all historical and recovery assertions.
   if(nativeMode){
-   await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
+   await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
    return;
   }
   const approvedDeployment=await approveDeployment(deploymentId,deploymentAck.snapshotHash);
