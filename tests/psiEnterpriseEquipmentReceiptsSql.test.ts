@@ -592,20 +592,41 @@ describe('scoped original photo receipts',()=>{
    await who(user);await db.exec('savepoint lineage_worker');await expect(deployment('lineage',thirdDeployment)).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lineage_worker;release savepoint lineage_worker');
    // Legacy durable mutations do not take the enterprise tenant advisory lock.
    // Exercise their real public RPCs under savepoints; do not add an inverse-order trigger.
+   const holdSource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
+   const holdStart=holdSource.indexOf('-- First observed hold is immutable;'),holdEnd=holdSource.indexOf('-- A replacement approval',holdStart);
+   expect(holdStart).toBeGreaterThanOrEqual(0);expect(holdEnd).toBeGreaterThan(holdStart);
+   const holdAssertion="do $fn$ declare t uuid:='"+tenant+"'; begin "+holdSource.slice(holdStart,holdEnd)+" end $fn$;";
    await who(owner);await db.exec('savepoint lineage_account_change');
    await db.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
    expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
    await db.query("select public.psi_link_worker_account($1,$2,'participation@example.test',2)",[tenant,worker]);
    expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
    expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
-   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed'});
+   const accountHold=await deployment('read',thirdDeployment);
+   expect(accountHold).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'worker_account_changed'});
+   expect(await deployment('hold-recheck',null)).toMatchObject({heldCount:1});
+   expect((await deployment('read',thirdDeployment)).heldAt).toBe(accountHold.heldAt);
+   await db.exec('reset role');
+   const accountProof=(await db.query<any>("select h.evidence_id,h.evidence_revision,h.evidence_at=e.occurred_at exact_at from psi_enterprise_private.safety_scenario_deployment_recheck_holds h join public.psi_tenant_worker_account_events e on e.tenant_id=h.tenant_id and e.worker_id=h.evidence_id and e.revision=h.evidence_revision where h.tenant_id=$1 and h.candidate_id=$2",[tenant,thirdDeployment])).rows;
+   expect(accountProof).toEqual([{evidence_id:worker,evidence_revision:2,exact_at:true}]);
+   await db.exec(holdAssertion);
+   await db.exec('savepoint account_evidence_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set evidence_revision=3 where tenant_id=$1 and candidate_id=$2",[tenant,thirdDeployment]);
+   try{await expect(db.exec(holdAssertion)).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback to savepoint account_evidence_tamper;release savepoint account_evidence_tamper');}
    await db.exec('rollback to savepoint lineage_account_change;release savepoint lineage_account_change');
    await who(owner);await db.exec('savepoint lineage_release_change');
    await db.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
    expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:null});
    expect(await deployment('hold-recheck',null)).toMatchObject({state:'held',heldCount:1});
-   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'snapshot_recheck_failed'});
-   expect((await deployment('lineage',thirdDeployment)).rows[2]).toMatchObject({id:thirdDeployment,state:'approve',holdReason:'snapshot_recheck_failed'});
+   expect(await deployment('read',thirdDeployment)).toMatchObject({state:'approve',eligibility:'recheck_required',holdReason:'education_release_revoked'});
+   expect((await deployment('lineage',thirdDeployment)).rows[2]).toMatchObject({id:thirdDeployment,state:'approve',holdReason:'education_release_revoked'});
+   await db.exec('reset role');
+   const releaseProof=(await db.query<any>("select h.evidence_id,h.evidence_revision,h.evidence_at=e.occurred_at exact_at from psi_enterprise_private.safety_scenario_deployment_recheck_holds h join public.psi_tenant_education_release_events e on e.tenant_id=h.tenant_id and e.release_id=h.evidence_id and e.revision=h.evidence_revision where h.tenant_id=$1 and h.candidate_id=$2",[tenant,thirdDeployment])).rows;
+   expect(releaseProof).toEqual([{evidence_id:release,evidence_revision:2,exact_at:true}]);
+   await db.exec(holdAssertion);
+   await db.exec('savepoint release_evidence_tamper');
+   await db.query("update psi_enterprise_private.safety_scenario_deployment_recheck_holds set evidence_at=evidence_at-interval '1 microsecond' where tenant_id=$1 and candidate_id=$2",[tenant,thirdDeployment]);
+   try{await expect(db.exec(holdAssertion)).rejects.toThrow('Deployment hold evidence mismatch');}finally{await db.exec('rollback to savepoint release_evidence_tamper;release savepoint release_evidence_tamper');}
    await db.exec('rollback to savepoint lineage_release_change;release savepoint lineage_release_change');
    await db.exec('reset role');
    const deploymentRecoverySource=await readFile('scripts/export-psi-safety-recovery-inventory.sql','utf8');
@@ -1052,7 +1073,7 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(16);expect(inv.tables).toHaveLength(35);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(17);expect(inv.tables).toHaveLength(37);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_events').count).toBe(2);
