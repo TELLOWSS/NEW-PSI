@@ -1514,15 +1514,15 @@ begin
     -- Read only committed legacy events. Do not install a trigger acquiring a tenant lock after legacy row locks.
     observed_at:=clock_timestamp();
     select v.reason,v.evidence_id,v.revision,v.occurred_at into cause from (
-     select 'worker_account_changed'::text reason,e.worker_id evidence_id,e.revision,e.occurred_at
+     select 'worker_account_changed'::text reason,legacy_ev.worker_id evidence_id,legacy_ev.revision,legacy_ev.occurred_at
      from psi_enterprise_private.participation_targets t
-     join public.psi_tenant_worker_account_events e on e.tenant_id=t.tenant_id and e.worker_id=t.worker_id and e.revision>t.account_revision
+     join public.psi_tenant_worker_account_events legacy_ev on legacy_ev.tenant_id=t.tenant_id and legacy_ev.worker_id=t.worker_id and legacy_ev.revision>t.account_revision
      where t.tenant_id=p_tenant and t.site_id=p_site and t.release_id=p_release
-       and e.occurred_at between item.approval_at and observed_at
+       and legacy_ev.occurred_at between item.approval_at and observed_at
      union all
-     select 'education_release_revoked'::text,e.release_id,e.revision,e.occurred_at
-     from public.psi_tenant_education_release_events e where e.tenant_id=p_tenant and e.release_id=p_release
-       and e.action='revoked' and e.revision=2 and e.occurred_at between item.approval_at and observed_at
+     select 'education_release_revoked'::text,legacy_ev.release_id,legacy_ev.revision,legacy_ev.occurred_at
+     from public.psi_tenant_education_release_events legacy_ev where legacy_ev.tenant_id=p_tenant and legacy_ev.release_id=p_release
+       and legacy_ev.action='revoked' and legacy_ev.revision=2 and legacy_ev.occurred_at between item.approval_at and observed_at
     ) v order by v.occurred_at,v.reason,v.evidence_id,v.revision limit 1;
     if observed_at<(item.snapshot->>'startsAt')::timestamptz then
      insert into psi_enterprise_private.safety_scenario_deployment_recheck_holds(tenant_id,release_id,candidate_id,actor_id,reason_code,evidence_id,evidence_revision,evidence_at,held_at)
