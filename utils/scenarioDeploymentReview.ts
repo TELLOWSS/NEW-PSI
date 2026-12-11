@@ -4,7 +4,7 @@ export type Snapshot={siteId:string;releaseId:string;scenarioId:string;dimension
 export type ReviewRow={id:string;scenarioId:string;dimension:ScenarioDimension;snapshotHash:string;createdAt:string;startsAt:string;endsAt:string;targetCount:number;ownSubmission:boolean;state:'pending'|'approve'|'revoke'};
 export const deploymentHoldReasons=['canonical_withdrawn','canonical_held','localization_withdrawn','localization_held','snapshot_recheck_failed'] as const;
 export type DeploymentHoldReason=typeof deploymentHoldReasons[number];
-export type ReviewDetail=ReviewRow&{snapshot:Snapshot;decidedAt:string|null;checkedAt:string;eligibility:'review_ready'|'recheck_required'|'window_started'|'window_ended'|'withdrawn';holdReason:DeploymentHoldReason|null;heldAt:string|null};
+export type ReviewDetail=ReviewRow&{snapshot:Snapshot;decidedAt:string|null;checkedAt:string;eligibility:'review_ready'|'recheck_required'|'window_started'|'window_ended'|'withdrawn';holdReason:DeploymentHoldReason|null;heldAt:string|null;previousCandidateId:string|null};
 export type ReviewPending={requestId:string;site:string;releaseId:string;id:string}&({action:'submit';snapshot:Snapshot}|{action:'approve'|'revoke';snapshotHash:string;reasonCode:'deployment_evidence_verified'|'candidate_withdrawn'});
 export const reviewHash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export const reviewStamp=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -32,7 +32,8 @@ export function parseReviewDetail(d:any,site:string,releaseId:string,id:string):
  if(checked<Date.parse(r.createdAt)||!(r.state==='pending'?d.decidedAt===null:reviewStamp(d.decidedAt)&&Date.parse(d.decidedAt)>=Date.parse(r.createdAt)&&Date.parse(d.decidedAt)<=checked))return null;
  if(r.state==='revoke'?d.eligibility!=='withdrawn':checked>=Date.parse(r.endsAt)?d.eligibility!=='window_ended':checked>=Date.parse(r.startsAt)?d.eligibility!=='window_started':!['review_ready','recheck_required'].includes(d.eligibility))return null;
  if(!(d.holdReason===null?d.heldAt===null:(deploymentHoldReasons as readonly string[]).includes(d.holdReason)&&reviewStamp(d.heldAt)&&r.state!=='pending'&&Date.parse(d.heldAt)>=Date.parse(r.createdAt)&&Date.parse(d.heldAt)<=checked&&d.eligibility!=='review_ready'&&(r.state==='revoke'?Date.parse(d.heldAt)<=Date.parse(d.decidedAt):Date.parse(d.heldAt)>=Date.parse(d.decidedAt))))return null;
- return {...r,snapshot,decidedAt:d.decidedAt,checkedAt:d.checkedAt,eligibility:d.eligibility,holdReason:d.holdReason,heldAt:d.heldAt};
+ if(!(d.previousCandidateId===null||(deploymentId(d.previousCandidateId)&&d.previousCandidateId!==id)))return null;
+ return {...r,snapshot,decidedAt:d.decidedAt,checkedAt:d.checkedAt,eligibility:d.eligibility,holdReason:d.holdReason,heldAt:d.heldAt,previousCandidateId:d.previousCandidateId};
 }
 export function validReviewPending(p:any,site:string,releaseId:string):p is ReviewPending{
  if(!deploymentId(p?.requestId)||!deploymentId(p.id)||p.site!==site||p.releaseId!==releaseId)return false;
