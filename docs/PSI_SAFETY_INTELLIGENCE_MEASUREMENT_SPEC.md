@@ -121,3 +121,12 @@
 - scenario-localization-draft 별도 hq-only encrypted outbox: 계정·기업·현장·배포 단위 1건(제출 요청과 분리), payload에 정확한 한국어 시나리오 UUID/지표/source hash/rubric hash 및 언어·승인 교육 번역 UUID/hash 고정. 미완성 텍스트 허용하되 문항 code/선택지 index/개수 고정 및 길이·50KB 상한, 별도 정답 필드 금지.
 - 명시 저장만 제공, 자동 제출·자동 덮어쓰기 없음. 복원 시 복구 암호·정확한 scope·한국어 원본 구조·서버 현재 canonicalCurrent 및 승인 교육 번역 ID/언어/hash 대조. 원본 보류/회수/변경·권한 상실·오프라인·암호 오류 시 암호화 자료 보존. 새 초안 저장은 이전 초안 명시 삭제 이후 가능. 저장 후 편집이 달라지면 기존 초안과 불일치 상태를 표시하며, 복원 또는 명시 삭제 전 신규 제출 차단. 동일 checkpoint에 한해 정확한 제출 요청 암호화 저장 완료 후 해당 draft slot 삭제하고 전송; 전송 실패 시 제출 outbox 보존. 동일 배포의 다른 시나리오 초안은 원래 상세에서만 복원/삭제 가능. 브라우저 데이터 삭제·기기 분실·암호 분실 복구 불가.
 - 별도 초안은 서버 데이터 변경/평가 배포/점수 산정이 아님. recovery v10 30개 테이블 유지. 과거 동일 접수 감사 및 번역 영속 재검토는 후속.
+
+
+## PHASE 05-7C6A — 근로자 시나리오 응답 검증 계약 (2026-12-11 KST)
+- C5D3H 통합판 c6428c5의 합성 기술검증 6 workflows/13 jobs PASS 및 Node 증빙 검증기 14/14 PASS를 전제로 다음 개발 준비. 실제 운영 승인 아님.
+- lib/server/scenarioAssessmentDraft.ts는 기존 safety-scenario-v1-pilot canonical rubric과 고정 순서의 다국어 localization에 대한 순수 검증 모듈이다. 입력된 정본·언어 자료의 구조 검증 뒤 작업/구간/상황 및 기회 code/prompt/선택지 index/text만 새 객체로 투영한다. correctIndex, criterion, expectedAction, sourceRef 및 내부 식별자/해시/점수 필드를 투영하지 않는다. 한국어는 정본, 비한국어는 해당 자료만 사용하며 fallback 금지. 12개 언어의 구조 시험은 합성 문자열이며 의미 동등성/답이 노출되지 않는 문항 텍스트는 독립 검수 필요.
+- 별도 draft 계약은 후보 UUID, 개인 언어 선택 receipt UUID, snapshot/source/rubric hash, 언어 및 정확한 localization/translation ID/hash의 version pin을 trusted expectedPin과 비교한다. pin 값의 형식·동일성 검증일 뿐 실제 DB 원본 hash/언어/receipt 소유권 검증 아님. JSONB hash 재계산과 실제 인증/기업/현장/계정 revision, 승인/회수/hold/중앙 통제는 후속 SQL에서 tenant lock 아래 검증.
+- 선택 응답은 code/state:selected/index, 명시 응답 거절은 code/state:declined, 작성되지 않은 문항은 별도 missingCodes로 분리. 미작성·거절을 오답/0점·위험 무인지로 해석하지 않는다. 중복/알 수 없는 문항/선택지 범위/추가 점수·신원 필드 거부. 입력 순서와 무관하게 승인된 문항 순서로 재구성. readyForReview는 모든 문항에 명시 상태가 있다는 뜻이며 제출/교육이수/실제 현장 행동을 뜻하지 않는다. 명시 거절 사유나 건강/국적 정보는 수집하지 않는다.
+- **자기규율 5단계(위험작업→위험요소→등급→안전조치→안전실천 약속) 원본과 선택형 판단 시나리오를 별도 유지한다.** 선택형 문항은 위험인지·중지/보고 판단 근거 후보에 한정. 실제 조치·보호구·보고·작업중지 행동에는 별도 현장 관찰 기회/관찰자/시각/독립 확인이 필요. 기존 교육이해도 quiz와도 혼합 집계 금지. language receipt는 단지 언어 선택 사실.
+- 현 모듈은 route/SQL/UI 미연결, assessmentEnabled=false 고정, 서버 저장·평가 시간 개시·점수 산정 없음. 기존 QR은 startsAt 이전에만 유효하며 이후 평가 접근 토큰으로 사용하지 않는다. 후속 실제 pilot은 독립 승인된 개시/종료/접근 모델, 명시 본인 언어 선택 원본, exact pin, 1인 1회 또는 재응답 정책, 고정 분모·결측·이의제기/보존 승인, 별도 암호화 원본/접수 복구, V20 후보 inventory를 먼저 설계해야 한다. 현재 V19 39 tables 변경 없음. 모든 지표 기존 상태 유지, 총점·순위 금지. 
