@@ -448,6 +448,10 @@ describe('individual worker preview locator',()=>{
   m.rpc.mockResolvedValueOnce({data:{...result,userId:id(99),questions:[canonical],snapshotHash:sourceHash}});
   const own=res();await handler(read,own);expect(own.json).toHaveBeenCalledWith({ok:true,result});expect(own.setHeader).toHaveBeenCalledWith('Cache-Control','no-store');
   expect(m.principal).toHaveBeenLastCalledWith(read);expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_link_read',{p_id:accessId,p_language:null});
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_WORKER_LANGUAGE_RECEIPTS_ENABLED','true');
+  m.rpc.mockResolvedValueOnce({data:result});const capability=res();await handler(read,capability);expect(capability.json).toHaveBeenCalledWith({ok:true,result:{...result,languageSelectionEnabled:true}});
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_WORKER_LANGUAGE_RECEIPTS_ENABLED','false');
+  m.rpc.mockResolvedValueOnce({data:{...result,languageSelectionEnabled:true}});const noCapability=res();await handler(read,noCapability);expect(noCapability.json).toHaveBeenCalledWith({ok:true,result});
   const selected={...read,query:{...read.query,language:'vi'}};
   m.rpc.mockResolvedValueOnce({data:{...result,selectedLanguage:'vi'}});const chosen=res();await handler(selected,chosen);expect(chosen.json).toHaveBeenCalledWith({ok:true,result:{...result,selectedLanguage:'vi'}});
   for(const data of [{...result,accessId:id(99)},{...result,assessmentEnabled:true},{...result,workerId:'invalid'},{...result,selectedLanguage:'ko'},{...result,expiresAt:result.checkedAt},{...result,expiresAt:result.endsAt},{...result,languages:['ko','ko']}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(read,bad);expect(bad.status).toHaveBeenCalledWith(503);}
