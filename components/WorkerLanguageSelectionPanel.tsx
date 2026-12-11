@@ -28,9 +28,9 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
  const run=async(fn:(signal:AbortSignal,ticket:number)=>Promise<void>)=>{
   if(!alive.current||lock.current||denied||latest.current.parentBusy)return;
   lock.current=true;setBusy(true);latest.current.onBusy(true);setStatus(null);
-  const ticket=++generation.current,c=new AbortController();abort.current=c;const timer=window.setTimeout(()=>c.abort(),20000);
+  const ticket=++generation.current,c=new AbortController();abort.current=c;const timer=window.setTimeout(()=>{c.abort();if(alive.current&&ticket===generation.current){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();}},20000);
   try{guard(c.signal,ticket);await fn(c.signal,ticket);}
-  catch(e){if(alive.current&&ticket===generation.current){setStatus('uncertain');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status))setDenied(true);}}
+  catch(e){if(alive.current&&ticket===generation.current){setStatus('uncertain');if(e instanceof TenantWorkspaceRequestError&&[401,403].includes(e.status)){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();setDenied(true);}}}
   finally{window.clearTimeout(timer);lock.current=false;if(alive.current){setBusy(false);latest.current.onBusy(false);if(ticket===generation.current&&c.signal.aborted)setStatus('uncertain');}}
  };
  const call=async(p:WorkerLanguagePending,action:'select'|'receipt',signal:AbortSignal,ticket:number)=>{
@@ -52,6 +52,7 @@ export default function WorkerLanguageSelectionPanel({userId,accessId,language,c
   if(!receiptOnly){
    await verifyFresh(p,signal,ticket,expected);
    const ack=parseWorkerLanguageAck(await call(p,'select',signal,ticket),p);
+   if(ack?.state==='unavailable'){latest.current.box.setPass('');latest.current.box.setConfirm('');latest.current.onProofLost();throw Error('unavailable');}
    if(!ack||ack.state!=='recorded')throw Error('ack');
    recordedAt=ack.recordedAt;
   }
