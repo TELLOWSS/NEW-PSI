@@ -1765,12 +1765,36 @@ revoke all on psi_enterprise_private.safety_scenario_worker_links from public,an
 create index scenario_worker_link_scope on psi_enterprise_private.safety_scenario_worker_links(tenant_id,release_id,candidate_id,worker_id);
 create function psi_enterprise_private.scenario_worker_link_admin(p_tenant uuid,p_site uuid,p_release uuid,p_candidate uuid,p_worker uuid,p_id uuid,p_op text,p_expires timestamptz default null) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); l psi_enterprise_private.safety_scenario_worker_links%rowtype; t psi_enterprise_private.participation_targets%rowtype; proof jsonb; checked timestamptz;
+declare actor uuid:=auth.uid(); l psi_enterprise_private.safety_scenario_worker_links%rowtype; t psi_enterprise_private.participation_targets%rowtype; proof jsonb; checked timestamptz; page_rows jsonb; page_count int; cursor_id uuid; receipt_at timestamptz; action_name text;
 begin
- if p_op is null or p_op not in ('issue','revoke') or p_id is null or p_candidate is null or p_worker is null or (p_op='issue')<>(p_expires is not null) then raise exception 'Invalid link request' using errcode='22023';end if;
+ if p_op is null or p_op not in ('issue','revoke','list','receipt-issue','receipt-revoke') or p_candidate is null or (p_op='list' and (p_worker is not null or p_expires is not null)) or (p_op<>'list' and (p_id is null or p_worker is null or (p_op in ('issue','receipt-issue'))<>(p_expires is not null))) then raise exception 'Invalid link request' using errcode='22023';end if;
  perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'list',null,null,null);
  if not exists(select 1 from public.psi_tenant_memberships m where m.tenant_id=p_tenant and m.user_id=actor and m.role='owner' and m.status='active') then raise exception 'Owner required' using errcode='42501';end if;
+ if p_op='list' then
+  proof:=psi_enterprise_private.scenario_deployment_review(p_tenant,p_site,p_release,p_candidate,'read',null,null,null);
+  checked:=clock_timestamp();
+  -- Owner-only target page. Historical locator state is distinct from current candidate eligibility.
+  with page as (
+   select t.worker_id,w.name,w.worker_code,x.id link_id,x.issued_at,x.expires_at
+   from psi_enterprise_private.participation_targets t
+   join public.psi_tenant_workers w on w.tenant_id=t.tenant_id and w.id=t.worker_id
+   left join lateral(select z.id,z.issued_at,z.expires_at from psi_enterprise_private.safety_scenario_worker_links z where z.tenant_id=t.tenant_id and z.site_id=t.site_id and z.release_id=t.release_id and z.candidate_id=p_candidate and z.worker_id=t.worker_id and z.revoked_at is null and z.expires_at>checked order by z.issued_at desc,z.id limit 1) x on true
+   where t.tenant_id=p_tenant and t.site_id=p_site and t.release_id=p_release and (p_id is null or t.worker_id>p_id)
+   order by t.worker_id limit 101
+  ), first_page as(select * from page order by worker_id limit 100)
+  select coalesce((select jsonb_agg(jsonb_build_object('workerId',worker_id,'name',name,'workerCode',worker_code,'link',case when link_id is null then null else jsonb_build_object('id',link_id,'issuedAt',issued_at,'expiresAt',expires_at) end) order by worker_id) from first_page),'[]'::jsonb),(select count(*) from page),(select worker_id from first_page order by worker_id desc limit 1)
+  into page_rows,page_count,cursor_id;
+  return jsonb_build_object('siteId',p_site,'releaseId',p_release,'candidateId',p_candidate,'checkedAt',checked,'startsAt',proof->'snapshot'->>'startsAt','canIssue',coalesce(proof->>'state'='approve' and proof->>'eligibility'='review_ready' and checked<(proof->'snapshot'->>'startsAt')::timestamptz,false),'rows',page_rows,'nextAfter',case when page_count>100 then cursor_id else null end,'assessmentEnabled',false);
+ end if;
  select x.* into l from psi_enterprise_private.safety_scenario_worker_links x where x.id=p_id;
+ if p_op in ('receipt-issue','receipt-revoke') then
+  action_name:=substring(p_op from 9);checked:=clock_timestamp();
+  if l.id is not null and l.tenant_id=p_tenant and l.site_id=p_site and l.release_id=p_release and l.candidate_id=p_candidate and l.worker_id=p_worker then
+   if action_name='issue' and l.issued_by=actor and l.expires_at=p_expires then receipt_at:=l.issued_at;
+   elsif action_name='revoke' and l.revoked_by=actor and l.revoked_at is not null then receipt_at:=l.revoked_at;end if;
+  end if;
+  return jsonb_build_object('id',p_id,'action',action_name,'state',case when receipt_at is null then 'not_confirmed' else 'received' end,'receivedAt',receipt_at,'checkedAt',checked,'verification','self_exact','assessmentEnabled',false);
+ end if;
  if l.id is not null and (l.tenant_id is distinct from p_tenant or l.site_id is distinct from p_site or l.release_id is distinct from p_release or l.candidate_id is distinct from p_candidate or l.worker_id is distinct from p_worker) then raise exception 'Link scope conflict' using errcode='40001';end if;
  if p_op='revoke' then
   if l.id is null then raise exception 'Forbidden' using errcode='42501';end if;
