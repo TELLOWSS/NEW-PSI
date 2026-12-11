@@ -500,6 +500,14 @@ describe('scoped original photo receipts',()=>{
   await who(reviewer);await expect(slAudit(uuid(930))).rejects.toMatchObject({code:'23505'});
   await expect(db.query('select * from psi_enterprise_private.safety_scenario_localization_receipt_audits')).rejects.toMatchObject({code:'42501'});
   const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
+  // A different authorized administrator can audit the prior approval when the original actor loses access.
+  await db.exec('reset role;begin');
+  try{
+   await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+   await who(reviewer);await db.exec('savepoint loc_audit_denied');await expect(slAudit(uuid(934))).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint loc_audit_denied;release savepoint loc_audit_denied');
+   await who(owner);expect(await slAudit(uuid(934))).toMatchObject({state:'received',action:'approve',verification:'metadata_only'});
+  }finally{await db.exec('reset role;rollback');}
+  await who(reviewer);
   // Roll back historical reject/revoke cases so existing inventory counts remain unchanged.
   await db.exec('reset role;begin');
   try{
@@ -828,6 +836,10 @@ describe('scoped original photo receipts',()=>{
   await db.query("update psi_enterprise_private.participation_action_events set note='Synthetic changed restore note' where tenant_id=$1 and release_id=$2 and revision=7",[tenant,release]);
   const changed=await snapshot();
   expect(changed.tables.find((v:any)=>v.name==='participation_action_events').digest).not.toBe(inv.tables.find((v:any)=>v.name==='participation_action_events').digest);
+  // A forged historical receipt timestamp must not pass recovery evidence validation.
+  await db.query("update psi_enterprise_private.safety_scenario_localization_receipt_audits set received_at=received_at-interval '1 second' where tenant_id=$1 and id=$2",[tenant,uuid(930)]);
+  try{await expect(snapshot()).rejects.toThrow('Localization receipt audit evidence mismatch');}finally{await db.exec('rollback');}
+
 
  });
 
