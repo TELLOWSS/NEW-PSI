@@ -41,6 +41,10 @@ describe('encrypted safety work outbox',()=>{
   for(const other of [{...deployment,userId:id(9)},{...deployment,tenantId:id(9)},{...deployment,siteId:id(9)},{...deployment,releaseId:id(9)}])expect(await safetyScopeKey(other)).not.toBe(deploymentKey);
   await expect(safetyScopeKey({...deployment,role:'field'})).rejects.toThrow();
   await expect(safetyScopeKey({...deployment,releaseId:undefined})).rejects.toThrow();
+  const qr:SafetyOutboxScope={...deployment,kind:'scenario-worker-link'};
+  const qrKey=await safetyScopeKey(qr);expect(qrKey).not.toBe(deploymentKey);
+  for(const x of [{...qr,userId:id(9)},{...qr,tenantId:id(9)},{...qr,siteId:id(9)},{...qr,releaseId:id(9)}])expect(await safetyScopeKey(x)).not.toBe(qrKey);
+  await expect(safetyScopeKey({...qr,role:'field'})).rejects.toThrow();await expect(safetyScopeKey({...qr,releaseId:undefined})).rejects.toThrow();
   const locDraft:SafetyOutboxScope={...loc,kind:'scenario-localization-draft'};
   expect(await safetyScopeKey(locDraft)).not.toBe(await safetyScopeKey(loc));
   expect(await safetyScopeKey(locDraft)).not.toBe(await safetyScopeKey(scenarioDraft));
