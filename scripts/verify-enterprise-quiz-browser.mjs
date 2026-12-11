@@ -398,6 +398,57 @@ try{
    release();workerLanguageHeld=null;workerLanguageAckMode='ok';await context.setOffline(false);
   }
  }
+ // Full UI E2E: two tabs with the same synthetic account and QR, both already prepared.
+ // Explicitly simulate simultaneous foreground visibility (background tabs are deliberately
+ // invalidated by the application). Hold the winning POST until the losing UI settles.
+ const competingTab=await context.newPage();
+ competingTab.on('dialog',d=>d.accept());competingTab.on('pageerror',e=>errors.push(e.message));
+ let unlockRace=()=>{};
+ try{
+  await loginQr();
+  await competingTab.goto(qrUrl);await competingTab.locator('input[type=email]').fill('own@example.test');await competingTab.locator('input[type=password]').fill('synthetic-only');await competingTab.locator('form button').click();
+  const both=[page,competingTab];
+  for(const tab of both){
+   await tab.evaluate(()=>Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'visible'}));
+   await tab.getByTestId('worker-candidate-check').click();await tab.getByTestId('worker-candidate-options').waitFor();
+   await tab.getByTestId('worker-candidate-language-vi').click();await tab.getByTestId('worker-language-save').waitFor();
+   await tab.getByTestId('worker-language-pass').fill(recoveryPass);await tab.getByTestId('worker-language-confirm').fill(recoveryPass);
+   assert.equal(await tab.getByTestId('worker-language-save').isEnabled(),true);
+  }
+  let arrive,finish;
+  const arrived=new Promise(resolve=>{arrive=resolve;}),gate=new Promise(resolve=>{unlockRace=resolve;}),finished=new Promise(resolve=>{finish=resolve;});
+  workerLanguageHeld={arrive,gate,finish};workerLanguageAckMode='held';workerLanguageReceiptMode='received';
+  const writesBefore=workerLanguageWrites,checksBefore=workerLanguageChecks;
+  await Promise.all(both.map(tab=>tab.getByTestId('worker-language-save').click()));
+  const original=await Promise.race([arrived,new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('Winning UI POST did not arrive')),10000);t.unref();})]);
+  const pending=tab=>tab.getByText('미접수 기록 1건 · 원본 보존',{exact:true});
+  await Promise.all(both.map(tab=>pending(tab).waitFor()));
+  const uncertain=tab=>tab.getByTestId('worker-language-status').filter({hasText:'접수 미확인'});
+  await Promise.any(both.map(tab=>uncertain(tab).waitFor({timeout:10000})));
+  const flags=await Promise.all(both.map(tab=>uncertain(tab).isVisible()));
+  assert.equal(flags.filter(Boolean).length,1);
+  const loser=both[flags[0]?0:1],winner=both[flags[0]?1:0];
+  assert.equal(workerLanguageWrites,writesBefore+1);assert.equal(workerLanguageChecks,checksBefore);
+  for(const tab of both){
+   const payload=await tab.evaluate(async({userId,accessId,recoveryPass})=>{
+    const m=await import('/utils/enterpriseSafetyOutbox.ts'),key=await m.safetyScopeKey({kind:'worker-language-selection',role:'worker',userId,accessId});
+    const row=await m.readSafetyOutbox(key);return m.openSafetyRequest(key,row,recoveryPass);
+   },{userId,accessId:id(97),recoveryPass});
+   assert.deepEqual(payload,{accessId:id(97),requestId:original.requestId,language:'vi'});
+  }
+  assert.equal(await loser.getByTestId('worker-language-pass').inputValue(),'');
+  unlockRace();await finished;
+  await winner.getByTestId('worker-language-status').filter({hasText:'서버 접수 확인 완료'}).waitFor();
+  await pending(winner).waitFor({state:'detached'});
+  await loser.getByTestId('worker-language-refresh').click();await pending(loser).waitFor({state:'detached'});
+  assert.equal(workerLanguageWrites,writesBefore+1);assert.equal(workerLanguageChecks,checksBefore+1);
+  assert.equal(await loser.getByText('서버 접수 확인 완료',{exact:false}).count(),0);
+  console.info('PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh');
+ }finally{
+  unlockRace();workerLanguageHeld=null;workerLanguageAckMode='ok';
+  await competingTab.close();
+  await page.evaluate(()=>{delete document.visibilityState;});
+ }
  // Same-origin, separate Chromium tabs exercise actual IndexedDB unique-key CAS.
  // Use isolated synthetic locator keys, never a real worker record or credential.
  const otherTab=await context.newPage();
