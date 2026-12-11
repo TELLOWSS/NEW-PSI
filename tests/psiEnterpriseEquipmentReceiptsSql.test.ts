@@ -623,6 +623,44 @@ describe('scoped original photo receipts',()=>{
    await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
    await who(user);expect(await linkRead()).toEqual(accessUnavailable);
   }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Isolated C5D1 proposal: roll back both DDL and synthetic records so V18 inventory is unchanged.
+  await db.exec('reset role;begin');
+  try{
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
+   const selectLanguage=async(requestId=uuid(971),language:string|null='vi',accessId=linkId)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[accessId,requestId,language])).rows[0].j;
+   await who(user);
+   const saved=await selectLanguage();
+   expect(saved).toMatchObject({requestId:uuid(971),accessId:linkId,language:'vi',state:'recorded',assessmentEnabled:false,recordedAt:expect.any(String)});
+   expect(Object.keys(saved).sort()).toEqual(['accessId','assessmentEnabled','language','recordedAt','requestId','state']);
+   expect(await selectLanguage()).toEqual(saved);
+   const ko=await selectLanguage(uuid(972),'ko');
+   expect(ko).toMatchObject({requestId:uuid(972),language:'ko',state:'recorded',assessmentEnabled:false});
+   expect(await selectLanguage(uuid(973),'zh')).toEqual(accessUnavailable);
+   const deny=async(fn:()=>Promise<any>,code:string)=>{
+    await db.exec('savepoint selection_denied');
+    try{await expect(fn()).rejects.toMatchObject({code});}
+    finally{await db.exec('rollback to savepoint selection_denied;release savepoint selection_denied');}
+   };
+   await deny(()=>selectLanguage(uuid(971),'ko'),'40001');
+   await deny(()=>selectLanguage(uuid(973),null),'22023');
+   await deny(()=>selectLanguage(uuid(973),'xx'),'22023');
+   await deny(()=>selectLanguage(uuid(973),'vi',uuid(999)),'42501');
+   await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
+   await deny(()=>db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set language='ko'"),'42501');
+   await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
+   await who(owner);await deny(()=>selectLanguage(),'42501');
+   await who(field);await deny(()=>selectLanguage(),'42501');
+   await db.exec('reset role');
+   const savedRows=(await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows;
+   expect(savedRows).toHaveLength(2);
+   expect(savedRows[0]).toMatchObject({request_id:uuid(971),access_id:linkId,tenant_id:tenant,site_id:site,release_id:release,candidate_id:deploymentId,worker_id:worker,user_id:user,snapshot_hash:deploymentAck.snapshotHash,language:'vi',material_pin:expect.objectContaining({language:'vi'})});
+   expect(savedRows[1]).toMatchObject({request_id:uuid(972),language:'ko',material_pin:{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null}});
+   await who(owner);await linkAdmin('revoke');
+   await who(user);expect(await selectLanguage(uuid(974),'vi')).toEqual(accessUnavailable);
+   expect(await selectLanguage()).toEqual(accessUnavailable); // current proof is not historical receipt retrieval
+   await db.exec('reset role');
+   expect((await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows).toEqual(savedRows);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
   // Automatic material revocation preserves the first causal hold and historical approval.
   await db.exec('reset role;begin');
   try{
