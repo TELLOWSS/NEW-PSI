@@ -453,6 +453,11 @@ describe('scoped original photo receipts',()=>{
   expect(await sl('submit',scLoc,'vi',candidate2,scenarioLocalized)).toEqual(la);
   await expect(sl('submit',scLoc,'vi',candidate2,{...scenarioLocalized,zone:'Changed zone'})).rejects.toMatchObject({code:'23505'});
   const listedLoc=await sl('list');expect(listedLoc).toMatchObject({scenarioId:replacementId,rubricHash:scHash,canonicalCurrent:true,assessmentEnabled:false,rows:[{id:scLoc,language:'vi',state:'pending'}]});expect(listedLoc.rows[0].localized).toBeUndefined();
+  const slReceipt=async(action:string,body:any=null,reason:string|null=null,ref:string|null=null,th=listedLoc.rows[0].translation_hash,locId=scLoc,s=site)=>(await db.query<any>('select public.psi_enterprise_scenario_localization_self_receipt($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) j',[tenant,s,release,replacementId,'hazard-awareness',source,scHash,locId,action,th,action==='submit'?null:la.localizedHash,action==='submit'?'vi':null,action==='submit'?candidate2:null,body===null?null:JSON.stringify(body),reason,ref])).rows[0].j;
+  expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({id:scLoc,action:'submit',verification:'self_exact',state:'received',receivedAt:expect.any(String)});
+  expect(await slReceipt('submit',{...scenarioLocalized,zone:'Changed zone'})).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('submit',scenarioLocalized,null,null,'0'.repeat(64))).toMatchObject({state:'not_confirmed',receivedAt:null});
+  await expect(slReceipt('submit',scenarioLocalized,null,null,listedLoc.rows[0].translation_hash,scLoc,siteB)).rejects.toMatchObject({code:'42501'});
   await expect(sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});
   await sl('submit',scLoc2,'vi',candidate2,scenarioLocalized);
   await who(reviewer);await expect(sl('approve',scLoc,null,null,null,'equivalence_verified')).rejects.toMatchObject({code:'22023'});
@@ -477,13 +482,18 @@ describe('scoped original photo receipts',()=>{
   await expect(db.query('select * from psi_enterprise_private.safety_scenario_language_qualifications')).rejects.toMatchObject({code:'42501'});
   const locReview=await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF');expect(locReview).toMatchObject({id:scLoc,state:'approve',localizedHash:la.localizedHash});
   expect(await sl('approve',scLoc,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toEqual(locReview);
+  expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve',verification:'self_exact'});
+  expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-OTHER-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
+  expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
   const locDetail=await sl('read',scLoc);expect(locDetail).toMatchObject({state:'approve',reviewEligible:true,assessmentEnabled:false,localized:scenarioLocalized});expect(JSON.stringify(locDetail)).not.toContain('correctIndex');
   await db.exec('reset role;begin');
   try{
    await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
    expect(await sl('read',scLoc)).toMatchObject({state:'approve',reviewEligible:false});
-   await who(reviewer);await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
+   await who(reviewer);expect(await slReceipt('approve',null,'equivalence_verified','SYNTH-LANGUAGE-REF')).toMatchObject({state:'received',action:'approve'});
+   await db.exec('savepoint lang_denied');await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'42501'});await db.exec('rollback to savepoint lang_denied;release savepoint lang_denied');
   }finally{await db.exec('reset role;rollback');}
   await db.exec('reset role;begin');
   try{
