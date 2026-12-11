@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import ScenarioWorkerLinkAdminPanel from './ScenarioWorkerLinkAdminPanel';
 import {parseDeploymentLineage,type DeploymentLineage} from '../utils/scenarioDeploymentLineage';
 import {useSafetyOutbox,SafetyOutboxControls} from './SafetyOutboxControls';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
@@ -12,9 +13,9 @@ type Props={key?:string;site:string;releaseId:string;userId:string;tenantId:stri
 export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,tenantId,candidate,request,onAccessLost,canReconcile=false,onInvalidateCandidate}:Props){
  const box=useSafetyOutbox<ReviewPending>({kind:'scenario-deployment-review',role:'hq',userId,tenantId,siteId:site,releaseId});
  const [rows,setRows]=useState<ReviewRow[]|null>(null),[detail,setDetail]=useState<ReviewDetail|null>(null),[busy,setBusy]=useState(false),[denied,setDenied]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
- const [lineage,setLineage]=useState<DeploymentLineage|null>(null);
+ const [lineage,setLineage]=useState<DeploymentLineage|null>(null),[qrOpen,setQrOpen]=useState(false);
  const alive=useRef(false),lock=useRef(false),controller=useRef<AbortController|null>(null),generation=useRef(0);
- const clearView=()=>{setRows(null);setDetail(null);setLineage(null);setNotice('');};
+ const clearView=()=>{setRows(null);setDetail(null);setLineage(null);setNotice('');setQrOpen(false);};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;controller.current?.abort();};},[]);
  useEffect(()=>{
   const clear=()=>{generation.current++;controller.current?.abort();clearView();};const hidden=()=>{if(document.visibilityState!=='visible')clear();};
@@ -88,6 +89,7 @@ export default function ScenarioDeploymentReviewPanel({site,releaseId,userId,ten
    {canReconcile&&<div className="space-y-1 rounded border p-2"><p className="text-xs">기업 책임자 전용 · 선택 교육 배포의 미회수 승인 후보 재검증. 보류 해제나 실제 배포는 하지 않습니다.</p><button type="button" className={btn} disabled={busy||box.status!=='empty'} onClick={reconcile}>승인 후보 영속 재점검 기록</button></div>}
    <button type="button" className={btn} disabled={busy} onClick={load}>영속 배포 후보 목록 조회</button>
    {rows&&<div className="space-y-2"><p className="text-xs">과거 결정 이력 · {rows.length}건 · 상세에서 현재 적격성 확인</p>{rows.map(r=><div key={r.id} className="space-y-1 min-w-0"><button type="button" className={btn+' text-left break-all'} disabled={busy} onClick={()=>open(r)}>{deploymentDimensions[r.dimension]} · {states[r.state]} · {r.id}</button><button type="button" className={btn} disabled={busy} aria-label={'배포 후보 계보 조회 '+r.id} onClick={()=>openLineage(r)}>배포 후보 계보 조회</button></div>)}</div>}
+   {canReconcile&&rows&&<details className="min-w-0 rounded border p-2" open={qrOpen} onToggle={e=>setQrOpen(e.currentTarget.open)}><summary className="cursor-pointer font-bold text-sm">개인별 QR 발급 · 기업 책임자</summary>{qrOpen&&!busy&&<ScenarioWorkerLinkAdminPanel key={tenantId+':'+userId+':'+site+':'+releaseId} site={site} releaseId={releaseId} tenantId={tenantId} userId={userId} rows={rows} request={request} onAccessLost={onAccessLost}/>}</details>}
    {lineage&&<section data-testid="scenario-deployment-lineage" className="min-w-0 space-y-2 rounded-lg border p-3"><h4 className="font-bold">배포 후보 교체 계보</h4><p className="text-xs">동일 교육 배포 · {deploymentDimensions[lineage.dimension]} · {lineage.rows.length}개 버전. 과거 메타데이터이며 현재 적격성 또는 실제 배포를 보증하지 않습니다.</p>{lineage.rows.map((r,i)=><div key={r.id} className="min-w-0 space-y-1 rounded border p-2"><p className="font-bold text-sm">버전 {i+1} · {states[r.state]}{r.id===lineage.id?' · 선택 후보':''}</p><p className="break-all text-xs">후보 UUID: {r.id}</p><p className="break-all text-xs">기준 UUID: {r.scenarioId}</p><p className="break-all text-xs">선행 후보: {r.previousCandidateId||'최초 후보'}</p><p className="text-xs">제출: {fmt(r.createdAt)} KST</p>{r.approvedAt&&<p className="text-xs">승인: {fmt(r.approvedAt)} KST</p>}{r.heldAt&&<p className="text-xs">보류: {holdLabels[r.holdReason as keyof typeof holdLabels]} · {fmt(r.heldAt)} KST</p>}{r.withdrawnAt&&<p className="text-xs">회수: {fmt(r.withdrawnAt)} KST</p>}</div>)}<button type="button" className={btn} onClick={()=>setLineage(null)}>배포 후보 계보 닫기</button></section>}
    {detail&&<section data-testid="scenario-deployment-review-detail" className="min-w-0 space-y-2 rounded border p-3">
     <p className="font-bold">{states[detail.state]}</p><p className="font-bold">{eligibility[detail.eligibility]}</p>{detail.holdReason&&detail.heldAt&&<div className="rounded border p-2 text-sm"><b>{detail.state==='revoke'?'과거 보류 기록':'영속 재검토 보류'}</b><p>{holdLabels[detail.holdReason]} · {fmt(detail.heldAt)} KST</p><p className="text-xs">기존 승인 기록을 보존합니다. 새 후보가 필요하면 기존 후보를 회수하고 다시 제출·독립 승인하세요.</p></div>}<p className="text-xs">{detail.ownSubmission?'본인 작성 후보 · 자기 승인 불가':'다른 관리자 작성 후보'}</p><p className="text-sm">{detail.targetCount}명 · {detail.snapshot.languages.length}종 · {fmt(detail.startsAt)} ~ {fmt(detail.endsAt)} KST</p><p className="text-xs">재검증 시각: {fmt(detail.checkedAt)} KST · 최대 60초</p>
