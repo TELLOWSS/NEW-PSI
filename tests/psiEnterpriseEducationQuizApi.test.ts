@@ -388,3 +388,29 @@ describe('immutable scenario deployment review API',()=>{
   m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const denied=res();await handler(approveReq,denied);expect(denied.status).toHaveBeenCalledWith(403);
  });
 });
+
+
+describe('worker-selected scenario language preview',()=>{
+ it('defaults off, verifies self-authenticated exact scope, and cannot activate or submit',async()=>{
+  enable();for(const k of ['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED'])vi.stubEnv(k,'true');
+  const candidateId=id(98),query={resource:'scenario-worker-access-candidate',releaseId,workerId,candidateId};
+  const req={method:'GET',headers:{},query};
+  const disabled=res();await handler(req,disabled);expect(disabled.status).toHaveBeenCalledWith(503);
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','true');
+  const post=res();await handler({...req,method:'POST',body:{action:'activate'}},post);expect(post.status).toHaveBeenCalledWith(405);
+  for(const badReq of [{...req,headers:{'x-psi-tenant-id':tenant}},{...req,query:{...query,language:'unknown'}},{...req,query:{...query,tenantId:tenant}},{...req,query:{...query,nationality:'Vietnam'}},{...req,query:{...query,candidateId:'invalid'}},{...req,body:{answers:[0]}}]){const bad=res();await handler(badReq,bad);expect(bad.status).toHaveBeenCalledWith(400);}
+  expect(m.rpc).not.toHaveBeenCalled();
+  const data={state:'selection_only',assessmentEnabled:false,releaseId,candidateId,dimension:'hazard-awareness',languages:['ko','vi'],selectedLanguage:null,checkedAt:'2026-12-11T01:00:00+00:00',startsAt:'2026-12-11T02:00:00+00:00',endsAt:'2026-12-11T03:00:00+00:00'};
+  m.rpc.mockResolvedValueOnce({data:{...data,questions:[canonical],workerId,sourceHash,cohortHash:sourceHash,actorId:tenant}});
+  const options=res();await handler(req,options);expect(options.json).toHaveBeenCalledWith({ok:true,result:data});
+  expect(m.principal).toHaveBeenCalledWith(req);expect(m.context).not.toHaveBeenCalled();
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_access_candidate',{p_release:releaseId,p_worker:workerId,p_candidate:candidateId,p_language:null});
+  const selectReq={...req,query:{...query,language:'vi'}};
+  m.rpc.mockResolvedValueOnce({data:{...data,selectedLanguage:'vi',correctIndex:0}});
+  const selected=res();await handler(selectReq,selected);expect(selected.json).toHaveBeenCalledWith({ok:true,result:{...data,selectedLanguage:'vi'}});
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_access_candidate',{p_release:releaseId,p_worker:workerId,p_candidate:candidateId,p_language:'vi'});
+  for(const forged of [{...data,assessmentEnabled:true},{...data,releaseId:id(99)},{...data,candidateId:id(99)},{...data,selectedLanguage:'ko'},{...data,languages:['ko','ko']},{...data,languages:['vi']},{...data,languages:['ko','invalid']},{...data,checkedAt:data.startsAt},{...data,endsAt:data.startsAt},{...data,state:'open'}]){m.rpc.mockResolvedValueOnce({data:forged});const bad=res();await handler(req,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  m.rpc.mockResolvedValueOnce({data:{state:'unavailable',assessmentEnabled:false,actorId:tenant}});const unavailableResult=res();await handler(selectReq,unavailableResult);expect(unavailableResult.json).toHaveBeenCalledWith({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+  m.rpc.mockResolvedValueOnce({error:{code:'42501'}});const forbidden=res();await handler(req,forbidden);expect(forbidden.status).toHaveBeenCalledWith(403);
+ });
+});
