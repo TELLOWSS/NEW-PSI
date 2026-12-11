@@ -78,6 +78,34 @@ export default async function tenantEducationQuiz(req:any,res:any){
  if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
  try{
   const q=req.query||{},resource=q.resource,worker=resource==='worker-quiz',localized=resource==='quiz-localizations';
+  if(resource==='scenario-worker-link-admin'||resource==='scenario-worker-link'){
+   if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_LINKS_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_LINK_NOT_READY'});
+   res.setHeader('Cache-Control','no-store');
+   if(resource==='scenario-worker-link-admin'){
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+    if(!keys(q,['resource','site','releaseId','candidateId']))return invalid();
+    const b=body(req),site=id(q.site),release=id(q.releaseId),candidate=id(q.candidateId);
+    if(!['issue','revoke'].includes(b.action)||!keys(b,b.action==='issue'?['action','id','workerId','expiresAt']:['action','id','workerId']))return invalid();
+    const access=id(b.id),workerId=id(b.workerId),expires=b.action==='issue'?b.expiresAt:null;
+    if(b.action==='issue'&&(!stamp(expires)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(expires)))return invalid();
+    const c=await requireTenantContext(req,['owner']);
+    const {data,error}=await c.client.rpc('psi_enterprise_scenario_worker_link_admin',{p_tenant:c.tenantId,p_site:site,p_release:release,p_candidate:candidate,p_worker:workerId,p_id:access,p_op:b.action,p_expires:expires});
+    if(error)rpcError(error);
+    if(data?.id!==access||data.assessmentEnabled!==false||data.state!==(b.action==='issue'?'issued':'revoked'))return unavailable();
+    if(b.action==='revoke'){if(!stamp(data.revokedAt))return unavailable();return res.status(200).json({ok:true,result:{id:access,state:'revoked',revokedAt:data.revokedAt,assessmentEnabled:false}});}
+    if(!stamp(data.issuedAt)||!stamp(data.expiresAt)||Date.parse(data.expiresAt)!==Date.parse(expires)||Date.parse(data.expiresAt)<=Date.parse(data.issuedAt)||Date.parse(data.expiresAt)-Date.parse(data.issuedAt)>86400000)return unavailable();
+    return res.status(200).json({ok:true,result:{id:access,state:'issued',issuedAt:data.issuedAt,expiresAt:data.expiresAt,assessmentEnabled:false}});
+   }
+   if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
+   if(!keys(q,['resource','accessId','language'])||req.headers?.['x-psi-tenant-id']!==undefined||(q.language!==undefined&&!lang(q.language))||req.body!==undefined&&req.body!==null&&req.body!=='')return invalid();
+   const access=id(q.accessId),language=q.language===undefined?null:q.language,c=await authenticateTenantUser(req);
+   const {data,error}=await c.client.rpc('psi_enterprise_scenario_worker_link_read',{p_id:access,p_language:language});
+   if(error)rpcError(error);
+   if(data?.assessmentEnabled!==false)return unavailable();
+   if(data.state==='unavailable')return res.status(200).json({ok:true,result:{state:'unavailable',assessmentEnabled:false}});
+   if(data.state!=='selection_only'||data.accessId!==access||!isId(data.workerId)||!isId(data.releaseId)||!isId(data.candidateId)||!scenarioDimension(data.dimension)||!Array.isArray(data.languages)||data.languages.length<1||data.languages.length>12||!data.languages.every(lang)||new Set(data.languages).size!==data.languages.length||!data.languages.includes('ko')||data.selectedLanguage!==language||(language!==null&&!data.languages.includes(language))||!stamp(data.checkedAt)||!stamp(data.startsAt)||!stamp(data.endsAt)||!stamp(data.expiresAt)||Date.parse(data.checkedAt)>=Date.parse(data.expiresAt)||Date.parse(data.expiresAt)>Date.parse(data.startsAt)||Date.parse(data.startsAt)>=Date.parse(data.endsAt)||Date.parse(data.endsAt)-Date.parse(data.startsAt)>7*86400000)return unavailable();
+   return res.status(200).json({ok:true,result:{state:'selection_only',assessmentEnabled:false,accessId:access,workerId:data.workerId,releaseId:data.releaseId,candidateId:data.candidateId,dimension:data.dimension,languages:[...data.languages],selectedLanguage:language,checkedAt:data.checkedAt,startsAt:data.startsAt,endsAt:data.endsAt,expiresAt:data.expiresAt}});
+  }
   if(resource==='scenario-worker-access-candidate'){
    if(!['PSI_ENTERPRISE_SAFETY_SCENARIOS_ENABLED','PSI_ENTERPRISE_SCENARIO_REVIEWER_ENABLED','PSI_ENTERPRISE_SCENARIO_LANGUAGE_ENABLED','PSI_ENTERPRISE_SCENARIO_LOCALIZATIONS_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_CANDIDATE_ENABLED','PSI_ENTERPRISE_SCENARIO_DEPLOYMENT_REVIEW_ENABLED','PSI_ENTERPRISE_SCENARIO_WORKER_ACCESS_CANDIDATE_ENABLED'].every(k=>process.env[k]==='true'))return res.status(503).json({ok:false,code:'SCENARIO_WORKER_ACCESS_NOT_READY'});
    if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({ok:false,code:'METHOD_NOT_ALLOWED'});}
