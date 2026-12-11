@@ -1434,13 +1434,35 @@ revoke all on psi_enterprise_private.safety_scenario_deployment_candidates,psi_e
 
 create function psi_enterprise_private.scenario_deployment_review(p_tenant uuid,p_site uuid,p_release uuid,p_id uuid,p_op text,p_snapshot jsonb default null,p_hash text default null,p_reason text default null) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text;
+declare actor uuid:=auth.uid(); c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype; e psi_enterprise_private.safety_scenario_deployment_events%rowtype; proof jsonb; langs text[]; digest text; state text; checked timestamptz; scenario uuid; dim text; eligibility text; action_name text; receipt_at timestamptz;
 begin
- if p_id is null or p_op is null or p_op not in ('submit','read','approve','revoke') then raise exception 'Invalid deployment operation' using errcode='22023';end if;
+ if p_op is null or p_op not in ('list','submit','read','approve','revoke','receipt-submit','receipt-approve','receipt-revoke') or (p_op='list')<>(p_id is null) then raise exception 'Invalid deployment operation' using errcode='22023';end if;
  -- Historical read/revoke must still work after source withdrawal; reuse list's authorization and lock.
  perform psi_enterprise_private.safety_scenario_admin(p_tenant,p_site,p_release,'list',null,null,null);
+ if p_op='list' then
+  if p_snapshot is not null or p_hash is not null or p_reason is not null then raise exception 'Invalid list' using errcode='22023';end if;
+  return jsonb_build_object('siteId',p_site,'releaseId',p_release,'assessmentEnabled',false,'verification','historical_only','rows',coalesce((
+   select jsonb_agg(to_jsonb(v) order by v."createdAt" desc,v.id) from (
+    select x.id,x.scenario_id "scenarioId",x.dimension,x.snapshot_hash "snapshotHash",x.created_at "createdAt",x.snapshot->'startsAt' "startsAt",x.snapshot->'endsAt' "endsAt",x.snapshot->'targetCount' "targetCount",(x.author_id=actor) "ownSubmission",coalesce(z.action,'pending') state
+    from psi_enterprise_private.safety_scenario_deployment_candidates x left join lateral(select e.action from psi_enterprise_private.safety_scenario_deployment_events e where e.tenant_id=x.tenant_id and e.release_id=x.release_id and e.candidate_id=x.id order by e.revision desc limit 1) z on true
+    where x.tenant_id=p_tenant and x.site_id=p_site and x.release_id=p_release order by x.created_at desc,x.id limit 201
+   )v),'[]'::jsonb));
+ end if;
  select * into c from psi_enterprise_private.safety_scenario_deployment_candidates where tenant_id=p_tenant and release_id=p_release and id=p_id;
  if c.id is not null and c.site_id<>p_site then raise exception 'Forbidden' using errcode='42501';end if;
+ if p_op in ('receipt-submit','receipt-approve','receipt-revoke') then
+  action_name:=substring(p_op from 9);
+  if action_name='submit' then
+   if p_snapshot is null or jsonb_typeof(p_snapshot)<>'object' or octet_length(p_snapshot::text)>16384 or p_hash is not null or p_reason is not null then raise exception 'Invalid receipt' using errcode='22023';end if;
+   if c.id is not null and c.author_id=actor and c.snapshot=p_snapshot then receipt_at:=c.created_at;end if;
+  else
+   if p_snapshot is not null or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' or p_reason is distinct from (case when action_name='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end) then raise exception 'Invalid receipt' using errcode='22023';end if;
+   if c.id is not null and c.snapshot_hash=p_hash then
+    select occurred_at into receipt_at from psi_enterprise_private.safety_scenario_deployment_events where tenant_id=p_tenant and release_id=p_release and candidate_id=p_id and action=action_name and actor_id=actor and reason_code=p_reason;
+   end if;
+  end if;
+  return jsonb_build_object('id',p_id,'action',action_name,'state',case when receipt_at is null then 'not_confirmed' else 'received' end,'verification','self_exact','snapshotHash',case when receipt_at is null then null else c.snapshot_hash end,'receivedAt',receipt_at,'checkedAt',clock_timestamp(),'assessmentEnabled',false);
+ end if;
  if p_op='submit' then
   if p_hash is not null or p_reason is not null or p_snapshot is null or jsonb_typeof(p_snapshot)<>'object' or octet_length(p_snapshot::text)>16384 or jsonb_typeof(p_snapshot->'languages') is distinct from 'array' then raise exception 'Invalid snapshot' using errcode='22023';end if;
   if c.id is not null then
@@ -1464,7 +1486,23 @@ begin
  state:=coalesce(e.action,'pending');
  if p_op='read' then
   if p_hash is not null or p_reason is not null then raise exception 'Invalid read' using errcode='22023';end if;
-  return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'assessmentEnabled',false);
+  checked:=clock_timestamp();
+  if state='revoke' then eligibility:='withdrawn';
+  elsif checked>=(c.snapshot->>'endsAt')::timestamptz then eligibility:='window_ended';
+  elsif checked>=(c.snapshot->>'startsAt')::timestamptz then eligibility:='window_started';
+  else
+   eligibility:='recheck_required';
+   begin
+    select array_agg(v->>'language' order by i) into langs from jsonb_array_elements(c.snapshot->'languages') with ordinality as x(v,i);
+    proof:=psi_enterprise_private.scenario_deployment_candidate(p_tenant,p_site,p_release,c.scenario_id,c.dimension,c.snapshot->>'sourceHash',c.snapshot->>'rubricHash',(c.snapshot->>'startsAt')::timestamptz,(c.snapshot->>'endsAt')::timestamptz,langs);
+    if proof-'checkedAt'=c.snapshot then eligibility:='review_ready';end if;
+   exception when sqlstate '40001' or sqlstate '42501' or sqlstate '55000' or sqlstate '22023' then eligibility:='recheck_required';
+   end;
+  end if;
+  checked:=clock_timestamp();
+  if state<>'revoke' and checked>=(c.snapshot->>'endsAt')::timestamptz then eligibility:='window_ended';
+  elsif state<>'revoke' and checked>=(c.snapshot->>'startsAt')::timestamptz then eligibility:='window_started';end if;
+  return jsonb_build_object('id',p_id,'snapshot',c.snapshot,'snapshotHash',c.snapshot_hash,'state',state,'ownSubmission',c.author_id=actor,'createdAt',c.created_at,'decidedAt',e.occurred_at,'eligibility',eligibility,'checkedAt',checked,'assessmentEnabled',false);
  end if;
  if p_hash is distinct from c.snapshot_hash or p_reason is distinct from (case when p_op='approve' then 'deployment_evidence_verified' else 'candidate_withdrawn' end) then raise exception 'Decision mismatch' using errcode='40001';end if;
  -- Exact historical replay, even after later withdrawal, is not a new approval.
