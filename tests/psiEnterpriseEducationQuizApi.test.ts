@@ -432,6 +432,18 @@ describe('individual worker preview locator',()=>{
   const ack=res();await handler(issue,ack);expect(ack.json).toHaveBeenCalledWith({ok:true,result:issued});
   expect(m.context).toHaveBeenLastCalledWith(issue,['owner']);
   expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_link_admin',{p_tenant:tenant,p_site:site,p_release:releaseId,p_candidate:candidateId,p_worker:workerId,p_id:accessId,p_op:'issue',p_expires:expiresAt});
+  const listReq={...issue,method:'GET',body:undefined};
+  const page={siteId:site,releaseId,candidateId,checkedAt:issuedAt,startsAt:'2026-12-11T04:00:00.000Z',canIssue:true,rows:[{workerId,name:'Synthetic worker',workerCode:'SYNTH-01',link:{id:accessId,issuedAt,expiresAt}}],nextAfter:null,assessmentEnabled:false};
+  m.rpc.mockResolvedValueOnce({data:{...page,rows:[{...page.rows[0],email:'PRIVATE',userId:id(99)}]}});
+  const list=res();await handler(listReq,list);expect(list.json).toHaveBeenCalledWith({ok:true,result:page});expect(m.context).toHaveBeenLastCalledWith(listReq,['owner']);
+  expect(m.rpc).toHaveBeenLastCalledWith('psi_enterprise_scenario_worker_link_admin',{p_tenant:tenant,p_site:site,p_release:releaseId,p_candidate:candidateId,p_worker:null,p_id:null,p_op:'list',p_expires:null});
+  for(const data of [{...page,siteId:id(99)},{...page,rows:[page.rows[0],page.rows[0]]},{...page,nextAfter:workerId},{...page,rows:[{...page.rows[0],link:{...page.rows[0].link,expiresAt:issuedAt}}]}]){m.rpc.mockResolvedValueOnce({data});const bad=res();await handler(listReq,bad);expect(bad.status).toHaveBeenCalledWith(503);}
+  const issueReceipt={id:accessId,action:'issue',state:'received',receivedAt:issuedAt,checkedAt:expiresAt,verification:'self_exact',assessmentEnabled:false};
+  const receiptReq={...issue,body:{...issue.body,action:'receipt-issue'}};
+  m.rpc.mockResolvedValueOnce({data:{...issueReceipt,workerId,userId:id(99)}});
+  const historic=res();await handler(receiptReq,historic);expect(historic.json).toHaveBeenCalledWith({ok:true,result:issueReceipt});
+  m.rpc.mockResolvedValueOnce({data:{...issueReceipt,action:'revoke'}});const wrongReceipt=res();await handler(receiptReq,wrongReceipt);expect(wrongReceipt.status).toHaveBeenCalledWith(503);
+  m.rpc.mockResolvedValueOnce({data:{...issueReceipt,state:'not_confirmed',receivedAt:null}});const missing=res();await handler(receiptReq,missing);expect(missing.json).toHaveBeenCalledWith({ok:true,result:{...issueReceipt,state:'not_confirmed',receivedAt:null}});
   const result={state:'selection_only',assessmentEnabled:false,accessId,workerId,releaseId,candidateId,dimension:'hazard-awareness',languages:['ko','vi'],selectedLanguage:null,checkedAt:issuedAt,startsAt:'2026-12-11T04:00:00.000Z',endsAt:'2026-12-11T05:00:00.000Z',expiresAt};
   m.rpc.mockResolvedValueOnce({data:{...result,userId:id(99),questions:[canonical],snapshotHash:sourceHash}});
   const own=res();await handler(read,own);expect(own.json).toHaveBeenCalledWith({ok:true,result});expect(own.setHeader).toHaveBeenCalledWith('Cache-Control','no-store');
