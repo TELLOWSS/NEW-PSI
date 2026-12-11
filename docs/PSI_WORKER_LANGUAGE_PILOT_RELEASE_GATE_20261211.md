@@ -61,3 +61,19 @@
 - `72c27b7` 단위시험 14개: 저장된 evaluator/test 소스를 분리된 JS 스코프에서 실행해 14/14 PASS 확인(테스트 로직만; Node CLI 전체 실행 및 별도 CI는 미실시). 실제 GitHub API 실행/attempt별 jobs/모바일 로그로 evaluator 실행: release 48774627056, mobile 48774626979, outbox 48774627044, recovery 48774627058 PASS. company 48774627124 in_progress, native 48774627033 pending. 결과 blocked, productionApproved=false. Native restore 실제 성공 미확정.
 - 사용법(별도 evidence branch checkout, 이미 인증된 읽기 권한 gh CLI): `node --test scripts/verify-psi-pilot-ci-evidence.test.mjs`; `node scripts/verify-psi-pilot-ci-evidence.mjs <현재 PR #274의 정확한 40자리 HEAD SHA>`. API 오류/상태 변경 시 실패로 처리. 새 토큰/운영 비밀 입력·DB 접근 불필요.
 - 다음: 기존 PR HEAD CI 완료 결과를 먼저 확인, 특히 복원 job 실제 로그 및 step summary 확인. 실패 시 candidate 브랜치에서 오류 시정. 별도 증빙 브랜치의 변경은 검증 후 필요한 시점에만 candidate로 통합하고, 통합 시 새 HEAD 전체 CI 재검증. 실제 Supabase/Storage/Auth/실단말/원어민 및 책임자 승인 미확정. 운영 변경 없음.
+
+
+## I. C5D3G — 동일 SHA 합성 기술검증 PASS 증빙
+대상: PR #274, `87bf5347d82227dba6672122c09050615a8c9bac`, 2026-12-11 KST. 실제 GitHub Actions API와 attempt별 jobs, native 및 mobile 로그 확인.
+| Workflow | Run ID (attempt 1) | Jobs | Result |
+|---|---:|---:|---|
+| release | 48774627056 | 1 | PASS |
+| company-wide | 48774627124 | 2 | PASS |
+| mobile | 48774626979 | 1 | PASS |
+| outbox | 48774627044 | 1 | PASS |
+| native | 48774627033 | 7 | PASS |
+| recovery package | 48774627058 | 1 | PASS |
+
+Native restore job 149949731892: 실제 PostgreSQL 16 pg_dump/pg_restore 별도 DB 및 V19 39개 table count/digest 동일, 2 historical receipts/2 binary originals, before/after byte identity, forced RLS/ACL/other-account denial, deletion/chronology tamper rejection 및 source/dump unchanged의 4 PASS marker 확인. Mobile 동일 SHA full two-tab 및 offline/hidden/timeout 4 marker 확인. 기존 실패한 149945140932와 구분. 새 evaluator에 실제 API/로그를 입력한 결과 `synthetic_technical_gate_pass`, blockers=[], productionApproved=false. 총 6 workflows/13 jobs. 이 증빙은 오직 위 SHA에만 해당한다. GitHub step summary의 fingerprint 상세값은 직접 조회하지 못했으므로 기재하지 않는다.
+ 
+`01bfa0b`로 기존 offline recovery workflow에 Node 단위시험 14개를 연결하였다. 다음 candidate HEAD에는 증빙 도구와 문서가 통합되며, 위 SHA의 성공을 신규 SHA 성공으로 간주하지 않는다. 통합 후 동일 SHA 6 workflow 재검증 및 Node 실제 실행 결과 확인. CLI 전체 gh 실행은 별도 읽기 권한 환경에서 확인 필요. 기술 검증은 합성 환경에 한정되며 실제 Supabase 별도 프로젝트, Storage, 운영 Auth, 실단말, 원어민, 개인정보/안전보건/운영 책임자 승인 체크 항목은 계속 미완료. 평가 활성화, 운영 배포 및 DB 변경 금지.
