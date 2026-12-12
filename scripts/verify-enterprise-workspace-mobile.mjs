@@ -57,3 +57,5 @@ try{
 
 // Separate browser context and synthetic API; also exercise comprehension workflow.
 await import('./verify-enterprise-quiz-browser.mjs');
+
+await import('./verify-enterprise-assessment-browser.mjs');

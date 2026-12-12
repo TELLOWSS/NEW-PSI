@@ -59,8 +59,8 @@ async function db():Promise<IDBDatabase>{
 export async function readSafetyOutbox(scopeKey:string):Promise<SafetyEnvelope|null>{
  const c=await db();try{return await new Promise((resolve,reject)=>{const t=c.transaction(storeName,'readonly'),r=t.objectStore(storeName).get(scopeKey);t.oncomplete=()=>resolve(r.result||null);t.onabort=t.onerror=()=>reject(err());});}finally{c.close();}
 }
-export async function addSafetyOutbox(e:SafetyEnvelope):Promise<void>{
- const c=await db();try{await new Promise<void>((resolve,reject)=>{const t=c.transaction(storeName,'readwrite');
+export async function addSafetyOutbox(e:SafetyEnvelope,guard:()=>void=()=>{}):Promise<void>{
+ guard();const c=await db();try{guard();await new Promise<void>((resolve,reject)=>{const t=c.transaction(storeName,'readwrite');
  // add (never put): the unique key is a cross-tab compare-and-set boundary.
  t.objectStore(storeName).add({scopeKey:e.scopeKey,version:e.version,slotId:e.slotId,salt:e.salt,iv:e.iv,ciphertext:e.ciphertext});
  t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(Error('미접수 기록이 이미 있거나 기기 저장공간이 부족합니다. 기존 기록은 보존됩니다.'));});}finally{c.close();}

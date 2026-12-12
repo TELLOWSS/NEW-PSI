@@ -16,6 +16,13 @@ on:
       - 'components/WorkerLanguageSelectionPanel.tsx'
       - 'utils/workerLanguageSelection.ts'
       - 'utils/workerLanguageCopy.ts'
+      - 'utils/workerAssessmentCopy.ts'
+      - 'utils/workerAssessmentMaterial.ts'
+      - 'utils/workerAssessmentOutbox.ts'
+      - 'utils/workerAssessmentTransfer.ts'
+      - 'components/WorkerAssessmentQuestions.tsx'
+      - 'components/WorkerAssessmentPilotPanel.tsx'
+      - 'scripts/verify-enterprise-assessment-browser.mjs'
       - 'utils/enterpriseSafetyOutbox.ts'
       - '.github/workflows/enterprise-workspace-mobile.yml'
   workflow_dispatch:

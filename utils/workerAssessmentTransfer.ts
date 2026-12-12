@@ -2,8 +2,8 @@
 // Transport is injected; production must bind it to authenticated self-only API.
 // Cross-tab Web Locks protect the candidate slot. Server uniqueness is still
 // required for multiple devices, crashes and ambiguous network outcomes.
-import {safetyScopeKey} from './enterpriseSafetyOutbox';
-import {restoreAssessmentPending,prepareAssessmentWrite,assessmentBody,parseAssessmentAck,parseAssessmentReceipt,clearConfirmedAssessment,type AssessmentScope,type AssessmentPending,type AssessmentAck} from './workerAssessmentOutbox';
+import {safetyScopeKey} from './enterpriseSafetyOutbox.js';
+import {restoreAssessmentPending,prepareAssessmentWrite,assessmentBody,parseAssessmentAck,parseAssessmentReceipt,clearConfirmedAssessment,type AssessmentScope,type AssessmentPending,type AssessmentAck} from './workerAssessmentOutbox.js';
 export type AssessmentTransportBody={action:'proof';grantId:string}|ReturnType<typeof assessmentBody>;
 export type AssessmentTransport=(body:AssessmentTransportBody,signal:AbortSignal)=>Promise<unknown>;
 export type TransferResult='busy'|'empty'|'unavailable'|'unconfirmed'|'received'|'interrupted';

@@ -90,6 +90,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
   }
   if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation')))blockers.push('outbox: missing assessment encrypted browser marker');
   if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment transfer: real two-tab Web Locks, lost ACK receipt-first recovery, stale proof and interruption preserve slot, no automatic retry')))blockers.push('outbox: missing assessment transfer browser marker');
+  if(name==='mobile'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment full panel: explicit material load, one-question draft, offline encrypted save, reload receipt-first retry, receipt-only and scope invalidation, 12 languages and responsive viewport')))blockers.push('mobile: missing assessment full panel marker');
   if(name==='mobile'){
    const logs=jobs.map(j=>logsByJob[j.id]||'');
    if(!logs.some(log=>mobileMarkers.every(marker=>log.includes(marker))))blockers.push('mobile: missing complete two-tab/interruption evidence');

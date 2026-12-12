@@ -210,3 +210,7 @@
 
 ## PHASE 05-7C6C2L — 승인자료 표시 전용 계약 및 문항 UI 후보
 - e329fec native 18/18, offline 13+44 PASS; release ESM import 오류로 실패(단위시험 미실행), 명시 .js 경로 및 browser alias 시정. 신규 material action은 정확한 pin 및 승인 언어 자료의 표시용 문장만 제공, 정답/채점기준 제외, permit/권한/시간 확인. 신규 독립 한 문항 UI와 draft validator는 응답 없음/명시적 거절/선택 구분. 실제 근로자 경로 마운트와 전송 controller/다국어 copy는 후속. 신규 CI 미확정, 운영 변경 없음.
+
+
+## PHASE 05-7C6C2M — 근로자 평가 전 과정 독립 화면 후보
+- 9d62049 release 2364/2364, native 18/18, offline 13+46 PASS; outbox browser import 경로 불일치 FAIL, .js 경로 통일 시정. 신규 독립 패널은 명시 자료 확인→한 문항 응답→암호화 기기 저장(미접수)→별도 exact receipt/retry. 계정·화면·네트워크·timeout guard, 원본 슬롯 보존, 12개 언어 UI chrome 초안. 합성 브라우저 full panel/viewport 시험 추가, 신규 CI 미확정. 운영 route 및 grant discovery 미연결, 실제 Supabase/Auth/실단말/원어민/관리자 승인 별도.

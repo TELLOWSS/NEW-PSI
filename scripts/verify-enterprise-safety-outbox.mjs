@@ -45,10 +45,10 @@ try{
  const cleared=await second.evaluate(async(first)=>{const m=await import('/outbox.js');await m.acknowledgeSafetyOutbox(first.key,first.slotId);return (await m.readSafetyOutbox(first.key))===null;},first);
  assert.equal(cleared,true);
  // Real browser IndexedDB and WebCrypto; no assessment endpoint or server calls.
- await second.evaluate(async()=>{await import('/workerAssessmentOutbox');});
+ await second.evaluate(async()=>{await import('/workerAssessmentOutbox.js');});
  await context.setOffline(true);
  const saved=await second.evaluate(async()=>{
-  const m=await import('/workerAssessmentOutbox');
+  const m=await import('/workerAssessmentOutbox.js');
   const id=n=>'e9820000-0000-4000-8000-'+String(n).padStart(12,'0');
   const s={userId:id(1),candidateId:id(2)},now=Date.now(),at=n=>new Date(now+n).toISOString();
   const pin={candidateId:s.candidateId,languageReceiptId:id(3),snapshotHash:'a'.repeat(64),sourceHash:'b'.repeat(64),rubricHash:'c'.repeat(64),language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null};
@@ -61,9 +61,9 @@ try{
  assert.equal(saved.duplicate,true);assert.deepEqual(saved.slot.payload,saved.p);
  // A real reload after connectivity returns, then recover while offline.
  await context.setOffline(false);await second.reload();
- await second.evaluate(async()=>{await import('/workerAssessmentOutbox');});await context.setOffline(true);
+ await second.evaluate(async()=>{await import('/workerAssessmentOutbox.js');});await context.setOffline(true);
  const checked=await second.evaluate(async(saved)=>{
-  const m=await import('/workerAssessmentOutbox'),o=await import('/enterpriseSafetyOutbox');
+  const m=await import('/workerAssessmentOutbox.js'),o=await import('/enterpriseSafetyOutbox.js');
   const {s,p,slot}=saved,pass='synthetic-recovery-password';
   const key=await o.safetyScopeKey({kind:'worker-assessment-response',role:'worker',...s}),e=await o.readSafetyOutbox(key);
   const ack={state:'recorded',requestId:p.requestId,grantId:p.grantId,responseHash:'f'.repeat(64),recordedAt:new Date(Date.now()-1000).toISOString(),assessmentEnabled:false};
@@ -78,7 +78,7 @@ try{
  assert.deepEqual(checked,{recovered:saved.slot,wrong:true,denied:5,encrypted:true,preserved:true,isolated:true});
  await context.setOffline(false);
  const removed=await second.evaluate(async({s,p,slot})=>{
-  const m=await import('/workerAssessmentOutbox'),pass='synthetic-recovery-password';
+  const m=await import('/workerAssessmentOutbox.js'),pass='synthetic-recovery-password';
   const receipt={state:'received',requestId:p.requestId,grantId:p.grantId,responseHash:'f'.repeat(64),recordedAt:new Date(Date.now()-1000).toISOString(),checkedAt:new Date().toISOString(),verification:'self_exact_historical',assessmentEnabled:false};
   await m.clearConfirmedAssessment(s,slot.slotId,p,receipt,pass);return (await m.restoreAssessmentPending(s,pass))===null;
  },saved);
@@ -86,13 +86,13 @@ try{
  // Real two-tab Web Locks against a deliberately interrupted synthetic transport.
  const tab=await context.newPage();await tab.goto(url);
  await second.evaluate(async(saved)=>{
-  const m=await import('/workerAssessmentOutbox'),{s,p}=saved,now=Date.now(),at=n=>new Date(now+n).toISOString();
+  const m=await import('/workerAssessmentOutbox.js'),{s,p}=saved,now=Date.now(),at=n=>new Date(now+n).toISOString();
   const proof={state:'design_only',assessmentEnabled:false,grantId:p.grantId,pin:p.pin,opportunities:[{code:'HAZARD_1',choiceCount:2}],checkedAt:at(-1000),startsAt:at(-10000),endsAt:at(300000)};
   await m.saveAssessmentPending(s,p,proof,'synthetic-recovery-password',now);
  },saved);
  // Keep each page visible for its explicit invocation (headless Chromium).
  const firstTransfer=second.evaluate(async(saved)=>{
-  const m=await import('/workerAssessmentTransfer'),{s,p}=saved;
+  const m=await import('/workerAssessmentTransfer.js'),{s,p}=saved;
   const at=n=>new Date(Date.now()+n).toISOString();
   const negative=()=>({state:'not_confirmed',grantId:p.grantId,requestId:p.requestId,recordedAt:null,checkedAt:at(0),verification:'self_exact_historical',assessmentEnabled:false});
   const proof=()=>({state:'design_only',assessmentEnabled:false,grantId:p.grantId,pin:p.pin,opportunities:[{code:'HAZARD_1',choiceCount:2}],checkedAt:at(-1000),startsAt:at(-10000),endsAt:at(300000)});
@@ -112,7 +112,7 @@ try{
  },saved);
  await second.waitForFunction(()=>window.transferWaiting===true);
  const loser=await tab.evaluate(async({s})=>{
-  const m=await import('/workerAssessmentTransfer');let calls=0;
+  const m=await import('/workerAssessmentTransfer.js');let calls=0;
   const result=await m.transferAssessmentPending(s,'synthetic-recovery-password','retry',async()=>{calls++;throw Error('unexpected network');},new AbortController().signal,()=>true);
   return {result,calls};
  },saved);
@@ -120,7 +120,7 @@ try{
  await second.evaluate(()=>window.releaseTransfer());
  assert.deepEqual(await firstTransfer,{result:'interrupted',calls:['receipt','proof','write']});
  const result=await tab.evaluate(async(saved)=>{
-  const m=await import('/workerAssessmentTransfer'),o=await import('/workerAssessmentOutbox'),{s,p}=saved,pass='synthetic-recovery-password';
+  const m=await import('/workerAssessmentTransfer.js'),o=await import('/workerAssessmentOutbox.js'),{s,p}=saved,pass='synthetic-recovery-password';
   const at=n=>new Date(Date.now()+n).toISOString();
   const neg=()=>({state:'not_confirmed',grantId:p.grantId,requestId:p.requestId,recordedAt:null,checkedAt:at(0),verification:'self_exact_historical',assessmentEnabled:false});
   const receipt=()=>({...neg(),state:'received',recordedAt:at(-1000),responseHash:'f'.repeat(64)});

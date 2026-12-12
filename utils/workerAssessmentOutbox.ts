@@ -84,11 +84,11 @@ async function scopeKey(s:AssessmentScope){
 }
 // Save locally first, even if network is unavailable, only with the previously
 // obtained fresh proof. No call to fetch, no background sync, no UUID generation.
-export async function saveAssessmentPending(s:AssessmentScope,v:unknown,proof:AssessmentProof,pass:string,now=Date.now()){
- const key=await scopeKey(s),p=prepareAssessmentWrite(v,proof,s.candidateId,now);
+export async function saveAssessmentPending(s:AssessmentScope,v:unknown,proof:AssessmentProof,pass:string,now=Date.now(),guard:()=>void=()=>{}){
+ guard();const key=await scopeKey(s),p=prepareAssessmentWrite(v,proof,s.candidateId,now);
  if(!p)throw Error('Assessment material or decisions unavailable');
  const e=await sealSafetyRequest(key,p,pass);
- await addSafetyOutbox(e);return {slotId:e.slotId,payload:p};
+ guard();await addSafetyOutbox(e,guard);return {slotId:e.slotId,payload:p};
 }
 export async function restoreAssessmentPending(s:AssessmentScope,pass:string){
  const key=await scopeKey(s),e=await readSafetyOutbox(key);
