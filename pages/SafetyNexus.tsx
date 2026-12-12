@@ -1072,6 +1072,11 @@ const SafetyNexus: React.FC<Props> = ({
     ],
   );
 
+  const orbSites = useMemo(
+    () => effectiveRole === 'hq' ? managedSites : managedSites.filter(s => s.siteId === scopedData.effectiveSiteId),
+    [effectiveRole, managedSites, scopedData.effectiveSiteId],
+  );
+
   const currentLayerMeta = NEXUS_ORBIT_LAYERS.find(layer => layer.id === orbitLayer) ?? NEXUS_ORBIT_LAYERS[0];
   const layerLiveSignals = useMemo(
     () =>
@@ -1665,6 +1670,60 @@ const SafetyNexus: React.FC<Props> = ({
   };
   if (loadState !== 'ready') return <main className="safety-nexus" data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크"><section className="nexus-followup" role="status"><h1>안전지능 네트워크</h1><p>{loadState === 'loading' ? '저장된 기록을 불러오고 있습니다.' : '기록을 불러오지 못했습니다. 화면을 다시 불러와 주세요.'}</p><button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>기존 관제센터로 돌아가기</button></section></main>;
   const surface = <main role={immersive ? 'dialog' : undefined} aria-modal={immersive ? true : undefined} className={'safety-nexus' + (immersive ? ' is-immersive' : '')} data-nexus-theme={nexusTheme} data-nexus-sunlight={sunlightMode ? 'true' : 'false'} data-workspace-role={effectiveRole} data-reduced-motion={reduced ? 'true' : 'false'} data-motion-paused={paused ? 'true' : 'false'} aria-label="PSI 안전지능 네트워크">
+    {pureOrbOpen &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <NexusPureOrbSanctuary
+          open={pureOrbOpen}
+          onClose={() => setPureOrbOpen(false)}
+          defaultLaunchEnabled={pureOrbDefault}
+          onToggleDefaultLaunch={handleTogglePureOrbDefault}
+          effectiveRole={effectiveRole}
+          managedSites={orbSites}
+          selectedSiteId={scopedData.effectiveSiteId}
+          onSelectSite={siteId => {
+            if (effectiveRole === 'hq') setHqSelectedSiteId(siteId);
+          }}
+          equipmentReports={effectiveRole === 'hq' ? equipmentReports : scopedData.equipmentReports}
+          onEquipmentReportsChange={(next) => setEquipmentReports([...next])}
+          investigations={effectiveRole === 'hq' ? investigations : scopedData.investigations}
+          onInvestigationsChange={(next) => setInvestigations([...next])}
+          pipelineCases={effectiveRole === 'hq' ? pipelineCases : scopedData.pipelineCases}
+          onPipelineCasesChange={(next) => setPipelineCases([...next])}
+          onLoadSimulationData={handleLoadMultiSiteSimulation}
+          orbitLayer={orbitLayer}
+          onSwitchOrbitLayer={(layer) => {
+            if (flat) setFlat(false);
+            setSelectedSeedIdx(0);
+            handleLayerSwitch(layer);
+          }}
+          selectedNode={selected}
+          constellationName={activeConstellation.koName}
+          constellationLatin={activeConstellation.latinName}
+          paused={paused}
+          onTogglePaused={() => {
+            const next = !paused;
+            setPaused(next);
+            persistGlobalMotionPaused(next);
+          }}
+          voiceSnapshot={voiceSnapshot}
+          onExecuteVoiceIntent={handleExecuteVoiceIntent}
+          voiceOrbState={voiceOrbState}
+          onVoiceStateChange={setVoiceOrbState}
+          onShockwave={triggerOrbShockwave}
+          onFocusLayerNode={index => {
+            setSelectedSeedIdx(0);
+            lockOntoNode(index, orbitLayer);
+          }}
+          onFocusStructuralNode={(nodeIdxStr) => {
+            if (flat) setFlat(false);
+            const numeric = Math.max(0, Number(nodeIdxStr || '1') - 1);
+            setOrbitLayer('structural');
+            lockOntoNode(numeric, 'structural');
+          }}
+        />,
+        document.body,
+      )}
     <div className="nexus-background" aria-hidden="true" />
     <header className="nexus-header">
       <div className="nexus-brand"><BrandPhilosophyLogo decorative className="nexus-symbol" /><div><small>{PSI_BRAND.name} · {PSI_BRAND.descriptor}</small><h1>{effectiveRole === 'hq' ? PSI_BRAND.hq : PSI_BRAND.field}</h1></div></div>
@@ -2676,68 +2735,10 @@ const SafetyNexus: React.FC<Props> = ({
         </div>
           );
 
-          return (
-            <>
-              {renderOrbStageElement({
-                sanctuaryMode: false,
-                kineticEnergy: voiceOrbState !== 'idle' ? 0.58 : 0.16,
-              })}
-              {pureOrbOpen &&
-                typeof document !== 'undefined' &&
-                createPortal(
-                  <NexusPureOrbSanctuary
-                    open={pureOrbOpen}
-                    onClose={() => setPureOrbOpen(false)}
-                    defaultLaunchEnabled={pureOrbDefault}
-                    onToggleDefaultLaunch={handleTogglePureOrbDefault}
-                    effectiveRole={effectiveRole}
-                    managedSites={managedSites}
-                    selectedSiteId={effectiveRole === 'hq' ? hqSelectedSiteId : effectiveFieldSiteId}
-                    onSelectSite={(siteId) => {
-                      if (effectiveRole === 'hq') setHqSelectedSiteId(siteId);
-                      else if (siteId) setAssignedFieldSiteId(siteId);
-                    }}
-                    equipmentReports={equipmentReports}
-                    onEquipmentReportsChange={(next) => setEquipmentReports([...next])}
-                    investigations={investigations}
-                    onInvestigationsChange={(next) => setInvestigations([...next])}
-                    pipelineCases={pipelineCases}
-                    onPipelineCasesChange={(next) => setPipelineCases([...next])}
-                    onLoadSimulationData={handleLoadMultiSiteSimulation}
-                    orbitLayer={orbitLayer}
-                    onSwitchOrbitLayer={(layer) => {
-                      if (flat) setFlat(false);
-                      setSelectedSeedIdx(0);
-                      handleLayerSwitch(layer);
-                    }}
-                    selectedNode={selected}
-                    constellationName={activeConstellation.koName}
-                    constellationLatin={activeConstellation.latinName}
-                    paused={paused}
-                    onTogglePaused={() => {
-                      const next = !paused;
-                      setPaused(next);
-                      persistGlobalMotionPaused(next);
-                    }}
-                    voiceSnapshot={voiceSnapshot}
-                    onExecuteVoiceIntent={handleExecuteVoiceIntent}
-                    voiceOrbState={voiceOrbState}
-                    onVoiceStateChange={setVoiceOrbState}
-                    onShockwave={triggerOrbShockwave}
-                    onFocusStructuralNode={(nodeIdxStr) => {
-                      if (flat) setFlat(false);
-                      const numeric = Math.max(0, Number(nodeIdxStr || '1') - 1);
-                      setOrbitLayer('structural');
-                      lockOntoNode(numeric, 'structural');
-                    }}
-                    renderOrbStage={({ kineticEnergy: ke, sanctuaryMode }) =>
-                      renderOrbStageElement({ sanctuaryMode, kineticEnergy: ke })
-                    }
-                  />,
-                  document.body,
-                )}
-            </>
-          );
+          return renderOrbStageElement({
+            sanctuaryMode: false,
+            kineticEnergy: voiceOrbState !== 'idle' ? 0.58 : 0.16,
+          });
         })()}
         <div className="nexus-sphere-help">
           <span>{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</span>

@@ -118,14 +118,14 @@ export const buildExecutiveBriefingScript = (
   const spokenReasons = telemetry.vetoReasons.map(cleanSymbolForSpeech).join(' 및 ');
   const vetoNote = telemetry.vetoTriggered
     ? `특히 ${spokenReasons} 상황이 감지되어 안전 상한 경보가 발령 중입니다.`
-    : '전 현장이 정상 감시 범위에서 안정적으로 유지되고 있습니다.';
+    : '이 지수는 참고용입니다. 작업 가능 여부는 현장 담당자가 확인해 주세요.';
 
   const pendingCount = telemetry.pendingPhotoCount;
   const photoLead = telemetry.photoUnreported
-    ? '오늘 접수된 장비 안전 사진이 아직 없어 현장 확인이 필요합니다.'
+    ? '접수된 장비 안전 사진이 아직 없어 현장 확인이 필요합니다.'
     : pendingCount > 0
-      ? `본사 검토를 기다리는 장비 사진이 ${pendingCount}건 있으며, 가장 집중되는 공종은 ${cleanSymbolForSpeech(telemetry.barMetas[3]?.label || '타워크레인')} 구간입니다.`
-      : '모든 현장 장비 사진 점검이 적시에 승인 완료되었습니다.';
+      ? `본사 검토를 기다리는 장비 사진이 ${pendingCount}건 있습니다.`
+      : '현재 본사 검토 대기 중인 장비 사진이 없습니다.';
 
   const peakNode = cleanSymbolForSpeech(telemetry.peakSpectrumNodeLabel);
   const peakPct = Math.round(telemetry.peakSpectrumValue * 100);
@@ -137,7 +137,7 @@ export const buildExecutiveBriefingScript = (
       ? '초속 15미터 강풍 기준을 넘어 양중과 고소 작업 통제가 필요합니다.'
       : telemetry.peakWindGustMs >= 10
         ? '고소 작업 및 크레인 인양 전 풍속 재점검을 권장합니다.'
-        : '풍압은 양호하여 정상 공정을 이어갈 수 있습니다.';
+        : '작업 전 현장 풍속과 작업 조건을 확인해 주세요.';
 
   const closurePct = telemetry.closureRatePct.toFixed(0);
   const closureNote =
@@ -148,8 +148,8 @@ export const buildExecutiveBriefingScript = (
   return {
     0: {
       actId: 0,
-      headline: `전사 안전지수 ${scoreStr}점 · ${telemetry.vetoTriggered ? '상한 경보 발령' : '안정 궤도'}`,
-      spokenText: `현재 전사 통합 안전지수는 ${scoreStr}점입니다. ${vetoNote}`,
+      headline: `참고 지수 ${scoreStr}점 · ${telemetry.vetoTriggered ? '상한 경보 발령' : '현장 확인 필요'}`,
+      spokenText: `선택 범위의 참고 지수는 ${scoreStr}점입니다. ${vetoNote}`,
     },
     1: {
       actId: 1,
@@ -163,8 +163,10 @@ export const buildExecutiveBriefingScript = (
     },
     3: {
       actId: 3,
-      headline: `${windSite} 순간풍속 초속 ${windGust}미터`,
-      spokenText: `기상 지형 관제입니다. 현재 ${windSite} 구간의 최대 순간풍속이 초속 ${windGust}미터이며, ${windGuidance}`,
+      headline: telemetry.missingWeatherCount ? `기상 미수신 ${telemetry.missingWeatherCount}곳` : `${windSite} 순간풍속 초속 ${windGust}미터`,
+      spokenText: (telemetry.missingWeatherCount ? `기상 자료를 받지 못한 현장이 ${telemetry.missingWeatherCount}곳 있습니다. ` : '') +
+        (windSite === '기상 미수신' ? '현장 기상 상태를 직접 확인해 주세요.' :
+          `수신한 자료 중 ${windSite} 구간의 최대 순간풍속이 초속 ${windGust}미터이며, ${windGuidance}`),
     },
     4: {
       actId: 4,

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './NexusAetherSanctuary.css';
+import { buildOrbOperations, isCurrentWeather, type OrbCaseFilter } from '../../utils/aetherOperations';
+import { NEXUS_PIPELINE_STATUS_LABELS } from '../../utils/nexusQuickPipeline';
 import { setActiveBackdropSiteId } from '../../utils/backdropSkinUtils';
 import {
   playAetherAudioCue,
@@ -24,6 +26,7 @@ import {
   type AetherWhatIfOverride,
 } from '../../utils/aetherSafetyMath';
 import {
+  readEquipmentPhotoSubmissions,
   reviewEquipmentPhotoByHq,
   type NexusEquipmentPhotoSubmission,
 } from '../../utils/nexusEquipmentPhotoReport';
@@ -58,6 +61,7 @@ import {
   type SiteWeatherSnapshot,
 } from '../../utils/siteWeatherService';
 import {
+  OrbGlyph,
   IconBolt,
   IconBriefing,
   IconCameraSnap,
@@ -123,11 +127,8 @@ export interface NexusPureOrbSanctuaryProps {
   voiceOrbState: 'idle' | 'listening' | 'speaking';
   onVoiceStateChange: (state: 'idle' | 'listening' | 'speaking') => void;
   onShockwave: (tone: OrbShockwaveTone) => void;
+  onFocusLayerNode: (index: number) => void;
   onFocusStructuralNode: (nodeIndexStr?: string) => void;
-  renderOrbStage?: (opts: {
-    kineticEnergy: number;
-    sanctuaryMode: boolean;
-  }) => React.ReactNode;
 }
 
 const LAYER_PILLS: readonly { id: NexusOrbitLayer; code: string; label: string }[] = [
@@ -136,27 +137,21 @@ const LAYER_PILLS: readonly { id: NexusOrbitLayer; code: string; label: string }
   { id: 'structural', code: '03', label: '10대 골조' },
 ];
 
-const AETHER_ACTS: readonly {
-  id: AetherActId;
-  code: string;
-  short: string;
-  title: string;
-  insight: string;
-  originY: number;
-}[] = [
-  { id: 0, code: '01', short: '태양·락온', title: 'SOLAR // LOCK-ON', insight: '전사 위험 노드 레이저 조준', originY: 475 },
-  { id: 1, code: '02', short: '3D 차트', title: '3D // HOLOGRAM BAR', insight: '풍속·사진대기 3D 입체 투사', originY: 310 },
-  { id: 2, code: '03', short: '실린더 드럼', title: '360° // DATA DRUM', insight: '36채널 안전 스펙트럼 회전', originY: 475 },
-  { id: 3, code: '04', short: '지평선·위성', title: 'HORIZON // SWARM', insight: '원근 지형 스캔 및 위성 궤도', originY: 390 },
-  { id: 4, code: '05', short: '은하 소용돌이', title: 'VORTEX // SYNAPSE', insight: '전사 안전 데이터 광자 확산', originY: 475 },
-];
+const AETHER_ACTS = [
+  { id: 0, short: '오브', icon: 'sphere' },
+  { id: 1, short: '점검 부하', icon: 'bars' },
+  { id: 2, short: '분포', icon: 'drum' },
+  { id: 3, short: '기상', icon: 'wave' },
+  { id: 4, short: '조치 흐름', icon: 'spiral' },
+] as const;
 
-const formatKstClock = (d: Date): string => {
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  return `${hh}:${mm}:${ss} KST`;
-};
+const HOME_VIEW = { yaw: 0.18, pitch: 0.16 };
+const boundZoom = (value: number) => Math.max(0.7, Math.min(1.35, Math.round(value * 100) / 100));
+
+const kstClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+const formatKstClock = (date: Date) => kstClock.format(date) + ' KST';
 
 export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   open,
@@ -177,7 +172,6 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   orbitLayer,
   onSwitchOrbitLayer,
   selectedNode,
-  constellationName,
   constellationLatin,
   paused,
   onTogglePaused,
@@ -186,10 +180,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   voiceOrbState,
   onVoiceStateChange,
   onShockwave,
+  onFocusLayerNode,
   onFocusStructuralNode,
 }) => {
   const [activePortal, setActivePortal] = useState<SanctuaryPortalId>(null);
-  const [weatherBySiteId, setWeatherBySiteId] = useState<Record<string, SiteWeatherSnapshot>>(() => {
+  const [weatherRecords, setWeatherRecords] = useState<Record<string, SiteWeatherSnapshot>>(() => {
     const initial: Record<string, SiteWeatherSnapshot> = {};
     for (const site of managedSites) {
       const region = resolveSiteRegion(site.regionCode, site.siteName);
@@ -198,6 +193,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     }
     return initial;
   });
+  const [refreshId, setRefreshId] = useState(0);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherTime, setWeatherTime] = useState(Date.now);
+  const [caseFilter, setCaseFilter] = useState<OrbCaseFilter>('open');
+  const [priorityIndex, setPriorityIndex] = useState(0);
   const [photoFilterPendingOnly, setPhotoFilterPendingOnly] = useState(true);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [photoReviewNote, setPhotoReviewNote] = useState('');
@@ -217,10 +217,15 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   // Dynamic WebGL VFX nonces, 5-Act autonomous morphing & interactive drag/magnetic pointer
   const [activeAct, setActiveAct] = useState<AetherActId>(0);
-  const [autoActCycle, setAutoActCycle] = useState(true);
-  const [manualActLocked, setManualActLocked] = useState(false);
+  const [autoActCycle, setAutoActCycle] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [menu, setMenu] = useState<'layers' | 'options' | null>(null);
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [simMode, setSimMode] = useState<'live' | 'replay' | 'sim'>('live');
   const [replayStep, setReplayStep] = useState(0);
+  const [replayHeld, setReplayHeld] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [whatIf, setWhatIf] = useState<AetherWhatIfOverride>({
     windGustDeltaMs: 0,
     approveAllPhotos: false,
@@ -234,7 +239,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const [briefingEnergy, setBriefingEnergy] = useState(0);
   const [wallMode, setWallMode] = useState(false);
   const [wallIdle, setWallIdle] = useState(false);
-  const [simApplyConfirmOpen, setSimApplyConfirmOpen] = useState(false);
+  const [confirmedPlan, setConfirmedPlan] = useState<string | null>(null);
   const [floatingAnchors, setFloatingAnchors] = useState<
     Array<{ metaIdx: number; label: string; scorePct: number; x: number; y: number; opacity: number }>
   >([]);
@@ -248,8 +253,29 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     nonce: 0,
     tone: 'cyan',
   });
-  const [dragAngles, setDragAngles] = useState({ yaw: 0.18, pitch: 0.16 });
+  const [dragAngles, setDragAngles] = useState(HOME_VIEW);
   const lastTapTimeRef = useRef(0);
+  const changeZoom = (step: number) => setZoom(z => boundZoom(z + step));
+  const resetView = () => { setZoom(1); setDragAngles(HOME_VIEW); };
+
+  const toggleMenu = (id: 'layers' | 'options', trigger: HTMLButtonElement) => {
+    menuTrigger.current = trigger;
+    setTelemetryOpen(false);
+    setMenu(current => current === id ? null : id);
+  };
+
+  useEffect(() => {
+    if (!menu) return;
+    const closeOutside = (e: Event) => {
+      if (e.target instanceof Element && !e.target.closest('[data-orb-popup]')) setMenu(null);
+    };
+    document.addEventListener('pointerdown', closeOutside, true);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside, true);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, [menu]);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; baseYaw: number; basePitch: number; moved: boolean }>({
     active: false,
     startX: 0,
@@ -316,13 +342,45 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (activePortal) {
+      dialogRef.current?.querySelector<HTMLElement>('[data-pure-orb-panel]')?.focus({ preventScroll: true });
+    }
+    setMenu(null);
+    if (activePortal || isMobile) {
+      setTelemetryOpen(false);
+      setSimMode('live');
+    }
+  }, [activePortal, isMobile]);
+
+  useEffect(() => {
     if (!open || typeof document === 'undefined') return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Tab' && dialogRef.current) {
+        const targets = Array.from<HTMLElement>(dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]',
+        )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+        const first = targets[0], last = targets[targets.length - 1];
+        const focused = document.activeElement;
+        if (first && (!dialogRef.current.contains(focused) || (ev.shiftKey
+          ? focused === first || focused === dialogRef.current : focused === last))) {
+          ev.preventDefault();
+          (ev.shiftKey ? last : first).focus();
+        }
+      }
       const targetTag = (ev.target as HTMLElement | null)?.tagName;
       if (
-        !isMobile &&
+        !isMobile && !ev.ctrlKey && !ev.altKey && !ev.metaKey &&
         (ev.key === 'w' || ev.key === 'W') &&
         targetTag !== 'INPUT' &&
         targetTag !== 'TEXTAREA' &&
@@ -333,11 +391,22 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         setWallIdle(false);
         return;
       }
-      if (ev.key !== 'Escape') return;
+      if (ev.key !== 'Escape' || ev.isComposing) return;
+      if (menu) {
+        ev.stopPropagation();
+        setMenu(null);
+        menuTrigger.current?.focus();
+        return;
+      }
+      if (confirmedPlan) {
+        ev.stopPropagation();
+        setConfirmedPlan(null);
+        return;
+      }
       if (document.querySelector('[data-spatial-lightbox="true"]')) {
         return;
       }
-      if (wallMode) {
+      if (wallMode && !activePortal) {
         ev.stopPropagation();
         setWallMode(false);
         setWallIdle(false);
@@ -361,71 +430,77 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, activePortal, telemetryOpen, wallMode, isMobile, onClose]);
+  }, [open, activePortal, telemetryOpen, wallMode, isMobile, onClose, confirmedPlan, menu]);
 
   useEffect(() => {
     if (!open || managedSites.length === 0) return;
     let cancelled = false;
-    void Promise.all(
-      managedSites.map(async site => {
-        const region = resolveSiteRegion(site.regionCode, site.siteName);
-        const snap = await fetchSiteWeather(region);
-        return [site.siteId, snap] as const;
-      }),
-    ).then(entries => {
-      if (cancelled) return;
-      setWeatherBySiteId(prev => {
-        const next = { ...prev };
-        for (const [siteId, snap] of entries) next[siteId] = snap;
-        return next;
-      });
+    const requests = new Map<string, Promise<SiteWeatherSnapshot>>();
+    setWeatherLoading(true);
+    void Promise.all(managedSites.map(async site => {
+      const region = resolveSiteRegion(site.regionCode, site.siteName);
+      const request = requests.get(region.code) ?? fetchSiteWeather(region, { forceRefresh: refreshId > 0 });
+      requests.set(region.code, request);
+      return [site.siteId, await request] as const;
+    })).then(entries => {
+      if (!cancelled) setWeatherRecords(Object.fromEntries(entries));
+    }).finally(() => {
+      if (!cancelled) {
+        setWeatherTime(Date.now());
+        setWeatherLoading(false);
+      }
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, managedSites]);
+    return () => { cancelled = true; };
+  }, [open, managedSites, refreshId]);
 
-  const activeSiteMeta = useMemo(() => {
-    if (selectedSiteId) {
-      return managedSites.find(s => s.siteId === selectedSiteId) ?? managedSites[0] ?? null;
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(() => setRefreshId(n => n + 1), 15 * 60_000);
+    const tick = window.setInterval(() => setWeatherTime(Date.now()), 30_000);
+    return () => { window.clearInterval(timer); window.clearInterval(tick); };
+  }, [open]);
+
+  const weatherBySiteId = useMemo(() => {
+    const current: Record<string, SiteWeatherSnapshot> = {};
+    for (const site of managedSites) {
+      const w = weatherRecords[site.siteId];
+      if (isCurrentWeather(w, weatherTime) && w.regionCode === resolveSiteRegion(site.regionCode, site.siteName).code) {
+        current[site.siteId] = w;
+      }
     }
-    return managedSites[0] ?? null;
-  }, [managedSites, selectedSiteId]);
+    return current;
+  }, [managedSites, weatherRecords, weatherTime]);
 
-  const activeWeather = useMemo(() => {
-    if (!activeSiteMeta) return null;
-    return weatherBySiteId[activeSiteMeta.siteId] ?? null;
-  }, [activeSiteMeta, weatherBySiteId]);
+  const activeSiteMeta = managedSites.find(s => s.siteId === selectedSiteId);
+  const allSites = effectiveRole === 'hq' && !selectedSiteId;
+  const sitePhotos = useMemo(() => allSites ? equipmentReports : equipmentReports.filter(e =>
+    activeSiteMeta && matchesScopedSiteRecord(e.siteId, e.siteName + ' ' + e.workActivity, activeSiteMeta.siteId)
+  ), [allSites, activeSiteMeta, equipmentReports]);
 
-  const scopedPhotos = useMemo(() => {
-    const bySite =
-      selectedSiteId && activeSiteMeta
-        ? equipmentReports.filter(e =>
-            matchesScopedSiteRecord(
-              e.siteId,
-              `${e.siteName} ${e.workActivity}`,
-              activeSiteMeta.siteId,
-            ),
-          )
-        : equipmentReports;
-    if (!photoFilterPendingOnly) return [...bySite];
-    const pending = bySite.filter(e => e.status === 'submitted_to_hq');
-    return pending.length > 0 ? pending : [...bySite];
-  }, [equipmentReports, selectedSiteId, activeSiteMeta, photoFilterPendingOnly]);
+  const operations = useMemo(() => buildOrbOperations(
+    sitePhotos,
+    allSites ? investigations : investigations.filter(i => activeSiteMeta &&
+      matchesScopedSiteRecord(i.siteId, [i.siteName, i.incidentTitle, i.rawSummary].join(' '), activeSiteMeta.siteId)),
+    allSites ? pipelineCases : pipelineCases.filter(c => activeSiteMeta &&
+      matchesScopedSiteRecord(c.siteId, [c.locationLabel, c.actionTitle || c.matchedCaseTitle, c.observationNote].join(' '), activeSiteMeta.siteId)),
+    allSites ? managedSites : activeSiteMeta ? [activeSiteMeta] : [],
+    weatherBySiteId,
+  ), [sitePhotos, allSites, activeSiteMeta, investigations, pipelineCases, managedSites, weatherBySiteId]);
 
-  const pendingPhotoCount = useMemo(
-    () =>
-      equipmentReports.filter(e => {
-        if (e.status !== 'submitted_to_hq') return false;
-        if (!selectedSiteId || !activeSiteMeta) return true;
-        return matchesScopedSiteRecord(
-          e.siteId,
-          `${e.siteName} ${e.workActivity}`,
-          activeSiteMeta.siteId,
-        );
-      }).length,
-    [equipmentReports, selectedSiteId, activeSiteMeta],
-  );
+  const { pending, reviews, history, stopped, actions, alerts, missing, priorities } = operations;
+  const pendingPhotoCount = pending.length;
+  const scopedPhotos = photoFilterPendingOnly ? pending : sitePhotos;
+  const accidentAlertCount = reviews.length + stopped.length + actions.length;
+  const weatherAlertCount = alerts.length;
+  const weatherSite = activeSiteMeta ?? alerts[0] ?? (allSites ? managedSites
+    .filter(s => weatherBySiteId[s.siteId])
+    .sort((a, b) => weatherBySiteId[b.siteId].windGustMs - weatherBySiteId[a.siteId].windGustMs)[0] : undefined);
+  const activeWeather = weatherSite ? weatherBySiteId[weatherSite.siteId] : undefined;
+  const scopedInvestigations = caseFilter === 'history' ? history :
+    caseFilter === 'open' || caseFilter === 'investigations' ? reviews : [];
+  const scopedStopWorkCases = caseFilter === 'open' ? [...stopped, ...actions] :
+    caseFilter === 'stopped' ? stopped : caseFilter === 'actions' ? actions : [];
+  const priority = priorities[priorityIndex % priorities.length];
 
   const safePhotoIndex =
     scopedPhotos.length === 0 ? 0 : Math.min(activePhotoIndex, scopedPhotos.length - 1);
@@ -437,47 +512,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const nextPhoto =
     scopedPhotos.length > 1 ? scopedPhotos[(safePhotoIndex + 1) % scopedPhotos.length] : null;
 
-  const scopedInvestigations = useMemo(() => {
-    if (!selectedSiteId || !activeSiteMeta) return [...investigations];
-    return investigations.filter(inv =>
-      matchesScopedSiteRecord(
-        inv.siteId,
-        `${inv.siteName} ${inv.incidentTitle} ${inv.rawSummary}`,
-        activeSiteMeta.siteId,
-      ),
-    );
-  }, [investigations, selectedSiteId, activeSiteMeta]);
+  useEffect(() => {
+    setActivePhotoIndex(0);
+    setPriorityIndex(0);
+    setCaseFilter('open');
+    setAccidentNote('');
+  }, [selectedSiteId, effectiveRole]);
 
-  const scopedStopWorkCases = useMemo(() => {
-    const active = pipelineCases.filter(
-      c => c.stopWorkFlag || c.status === 'action_required' || c.status === 'recheck_pending',
-    );
-    if (!selectedSiteId || !activeSiteMeta) return active;
-    return active.filter(c =>
-      matchesScopedSiteRecord(
-        c.siteId,
-        `${c.locationLabel} ${c.actionTitle || c.matchedCaseTitle} ${c.observationNote}`,
-        activeSiteMeta.siteId,
-      ),
-    );
-  }, [pipelineCases, selectedSiteId, activeSiteMeta]);
+  useEffect(() => { setPhotoReviewNote(''); }, [currentPhoto?.submissionId]);
+  useEffect(() => { setConfirmedPlan(null); }, [simMode, activePortal, selectedSiteId, effectiveRole, whatIf]);
 
-  const accidentAlertCount =
-    scopedInvestigations.filter(
-      i => i.status === 'ai_draft_pending_hq' || i.status === 'revision_requested',
-    ).length +
-    scopedStopWorkCases.filter(c => Boolean(c.stopWorkFlag) || c.status === 'action_required').length;
-
-  const weatherAlertCount = useMemo(() => {
-    let count = 0;
-    for (const site of managedSites) {
-      const w = weatherBySiteId[site.siteId];
-      if (w && (w.risk.level === 'stop_work' || w.risk.level === 'caution')) count += 1;
-    }
-    return count;
-  }, [managedSites, weatherBySiteId]);
-
-  const totalAlertCount = pendingPhotoCount + weatherAlertCount + accidentAlertCount;
 
   const voiceAccess = useMemo(
     () => evaluateVoiceOrbAccess(effectiveRole, voicePolicy),
@@ -499,8 +543,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           e.status === 'submitted_to_hq' &&
           matchesScopedSiteRecord(e.siteId, `${e.siteName} ${e.workActivity}`, site.siteId),
       );
+      const hasStop = pipelineCases.some(c =>
+        c.status !== 'closed' && c.stopWorkFlag &&
+        matchesScopedSiteRecord(c.siteId, `${c.locationLabel} ${c.actionTitle || c.matchedCaseTitle} ${c.observationNote}`, site.siteId),
+      );
       const status: AetherSatelliteNode['status'] =
-        w?.risk.level === 'stop_work' || hasInv
+        w?.risk.level === 'stop_work' || hasInv || hasStop
           ? 'alert'
           : w?.risk.level === 'caution' || hasPhoto
             ? 'caution'
@@ -512,7 +560,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         selected: selectedSiteId === site.siteId,
       };
     });
-  }, [managedSites, weatherBySiteId, investigations, equipmentReports, selectedSiteId]);
+  }, [managedSites, weatherBySiteId, investigations, pipelineCases, equipmentReports, selectedSiteId]);
 
   const choreographyState: AetherChoreographyState = useMemo(() => {
     if (activePortal === 'photo') return 'crown_photo';
@@ -534,55 +582,15 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   const voiceEnergy = voiceOrbState === 'speaking' ? 0.85 : voiceOrbState === 'listening' ? 0.62 : 0;
 
-  const aetherMath = useMemo(
-    () =>
-      computeAetherPhysicsTelemetry({
-        managedSites,
-        selectedSiteId,
-        weatherBySiteId,
-        equipmentReports,
-        investigations,
-        pipelineCases,
-        orbitLayer,
-        whatIf: simMode === 'sim' ? whatIf : null,
-      }),
-    [
-      managedSites,
-      selectedSiteId,
-      weatherBySiteId,
-      equipmentReports,
-      investigations,
-      pipelineCases,
-      orbitLayer,
-      simMode,
-      whatIf,
-    ],
-  );
-
-  const replayFrames = useMemo(
-    () =>
-      simMode === 'replay'
-        ? buildAetherReplayFrames({
-            managedSites,
-            selectedSiteId,
-            weatherBySiteId,
-            equipmentReports,
-            investigations,
-            pipelineCases,
-            orbitLayer,
-          })
-        : [],
-    [
-      simMode,
-      managedSites,
-      selectedSiteId,
-      weatherBySiteId,
-      equipmentReports,
-      investigations,
-      pipelineCases,
-      orbitLayer,
-    ],
-  );
+  const mathInput = useMemo(() => ({
+    managedSites, selectedSiteId, weatherBySiteId, equipmentReports, investigations, pipelineCases, orbitLayer,
+  }), [managedSites, selectedSiteId, weatherBySiteId, equipmentReports, investigations, pipelineCases, orbitLayer]);
+  const liveMath = useMemo(() => computeAetherPhysicsTelemetry(mathInput), [mathInput]);
+  const aetherMath = useMemo(() => simMode === 'sim'
+    ? computeAetherPhysicsTelemetry({ ...mathInput, whatIf }) : liveMath,
+  [simMode, mathInput, whatIf, liveMath]);
+  const replayFrames = useMemo(() => simMode === 'replay' ? buildAetherReplayFrames(mathInput) : [],
+    [simMode, mathInput]);
 
   const displayedMath =
     simMode === 'replay' && replayFrames[replayStep]
@@ -597,8 +605,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       reducedMotion ||
       activePortal !== null ||
       !autoActCycle ||
+      dragging ||
       briefingActive ||
-      (displayedMath.urgentLock.active && !manualActLocked && simMode === 'live')
+      (displayedMath.urgentLock.active && simMode === 'live')
     ) {
       return;
     }
@@ -615,13 +624,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     activeAct,
     briefingActive,
     displayedMath.urgentLock.active,
-    manualActLocked,
+    dragging,
     simMode,
   ]);
 
   // V8 Risk-First Auto-Lock: snaps orb onto urgent root-cause act until user manually overrides
   useEffect(() => {
-    if (!open || simMode !== 'live' || briefingActive || manualActLocked || activePortal !== null) {
+    if (!open || paused || reducedMotion || !autoActCycle || dragging || simMode !== 'live' || briefingActive || activePortal !== null) {
       return;
     }
     if (displayedMath.urgentLock.active && activeAct !== displayedMath.urgentLock.recommendedAct) {
@@ -629,9 +638,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     }
   }, [
     open,
+    paused,
     simMode,
     briefingActive,
-    manualActLocked,
+    autoActCycle, reducedMotion, dragging,
     activePortal,
     displayedMath.urgentLock.active,
     displayedMath.urgentLock.recommendedAct,
@@ -642,13 +652,15 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   useEffect(() => {
     if (!open || simMode !== 'replay') {
       setReplayStep(0);
+      setReplayHeld(false);
       return;
     }
+    if (paused || reducedMotion || replayHeld || activePortal || briefingActive) return;
     const timer = window.setInterval(() => {
-      setReplayStep(prev => (prev + 1) % 6);
+      setReplayStep(prev => (prev + 1) % replayFrames.length);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [open, simMode]);
+  }, [open, simMode, paused, reducedMotion, replayHeld, activePortal, briefingActive, replayFrames.length]);
 
   // V9 3-Tier Neural Studio AI Briefing + Lip-Sync & Subtitle Teleprompter
   const orbitLayerLabelForSpeech = LAYER_PILLS.find(p => p.id === orbitLayer)?.label ?? '골조';
@@ -747,33 +759,56 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   useEffect(() => {
     if (!open) return;
     return subscribeAetherLivePulse(ev => {
+      if (effectiveRole === 'field' && (!selectedSiteId || ev.siteId !== selectedSiteId)) return;
       setLivePulseCount(n => n + 1);
       triggerVortex();
       fireShockwave(ev.tone);
       playAetherAudioCue('pulse', audioEnabled);
       showToast(ev.label);
     });
-  }, [open, audioEnabled, triggerVortex, fireShockwave, showToast]);
+  }, [open, effectiveRole, selectedSiteId, audioEnabled, triggerVortex, fireShockwave, showToast]);
 
   if (!open) return null;
 
   const handleTogglePortal = (id: Exclude<SanctuaryPortalId, null>) => {
-    setActivePortal(prev => {
-      const next = prev === id ? null : id;
-      if (next === 'sites') triggerVortex();
-      return next;
-    });
+    if (id === 'sites' && activePortal !== id) triggerVortex();
+    if (id === 'accident') setCaseFilter('open');
+    setActivePortal(prev => prev === id ? null : id);
   };
 
-  const cycleOrbitStep = (delta: -1 | 1) => {
-    const idx = LAYER_PILLS.findIndex(p => p.id === orbitLayer);
-    const next = LAYER_PILLS[(idx + delta + LAYER_PILLS.length) % LAYER_PILLS.length];
-    onSwitchOrbitLayer(next.id);
+  const chooseScene = (act: AetherActId) => {
+    setBriefingActive(false);
+    setAutoActCycle(false);
+    setActiveAct(act);
     fireShockwave('cyan');
+    playAetherAudioCue('pulse', audioEnabled);
+  };
+
+  const handleStageKey = (ev: React.KeyboardEvent) => {
+    if (ev.altKey || ev.metaKey || ev.ctrlKey || activePortal) return;
+    if (ev.key === 'Home') resetView();
+    else if (ev.key === '+' || ev.key === '=') changeZoom(0.1);
+    else if (ev.key === '-') changeZoom(-0.1);
+    else if (/^[1-5]$/.test(ev.key)) chooseScene((Number(ev.key) - 1) as AetherActId);
+    else if (ev.key === ' ') onTogglePaused();
+    else if (ev.key.startsWith('Arrow')) {
+      const dx = Number(ev.key === 'ArrowRight') - Number(ev.key === 'ArrowLeft');
+      const dy = Number(ev.key === 'ArrowDown') - Number(ev.key === 'ArrowUp');
+      setDragAngles(a => ({ yaw: a.yaw + dx * 0.14, pitch: Math.max(-0.65, Math.min(0.65, a.pitch + dy * 0.1)) }));
+    } else return;
+    ev.preventDefault();
+    ev.stopPropagation();
   };
 
   const handlePhotoReview = (decision: 'hq_verified_for_ceo' | 'revision_requested_hq') => {
-    if (!currentPhoto) return;
+    if (effectiveRole !== 'hq' || currentPhoto?.status !== 'submitted_to_hq') return;
+    const reports = readEquipmentPhotoSubmissions();
+    const latest = reports.find(p => p.submissionId === currentPhoto.submissionId);
+    if (latest?.status !== 'submitted_to_hq' || latest.siteId !== currentPhoto.siteId || latest.updatedAt !== currentPhoto.updatedAt) {
+      onEquipmentReportsChange(reports);
+      showToast('사진 상태가 변경되었습니다. 다시 확인하세요.');
+      return;
+    }
     try {
       const updated = reviewEquipmentPhotoByHq(currentPhoto.submissionId, {
         decision,
@@ -796,38 +831,41 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         triggerAetherHaptic(14, !reducedMotion);
         showToast(`${currentPhoto.siteName} · ${currentPhoto.equipmentLabel} 보완 재전송 요청 완료`);
       }
-      setActivePhotoIndex(prev => (scopedPhotos.length > 1 ? (prev + 1) % scopedPhotos.length : 0));
+      // Removing a reviewed photo shifts its successor into the current slot.
+      setActivePhotoIndex(photoFilterPendingOnly
+        ? safePhotoIndex >= scopedPhotos.length - 1 ? 0 : safePhotoIndex
+        : (safePhotoIndex + 1) % scopedPhotos.length);
     } catch (err) {
       showToast(err instanceof Error ? err.message : '사진 승인 처리 중 오류가 발생했습니다.');
     }
   };
 
   const handleDispatchWeatherAlert = () => {
-    const siteLabel = activeSiteMeta?.siteName || '전사 주요 현장';
+    if (effectiveRole !== 'hq' || !activeSiteMeta || !isCurrentWeather(activeWeather, Date.now())) return;
+    const siteLabel = activeSiteMeta.siteName;
+    if (!window.confirm(siteLabel + ' 기상 정보를 전 현장 공지로 등록할까요?')) return;
     const w = activeWeather;
-    const summaryText = w
-      ? `${w.weatherLabel} ${w.temperatureC.toFixed(1)}℃ · 풍속 ${w.windSpeedMs.toFixed(1)}m/s (돌풍 ${w.windGustMs.toFixed(1)}m/s) · ${w.risk.badgeText}`
-      : '실시간 기상 특보 확인 필요';
-    const advisories = w
-      ? w.risk.processAdvisories.map(p => `[${p.process}] ${p.note}`).join(' / ')
-      : '타설·타워크레인·외부 고소작업 전 안전 기준 확인';
+    const summaryText = `${w.weatherLabel} ${w.temperatureC.toFixed(1)}℃ · 풍속 ${w.windSpeedMs.toFixed(1)}m/s (돌풍 ${w.windGustMs.toFixed(1)}m/s) · ${w.risk.badgeText}`;
+    const advisories = w.risk.processAdvisories.map(p => `[${p.process}] ${p.note}`).join(' / ');
     createSafetyNotice({
       title: `[AETHER 기상 경보] ${siteLabel} — ${summaryText}`,
       body: `${w?.risk.recommendedAction || '강풍·강수 기준 초과 공종 작업 점검 실시'}\n세부 공정 권고: ${advisories}`,
       priority: w?.risk.level === 'stop_work' ? 'emergency' : 'priority',
       scope: 'all',
       siteName: siteLabel,
-      authorName: effectiveRole === 'hq' ? '본사 안전총괄 (AETHER)' : '현장 안전관리자',
+      authorName: '본사 안전총괄 (AETHER)',
       pinned: true,
     });
     fireShockwave(w?.risk.level === 'stop_work' ? 'crimson' : 'amber');
     playAetherAudioCue('alert', audioEnabled);
     triggerAetherHaptic([24, 30, 24], !reducedMotion);
-    showToast(`${siteLabel} 실시간 기상 경보 공지를 전 현장에 전파했습니다.`);
+    showToast(`${siteLabel} 기상 정보를 전 현장 공지로 등록했습니다.`);
   };
 
   const handleSelectSatelliteSite = (site: NexusManagedSite | null) => {
+    if (effectiveRole !== 'hq') return;
     const nextId = site?.siteId || '';
+    setConfirmedPlan(null);
     onSelectSite(nextId);
     triggerVortex();
     if (site) {
@@ -887,6 +925,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   };
 
   const handleUrgentCaseDirective = (c: NexusPipelineCase) => {
+    if (effectiveRole !== 'hq' || c.status === 'closed') return;
     const updated = addHqDirectiveToPipelineCase(c.caseId, {
       actorLabel: '본사 안전총괄 (AETHER 긴급지휘)',
       note:
@@ -902,7 +941,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   };
 
   const handlePointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
-    if ((ev.target as HTMLElement).closest('button, input, section, nav, header')) return;
+    if (!ev.isPrimary || ev.button !== 0 || (ev.target as HTMLElement).closest('button, input, section, nav, header, aside, [data-orb-popup]')) return;
+    if (menu) return;
+    ev.currentTarget.setPointerCapture(ev.pointerId);
     dragRef.current = {
       active: true,
       startX: ev.clientX,
@@ -919,7 +960,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       webglDataUrl,
       telemetry: displayedMath,
       activeAct,
-      scopeTitle,
+      scopeTitle: simMode === 'live' ? scopeTitle : '[가상 시나리오] ' + scopeTitle,
       clockLabel,
     });
     if (!pngUrl) {
@@ -931,12 +972,30 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     showToast('EXECUTIVE SNAPSHOT · 브리핑 PNG 스냅샷 저장 완료');
   };
 
+  const approveTargets = whatIf.approveAllPhotos ? pending : [];
+  const includeNotice = (whatIf.windGustDeltaMs ?? 0) >= 6;
+  const canApply = effectiveRole === 'hq' && simMode === 'sim' && (allSites || !!activeSiteMeta) &&
+    (approveTargets.length > 0 || includeNotice);
+  const planKey = canApply ? JSON.stringify([selectedSiteId, whatIf, approveTargets.map(p => [p.submissionId, p.updatedAt])]) : null;
+  const simApplyConfirmOpen = canApply && confirmedPlan === planKey;
+
   const handleApplyWhatIfAction = () => {
+    if (!simApplyConfirmOpen) return;
     let appliedActions = 0;
-    if (whatIf.approveAllPhotos) {
-      let currentReports = [...equipmentReports];
-      const pendingList = currentReports.filter(e => e.status === 'submitted_to_hq');
-      for (const p of pendingList) {
+    let failed = 0;
+    if (approveTargets.length) {
+      let currentReports = readEquipmentPhotoSubmissions();
+      const fresh = new Map(currentReports.map(p => [p.submissionId, p]));
+      if (approveTargets.some(p => {
+        const record = fresh.get(p.submissionId);
+        return record?.status !== 'submitted_to_hq' || record.updatedAt !== p.updatedAt || record.siteId !== p.siteId;
+      })) {
+        setConfirmedPlan(null);
+        onEquipmentReportsChange(currentReports);
+        showToast('사진 목록이 변경되었습니다. 대상을 다시 확인하세요.');
+        return;
+      }
+      for (const p of approveTargets) {
         try {
           currentReports = reviewEquipmentPhotoByHq(p.submissionId, {
             decision: 'hq_verified_for_ceo',
@@ -945,14 +1004,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           });
           appliedActions += 1;
         } catch {
-          // ignore locked records
+          failed += 1;
         }
       }
-      if (appliedActions > 0) {
-        onEquipmentReportsChange(currentReports);
-      }
+      onEquipmentReportsChange(currentReports);
     }
-    if ((whatIf.windGustDeltaMs ?? 0) >= 6) {
+    if (includeNotice) {
       createSafetyNotice({
         title: `[AETHER 시뮬 경보] ${scopeTitle} — 돌풍 +${(whatIf.windGustDeltaMs ?? 0).toFixed(1)}m/s 대비 사전 통제`,
         body: '강풍 상승 시나리오 기반 타워크레인·고소작업대 사전 풍속 점검 및 인양 통제 권고',
@@ -964,20 +1021,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       });
       appliedActions += 1;
     }
-    setSimApplyConfirmOpen(false);
+    setConfirmedPlan(null);
     setSimMode('live');
     setWhatIf({ windGustDeltaMs: 0, approveAllPhotos: false, clearStopWork: false });
-    triggerAbsorb();
-    fireShockwave('emerald');
-    playAetherAudioCue('approve', audioEnabled);
-    showToast(
-      appliedActions > 0
-        ? `WHAT-IF EXECUTE · ${appliedActions}건 실지휘 반영 완료`
-        : 'WHAT-IF EXECUTE · 반영할 가상 변경 항목이 없습니다',
-    );
+    if (appliedActions > 0) triggerAbsorb();
+    fireShockwave(failed ? 'amber' : 'emerald');
+    showToast('실제 반영 ' + appliedActions + '건' + (failed ? ' · 사진 승인 실패 ' + failed + '건' : ''));
   };
 
   const handlePointerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!ev.isPrimary) return;
     if (wallIdle) setWallIdle(false);
     if (typeof window !== 'undefined') {
       setPointerNdc({
@@ -1037,7 +1090,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     }
     const dx = ev.clientX - dragRef.current.startX;
     const dy = ev.clientY - dragRef.current.startY;
-    if (Math.hypot(dx, dy) > 8) dragRef.current.moved = true;
+    if (!dragRef.current.moved && Math.hypot(dx, dy) <= 6) return;
+    if (!dragRef.current.moved) {
+      dragRef.current.moved = true;
+      setDragging(true);
+      setHoverPick(null);
+      lastTapTimeRef.current = 0;
+    }
     setDragAngles({
       yaw: dragRef.current.baseYaw + dx * 0.0055,
       pitch: Math.max(-0.65, Math.min(0.65, dragRef.current.basePitch + dy * 0.004)),
@@ -1045,15 +1104,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   };
 
   const handlePointerUp = (ev: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current.active) return;
-    const dx = ev.clientX - dragRef.current.startX;
+    if (!ev.isPrimary || !dragRef.current.active) return;
     const moved = dragRef.current.moved;
     dragRef.current.active = false;
-    // Mobile sovereign quick horizontal swipe switches orbit layer
-    if (isMobile && activePortal === null && Math.abs(dx) > 64) {
-      cycleOrbitStep(dx < 0 ? 1 : -1);
-      return;
-    }
+    setDragging(false);
     // V8 Direct 3D Raycast Pick on Act 1 Pillars -> Photo Portal, or Orbit Satellites -> Site Jump
     if (!moved && activePortal === null && webglPickRef.current) {
       const hit = webglPickRef.current.hitTest(ev.clientX, ev.clientY);
@@ -1102,13 +1156,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     // Interactive double-tap on empty stage triggers next 3D Morphing Act + radial shockwave
     if (!moved && activePortal === null) {
       const now = performance.now();
-      if (now - lastTapTimeRef.current < 340) {
+      if (lastTapTimeRef.current && now - lastTapTimeRef.current < 340) {
         lastTapTimeRef.current = 0;
         const nextAct = ((activeAct + 1) % 5) as AetherActId;
-        setManualActLocked(true);
-        setActiveAct(nextAct);
-        fireShockwave('cyan');
-        showToast(`SCENE MORPH · ${AETHER_ACTS[nextAct].short}`);
+        chooseScene(nextAct);
         return;
       }
       lastTapTimeRef.current = now;
@@ -1119,10 +1170,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     }
   };
 
-  const scopeTitle = selectedSiteId && activeSiteMeta ? activeSiteMeta.siteName : '전사 통합 궤도';
-  const shortScope = selectedSiteId && activeSiteMeta ? activeSiteMeta.shortLabel || activeSiteMeta.siteName : '전사 궤도';
+  const scopeTitle = allSites ? '전체 현장' : activeSiteMeta?.siteName || '현장 미지정';
+  const shortScope = allSites ? '전체 현장' : activeSiteMeta?.shortLabel || scopeTitle;
   const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
   const currentActMeta = AETHER_ACTS[activeAct];
+  const showPanels = !wallMode && !briefingActive;
   const currentMathReadout = displayedMath.actReadouts[activeAct];
   const activeGpuMetrics = activeAct === 2 ? displayedMath.spectrum8 : displayedMath.barLoads;
   const azDeg = ((Math.round((dragAngles.yaw * 180) / Math.PI) % 360) + 360) % 360;
@@ -1134,32 +1186,35 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       data-nexus-theme="dark"
       data-nexus-sunlight="false"
       data-pure-orb-sanctuary="true"
+      data-aether-mode={simMode}
       data-aether-state={choreographyState}
       data-aether-act={activeAct}
       data-active-portal={activePortal || 'none'}
       data-paused={paused ? 'true' : 'false'}
       data-wall-mode={wallMode ? 'true' : 'false'}
       data-live-pulse-count={livePulseCount}
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label="PSI AETHER COMMAND 퓨어 오브 지휘실"
+      aria-label="PSI 퓨어오브"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerCancel={() => { dragRef.current.active = false; setDragging(false); }}
+      onLostPointerCapture={() => { dragRef.current.active = false; setDragging(false); }}
       onPointerLeave={() => setPointerNdc(prev => (prev.active ? { ...prev, active: false } : prev))}
     >
-      {/* Precision Deep-Void Tactical Coordinate Grid & 4-Corner Crosshairs */}
-      <div className="aether-tactical-grid" aria-hidden="true">
-        <span className="aether-crosshair tl">+</span>
-        <span className="aether-crosshair tr">+</span>
-        <span className="aether-crosshair bl">+</span>
-        <span className="aether-crosshair br">+</span>
-      </div>
+      <div className="orb-sky" aria-hidden="true" />
 
       {/* Full-Viewport 5-Act Morphing FBO-Bloom GPU WebGL Stage */}
       <div className="nexus-sanctuary-stage-wrap aether-stage-wrap">
+        <div className="orb-viewport" tabIndex={activePortal ? -1 : 0}
+          aria-label="구체 조작. 방향키 회전, 더하기와 빼기 확대 축소, Home 원위치, 숫자 1부터 5까지 장면 선택"
+          role="group" onKeyDown={handleStageKey}
+          onWheel={ev => { if (!ev.ctrlKey && !ev.metaKey && !activePortal && ev.deltaY) changeZoom(-Math.sign(ev.deltaY) * 0.05); }}>
         <NexusAetherWebGLCore
+          zoom={zoom}
           choreographyState={choreographyState}
           orbitLayer={orbitLayer}
           accentTone={accentTone}
@@ -1180,6 +1235,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           physics={displayedMath.gpu}
           pickRef={webglPickRef}
         />
+        </div>
 
         {/* V9 Act 1 Top-2 3D Floating Anchors (PC Sovereign Stage) */}
         {!isMobile &&
@@ -1275,64 +1331,38 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         {/* Sovereign Interactive HUD: PC Left/Right Tactical Wings + Math Telemetry + Mobile Open Orbit Bar */}
         {activePortal === null && (
           <>
-            {!isMobile && (
-              <div
-                className="aether-math-hud"
-                data-aether-math-hud="true"
-                title={currentMathReadout.formulaDetail}
-              >
-                <span className="aether-math-score mono-num">
-                  PSI {displayedMath.safetyIndex.toFixed(1)}
-                </span>
-                {displayedMath.vetoTriggered && (
-                  <span className="aether-veto-badge" data-aether-veto="true">
-                    VETO
-                  </span>
-                )}
-                {displayedMath.urgentLock.active && !manualActLocked && simMode === 'live' && (
-                  <span className="aether-lock-badge" data-aether-urgent-lock="true">
-                    {displayedMath.urgentLock.reasonLabel}
-                  </span>
-                )}
-                <span className="aether-math-tag mono-tag">
-                  {simMode === 'replay' && replayFrames[replayStep]
-                    ? replayFrames[replayStep].label
-                    : currentMathReadout.formulaTag}
-                </span>
-                <span className="aether-math-summary mono-num">
-                  {currentMathReadout.summary}
-                </span>
-                <div className="aether-mode-pills" role="group" aria-label="실시간·리플레이·시뮬레이션 모드">
-                  <button
-                    type="button"
-                    data-aether-live-toggle="true"
-                    className={`aether-mode-pill${simMode === 'live' ? ' is-selected' : ''}`}
-                    onClick={() => setSimMode('live')}
-                  >
-                    LIVE
-                  </button>
-                  <button
-                    type="button"
-                    data-aether-replay-toggle="true"
-                    className={`aether-mode-pill${simMode === 'replay' ? ' is-selected' : ''}`}
-                    onClick={() => setSimMode(m => (m === 'replay' ? 'live' : 'replay'))}
-                    title="24시간 엔트로피 궤적 타임랩스 재생"
-                  >
-                    <IconHistory size={11} />
-                    <span>24H</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-aether-sim-toggle="true"
-                    className={`aether-mode-pill${simMode === 'sim' ? ' is-selected' : ''}`}
-                    onClick={() => setSimMode(m => (m === 'sim' ? 'live' : 'sim'))}
-                    title="원본 데이터 무변경 What-If 물리 시뮬레이터"
-                  >
-                    <IconSliders size={11} />
-                    <span>SIM</span>
-                  </button>
-                </div>
+            {!isMobile && !briefingActive && (
+              <div className="orb-modes" role="group" aria-label="데이터 보기">
+                <button type="button" data-aether-live-toggle="true" aria-pressed={simMode === 'live'}
+                  onClick={() => setSimMode('live')}><i />현재</button>
+                <button type="button" data-aether-replay-toggle="true" aria-pressed={simMode === 'replay'}
+                  onClick={() => setSimMode(m => m === 'replay' ? 'live' : 'replay')}>
+                  <IconHistory size={16} />가상 24시간
+                </button>
+                <button type="button" data-aether-sim-toggle="true" aria-pressed={simMode === 'sim'}
+                  onClick={() => setSimMode(m => m === 'sim' ? 'live' : 'sim')}>
+                  <IconSliders size={16} />시뮬레이션
+                </button>
               </div>
+            )}
+
+            {simMode === 'replay' && (
+              <section className="aether-replay" aria-label="가상 24시간 시점 선택">
+                <strong>가상 시나리오 · 실제 이력 아님</strong>
+                <div>
+                  {replayFrames.map((frame, index) => (
+                    <button type="button" key={frame.hourOffset} aria-pressed={index === replayStep}
+                      onClick={() => { setReplayHeld(true); setReplayStep(index); }}>
+                      {frame.hourOffset === 0 ? '현재' : frame.hourOffset + 'h'}
+                    </button>
+                  ))}
+                  {!paused && !reducedMotion && (
+                    <button type="button" onClick={() => setReplayHeld(v => !v)}>
+                      {replayHeld ? '재생' : '정지'}
+                    </button>
+                  )}
+                </div>
+              </section>
             )}
 
             {/* V8 What-If Executive Non-Destructive Simulator Drawer */}
@@ -1340,10 +1370,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               <section
                 className="aether-sim-drawer"
                 data-aether-sim-drawer="true"
-                aria-label="What-If 비파괴 물리 시뮬레이터"
+                aria-label="가상 조건 시뮬레이션"
               >
                 <div className="aether-sim-head">
-                  <span className="mono-tag">WHAT-IF SIMULATOR · NON-DESTRUCTIVE</span>
+                  <span className="mono-tag">가상 조건 설정</span>
                   <button
                     type="button"
                     className="aether-sim-reset"
@@ -1357,6 +1387,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   >
                     초기화
                   </button>
+                </div>
+                <div className="aether-sim-compare" aria-live="polite">
+                  <strong>{scopeTitle} · 현재 → 가상</strong>
+                  <span>PSI {liveMath.safetyIndex.toFixed(1)} → {displayedMath.safetyIndex.toFixed(1)}</span>
+                  <span>미결 사진 {pendingPhotoCount} → {displayedMath.pendingPhotoCount}건</span>
                 </div>
                 <label className="aether-sim-row">
                   <span>돌풍 풍속 가상 증감</span>
@@ -1400,24 +1435,24 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     <span>작업중지 가상 해제 (시뮬 전용)</span>
                   </label>
                 </div>
-                <div className="aether-sim-apply-bar">
+                {canApply ? <div className="aether-sim-apply-bar">
                   {!simApplyConfirmOpen ? (
                     <button
                       type="button"
                       data-aether-sim-apply="true"
                       className="aether-sim-apply-btn"
-                      onClick={() => setSimApplyConfirmOpen(true)}
+                      onClick={() => setConfirmedPlan(planKey)}
                     >
-                      이 시나리오대로 일괄 결재·경보 실행
+                      실제 반영 대상 검토
                     </button>
                   ) : (
                     <div className="aether-sim-confirm-row">
                       <span>
                         {[
                           whatIf.approveAllPhotos && pendingPhotoCount > 0
-                            ? `사진 일괄승인 ${pendingPhotoCount}건`
+                            ? `사진 일괄승인 ${pendingPhotoCount}건 · ${scopeTitle}`
                             : null,
-                          (whatIf.windGustDeltaMs ?? 0) >= 6 ? '강풍 사전경보 1건' : null,
+                          (whatIf.windGustDeltaMs ?? 0) >= 6 ? '전 현장 강풍 공지 1건' : null,
                           whatIf.clearStopWork ? '작업중지 해제는 사고 포털 개별 증빙 필수(미반영)' : null,
                         ]
                           .filter(Boolean)
@@ -1434,470 +1469,216 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                       <button
                         type="button"
                         className="aether-sim-reset"
-                        onClick={() => setSimApplyConfirmOpen(false)}
+                        onClick={() => setConfirmedPlan(null)}
                       >
                         취소
                       </button>
                     </div>
                   )}
-                </div>
+                </div> : <small>가상 비교 중 · 실제 기록은 변경되지 않습니다.</small>}
               </section>
             )}
 
-            {/* PC (>= 1080px) Left Orbital Satellite Telemetry Wing — All Sites Ranked by Risk */}
-            {!isMobile && (
-              <aside className="aether-wing-left" aria-label="전사 위성 궤도 현황">
-                <div className="aether-wing-head">
-                  <span className="mono-tag">SYS // RISK RANKED ORBIT</span>
-                  <span className="mono-num">{displayedMath.rankedSites.length} SITES</span>
-                </div>
-                <div className="aether-wing-site-list">
-                  {displayedMath.rankedSites.map(ranked => {
-                    const site = managedSites.find(s => s.siteId === ranked.siteId);
-                    if (!site) return null;
-                    const sat = satellites.find(s => s.id === site.siteId);
-                    const statusClass = sat?.status ?? (ranked.vetoReason ? 'alert' : 'calm');
-                    const isSel = selectedSiteId === site.siteId;
-                    return (
-                      <button
-                        key={site.siteId}
-                        type="button"
-                        data-ranked-site-btn={site.siteId}
-                        className={`aether-wing-site-btn${isSel ? ' is-selected' : ''}`}
-                        onClick={() => handleSelectSatelliteSite(isSel ? null : site)}
-                      >
-                        <div className="aether-wing-site-row">
-                          <span className={`aether-mini-dot status-${statusClass}`} aria-hidden="true" />
-                          <strong>{ranked.shortLabel}</strong>
-                          {ranked.photoUnreported ? (
-                            <em className="aether-unreported-tag">UNREPORTED</em>
-                          ) : (
-                            <em className="mono-num">R {Math.round(ranked.riskScore * 100)}</em>
-                          )}
-                        </div>
-                        <span className="aether-wing-site-sub mono-num">
-                          {ranked.vetoReason
-                            ? `${ranked.vetoReason} · ${ranked.windGustMs.toFixed(1)}m/s`
-                            : `대기 ${ranked.pendingPhotoCount}건 · ${ranked.windGustMs.toFixed(1)}m/s`}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="aether-wing-kpi-row">
-                  <span>사진 대기 <strong className="mono-num">{pendingPhotoCount}</strong></span>
-                  <span>기상 경보 <strong className="mono-num">{weatherAlertCount}</strong></span>
-                  <span>사고 <strong className="mono-num">{accidentAlertCount}</strong></span>
-                </div>
-              </aside>
-            )}
-
-            {/* PC (>= 1080px) Right Radar Scope & Active Constellation Telemetry Wing */}
-            {!isMobile && (
-              <aside className="aether-wing-right" aria-label="방위 레이더 및 활성 노드 좌표">
-                <div className="aether-wing-head">
-                  <span className="mono-tag">RADAR // AZ {String(azDeg).padStart(3, '0')}°</span>
-                  <span className="mono-num">EL {elDeg >= 0 ? `+${elDeg}` : elDeg}°</span>
-                </div>
-                <div className="aether-radar-box">
-                  <svg className="aether-radar-svg" viewBox="0 0 100 100" aria-hidden="true">
-                    <circle cx="50" cy="50" r="44" className="radar-ring" />
-                    <circle cx="50" cy="50" r="28" className="radar-ring" />
-                    <circle cx="50" cy="50" r="12" className="radar-ring" />
-                    <line x1="50" y1="4" x2="50" y2="96" className="radar-axis" />
-                    <line x1="4" y1="50" x2="96" y2="50" className="radar-axis" />
-                    <g className="aether-radar-sweep">
-                      <path d="M50,50 L50,6 A44,44 0 0,1 88,28 Z" className="radar-wedge" />
-                      <line x1="50" y1="50" x2="50" y2="6" className="radar-needle" />
-                    </g>
-                    <circle cx="50" cy="50" r="3" className="radar-center" />
-                  </svg>
-                  <div className="aether-radar-meta">
-                    <span className="mono-tag">MAX WIND</span>
-                    <strong className="mono-num">
-                      {activeWeather ? `${activeWeather.windGustMs.toFixed(1)} m/s` : '-- m/s'}
-                    </strong>
-                    <small>
-                      {activeWeather?.risk.badgeText || '기상 정상 감시'} · {displayedMath.maxWindPressurePa.toFixed(1)}Pa
-                    </small>
+            {showPanels && (
+              <div className="aether-callout-layer orb-overview">
+                <aside className="orb-sites" aria-label="현장별 현황">
+                  <div className="orb-caption">
+                    <span>현장 현황 <b>{managedSites.length}</b></span>
+                    <button type="button" onClick={() => handleTogglePortal('sites')}>전체 보기 <IconChevronRight size={14} /></button>
                   </div>
-                </div>
-                <div className="aether-wing-node-brief">
-                  <span className="mono-tag">{constellationName} · {selectedNode.categoryBadge}</span>
-                  <p>{selectedNode.checkpoints[0] || selectedNode.detail}</p>
-                </div>
-              </aside>
-            )}
-
-            {/* PC (>= 1260px) 3D-Synced SVG Leader-Line Callout Overlay */}
-            {!isMobile && (
-              <div className="aether-callout-layer" aria-label="3D 구체 실시간 콜아웃">
-                <svg
-                  className="aether-callout-svg"
-                  viewBox="0 0 1000 1000"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <defs>
-                    <linearGradient id="aetherGradCyan" gradientUnits="userSpaceOnUse" x1="575" y1="400" x2="728" y2="235">
-                      <stop offset="0%" stopColor="#5be2fa" stopOpacity="0.88" />
-                      <stop offset="100%" stopColor="#5be2fa" stopOpacity="0.18" />
-                    </linearGradient>
-                    <linearGradient id="aetherGradGold" gradientUnits="userSpaceOnUse" x1="425" y1="535" x2="272" y2="615">
-                      <stop offset="0%" stopColor="#f4c16d" stopOpacity="0.88" />
-                      <stop offset="100%" stopColor="#f4c16d" stopOpacity="0.18" />
-                    </linearGradient>
-                    <linearGradient id="aetherGradAlert" gradientUnits="userSpaceOnUse" x1="575" y1="543" x2="728" y2="635">
-                      <stop offset="0%" stopColor="#fb923c" stopOpacity="0.88" />
-                      <stop offset="100%" stopColor="#fb923c" stopOpacity="0.18" />
-                    </linearGradient>
-                  </defs>
-
-                  {/* Target 1: Top-Right Photo Queue Optical Leader Beam */}
-                  <polyline
-                    points={`575,${currentActMeta.originY - 75} 645,235 728,235`}
-                    stroke="url(#aetherGradCyan)"
-                    vectorEffect="non-scaling-stroke"
-                    className="aether-leader-line is-cyan"
-                  />
-                  <ellipse cx="575" cy={currentActMeta.originY - 75} rx="5.2" ry="8.4" className="aether-leader-ring is-cyan" />
-                  <ellipse cx="575" cy={currentActMeta.originY - 75} rx="2.4" ry="3.8" className="aether-leader-anchor is-cyan" />
-
-                  {/* Target 2: Lower-Left Meteo Optical Leader Beam */}
-                  <polyline
-                    points={`425,${currentActMeta.originY + 60} 348,615 272,615`}
-                    stroke="url(#aetherGradGold)"
-                    vectorEffect="non-scaling-stroke"
-                    className="aether-leader-line is-gold"
-                  />
-                  <ellipse cx="425" cy={currentActMeta.originY + 60} rx="5.2" ry="8.4" className="aether-leader-ring is-gold" />
-                  <ellipse cx="425" cy={currentActMeta.originY + 60} rx="2.4" ry="3.8" className="aether-leader-anchor is-gold" />
-
-                  {/* Target 3: Lower-Right Active Act / Alert Optical Leader Beam */}
-                  <polyline
-                    points={`575,${currentActMeta.originY + 68} 652,635 728,635`}
-                    stroke="url(#aetherGradAlert)"
-                    vectorEffect="non-scaling-stroke"
-                    className="aether-leader-line is-alert"
-                  />
-                  <ellipse cx="575" cy={currentActMeta.originY + 68} rx="5.2" ry="8.4" className="aether-leader-ring is-alert" />
-                  <ellipse cx="575" cy={currentActMeta.originY + 68} rx="2.4" ry="3.8" className="aether-leader-anchor is-alert" />
-                </svg>
-
-                <button
-                  type="button"
-                  className="aether-callout-card is-top-right"
-                  onClick={() => handleTogglePortal('photo')}
-                >
-                  <span className="mono-tag">LOCK // PHOTO VERIFY</span>
-                  <strong>검토 대기 사진 {pendingPhotoCount}건</strong>
-                </button>
-
-                <button
-                  type="button"
-                  className="aether-callout-card is-bot-left"
-                  onClick={() => handleTogglePortal('weather')}
-                >
-                  <span className="mono-tag">LOCK // METEO GUST</span>
-                  <strong>
-                    {activeWeather?.regionShortLabel || '용인'}{' '}
-                    {activeWeather ? `${activeWeather.windGustMs.toFixed(1)}m/s` : 'SYNC'}
-                  </strong>
-                </button>
-
-                <button
-                  type="button"
-                  className={`aether-callout-card is-bot-right${accidentAlertCount > 0 ? ' is-alert' : ''}`}
-                  onClick={() => handleTogglePortal(accidentAlertCount > 0 ? 'accident' : 'sites')}
-                >
-                  <span className="mono-tag">{currentActMeta.title}</span>
-                  <strong>
-                    {accidentAlertCount > 0
-                      ? `사고 경보 ${accidentAlertCount}건 · 즉결 필요`
-                      : currentActMeta.insight}
-                  </strong>
-                </button>
-              </div>
-            )}
-
-            {/* Mobile Top Corner Micro-Telemetry & Compact Act Morph Pill */}
-            {isMobile && (
-              <>
-                <div className="aether-mob-corners" aria-hidden="true">
-                  <div className="aether-mob-corner-left">
-                    <span className="mono-tag">ORBIT // {managedSites.length} SITES</span>
-                    <div className="aether-mob-dot-row">
-                      {satellites.map(s => (
-                        <span key={s.id} className={`aether-mini-dot status-${s.status}`} />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="aether-mob-corner-right">
-                    <svg className="aether-radar-svg is-mini" viewBox="0 0 100 100">
-                      <circle cx="50" cy="50" r="42" className="radar-ring" />
-                      <circle cx="50" cy="50" r="20" className="radar-ring" />
-                      <g className="aether-radar-sweep">
-                        <line x1="50" y1="50" x2="50" y2="8" className="radar-needle" />
-                      </g>
-                    </svg>
-                    <span className="mono-num">
-                      {activeWeather ? `${activeWeather.windSpeedMs.toFixed(1)}m/s` : 'SYNC'}
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="aether-mob-act-pill"
-                  data-act-cycle-btn="true"
-                  onClick={() => {
-                    const nextAct = ((activeAct + 1) % 5) as AetherActId;
-                    setManualActLocked(true);
-                    setActiveAct(nextAct);
-                    fireShockwave('cyan');
-                    playAetherAudioCue('pulse', audioEnabled);
-                  }}
-                >
-                  <span className="mono-code">ACT {currentActMeta.code}/05</span>
-                  <strong>{currentActMeta.short}</strong>
-                  <span className="mono-score" data-aether-math-hud="true">
-                    S {displayedMath.safetyIndex.toFixed(0)}
-                  </span>
-                  <em aria-hidden="true">▸</em>
-                </button>
-              </>
-            )}
-
-            <div className="aether-sovereign-hud" aria-label="활성 궤도 및 현장 위성 좌표">
-              {!isMobile ? (
-                <>
-                  <div className="aether-act-bar" role="group" aria-label="3D 자율 변신 시나리오 선택">
-                    <span className="aether-act-readout">
-                      <span className="mono-code">{orbitLayer.toUpperCase()} // {selectedNode.index}</span>
-                      <strong>{selectedNode.title}</strong>
-                    </span>
-                    <div className="aether-act-pills">
-                      {AETHER_ACTS.map(act => {
-                        const isCur = activeAct === act.id;
-                        return (
-                          <button
-                            key={act.id}
-                            type="button"
-                            data-act-btn={act.id}
-                            className={`aether-act-pill${isCur ? ' is-selected' : ''}`}
-                            onClick={() => {
-                              setManualActLocked(true);
-                              setActiveAct(act.id);
-                              fireShockwave('cyan');
-                              playAetherAudioCue('pulse', audioEnabled);
-                            }}
-                          >
-                            <span className="mono-idx">{act.code}</span>
-                            <span>{act.short}</span>
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        className={`aether-act-pill is-auto${autoActCycle && !manualActLocked ? ' is-selected' : ''}`}
-                        onClick={() => {
-                          setManualActLocked(false);
-                          setAutoActCycle(v => !v);
-                        }}
-                        title="7.5초 자율 변신 순환 및 긴급 자동 락온"
-                      >
-                        {autoActCycle && !manualActLocked ? 'AUTO' : 'LOCK'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="aether-orbit-node-strip" role="group" aria-label="현재 궤도 핵심 노드">
-                    {layerNodes.map((node, idx) => {
-                      const isSel = node.index === selectedNode.index;
+                  <div className="orb-list">
+                    {displayedMath.rankedSites.map((site, idx) => {
+                      const meta = managedSites.find(s => s.siteId === site.siteId);
+                      if (!meta) return null;
+                      const selected = selectedSiteId === site.siteId;
+                      const urgent = !!site.vetoReason || site.openInvCount > 0;
                       return (
-                        <button
-                          key={`${orbitLayer}-${node.index}`}
-                          type="button"
-                          className={`aether-node-chip${isSel ? ' is-selected' : ''}`}
-                          onClick={() => {
-                            onFocusStructuralNode(
-                              orbitLayer === 'structural' ? node.index : String(idx + 1),
-                            );
-                            fireShockwave('cyan');
-                          }}
-                        >
-                          <span className="mono-idx">{node.index}</span>
-                          <span>{node.orbitLabel ?? node.title}</span>
+                        <button key={site.siteId} type="button" data-ranked-site-btn={site.siteId}
+                          aria-pressed={selected} data-urgent={urgent}
+                          onClick={() => effectiveRole === 'field' ? handleTogglePortal('sites') : handleSelectSatelliteSite(selected ? null : meta)}>
+                          <span className="orb-site-no">{String(idx + 1).padStart(2, '0')}</span>
+                          <span className="orb-site-name">
+                            <strong>{site.shortLabel}</strong>
+                            <small>{site.vetoReason || (site.openInvCount ? `사고조사 ${site.openInvCount}건` :
+                              site.photoUnreported ? '사진 미보고' : `사진 대기 ${site.pendingPhotoCount}건`)}
+                              {' · '}{weatherBySiteId[site.siteId] ? `돌풍 ${site.windGustMs.toFixed(1)}m/s` : '기상 미수신'}
+                            </small>
+                          </span>
+                          {selected ? <IconCheck size={16} /> : <IconChevronRight size={15} />}
                         </button>
                       );
                     })}
+                    {managedSites.length === 0 && <p>연결된 현장이 없습니다.</p>}
                   </div>
-                </>
-              ) : (
-                <div className="aether-mob-orbit-bar" role="group" aria-label="모바일 궤도 전환">
-                  <button type="button" onClick={() => cycleOrbitStep(-1)} aria-label="이전 궤도">
-                    <IconChevronLeft size={14} />
+                  <button type="button" className="orb-node-summary" onClick={e => toggleMenu('layers', e.currentTarget)}
+                    data-orb-popup="layers" aria-expanded={menu === 'layers'}>
+                    <small>{currentLayerMeta.label} · {selectedNode.index}</small>
+                    <strong>{selectedNode.title}</strong>
+                    <span>{selectedNode.checkpoints[0] || selectedNode.detail}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="aether-mob-orbit-center"
-                    onClick={() => cycleOrbitStep(1)}
-                    aria-label="다음 궤도로 순환"
-                  >
-                    <span className="mono-code">{currentLayerMeta.code}</span>
-                    <strong>{currentLayerMeta.label}</strong>
-                    <em>· {selectedNode.orbitLabel ?? selectedNode.title}</em>
+                </aside>
+                <aside className="orb-metrics" aria-label="선택 범위 요약">
+                  <button type="button" className="orb-index" data-aether-math-hud="true"
+                    title={currentMathReadout.formulaDetail} aria-expanded={telemetryOpen}
+                    onClick={() => setTelemetryOpen(v => !v)}>
+                    <span>{simMode === 'live' ? 'PSI 참고 지수' : '가상 PSI 지수'}</span>
+                    <strong>{displayedMath.safetyIndex.toFixed(1)}</strong>
+                    <svg width="70" height="36" viewBox="0 0 70 36" aria-hidden="true">
+                      <path d="M4 35a31 31 0 0 1 62 0" fill="none" stroke="#233c51" strokeWidth="6" />
+                      <path d="M4 35a31 31 0 0 1 62 0" fill="none" stroke="currentColor" strokeWidth="6"
+                        pathLength="100" strokeDasharray={`${displayedMath.safetyIndex} 100`} />
+                    </svg>
+                    <small>{displayedMath.vetoTriggered ? displayedMath.vetoReasons.join(' · ') :
+                      missing.length ? `기상 미수신 ${missing.length}곳` : '산출 근거 보기'}</small>
                   </button>
-                  <button type="button" onClick={() => cycleOrbitStep(1)} aria-label="다음 궤도">
-                    <IconChevronRight size={14} />
+                  <div className="orb-metric-rows">
+                    <button type="button" onClick={() => handleTogglePortal('accident')}>
+                      <IconCrisisDiamond size={19} /><span>사고·조치 미결</span><strong>{accidentAlertCount}</strong>건
+                    </button>
+                    <button type="button" onClick={() => handleTogglePortal('photo')}>
+                      <IconPhotoAperture size={19} /><span>사진 검토 대기</span><strong>{pendingPhotoCount}</strong>건
+                    </button>
+                    <button type="button" onClick={() => handleTogglePortal('weather')}>
+                      <IconMeteoVane size={19} /><span>최대 돌풍</span><strong>{activeWeather ? displayedMath.peakWindGustMs.toFixed(1) : '—'}</strong>m/s
+                    </button>
+                  </div>
+                </aside>
+              </div>
+            )}
+
+            {simMode === 'live' && showPanels && !telemetryOpen && (
+              <aside className="aether-priority" data-tone={priority.tone} aria-label="우선 확인 목록">
+                <button type="button" className="aether-priority-open" data-orb-priority={priority.filter ?? priority.portal}
+                  onClick={() => {
+                    if (priority.portal === 'accident') setCaseFilter(priority.filter ?? 'open');
+                    if (priority.portal === 'photo') {
+                      setPhotoFilterPendingOnly(true);
+                      setActivePhotoIndex(0);
+                    }
+                    setActivePortal(priority.portal);
+                  }}>
+                  <span className="aether-priority-icon" aria-hidden="true">
+                    {priority.portal === 'photo' ? <IconPhotoAperture size={20} /> :
+                      priority.portal === 'weather' ? <IconMeteoVane size={20} /> :
+                      priority.portal === 'sites' ? <IconOrbitSatellite size={20} /> : <IconCrisisDiamond size={20} />}
+                  </span>
+                  <span className="aether-priority-copy">
+                    <small>우선 확인 · {priorityIndex % priorities.length + 1} / {priorities.length}</small>
+                    <strong>{priority.title}</strong>
+                    <span>{priority.detail}</span>
+                  </span>
+                  <IconChevronRight size={16} />
+                </button>
+                {priorities.length > 1 && (
+                  <button type="button" className="aether-priority-next" aria-label="다음 확인 항목"
+                    onClick={() => setPriorityIndex(i => (i + 1) % priorities.length)}>
+                    <IconRefresh size={15} />다음
+                  </button>
+                )}
+              </aside>
+            )}
+
+            {!briefingActive && (
+              <div className="orb-scenes">
+                <div className="orb-chapter">
+                  <span>{currentActMeta.short}</span>
+                  <span>{dragging ? `수평 ${azDeg}° · 수직 ${elDeg}°` : zoom !== 1 ? `확대율 ${Math.round(zoom * 100)}%` :
+                    activeAct === 0 ? (isMobile ? '드래그하여 회전' : '드래그하여 회전 · 휠로 확대') :
+                    activeAct === 1 ? '막대를 눌러 사진 확인' :
+                    activeAct === 2 ? '분포를 눌러 사고·조치 확인' :
+                    activeAct === 3 ? '지평선을 눌러 기상 확인' : `조치 종결률 ${displayedMath.closureRatePct.toFixed(1)}%`}</span>
+                </div>
+                <div role="group" aria-label="구체 장면 선택" className="orb-scene-strip">
+                  {AETHER_ACTS.map(act => (
+                    <button type="button" key={act.id} data-act-btn={act.id} aria-pressed={activeAct === act.id}
+                      onClick={() => chooseScene(act.id)} aria-label={act.short + ' 장면'} title={act.short}>
+                      <OrbGlyph name={act.icon} size={18} /><span>{act.short}</span>
+                    </button>
+                  ))}
+                  <button type="button" data-act-cycle-btn="true" aria-pressed={autoActCycle && !reducedMotion && !paused}
+                    onClick={() => {
+                      if (reducedMotion) {
+                        showToast('기기에서 동작 줄이기가 켜져 있어 장면을 직접 선택할 수 있습니다.');
+                        return;
+                      }
+                      if (paused) onTogglePaused();
+                      setAutoActCycle(!autoActCycle || paused);
+                    }} aria-label="장면 자동 전환" title="7.5초마다 장면 전환 · 긴급 항목 발생 시 해당 장면 고정">
+                    <OrbGlyph name="auto" /><span>자동</span>
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
+
           </>
         )}
       </div>
 
-      {/* Ultra-Thin Aerospace Telemetry Topbar */}
-      <header className="nexus-sanctuary-topbar aether-topbar">
-        <div className="nexus-sanctuary-brand aether-top-left">
-          <span className={`aether-status-dot tone-${accentTone}`} aria-hidden="true" />
-          <strong className="is-desktop-only mono-brand">PSI // AETHER</strong>
-          <button
-            type="button"
-            className="nexus-sanctuary-scope-chip aether-chip"
-            onClick={() => handleTogglePortal('sites')}
-            title="현장 위성 궤도 전환"
-          >
-            <IconOrbitSatellite size={13} />
-            <span className="chip-text">{isMobile ? shortScope : scopeTitle}</span>
-          </button>
-          {activeWeather && (
-            <button
-              type="button"
-              className={`nexus-sanctuary-weather-chip aether-chip level-${activeWeather.risk.level}`}
-              onClick={() => handleTogglePortal('weather')}
-              title="현장 골조 기상 경보"
-            >
-              <IconMeteoVane size={13} />
-              <span className="is-desktop-only">{activeWeather.regionShortLabel}</span>
-              <span className="mono-num">
-                {activeWeather.source !== 'offline_fallback'
-                  ? `${activeWeather.temperatureC.toFixed(1)}℃`
-                  : 'SYNC'}
-              </span>
-              <span className="is-desktop-only mono-num">
-                {activeWeather.source !== 'offline_fallback'
-                  ? `· ${activeWeather.windSpeedMs.toFixed(1)}m/s`
-                  : ''}
-              </span>
-            </button>
-          )}
-          <span
-            className={`aether-health-pill is-desktop-only ${totalAlertCount > 0 ? 'has-alerts' : 'all-clear'}`}
-          >
-            {totalAlertCount > 0 ? `${totalAlertCount} ALERTS` : 'ALL CLEAR'}
-          </span>
+      <header className="orb-header">
+        <div className="orb-brand">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <circle cx="18" cy="18" r="12" stroke="#77eaff" strokeWidth="2" />
+            <ellipse cx="18" cy="18" rx="17" ry="6.5" transform="rotate(-36 18 18)" stroke="#90cfff" strokeWidth="1.5" />
+            <circle cx="18" cy="18" r="3" fill="#ffca78" />
+            <circle cx="31" cy="7" r="2" fill="white" />
+          </svg>
+          <strong>PSI</strong><span>PURE ORB</span>
         </div>
-
-        <div className="nexus-sanctuary-top-actions aether-top-right">
-          <span className="aether-clock is-desktop-only mono-num">{clockLabel}</span>
-          <button
-            type="button"
-            data-aether-wall-toggle="true"
-            className={`nexus-sanctuary-icon-btn aether-top-btn is-desktop-only${wallMode ? ' is-active-brief' : ''}`}
+        <button type="button" className="orb-scope" onClick={() => handleTogglePortal('sites')} title={scopeTitle}
+          aria-expanded={activePortal === 'sites'}>
+          <IconOrbitSatellite size={17} /><span>{isMobile ? shortScope : scopeTitle}</span><OrbGlyph name="down" size={15} />
+        </button>
+        <div className="orb-actions">
+          <time>{clockLabel}</time>
+          <button type="button" className="orb-brief" data-aether-briefing-toggle="true" aria-pressed={briefingActive}
+            aria-label={briefingActive ? '브리핑 중지' : '30초 브리핑 시작'}
             onClick={() => {
-              setWallMode(w => !w);
-              setWallIdle(false);
-            }}
-            aria-pressed={wallMode}
-            title="상황실 TV 앰비언트 월 모드 (단축키 W)"
-          >
-            <IconWallScreen size={13} />
-            <span>{wallMode ? 'WALL ON' : 'WALL'}</span>
+              if (!briefingActive) {
+                setTelemetryOpen(false);
+                setActivePortal(null);
+                setSimMode('live');
+                setActiveAct(0);
+              }
+              setBriefingActive(!briefingActive);
+            }}>
+            <IconBriefing size={18} /><span>{briefingActive ? '브리핑 중지' : '30초 브리핑'}</span>
           </button>
-          <button
-            type="button"
-            data-aether-snapshot-btn="true"
-            className="nexus-sanctuary-icon-btn aether-top-btn is-desktop-only"
-            onClick={() => {
-              void handleCaptureSnapshot();
-            }}
-            title="경영진 보고용 고해상도 스냅샷 PNG 저장"
-          >
-            <IconCameraSnap size={13} />
-            <span>SNAP</span>
+          <button type="button" aria-pressed={paused} onClick={onTogglePaused}
+            title={paused ? '모션 재개' : '모션 정지'} aria-label={paused ? '모션 재개' : '모션 정지'}>
+            {paused ? <IconPlay size={18} /> : <IconPause size={18} />}
           </button>
-          <button
-            type="button"
-            data-aether-briefing-toggle="true"
-            className={`nexus-sanctuary-icon-btn aether-top-btn${briefingActive ? ' is-active-brief' : ''}`}
-            onClick={() => {
-              setBriefingActive(prev => {
-                const next = !prev;
-                if (next) {
-                  setActivePortal(null);
-                  setActiveAct(0);
-                  setManualActLocked(true);
-                  showToast('EXECUTIVE BRIEFING · 30초 5막 자동 브리핑 시작');
-                }
-                return next;
-              });
-            }}
-            aria-pressed={briefingActive}
-            title="경영진 30초 5막 자동 브리핑"
-          >
-            <IconBriefing size={13} />
-            <span className="is-desktop-only">{briefingActive ? 'BRIEF ON' : '30s 브리핑'}</span>
-          </button>
-          <button
-            type="button"
-            data-aether-audio-toggle="true"
-            className="nexus-sanctuary-icon-btn aether-top-btn"
-            onClick={() =>
-              setAudioEnabled(prev => {
-                const next = !prev;
-                if (next) playAetherAudioCue('approve', true);
-                return next;
-              })
-            }
-            aria-pressed={audioEnabled}
-            aria-label={audioEnabled ? '사운드 끄기' : '사운드 켜기'}
-            title={audioEnabled ? '에테르 사운드 켜짐' : '에테르 사운드 꺼짐 (기본 무음)'}
-          >
-            {audioEnabled ? <IconSoundOn size={13} /> : <IconSoundOff size={13} />}
-            <span className="is-desktop-only">{audioEnabled ? 'SFX ON' : 'MUTE'}</span>
-          </button>
-          <label className="nexus-sanctuary-default-toggle aether-pin-toggle" title="앱 진입 시 바로 퓨어 오브로 시작">
-            <input
-              type="checkbox"
-              checked={defaultLaunchEnabled}
-              onChange={e => onToggleDefaultLaunch(e.target.checked)}
-            />
-            <IconPin size={12} />
-            <span className="is-desktop-only">시작 고정</span>
-            <span className="is-mobile-only">고정</span>
-          </label>
-          <button
-            type="button"
-            className="nexus-sanctuary-icon-btn aether-top-btn"
-            onClick={onTogglePaused}
-            aria-pressed={paused}
-            aria-label={paused ? '모션 재개' : '모션 정지'}
-          >
-            {paused ? <IconPlay size={13} /> : <IconPause size={13} />}
-            <span className="is-desktop-only">{paused ? 'RESUME' : 'PAUSE'}</span>
-          </button>
-          <button
-            type="button"
-            data-pure-orb-exit="true"
-            className="nexus-sanctuary-exit-btn aether-top-btn is-exit"
-            onClick={onClose}
-            aria-label="상세 작업실로 돌아가기"
-          >
-            <IconClose size={13} />
-            <span className="is-desktop-only">ESC 작업실</span>
-            <span className="is-mobile-only">닫기</span>
+          <div className="orb-more" data-orb-popup="options">
+            <button type="button" aria-label="화면 설정" title="화면 설정" aria-expanded={menu === 'options'}
+              onClick={e => toggleMenu('options', e.currentTarget)}><IconSliders size={19} /></button>
+            {menu === 'options' && (
+              <div className="orb-popup orb-options" role="group" aria-label="화면 설정">
+                <button type="button" data-aether-audio-toggle="true" aria-pressed={audioEnabled}
+                  onClick={() => { if (!audioEnabled) playAetherAudioCue('approve', true); setAudioEnabled(!audioEnabled); }}>
+                  {audioEnabled ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}소리와 음성 <b>{audioEnabled ? '켜짐' : '꺼짐'}</b>
+                </button>
+                <button type="button" aria-pressed={defaultLaunchEnabled} onClick={() => onToggleDefaultLaunch(!defaultLaunchEnabled)}>
+                  <IconPin size={18} />시작 화면 고정 <b>{defaultLaunchEnabled ? '켜짐' : '꺼짐'}</b>
+                </button>
+                <button type="button" data-aether-wall-toggle="true" aria-pressed={wallMode}
+                  onClick={() => { setWallMode(!wallMode); setWallIdle(false); setMenu(null); }}>
+                  <IconWallScreen size={18} />집중 보기 <b>{wallMode ? '켜짐' : '꺼짐'}</b>
+                </button>
+                <button type="button" data-aether-snapshot-btn="true" onClick={() => { setMenu(null); void handleCaptureSnapshot(); }}>
+                  <IconCameraSnap size={18} />화면 저장 (PNG)
+                </button>
+                {!activePortal && <button type="button" data-aether-telemetry-toggle="true" onClick={() => { setMenu(null); setTelemetryOpen(true); }}>
+                  <IconTelemetryDeck size={18} />지수와 상세 현황
+                </button>}
+                <div className="orb-zoom">
+                  <button type="button" aria-label="축소" onClick={() => changeZoom(-0.1)}><OrbGlyph name="minus" /></button>
+                  <button type="button" onClick={resetView} aria-label="원위치"><OrbGlyph name="home" />{Math.round(zoom * 100)}%</button>
+                  <button type="button" aria-label="확대" onClick={() => changeZoom(0.1)}><OrbGlyph name="plus" /></button>
+                </div>
+              </div>
+            )}
+          </div>
+          <button type="button" data-pure-orb-exit="true" onClick={onClose} aria-label="상세 작업실로 돌아가기" title="작업실 복귀 (Esc)">
+            <IconClose size={20} /><span>닫기</span>
           </button>
         </div>
       </header>
@@ -1914,6 +1695,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       {activePortal && (
         <section
           className="nexus-sanctuary-hologram aether-hologram"
+          tabIndex={-1}
+          key={activePortal}
           data-pure-orb-panel={activePortal}
           aria-label="구체 내 즉결 지휘 홀로그램 패널"
         >
@@ -1932,12 +1715,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 {activePortal === 'voice' && '05 // ACOUSTIC CORE · 경영진 결재 음성 지휘'}
               </small>
               <h3>
-                {activePortal === 'photo' && `건설기계 사용전 사진 즉결 (${scopedPhotos.length}건)`}
+                {activePortal === 'photo' && `장비 점검 사진 · ${scopeTitle}`}
                 {activePortal === 'weather' &&
-                  `${activeSiteMeta?.siteName || '현장'} 실시간 골조 기상 판정`}
+                  `${weatherSite?.siteName || scopeTitle} · 기상 현황`}
                 {activePortal === 'sites' && `현장 위성 궤도 선택 (${managedSites.length}개 현장)`}
                 {activePortal === 'accident' &&
-                  `사고조사 결재 (${scopedInvestigations.length}) · 작업중지 통제 (${scopedStopWorkCases.length})`}
+                  `사고·조치 현황 · ${scopeTitle}`}
                 {activePortal === 'voice' && '본사·경영진 전용 구체 음성 지휘 코어'}
               </h3>
             </div>
@@ -1956,26 +1739,20 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           {activePortal === 'photo' && (
             <div className="nexus-sanctuary-holo-body">
               <div className="nexus-sanctuary-toolbar">
-                <button
-                  type="button"
-                  aria-pressed={photoFilterPendingOnly}
-                  onClick={() => {
-                    setPhotoFilterPendingOnly(v => !v);
-                    setActivePhotoIndex(0);
-                  }}
-                >
-                  {photoFilterPendingOnly
-                    ? `검토 대기 우선 (${pendingPhotoCount}건)`
-                    : `전체 점검 사진 (${scopedPhotos.length}건)`}
-                </button>
+                <div className="aether-filters" role="group" aria-label="점검 사진 필터">
+                  {[true, false].map(onlyPending => (
+                    <button key={String(onlyPending)} type="button" aria-pressed={photoFilterPendingOnly === onlyPending}
+                      onClick={() => { setPhotoFilterPendingOnly(onlyPending); setActivePhotoIndex(0); }}>
+                      {onlyPending ? `검토 대기 ${pendingPhotoCount}` : `전체 ${sitePhotos.length}`}
+                    </button>
+                  ))}
+                </div>
                 {scopedPhotos.length > 1 && (
                   <div className="nexus-sanctuary-nav-pair">
                     <button
                       type="button"
                       onClick={() =>
-                        setActivePhotoIndex(
-                          prev => (prev - 1 + scopedPhotos.length) % scopedPhotos.length,
-                        )
+                        setActivePhotoIndex((safePhotoIndex - 1 + scopedPhotos.length) % scopedPhotos.length)
                       }
                       aria-label="이전 사진"
                     >
@@ -1987,7 +1764,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setActivePhotoIndex(prev => (prev + 1) % scopedPhotos.length)}
+                      onClick={() => setActivePhotoIndex((safePhotoIndex + 1) % scopedPhotos.length)}
                       aria-label="다음 사진"
                     >
                       <span>다음</span>
@@ -2004,9 +1781,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                       type="button"
                       className="aether-carousel-ghost is-left"
                       onClick={() =>
-                        setActivePhotoIndex(
-                          prev => (prev - 1 + scopedPhotos.length) % scopedPhotos.length,
-                        )
+                        setActivePhotoIndex((safePhotoIndex - 1 + scopedPhotos.length) % scopedPhotos.length)
                       }
                       aria-label="이전 사진 선택"
                     >
@@ -2018,6 +1793,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   <div className="nexus-sanctuary-photo-card aether-photo-active">
                     <div className="aether-photo-frame">
                       <NexusSpatialPhotoViewer
+                        key={currentPhoto.submissionId}
                         photoDataUrl={currentPhoto.photoDataUrl}
                         siteName={currentPhoto.siteName}
                         equipmentLabel={currentPhoto.equipmentLabel}
@@ -2091,7 +1867,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     <button
                       type="button"
                       className="aether-carousel-ghost is-right"
-                      onClick={() => setActivePhotoIndex(prev => (prev + 1) % scopedPhotos.length)}
+                      onClick={() => setActivePhotoIndex((safePhotoIndex + 1) % scopedPhotos.length)}
                       aria-label="다음 사진 선택"
                     >
                       <img src={nextPhoto.photoDataUrl} alt="" />
@@ -2101,11 +1877,12 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 </div>
               ) : (
                 <div className="nexus-sanctuary-empty">
-                  <p>현재 궤도 범위의 미결 건설기계 점검 사진이 없습니다.</p>
-                  <button type="button" onClick={onLoadSimulationData}>
-                    <IconBolt size={14} />
-                    <span>다현장 모의 사진·사고 데이터 불러오기</span>
-                  </button>
+                  <p>{sitePhotos.length ? '검토 대기 사진이 없습니다. 전체에서 처리 내역을 볼 수 있습니다.' : '접수된 장비 점검 사진이 없습니다.'}</p>
+                  {effectiveRole === 'hq' && allSites && !sitePhotos.length && (
+                    <button type="button" onClick={onLoadSimulationData}>
+                      <IconBolt size={14} />다현장 모의 사진·사고 데이터 불러오기
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2114,6 +1891,17 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           {/* 02 // STRUCTURAL METEO (Self-Assembling 3D Wind Bar Chart + Process Matrix) */}
           {activePortal === 'weather' && (
             <div className="nexus-sanctuary-holo-body">
+              <div className="nexus-sanctuary-toolbar">
+                <span role="status">
+                  {weatherLoading ? '기상 자료 수신 중' : activeWeather
+                    ? `${activeWeather.source === 'cache' ? '저장 자료' : '최근 수신'} · ${formatKstClock(new Date(activeWeather.fetchedAtMs))}`
+                    : '최신 기상 자료 없음'}
+                  {missing.length > 0 && !weatherLoading && ` · 미수신 ${missing.length}곳`}
+                </span>
+                <button type="button" disabled={weatherLoading} onClick={() => setRefreshId(n => n + 1)}>
+                  <IconRefresh size={14} /> 다시 불러오기
+                </button>
+              </div>
               {activeWeather && (
                 <div className={`nexus-sanctuary-weather-hero level-${activeWeather.risk.level}`}>
                   <div className="nexus-sanctuary-weather-main">
@@ -2146,10 +1934,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               )}
 
               {/* Self-Assembling 3D Perspective Wind Telemetry Bars */}
-              <div className="aether-meteo-bars" aria-label="현장별 풍속·돌풍 실시간 계측 그래프">
+              <div className="aether-meteo-bars" aria-label="현장별 풍속·돌풍 그래프">
                 <div className="aether-meteo-bars-head">
-                  <span className="mono-tag">WIND GUST TELEMETRY (m/s)</span>
-                  <span className="mono-tag">주의 10m/s · 중지 15m/s</span>
+                  <span className="mono-tag">풍속 / 돌풍 (m/s)</span>
+                  <span className="mono-tag">현장을 선택해 상세 보기</span>
                 </div>
                 <div className="aether-meteo-bar-list">
                   {managedSites.map((site, idx) => {
@@ -2157,8 +1945,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     const isCurrent = selectedSiteId === site.siteId;
                     const wind = snap?.windSpeedMs ?? 0;
                     const gust = snap?.windGustMs ?? 0;
-                    const pct = Math.min(100, Math.max(8, Math.round((gust / 18) * 100)));
-                    const level = snap?.risk.level ?? 'normal';
+                    const pct = Math.min(100, Math.round((gust / 18) * 100));
+                    const level = snap?.risk.level ?? 'unknown';
                     return (
                       <button
                         key={site.siteId}
@@ -2170,7 +1958,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                         <div className="aether-bar-top">
                           <strong>{site.shortLabel || site.siteName}</strong>
                           <span className="mono-num">
-                            {snap ? `${wind.toFixed(1)} / ${gust.toFixed(1)} m/s` : 'SYNC'}
+                            {snap ? `${wind.toFixed(1)} / ${gust.toFixed(1)} m/s` : weatherLoading ? '수신 중' : '미수신'}
                           </span>
                         </div>
                         <div className="aether-bar-track" aria-hidden="true">
@@ -2182,17 +1970,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 </div>
               </div>
 
-              <div className="nexus-sanctuary-btn-row">
-                <button
-                  type="button"
-                  data-pure-orb-weather-dispatch="true"
-                  className="is-warn"
-                  onClick={handleDispatchWeatherAlert}
-                >
-                  <IconBolt size={14} />
-                  <span>현장 기상 경보 공지 즉시 전파</span>
-                </button>
-              </div>
+              {effectiveRole === 'hq' && (
+                <div className="nexus-sanctuary-btn-row">
+                  {activeSiteMeta && activeWeather ? (
+                    <button type="button" data-pure-orb-weather-dispatch="true" className="is-warn"
+                      disabled={weatherLoading} onClick={handleDispatchWeatherAlert}>
+                      <IconBolt size={14} />이 현장 기상 정보를 전 현장에 공지
+                    </button>
+                  ) : <p>최신 기상 자료가 있는 현장을 선택한 뒤 공지할 수 있습니다.</p>}
+                </div>
+              )}
             </div>
           )}
 
@@ -2271,27 +2058,40 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           {/* 04 // CRISIS LOCK-ON (Incident Investigation & Stop-Work Triage) */}
           {activePortal === 'accident' && (
             <div className="nexus-sanctuary-holo-body">
-              <div className="nexus-sanctuary-action-stack">
-                <input
-                  type="text"
-                  value={accidentNote}
-                  onChange={e => setAccidentNote(e.target.value)}
-                  placeholder="긴급 승인·보완·작업중지 지시 메모 입력 (선택)"
-                  aria-label="사고조치 긴급 지시 메모"
-                />
+              <div className="aether-filters" role="group" aria-label="사고·조치 필터">
+                {([
+                  ['open', '미결 전체', accidentAlertCount],
+                  ['stopped', '작업중지', stopped.length],
+                  ['investigations', '사고조사', reviews.length],
+                  ['actions', '후속 조치', actions.length],
+                  ['history', '승인 내역', history.length],
+                ] as const).map(([key, label, count]) => (
+                  <button type="button" key={key} aria-pressed={caseFilter === key}
+                    onClick={() => { setCaseFilter(key); setAccidentNote(''); }}>
+                    {label} {count}
+                  </button>
+                ))}
               </div>
+              {effectiveRole === 'hq' && caseFilter !== 'history' &&
+                (scopedInvestigations.length > 0 || scopedStopWorkCases.length > 0) && (
+                <div className="nexus-sanctuary-action-stack">
+                  <input type="text" value={accidentNote} onChange={e => setAccidentNote(e.target.value)}
+                    placeholder="선택할 건에 적용할 검토 메모 (선택)" aria-label="사고조치 긴급 지시 메모" />
+                </div>
+              )}
 
               {scopedInvestigations.length === 0 && scopedStopWorkCases.length === 0 ? (
                 <div className="nexus-sanctuary-empty">
-                  <p>현재 결재 대기 중인 사고조사나 미해결 작업중지 건이 없습니다.</p>
-                  <button type="button" onClick={onLoadSimulationData}>
-                    <IconBolt size={14} />
-                    <span>다현장 모의 사진·사고 데이터 불러오기</span>
-                  </button>
+                  <p>현재 필터에 해당하는 기록이 없습니다.</p>
+                  {effectiveRole === 'hq' && allSites && !accidentAlertCount && caseFilter === 'open' && (
+                    <button type="button" onClick={onLoadSimulationData}>
+                      <IconBolt size={14} />다현장 모의 사진·사고 데이터 불러오기
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="nexus-sanctuary-incident-list">
-                  {scopedInvestigations.slice(0, 4).map(inv => (
+                  {scopedInvestigations.map(inv => (
                     <article key={inv.investigationId} className="nexus-sanctuary-incident-card">
                       <div className="nexus-sanctuary-badges">
                         <span className="is-cyan">{inv.siteName}</span>
@@ -2333,18 +2133,18 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     </article>
                   ))}
 
-                  {scopedStopWorkCases.slice(0, 4).map(c => (
+                  {scopedStopWorkCases.map(c => (
                     <article key={c.caseId} className="nexus-sanctuary-incident-card is-stopwork">
                       <div className="nexus-sanctuary-badges">
                         <span className="is-red">
-                          {c.stopWorkFlag ? '작업중지 발동' : '시정 진행'}
+                          {c.stopWorkFlag ? '작업중지 발동' : NEXUS_PIPELINE_STATUS_LABELS[c.status]}
                         </span>
                         <span>{c.locationLabel}</span>
                         <span className="mono-num">{c.matchedCaseCode}</span>
                       </div>
                       <h4>{c.actionTitle || c.matchedCaseTitle}</h4>
                       <p>{c.observationNote}</p>
-                      <div className="nexus-sanctuary-btn-row">
+                      {effectiveRole === 'hq' && <div className="nexus-sanctuary-btn-row">
                         <button
                           type="button"
                           data-pure-orb-case-directive="true"
@@ -2354,7 +2154,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                           <IconCrisisDiamond size={14} />
                           <span>본사 긴급 통제 지시 전송</span>
                         </button>
-                      </div>
+                      </div>}
                     </article>
                   ))}
                 </div>
@@ -2380,60 +2180,72 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         </section>
       )}
 
-      {/* PC Only Collapsible 4-Column Live Tactical Mini Telemetry Strip */}
-      {!isMobile && telemetryOpen && (
+      {telemetryOpen && !activePortal && (
         <aside
           className="aether-telemetry-drawer"
           data-aether-telemetry-drawer="true"
-          aria-label="PC 4컬럼 실시간 전술 계기판"
+          aria-label="지수와 상세 현황"
         >
           <div className="aether-telemetry-col">
-            <small className="mono-tag">COL 01 // PHOTO QUEUE</small>
-            <strong>미결 점검 사진 {pendingPhotoCount}건</strong>
-            <span>{currentPhoto ? `${currentPhoto.siteName} · ${currentPhoto.equipmentLabel}` : '모든 장비 점검 완료'}</span>
+            <button type="button" aria-label="상세 현황 닫기" onClick={() => setTelemetryOpen(false)}><IconClose size={18} /></button>
+            <strong>{simMode === 'live' ? 'PSI 참고 지수' : '가상 PSI 지수'} · {displayedMath.safetyIndex.toFixed(1)}</strong>
+            <span>{currentMathReadout.summary}</span>
+            <span>{currentMathReadout.formulaDetail}</span>
+            <small>현재 업무 현황</small>
           </div>
           <div className="aether-telemetry-col">
-            <small className="mono-tag">COL 02 // METEO GUST</small>
+            <small className="mono-tag">사진 검토</small>
+            <strong>미결 점검 사진 {pendingPhotoCount}건</strong>
+            <span>{pending[0] ? `${pending[0].siteName} · ${pending[0].equipmentLabel}` : '검토 대기 없음'}</span>
+          </div>
+          <div className="aether-telemetry-col">
+            <small className="mono-tag">현장 기상</small>
             <strong>기상 주의·중지 {weatherAlertCount}개소</strong>
             <span>
               {activeWeather
                 ? `${activeWeather.regionShortLabel} ${activeWeather.temperatureC.toFixed(1)}℃ · 돌풍 ${activeWeather.windGustMs.toFixed(1)}m/s`
-                : '실시간 기상 동기화 중'}
+                : weatherLoading ? '기상 수신 중' : '기상 자료 미수신'}
             </span>
           </div>
           <div className="aether-telemetry-col">
-            <small className="mono-tag">COL 03 // SATELLITE ORBIT</small>
+            <small className="mono-tag">현장 범위</small>
             <strong>활성 범위: {scopeTitle}</strong>
-            <span>등록 현장 {managedSites.length}개 위성 궤도 연결됨</span>
+            <span>등록 현장 {managedSites.length}곳</span>
           </div>
           <div className="aether-telemetry-col">
-            <small className="mono-tag">COL 04 // CRISIS & VOICE</small>
+            <small className="mono-tag">사고·음성 권한</small>
             <strong>사고·작업중지 {accidentAlertCount}건</strong>
             <span>음성 권한: {voiceAccess.badgeLabel}</span>
           </div>
         </aside>
       )}
 
-      {/* Ultra-Slim Corner-Bracketed Command Dock */}
-      <nav className="nexus-sanctuary-dock aether-dock" aria-label="에테르 오브 즉결 지휘 독">
-        <div className="nexus-sanctuary-orbit-pills aether-orbit-group is-desktop-only" role="group" aria-label="구체 궤도 레이어">
-          {LAYER_PILLS.map(pill => (
-            <button
-              key={pill.id}
-              type="button"
-              className={orbitLayer === pill.id ? 'is-active' : ''}
-              onClick={() => {
-                onSwitchOrbitLayer(pill.id);
-                fireShockwave('cyan');
-              }}
-            >
-              <span className="mono-code">{pill.code}</span>
-              <span>{pill.label}</span>
-            </button>
-          ))}
+      <nav className="orb-dock" aria-label="퓨어오브 업무">
+        <div className="orb-layer-picker" data-orb-popup="layers">
+          <button type="button" aria-expanded={menu === 'layers'} aria-label="업무 분류 선택"
+            onClick={e => toggleMenu('layers', e.currentTarget)}>
+            <OrbGlyph name="layers" /><span>{currentLayerMeta.label} · {selectedNode.orbitLabel || selectedNode.title}</span>
+            <OrbGlyph name="down" size={15} />
+          </button>
+          {menu === 'layers' && (
+            <div className="orb-popup orb-layers">
+              <div role="group" aria-label="업무 분류">
+                {LAYER_PILLS.map(pill => (
+                  <button type="button" key={pill.id} aria-pressed={orbitLayer === pill.id}
+                    onClick={() => onSwitchOrbitLayer(pill.id)}>{pill.label}</button>
+                ))}
+              </div>
+              {layerNodes.map((node, idx) => (
+                <button type="button" key={node.index} aria-pressed={selectedNode.index === node.index}
+                  onClick={() => { onFocusLayerNode(idx); setMenu(null); fireShockwave('cyan'); }}>
+                  <small>{node.index}</small>{node.title}
+                  {selectedNode.index === node.index && <IconCheck size={16} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-
-        <div className="nexus-sanctuary-portal-pills aether-portal-group">
+        <div className="orb-portals">
           <button
             type="button"
             data-pure-orb-btn="photo"
@@ -2441,8 +2253,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'photo' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('photo')}
           >
-            <IconPhotoAperture size={16} />
-            <span className="is-desktop-only">사진 승인</span>
+            <IconPhotoAperture size={20} />
+            <span className="is-desktop-only">{effectiveRole === 'hq' ? '사진 승인' : '사진 확인'}</span>
             <span className="is-mobile-only">사진</span>
             {pendingPhotoCount > 0 && <em className="mono-num">{pendingPhotoCount}</em>}
           </button>
@@ -2454,7 +2266,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'weather' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('weather')}
           >
-            <IconMeteoVane size={16} />
+            <IconMeteoVane size={20} />
             <span className="is-desktop-only">기상 경보</span>
             <span className="is-mobile-only">기상</span>
             {weatherAlertCount > 0 && <em className="mono-num">{weatherAlertCount}</em>}
@@ -2467,9 +2279,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'sites' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('sites')}
           >
-            <IconOrbitSatellite size={16} />
+            <IconOrbitSatellite size={20} />
             <span className="is-desktop-only">현장 위성</span>
-            <span className="is-mobile-only">위성</span>
+            <span className="is-mobile-only">현장</span>
           </button>
 
           <button
@@ -2479,9 +2291,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={activePortal === 'accident' ? 'is-active' : ''}
             onClick={() => handleTogglePortal('accident')}
           >
-            <IconCrisisDiamond size={16} />
-            <span className="is-desktop-only">사고 확인</span>
-            <span className="is-mobile-only">사고</span>
+            <IconCrisisDiamond size={20} />
+            <span className="is-desktop-only">사고·조치</span>
+            <span className="is-mobile-only">사고·조치</span>
             {accidentAlertCount > 0 && <em className="is-red mono-num">{accidentAlertCount}</em>}
           </button>
 
@@ -2492,7 +2304,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             className={`is-voice-pill${activePortal === 'voice' ? ' is-active' : ''}`}
             onClick={() => handleTogglePortal('voice')}
           >
-            <IconVoiceWave size={16} />
+            <IconVoiceWave size={20} />
             <span className="is-desktop-only">
               {voiceAccess.canUseVoice ? '음성 지휘' : '음성 결재'}
             </span>
@@ -2500,18 +2312,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           </button>
         </div>
 
-        {!isMobile && (
-          <button
-            type="button"
-            data-aether-telemetry-toggle="true"
-            className={`aether-telemetry-toggle${telemetryOpen ? ' is-active' : ''}`}
-            aria-expanded={telemetryOpen}
-            onClick={() => setTelemetryOpen(v => !v)}
-          >
-            <IconTelemetryDeck size={14} />
-            <span>계기판 {telemetryOpen ? '▼' : '▲'}</span>
-          </button>
-        )}
+        <div className="orb-zoom">
+          <button type="button" aria-label="축소" onClick={() => changeZoom(-0.1)}><OrbGlyph name="minus" /></button>
+          <button type="button" onClick={resetView} aria-label="원위치" title="회전과 확대율 초기화"><OrbGlyph name="home" />{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="확대" onClick={() => changeZoom(0.1)}><OrbGlyph name="plus" /></button>
+          <button type="button" aria-label="집중 보기" title="집중 보기" aria-pressed={wallMode}
+            onClick={() => { setWallMode(!wallMode); setWallIdle(false); }}><OrbGlyph name="expand" /></button>
+        </div>
       </nav>
     </div>
   );

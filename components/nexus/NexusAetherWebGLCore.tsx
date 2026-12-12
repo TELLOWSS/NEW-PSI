@@ -59,6 +59,7 @@ export interface NexusAetherWebGLCoreProps {
   paused: boolean;
   reduced: boolean;
   isMobile: boolean;
+  zoom?: number;
   activeAct?: 0 | 1 | 2 | 3 | 4;
   liveMetrics?: readonly number[];
   pointerNdc?: AetherPointerNdc;
@@ -106,6 +107,7 @@ uniform vec4 u_physics;
 uniform float u_layerChannels;
 varying vec3 v_color;
 varying float v_alpha;
+varying float v_planet;
 
 const float PI = 3.14159265;
 
@@ -119,7 +121,7 @@ vec3 rotYP(vec3 p, float ay, float ax) {
 vec3 statusTint(float st) {
   if (st > 1.5) return vec3(1.0, 0.28, 0.38);
   if (st > 0.5) return vec3(1.0, 0.80, 0.26);
-  return vec3(1.0, 0.82, 0.40);
+  return vec3(0.28, 0.94, 1.0);
 }
 
 vec4 getSat(int idx) {
@@ -153,6 +155,7 @@ float hash1(float n) {
 }
 
 void main() {
+  v_planet = 0.0;
   float seed = a_data.w;
   float kind = a_kind;
   float aux = a_aux;
@@ -316,7 +319,7 @@ void main() {
       vec2 delta = pNdc - u_pointer.xy;
       float dist = length(delta) + 0.0001;
       if (dist < 0.28) {
-        float push = (1.0 - dist / 0.28) * 0.065 * u_pointer.z;
+        float push = (1.0 - dist / 0.28) * 0.017 * u_pointer.z;
         vec2 swirl = vec2(-delta.y, delta.x) * 0.7 + delta;
         sc += (swirl / dist) * push * vec2(u_size.x * 0.5, -u_size.y * 0.5);
       }
@@ -326,7 +329,7 @@ void main() {
 
     float near = clamp((p.z + 1.2) * 0.46, 0.0, 1.0);
     float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 1.85);
-    float coreGlow = isInner ? smoothstep(0.95, 0.04, length(a_data.xyz)) : 0.0;
+    float coreGlow = isInner ? 1.0 - smoothstep(0.04, 0.95, length(a_data.xyz)) : 0.0;
     float sparkle = step(0.82, seed) * pow(0.5 + 0.5 * sin(t * 3.8 + seed * 119.0), 7.0);
     float shockTravel = (1.0 - shockVal) * PI;
     float shockAng = acos(clamp(dir.z, -0.999, 0.999));
@@ -336,7 +339,7 @@ void main() {
     col = seed < 0.11 ? cyanCol : seed > 0.86 ? mix(champagneCol, flareRed, 0.35) : deepSolar;
     col = mix(col, champagneCol, coreGlow * 0.78);
     // Physical Entropy Color Temperature: Low entropy -> serene emerald sheen, High entropy -> amber-crimson flare
-    float calmTint = smoothstep(0.24, 0.04, entropy) * 0.22;
+    float calmTint = (1.0 - smoothstep(0.04, 0.24, entropy)) * 0.22;
     float stressTint = smoothstep(0.36, 0.85, entropy) * 0.38;
     col = mix(col, emeraldCol, calmTint * rim);
     col = mix(col, flareRed, stressTint * (0.45 + 0.55 * rim));
@@ -346,10 +349,24 @@ void main() {
     col = mix(col, u_shockColor, shockBand * 0.85);
     if (absorb > 0.001) col = mix(col, emeraldCol, absorb * 0.55 * rim);
 
+    // Cool outer shell, warm interior. Directional filaments stay attached during drag.
+    float ribbon = sin(dir.y * 10.0 + sin(dir.x * 4.5 + t * 0.42) * 1.7 + dir.z * 2.4);
+    float crest = pow(max(0.0, ribbon), 6.0);
+    vec3 sea = mix(vec3(0.08, 0.37, 1.0), vec3(0.15, 1.0, 0.98), 0.5 + 0.5 * dir.x);
+    vec3 shell = mix(sea, vec3(0.85, 0.98, 1.0), crest * 0.7 + 0.22 * rim);
+    vec3 ember = mix(vec3(1.0, 0.33, 0.06), vec3(1.0, 0.84, 0.46), coreGlow);
+    vec3 iris = isInner ? ember : shell;
+    iris = mix(iris, u_accentColor, 0.12 * rim + u_voiceEnergy * 0.4);
+    col = mix(col, iris, w0 * (1.0 - shockBand) * (1.0 - absorb));
     float actPop = 1.0 + barFlash * 0.42 + drumScan * 0.50 + terrainWave * 0.42;
     float vortexScale = 1.0 - w4 * 0.28 - w2 * 0.16;
     alpha = mix(0.38, 0.94, near) * (isInner ? (0.46 + coreGlow * 0.44) : 0.92) * (0.82 + 0.18 * sin(t * 1.8 + seed * 31.0)) * (1.0 + rim * 0.48 + sparkle * 0.52 + shockBand * 0.6 + u_voiceEnergy * 0.28) * actPop * vortexScale * u_intensity;
+    float frontLight = smoothstep(-0.32, 0.64, p.z);
+    float exposure = isInner ? (0.32 + coreGlow * 0.24)
+      : (0.24 + 0.55 * frontLight) * (0.32 + crest * 1.05 + seed * 0.24);
+    alpha *= mix(1.0, exposure, w0);
     float baseBloom = 9.0 + seed * 6.8 + (isInner ? 3.0 : 0.0) + coreGlow * 3.0;
+    baseBloom *= 1.0 - 0.29 * w0;
     float baseCore = 1.65 + seed * 1.85 + coreGlow * 0.8;
     ptSize = u_ratio * lens * (u_bloom > 0.5 ? baseBloom : baseCore) * (1.0 + sparkle * 0.42 + shockBand * 0.4 + vortex * 0.3 + barFlash * 0.32 + drumScan * 0.34) * (1.0 - w4 * 0.24);
   }
@@ -357,7 +374,7 @@ void main() {
   else if (kind < 6.9) {
     bool isSatPlanet = aux > 0.5;
     float ringIdx = floor(kind - 4.0 + 0.1);
-    float tilt = ringIdx < 0.5 ? 0.48 : ringIdx < 1.5 ? -0.82 : 1.06;
+    float tilt = ringIdx < 0.5 ? 1.16 : ringIdx < 1.5 ? -0.58 : 0.84;
     float speed = ringIdx < 0.5 ? 0.26 : ringIdx < 1.5 ? -0.19 : 0.13;
     float satBoost = 1.0 + w3 * 0.38;
     if (isSatPlanet) {
@@ -372,20 +389,23 @@ void main() {
       vec2 sc = centerPx + p.xy * radius * lens;
       gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
       col = mix(statusTint(satMeta.y), champagneCol, trailFrac * 0.22);
+      v_planet = trailFrac < 0.01 ? 1.0 : 0.0;
       bool isSel = satMeta.z > 0.5;
       float trailFade = clamp(1.0 - trailFrac * 1.15, 0.14, 1.0);
       alpha = (satMeta.x > 0.5 ? (isSel ? 1.0 : 0.94) * trailFade : 0.0) * (1.0 - w1 * 0.30) * u_intensity;
       ptSize = u_ratio * lens * (u_bloom > 0.5 ? (isSel ? 44.0 : 32.0) : (isSel ? 8.6 : 6.2)) * trailFade * satBoost;
+      if (v_planet > 0.5 && u_bloom < 0.5) ptSize = u_ratio * (isSel ? 30.0 : 22.0);
     } else {
-      p = rotYP(p, t * speed + ringIdx * 0.95 + u_yaw * 0.45, tilt + u_pitch * 0.3);
+      p = rotYP(p, t * 0.14 + ringIdx * 0.95 + u_yaw * 0.45, tilt + u_pitch * 0.3);
       float lens = 3.05 / (3.05 - clamp(p.z, -1.8, 1.8) * 0.38);
       vec2 sc = centerPx + p.xy * radius * lens;
       gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
       float spark = exp(-pow(min(fract(seed - t * 0.06), 1.0 - fract(seed - t * 0.06)), 2.0) * 260.0);
       float dash = 0.55 + 0.45 * sin(seed * 96.0 - t * 2.2);
-      col = mix(ringIdx > 1.5 ? cyanCol : goldCol, champagneCol, spark * 0.72);
+      col = mix(ringIdx > 1.5 ? goldCol : cyanCol, champagneCol, spark * 0.72);
       alpha = clamp(mix(0.28, 0.72, clamp((p.z + 2.4) / 4.8, 0.0, 1.0)) * dash * (0.75 + spark * 1.15) * (1.0 - w1 * 0.35) * u_intensity, 0.0, 0.96);
-      ptSize = u_ratio * lens * (u_bloom > 0.5 ? (8.2 + spark * 6.0) : (1.5 + spark * 2.0));
+      alpha *= mix(0.27, 1.1, smoothstep(-0.12, 0.32, p.z));
+      ptSize = u_ratio * lens * (u_bloom > 0.5 ? (8.2 + spark * 6.0) : (2.5 + spark * 2.0));
     }
   }
   // Kind 7..7.9: Luminous Geodesic Surface Lattice Streams
@@ -395,7 +415,7 @@ void main() {
     float lens = 3.05 / (3.05 - clamp(p.z, -1.2, 1.2) * 0.42);
     vec2 sc = centerPx + p.xy * radius * lens;
     gl_Position = vec4(sc.x / (u_size.x * 0.5), -sc.y / (u_size.y * 0.5), 0.0, 1.0);
-    col = mix(goldCol, u_accentColor, seed * 0.55);
+    col = mix(cyanCol, u_accentColor, seed * 0.35);
     alpha = clamp((p.z + 1.0) * 0.42, 0.14, 0.78) * (1.0 - vortex * 0.6) * (w0 + w2 * 0.6 + w3 * 0.7) * u_intensity;
     ptSize = u_ratio * (u_bloom > 0.5 ? 5.2 : 1.35);
   }
@@ -463,6 +483,7 @@ precision mediump float;
 uniform float u_bloom;
 varying vec3 v_color;
 varying float v_alpha;
+varying float v_planet;
 void main() {
   if (v_alpha <= 0.004) discard;
   vec2 p = gl_PointCoord * 2.0 - 1.0;
@@ -472,7 +493,14 @@ void main() {
     float glow = exp(-r2 * 5.2) * 0.36;
     gl_FragColor = vec4(v_color * glow, v_alpha * 0.42);
   } else {
-    float core = smoothstep(0.44, 0.03, sqrt(r2));
+    if (v_planet > 0.5) {
+      float r = sqrt(r2);
+      float disc = 1.0 - smoothstep(0.22, 0.35, r);
+      float ring = 1.0 - smoothstep(0.03, 0.13, abs(r - 0.65));
+      gl_FragColor = vec4(mix(v_color, vec3(1.0), disc * 0.65), v_alpha * (disc + ring * 0.9 + 0.28 * (1.0 - r)));
+      return;
+    }
+    float core = 1.0 - smoothstep(0.03, 0.5, sqrt(r2));
     float fringe = exp(-r2 * 4.8) * 0.34;
     gl_FragColor = vec4(v_color * (core + fringe), v_alpha * (core + 0.18 * fringe));
   }
@@ -562,13 +590,13 @@ void main() {
     pulseRings *= w3 * 0.85;
   }
 
-  vec3 warmGold = vec3(1.0, 0.72, 0.28);
+  vec3 warmGold = mix(vec3(1.0, 0.72, 0.28), vec3(0.09, 0.54, 0.94), u_actWeights0.x);
   vec3 softCyan = vec3(0.28, 0.88, 1.0);
   vec3 col = mix(warmGold, u_accentColor, 0.22) * (orbPool + rings * 0.85);
   col += mix(softCyan, warmGold, 0.45) * (polarDots * 0.85);
   col += mix(softCyan, vec3(1.0, 0.94, 0.78), 0.35) * (radarWedge * (0.28 + rings + polarDots) + radarEdge * 0.55);
   col += softCyan * pulseRings;
-  col *= fog * visScale;
+  col *= fog * visScale * (1.0 - 0.42 * u_actWeights0.x);
 
   float lum = max(max(col.r, col.g), col.b);
   gl_FragColor = vec4(col, clamp(lum * 1.35, 0.0, 0.92));
@@ -593,6 +621,7 @@ uniform float u_layerChannels;
 varying vec2 v_uv;
 varying vec3 v_col;
 varying float v_alpha;
+
 varying float v_kind;
 
 const float PI = 3.14159265;
@@ -690,6 +719,7 @@ uniform float u_time;
 varying vec2 v_uv;
 varying vec3 v_col;
 varying float v_alpha;
+
 varying float v_kind;
 
 void main() {
@@ -760,6 +790,9 @@ uniform float u_aspect;
 uniform float u_orbScale;
 uniform vec3 u_accentColor;
 uniform float u_bloomGain;
+// radius in viewport heights, shell weight, yaw, pitch
+uniform vec4 u_shell;
+uniform float u_time;
 varying vec2 v_uv;
 
 void main() {
@@ -768,15 +801,43 @@ void main() {
 
   vec2 d = v_uv - u_orbUv;
   d.x *= u_aspect;
-  float dist = length(d) / max(0.35, u_orbScale);
-  float innerCorona = exp(-dist * dist * 16.0) * 0.22;
-  float outerHalo = exp(-dist * dist * 3.2) * 0.11;
-  vec3 coronaCol = mix(vec3(1.0, 0.56, 0.14), u_accentColor, 0.24) * (innerCorona + outerHalo);
-
-  vec3 combined = sc.rgb + bl.rgb * u_bloomGain + coronaCol;
-  combined = combined / (1.0 + combined * 0.36);
+  vec2 q = d / max(0.001, u_shell.x);
+  float r = length(q);
+  float w = u_shell.y;
+  vec3 ice = vec3(0.12, 0.78, 1.0);
+  vec3 azure = vec3(0.035, 0.27, 0.94);
+  vec3 amber = vec3(1.0, 0.43, 0.095);
+  vec3 corona = mix(amber, u_accentColor, 0.24) * exp(-r * r * 1.5) * 0.22;
+  if (w > 0.001 && r < 2.6) {
+    // Limb scattering, lens glint and aurora contours on a rotating spherical surface.
+    float edge = abs(r - 1.006);
+    float glint = clamp(0.5 + 0.42 * q.y - 0.33 * q.x, 0.0, 1.0);
+    vec3 rim = mix(azure, ice, glint);
+    vec3 glass = rim * (0.26 * exp(-edge * 9.0) + 0.52 * exp(-edge * 100.0)
+      + 0.9 * exp(-edge * 510.0)) * (0.55 + 0.76 * glint);
+    glass += azure * 0.08 * exp(-edge * 3.2);
+    if (r < 1.0) {
+      vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r * r)));
+      float pitch = u_shell.w;
+      float yaw = u_shell.z + u_time * 0.18;
+      float y = n.y * cos(pitch) - n.z * sin(pitch);
+      float x = n.x * cos(yaw) - (n.y * sin(pitch) + n.z * cos(pitch)) * sin(yaw);
+      float field = y + 0.19 * sin(x * 3.7 + y * 1.6 + u_time * 0.62)
+        + 0.10 * sin(x * 5.9 - y * 3.4 - u_time * 0.52);
+      float wave = 0.5 + 0.5 * cos(10.0 * field + 1.2 * x);
+      float filaments = pow(0.5 + 0.5 * cos(158.0 * field), 7.0);
+      float mask = smoothstep(0.04, 0.46, n.z);
+      glass += mix(azure, ice, wave) * (0.10 + pow(wave, 3.0) * (0.18 + 0.48 * filaments)) * mask;
+      glass += vec3(0.34, 0.86, 1.0) * pow(max(dot(n, normalize(vec3(-0.55, 0.75, 0.41))), 0.0), 46.0) * 0.45;
+      glass += amber * (0.68 * exp(-r*r*17.0) + 0.11 * exp(-r*r*4.0));
+      glass += vec3(1.0, 0.88, 0.54) * 1.2 * exp(-r*r*95.0);
+    }
+    corona = mix(corona, glass, w);
+  }
+  vec3 combined = sc.rgb + bl.rgb * u_bloomGain + corona;
+  combined = combined / (1.0 + combined * 0.38);
   float peak = max(max(combined.r, combined.g), combined.b);
-  float alpha = clamp(max(sc.a * 0.90, peak * 1.48), 0.0, 1.0);
+  float alpha = clamp(max(sc.a * 0.90, peak * 2.2 + w * 0.82 * (1.0 - smoothstep(0.98, 1.08, r))), 0.0, 1.0);
   gl_FragColor = vec4(combined, alpha);
 }`;
 
@@ -826,7 +887,10 @@ const SHOCK_RGB: Record<NexusAetherWebGLCoreProps['shockwaveTone'], [number, num
 const AetherSvgFallback: React.FC<{
   choreographyState: AetherChoreographyState;
   accentTone: NexusAetherWebGLCoreProps['accentTone'];
-}> = ({ choreographyState, accentTone }) => {
+  zoom: number;
+  yaw: number;
+  pitch: number;
+}> = ({ choreographyState, accentTone, zoom, yaw, pitch }) => {
   const isCrown = choreographyState !== 'sovereign';
   const strokeCol =
     accentTone === 'crimson'
@@ -844,12 +908,29 @@ const AetherSvgFallback: React.FC<{
       preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
     >
-      <g transform={`translate(500 ${isCrown ? 235 : 490}) scale(${isCrown ? 0.56 : 1})`}>
-        <circle r="210" fill="none" stroke={strokeCol} strokeOpacity="0.34" strokeWidth="1.4" />
-        <circle r="150" fill="none" stroke="#f4c16d" strokeOpacity="0.22" strokeDasharray="3 7" />
-        <ellipse rx="275" ry="95" fill="none" stroke={strokeCol} strokeOpacity="0.28" transform="rotate(-24)" />
-        <circle r="26" fill={strokeCol} fillOpacity="0.28" />
-        <circle r="6" fill="#fff4dc" />
+      <defs>
+        <radialGradient id="orb-fallback-shell">
+          <stop stopColor="#fff5ba" />
+          <stop offset=".08" stopColor="#ffc578" />
+          <stop offset=".32" stopColor="#845339" />
+          <stop offset=".62" stopColor="#06223e" />
+          <stop offset=".94" stopColor="#06426a" />
+          <stop offset="1" stopColor="#49cfff" />
+        </radialGradient>
+      </defs>
+      <g transform={`translate(500 ${isCrown ? 215 : 430}) scale(${isCrown ? 0.45 : zoom}) rotate(${yaw * 42})`}>
+        <circle r="244" fill="url(#orb-fallback-shell)" stroke="#98efff" strokeWidth="2" />
+        {Array.from({ length: 19 }, (_, i) => (
+          <ellipse key={i} rx="243" ry={20 + i * 11} fill="none" stroke="#a2edff"
+            strokeOpacity=".32" strokeDasharray="3 5" transform={`rotate(${i * 4 + pitch * 100})`} />
+        ))}
+        {[-32, 52].map(angle => (
+          <g key={angle} transform={`rotate(${angle + pitch * 48})`}>
+            <ellipse rx="326" ry="100" fill="none" stroke={strokeCol} strokeOpacity=".65" />
+            <circle cx="326" r="7" fill={strokeCol} />
+          </g>
+        ))}
+        <circle r="9" fill="#fff4dc" />
       </g>
     </svg>
   );
@@ -869,6 +950,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
   paused,
   reduced,
   isMobile,
+  zoom = 1.0,
   activeAct = 0,
   liveMetrics = DEFAULT_METRICS,
   pointerNdc,
@@ -888,6 +970,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     paused,
     reduced,
     isMobile,
+    zoom,
     activeAct,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
@@ -903,6 +986,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     paused,
     reduced,
     isMobile,
+    zoom,
     activeAct,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
@@ -929,33 +1013,38 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     ],
     pointerStrength: 0,
     repaint: () => {},
+    syncMotion: () => {},
   });
 
   useEffect(() => {
-    if (vortexNonce > 0 && !paused && !reduced) {
+    if (vortexNonce > 0 && !stateRef.current.paused && !stateRef.current.reduced) {
       animRef.current.vortexStarted = performance.now();
     }
     animRef.current.repaint();
-  }, [vortexNonce, paused, reduced]);
+  }, [vortexNonce]);
 
   useEffect(() => {
-    if (absorbNonce > 0 && !paused && !reduced) {
+    if (absorbNonce > 0 && !stateRef.current.paused && !stateRef.current.reduced) {
       animRef.current.absorbStarted = performance.now();
     }
     animRef.current.repaint();
-  }, [absorbNonce, paused, reduced]);
+  }, [absorbNonce]);
 
   useEffect(() => {
     animRef.current.shockRgb = SHOCK_RGB[shockwaveTone];
-    if (shockwaveNonce > 0 && !paused && !reduced) {
+    if (shockwaveNonce > 0 && !stateRef.current.paused && !stateRef.current.reduced) {
       animRef.current.shockStarted = performance.now();
     }
     animRef.current.repaint();
-  }, [shockwaveNonce, shockwaveTone, paused, reduced]);
+  }, [shockwaveNonce, shockwaveTone]);
+
+  useEffect(() => {
+    animRef.current.syncMotion();
+  }, [paused, reduced]);
 
   useEffect(() => {
     animRef.current.repaint();
-  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, isMobile, activeAct, liveMetrics, physics]);
+  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, zoom, isMobile, activeAct, liveMetrics, physics]);
 
   const lodProfile = useMemo(() => {
     if (typeof navigator === 'undefined') return 'sanctuary-desktop-ultra';
@@ -1064,7 +1153,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
 
       const shellCount = isLow ? 2000 : isMob ? 4800 : 15000;
       const innerCount = isLow ? 600 : isMob ? 1600 : 4500;
-      const gyroSegs = isLow ? 160 : isMob ? 260 : 440;
+      const gyroSegs = isLow ? 340 : isMob ? 600 : 1200;
       const geoSegs = isLow ? 96 : isMob ? 140 : 220;
       const bgStarCount = isLow ? 80 : isMob ? 120 : 300;
 
@@ -1093,7 +1182,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       }
 
       // Layer 3: Starlight Gyroscopic Orbital Filament Streams + Up to 12 Satellite Planets (4 per ring x 3 tilted rings)
-      const gyroRadii = [1.46, 1.78, 2.12];
+      const gyroRadii = [1.19, 1.34, 1.49];
       for (let gIdx = 0; gIdx < gyroRadii.length; gIdx++) {
         const orbR = gyroRadii[gIdx];
         for (let s = 0; s < gyroSegs; s++) {
@@ -1260,6 +1349,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const compAspectLoc = gl.getUniformLocation(compProgram, 'u_aspect');
       const compOrbScaleLoc = gl.getUniformLocation(compProgram, 'u_orbScale');
       const compAccentLoc = gl.getUniformLocation(compProgram, 'u_accentColor');
+      const compShellLoc = gl.getUniformLocation(compProgram, 'u_shell');
+      const compTimeLoc = gl.getUniformLocation(compProgram, 'u_time');
       const compGainLoc = gl.getUniformLocation(compProgram, 'u_bloomGain');
 
       const uSize = gl.getUniformLocation(program, 'u_size');
@@ -1461,8 +1552,17 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           0.92 * w4;
 
         const targetOffsetX = 0;
-        const targetOffsetY = isCrown ? (st.isMobile ? 0.64 : 0.54) : sovOffY;
-        const targetScale = isCrown ? (st.isMobile ? 0.42 : 0.46) : sovScale;
+        // Reserve room above the scene picker for the compact priority card.
+        const viewportWidth = canvas.width / ratio;
+        const viewportHeight = canvas.height / ratio;
+        const compact = viewportWidth <= 1040 || viewportHeight <= 630;
+        const targetOffsetY = isCrown ? (st.isMobile ? 0.64 : 0.54)
+          : sovOffY + (st.isMobile ? 0.01 : compact ? 0.14 : 0.005);
+        const fit = st.isMobile
+          ? Math.min(1, Math.max(0.55, (viewportHeight - 340) /
+            (2.5 * Math.min(viewportWidth * 0.34, viewportHeight * 0.205))))
+          : compact ? Math.min(0.82, Math.max(0.48, (viewportHeight - 410) / (viewportHeight * 0.64))) : 0.89;
+        const targetScale = isCrown ? (st.isMobile ? 0.39 : 0.46) : sovScale * st.zoom * fit;
         const targetBeam = isCrown ? 0.96 : 0.0;
 
         if (isStatic) {
@@ -1622,7 +1722,10 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           gl.uniform1f(compAspectLoc, aspect);
           gl.uniform1f(compOrbScaleLoc, a.curScale);
           gl.uniform3f(compAccentLoc, acc[0], acc[1], acc[2]);
-          gl.uniform1f(compGainLoc, isCrown ? 0.95 : 1.15);
+          const base = aspect < 1 ? Math.min(aspect * 0.34, 0.205) : Math.min(aspect * 0.275, 0.30);
+          gl.uniform4f(compShellLoc, base * Math.max(0.32, a.curScale), w0 * (1 - vortexVal), a.curYaw, a.curPitch);
+          gl.uniform1f(compTimeLoc, phase);
+          gl.uniform1f(compGainLoc, (isCrown ? 0.95 : 1.15) - w0 * 0.32);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
           gl.activeTexture(gl.TEXTURE0);
@@ -1641,7 +1744,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       };
 
       let dpr = getDpr();
-      animRef.current.repaint = () => drawFrame(dpr);
+      animRef.current.repaint = () => { if (stateRef.current.paused || stateRef.current.reduced) drawFrame(dpr); };
 
       const rotYPJs = (px: number, py: number, pz: number, ay: number, ax: number): [number, number, number] => {
         const cy = Math.cos(ay);
@@ -1717,7 +1820,6 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         }
 
         // 2. Check up to 12 orbiting site satellites
-        const gyroRadii = [1.46, 1.78, 2.12];
         const satCount = Math.min(12, st.satellites.length);
         let bestSat: AetherPickHit | null = null;
         let bestDist = 30;
@@ -1726,7 +1828,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const slot = Math.floor(satIdx / 3);
           const orbR = gyroRadii[ringIdx];
           const satSeed = 0.08 + slot * 0.25 + ringIdx * 0.11;
-          const tilt = ringIdx === 0 ? 0.48 : ringIdx === 1 ? -0.82 : 1.06;
+          const tilt = ringIdx === 0 ? 1.16 : ringIdx === 1 ? -0.58 : 0.84;
           const speed = ringIdx === 0 ? 0.26 : ringIdx === 1 ? -0.19 : 0.13;
           const angle = satSeed * Math.PI * 2 + t * speed * 1.15;
           const [px, py, pz] = rotYPJs(
@@ -1882,15 +1984,16 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       observer.observe(canvas);
       document.addEventListener('visibilitychange', onVis);
       resize();
-      if (visible && !paused && !reduced) {
-        raf = requestAnimationFrame(tick);
-      }
+      // Keep the current phase, particle buffers and camera when pausing.
+      animRef.current.syncMotion = onVis;
+      onVis();
 
       return () => {
         disposed = true;
         if (pickRef) pickRef.current = null;
         document.removeEventListener('visibilitychange', onVis);
         animRef.current.repaint = () => {};
+        animRef.current.syncMotion = () => {};
         cleanup();
       };
     } catch (err) {
@@ -1900,10 +2003,10 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       cleanup();
       setUnavailable(true);
     }
-  }, [lodProfile, paused, reduced, unavailable]);
+  }, [lodProfile, unavailable]);
 
   if (unavailable) {
-    return <AetherSvgFallback choreographyState={choreographyState} accentTone={accentTone} />;
+    return <AetherSvgFallback choreographyState={choreographyState} accentTone={accentTone} zoom={zoom} yaw={yaw} pitch={pitch} />;
   }
 
   return (

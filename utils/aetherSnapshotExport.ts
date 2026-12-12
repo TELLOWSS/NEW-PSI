@@ -54,7 +54,7 @@ export const composeAetherExecutiveSnapshot = async (
 
   ctx.fillStyle = '#e2e8f0';
   ctx.font = 'bold 18px sans-serif';
-  ctx.fillText(`${input.scopeTitle} · ${input.clockLabel}`, 640, 68);
+  ctx.fillText(`${input.scopeTitle} · ${input.clockLabel}`, 640, 68, 640);
 
   // Safety Score & VETO pill
   ctx.fillStyle = input.telemetry.vetoTriggered ? '#be123c' : '#0f766e';
@@ -63,7 +63,7 @@ export const composeAetherExecutiveSnapshot = async (
   ctx.font = 'bold 22px monospace';
   const badgeText = input.telemetry.vetoTriggered
     ? `PSI ${input.telemetry.safetyIndex.toFixed(1)} · VETO`
-    : `PSI ${input.telemetry.safetyIndex.toFixed(1)} · CLEAR`;
+    : `PSI ${input.telemetry.safetyIndex.toFixed(1)} · 참고`;
   ctx.fillText(badgeText, 1318, 69);
 
   // Bottom executive summary card
@@ -76,6 +76,9 @@ export const composeAetherExecutiveSnapshot = async (
   ctx.fillStyle = '#f4c16d';
   ctx.font = 'bold 17px monospace';
   ctx.fillText(readout.formulaTag, 60, 800);
+  if (input.telemetry.missingWeatherCount) {
+    ctx.fillText(`기상 미수신 ${input.telemetry.missingWeatherCount}곳`, 1100, 800);
+  }
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = 'bold 21px sans-serif';

@@ -77,6 +77,7 @@ export interface AetherPhysicsTelemetry {
   photoUnreported: boolean;
   bayesianPhotoPendingRatio: number;
   maxWindPressurePa: number;
+  missingWeatherCount: number;
   peakWindGustMs: number;
   peakWindSiteLabel: string;
   maxCureDeltaC: number;
@@ -130,12 +131,7 @@ const matchesSiteFlexible = (
   fallbackText: string,
   site: NexusManagedSite,
 ): boolean => {
-  if (matchesScopedSiteRecord(recordSiteId, fallbackText, site.siteId)) return true;
-  if (recordSiteId && site.siteId.startsWith(recordSiteId)) return true;
-  const hay = fallbackText.toLowerCase();
-  const shortHead = (site.shortLabel || site.siteName).split('·')[0].trim().toLowerCase();
-  if (shortHead && hay.includes(shortHead)) return true;
-  return site.matchTokens.some(tok => tok && hay.includes(tok.toLowerCase()));
+  return matchesScopedSiteRecord(recordSiteId, fallbackText, site.siteId);
 };
 
 /** Soft-Tanh bounded compression in [0.18, 0.96] so SDF light pillars never saturate flat */
@@ -166,9 +162,13 @@ export const computeAetherPhysicsTelemetry = (
   const clearStop = Boolean(whatIf?.clearStopWork);
   const whatIfApplied = Math.abs(windDelta) > 0.01 || approveAll || clearStop;
 
+  const sites = input.managedSites;
+  const activeSite = sites.find(s => s.siteId === input.selectedSiteId);
+  const unknownSite = !!input.selectedSiteId && !activeSite;
   const effectiveReports = approveAll
     ? input.equipmentReports.map(e =>
-        e.status === 'submitted_to_hq'
+        e.status === 'submitted_to_hq' && (!input.selectedSiteId || (activeSite &&
+          matchesSiteFlexible(e.siteId, `${e.siteName} ${e.workActivity}`, activeSite)))
           ? { ...e, status: 'hq_verified_for_ceo' as const }
           : e,
       )
@@ -176,15 +176,11 @@ export const computeAetherPhysicsTelemetry = (
 
   const effectiveCases = clearStop
     ? input.pipelineCases.map(c =>
-        c.stopWorkFlag ? { ...c, stopWorkFlag: false } : c,
+        c.stopWorkFlag && (!input.selectedSiteId || (activeSite && matchesSiteFlexible(
+          c.siteId, `${c.locationLabel} ${c.actionTitle || c.matchedCaseTitle} ${c.observationNote}`, activeSite,
+        ))) ? { ...c, stopWorkFlag: false } : c,
       )
     : input.pipelineCases;
-
-  const sites = input.managedSites;
-  const activeSite = input.selectedSiteId
-    ? sites.find(s => s.siteId === input.selectedSiteId) ?? null
-    : null;
-  const targetSites = activeSite ? [activeSite] : sites;
 
   const scopedPhotos = activeSite
     ? effectiveReports.filter(e =>
@@ -194,7 +190,7 @@ export const computeAetherPhysicsTelemetry = (
           activeSite,
         ),
       )
-    : effectiveReports;
+    : unknownSite ? [] : effectiveReports;
 
   const scopedCases = activeSite
     ? effectiveCases.filter(c =>
@@ -204,7 +200,7 @@ export const computeAetherPhysicsTelemetry = (
           activeSite,
         ),
       )
-    : effectiveCases;
+    : unknownSite ? [] : effectiveCases;
 
   const scopedInvs = activeSite
     ? input.investigations.filter(inv =>
@@ -214,12 +210,14 @@ export const computeAetherPhysicsTelemetry = (
           activeSite,
         ),
       )
-    : input.investigations;
+    : unknownSite ? [] : input.investigations;
 
   // 1. Weather & Wind Pressure (q = 1/2 * rho * v_gust^2) + Concrete Cure DeltaT + All-site Ranking
   let maxWindPressurePa = 0;
   let peakWindGustMs = 0;
-  let peakWindSiteLabel = activeSite?.shortLabel || '전사 현장';
+  let peakWindSiteLabel = '기상 미수신';
+  let missingWeatherCount = 0;
+  let hasWind = false;
   let maxCureDeltaC = 0;
   let maxWeatherRisk = 0;
 
@@ -228,10 +226,14 @@ export const computeAetherPhysicsTelemetry = (
 
   for (const site of sites) {
     const w = input.weatherBySiteId[site.siteId];
-    const baseGust = w ? w.windGustMs : 4.2;
-    const gust = Math.max(0, baseGust + windDelta);
-    const temp = w ? w.temperatureC : 15;
-    const precip = w ? w.precipitationMm : 0;
+    const isTargeted = !input.selectedSiteId || site.siteId === input.selectedSiteId;
+    if (!w || w.source === 'offline_fallback') {
+      if (isTargeted) missingWeatherCount++;
+      continue;
+    }
+    const gust = Math.max(0, w.windGustMs + (isTargeted ? windDelta : 0));
+    const temp = w.temperatureC;
+    const precip = w.precipitationMm;
     const q = computeWindDynamicPressurePa(gust);
     const cureDelta = computeConcreteCureDeltaC(temp);
     const risk = clamp(
@@ -244,8 +246,8 @@ export const computeAetherPhysicsTelemetry = (
     weatherRiskBySite.set(site.siteId, risk);
     siteGustBySite.set(site.siteId, gust);
 
-    const isTargeted = !activeSite || site.siteId === activeSite.siteId;
     if (isTargeted) {
+      hasWind = true;
       if (q >= maxWindPressurePa) {
         maxWindPressurePa = q;
         peakWindGustMs = gust;
@@ -267,7 +269,7 @@ export const computeAetherPhysicsTelemetry = (
         c.status !== 'closed' &&
         matchesSiteFlexible(
           c.siteId,
-          `${c.locationLabel} ${c.actionTitle || c.matchedCaseTitle}`,
+          `${c.locationLabel} ${c.actionTitle || c.matchedCaseTitle} ${c.observationNote}`,
           site,
         ),
     );
@@ -282,7 +284,7 @@ export const computeAetherPhysicsTelemetry = (
     );
     const siteStops = siteCasesOpen.filter(c => Boolean(c.stopWorkFlag)).length;
     const wRisk = weatherRiskBySite.get(site.siteId) ?? 0.15;
-    const gust = siteGustBySite.get(site.siteId) ?? 4.2;
+    const gust = siteGustBySite.get(site.siteId) ?? 0;
     const photoUnreported = sitePhotos.length === 0;
     const bayesianSitePhotoRisk = photoUnreported
       ? 0.35
@@ -589,8 +591,8 @@ export const computeAetherPhysicsTelemetry = (
     },
     3: {
       formulaTag: 'WIND // q = ½ρv²',
-      summary: `풍압 q=${maxWindPressurePa.toFixed(1)}Pa (${peakWindGustMs.toFixed(1)}m/s²) · 양생 ΔT ${maxCureDeltaC.toFixed(1)}℃`,
-      formulaDetail: `공기역학 동압 ${maxWindPressurePa.toFixed(1)}Pa -> 3D 지형 진폭 ${gpu.horizonAmp.toFixed(2)}`,
+      summary: hasWind ? `풍압 q=${maxWindPressurePa.toFixed(1)}Pa (${peakWindGustMs.toFixed(1)}m/s) · 양생 ΔT ${maxCureDeltaC.toFixed(1)}℃` : '기상 미수신 · 풍압 산출 대기',
+      formulaDetail: hasWind ? `공기역학 동압 ${maxWindPressurePa.toFixed(1)}Pa -> 3D 지형 진폭 ${gpu.horizonAmp.toFixed(2)}` : '기상 자료를 다시 불러오세요.',
     },
     4: {
       formulaTag: 'LOOP // C = CLOSED / ALL',
@@ -609,6 +611,7 @@ export const computeAetherPhysicsTelemetry = (
     maxWindPressurePa: Number(maxWindPressurePa.toFixed(1)),
     peakWindGustMs: Number(peakWindGustMs.toFixed(1)),
     peakWindSiteLabel,
+    missingWeatherCount,
     maxCureDeltaC: Number(maxCureDeltaC.toFixed(1)),
     totalPhotoLoadSum: Number(totalPhotoLoadSum.toFixed(2)),
     pendingPhotoCount: pendingPhotos.length,
