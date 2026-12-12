@@ -493,8 +493,373 @@ describe('scoped original photo receipts',()=>{
   expect(await slReceipt('submit',scenarioLocalized)).toMatchObject({state:'not_confirmed',receivedAt:null});
   expect(await slReceipt('reject',null,'equivalence_insufficient','SYNTH-LANGUAGE-REF')).toMatchObject({state:'not_confirmed',receivedAt:null});
   await expect(sl('approve',scLoc2,null,null,null,'equivalence_verified','SYNTH-LANGUAGE-REF')).rejects.toMatchObject({code:'40001'});
+  // Independent real-clock native fixture, no manual clock injection and no mutable
+  // candidate edits. Return before the long-window fixture used by the other jobs.
+  if(nativeMode&&process.env.PSI_NATIVE_ASSESSMENT_CLOCK==='1'){
+   await db.exec('reset role');
+   for(const p of ['psi_enterprise_worker_language_receipt_pilot.sql','psi_enterprise_scenario_assessment_access_design.sql','psi_enterprise_scenario_assessment_lifecycle_design.sql','psi_enterprise_scenario_assessment_response_design.sql'])await db.exec(await readFile('supabase/proposals/'+p,'utf8'));
+   const responseMutation=process.env.PSI_NATIVE_RESPONSE_MUTATION||'';
+   // Strict runtime is opt-in in all real-clock and response ordering jobs.
+   // The physical restore fixture tests it transactionally and retains V21.
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_transport_design.sql','utf8'));
+   if(!responseMutation)await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_http_pilot_design.sql','utf8'));
+   if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
+   const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
+   if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
+   const assessmentLanguage=responseMutation==='localization'?'vi':'ko';
+   const timing=(await db.query<{start:string;end:string}>("select (clock_timestamp()+interval '9 seconds')::text as start,(clock_timestamp()+$1::interval)::text as end",[responseMutation?'45 seconds':'19 seconds'])).rows[0];
+   const cid=uuid(940),locator=uuid(961),rid=uuid(971),grant=uuid(981),decision=uuid(983);
+   await who(owner);
+   const plan=(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,site,release,replacementId,'hazard-awareness',source,scHash,timing.start,timing.end,['ko','vi']])).rows[0].j;
+   const {checkedAt,...snapshot}=plan;
+   const deployment=async(op:string,p:any=null,h:string|null=null,reason:string|null=null)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_review($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,cid,op,p===null?null:JSON.stringify(p),h,reason])).rows[0].j;
+   const submitted=await deployment('submit',snapshot);
+   await who(reviewer);expect(await deployment('approve',null,submitted.snapshotHash,'deployment_evidence_verified')).toMatchObject({state:'approve'});
+   await who(owner);expect((await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,cid,worker,locator,'issue',timing.start])).rows[0].j).toMatchObject({state:'issued'});
+   await who(user);expect((await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[locator,rid,assessmentLanguage])).rows[0].j).toMatchObject({state:'recorded'});
+   const claim=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
+   const lifecycle=async(op:string,receipt:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,cid,worker,grant,op,receipt,null,event,reason])).rows[0].j;
+   await claim(reviewer);expect(await lifecycle('submit',rid)).toMatchObject({state:'submitted'});
+   await claim(owner);
+   if(!responseMutation){
+    await db.exec('begin');
+    try{
+     await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='submit'",[grant]);
+     await expect(lifecycle('approve',null,decision,'independent_access_reviewed')).rejects.toMatchObject({code:'40001'});
+    }finally{await db.exec('rollback');}
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(0);
+   }
+   expect(await lifecycle('approve',null,decision,'independent_access_reviewed')).toMatchObject({state:'approve'});
+   await claim(user);
+   const unavailable={state:'unavailable',assessmentEnabled:false};
+   const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[grant])).rows[0].j;
+   const transport=async(action:string,id:string|null=null,p:any=null,d:any=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_transport($1,$2,$3,$4,$5) j',[grant,action,id,p===null?null:JSON.stringify(p),d===null?null:JSON.stringify(d)])).rows[0].j;
+   const preview=async()=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'ko'])).rows[0].j;
+   const waitUntil=async(at:string)=>{await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[at]);};
+   expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.start])).rows[0].ok).toBe(true);
+   expect(await preview()).toMatchObject({state:'selection_only',assessmentEnabled:false});
+   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('material')).toEqual(unavailable);
+   await waitUntil(timing.start);
+   expect((await db.query<{ok:boolean}>('select clock_timestamp()>=$1::timestamptz and clock_timestamp()<$2::timestamptz ok',[timing.start,timing.end])).rows[0].ok).toBe(true);
+   expect(await preview()).toEqual(unavailable);
+   expect(await real()).toMatchObject({state:'design_only',assessmentEnabled:false,language:assessmentLanguage,dimension:'hazard-awareness'});
+   // Build the exact version pin from the persisted language selection, not from
+   // an untrusted worker/tenant ID. Explicit decline and omitted answers differ.
+   const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[rid])).rows[0];
+   const answers=material.rubric.opportunities.map((o:any,i:number)=>i===0?{code:o.code,state:'selected',index:0}:{code:o.code,state:'declined'});
+   const safeProof=await transport('proof');
+   expect(safeProof).toMatchObject({state:'design_only',assessmentEnabled:false,grantId:grant,pin:material.pin,opportunities:material.rubric.opportunities.map((o:any)=>({code:o.code,choiceCount:o.choices.length})),checkedAt:expect.any(String),startsAt:expect.any(String),endsAt:expect.any(String)});
+   expect(Object.keys(safeProof).sort()).toEqual(['assessmentEnabled','checkedAt','endsAt','grantId','opportunities','pin','startsAt','state']);
+   expect(safeProof.opportunities.every((o:any)=>Object.keys(o).sort().join(',')==='choiceCount,code')).toBe(true);
+   const display=await transport('material');
+   const sourceMaterial=assessmentLanguage==='ko'?material.rubric:(await db.query<any>('select localized from psi_enterprise_private.safety_scenario_localizations where id=$1',[material.pin.localizationId])).rows[0].localized;
+   expect(display).toMatchObject({state:'design_only',assessmentEnabled:false,grantId:grant,pin:material.pin,opportunities:safeProof.opportunities,material:{task:sourceMaterial.task,zone:sourceMaterial.zone,scenario:sourceMaterial.scenario,opportunities:sourceMaterial.opportunities.map((q:any)=>({code:q.code,prompt:q.prompt,choices:q.choices.map((v:any)=>assessmentLanguage==='ko'?v:v.text)}))}});
+   expect(Object.keys(display.material).sort()).toEqual(['opportunities','scenario','task','zone']);
+   expect(display.material.opportunities.every((q:any)=>Object.keys(q).sort().join(',')==='choices,code,prompt')).toBe(true);
+   console.info('PASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: '+assessmentLanguage);
+   const responseId=uuid(991),otherResponse=uuid(992);
+   const writeResponse=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
+   const confirm=async(id:string,digest:string)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt($1,$2,$3) j',[grant,id,digest])).rows[0].j;
+   const confirmExact=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
+   // Each mutation runs in a fresh native CI database, not in the restore
+   // fixture. The real approval and real assessment window remain unchanged.
+   if(responseMutation){
+    const mutation=await nativeSession(),monitor=await nativeSession();
+    const isIdentity=responseMutation==='account',isRelease=responseMutation==='release';
+    const actor=responseMutation==='canonical'||responseMutation==='localization'?reviewer:owner;
+    const result=()=>writeResponse().then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+    const receipt=()=>confirmExact().then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+    const count=async()=>(await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses where tenant_id=$1',[tenant])).rows[0].n;
+    const change=async()=>{
+     switch(responseMutation){
+      case 'account':return mutation.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
+      case 'release':return mutation.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
+      case 'qr':return mutation.query('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8)',[tenant,site,release,cid,worker,locator,'revoke',null]);
+      case 'canonical':return mutation.query('select public.psi_enterprise_safety_scenario_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[tenant,site,release,'revoke',replacementId,'hazard-awareness',source,null,'Withdraw synthetic canonical version','SYNTH-REVOKE-REF']);
+      case 'localization':return mutation.query('select public.psi_enterprise_scenario_localization_admin($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',[tenant,site,release,replacementId,'hazard-awareness',source,scHash,'revoke',scLoc,null,null,null,'version_withdrawn',null]);
+      default:throw Error('Unknown response mutation');
+     }
+    };
+    try{
+     await mutation.exec('set role authenticated');
+     await mutation.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);
+     const writerPid=(await db.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     const mutationPid=(await mutation.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     expect(writerPid).not.toBe(mutationPid);
+     const waitBlocked=async(waiting=writerPid,blocker=mutationPid)=>{
+      for(let n=0;n<100;n++){
+       const r=(await monitor.query<{ok:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) ok',[blocker,waiting])).rows[0];
+       if(r.ok)return;
+       await monitor.query('select pg_sleep(0.025)');
+      }
+      throw Error('Expected actual assessment response/authority lock wait');
+     };
+     expect(await count()).toBe(0);
+     expect(await receipt()).toMatchObject({ok:true,value:{state:'not_confirmed',recordedAt:null}});
+     if(responseOrder==='response_first'){
+      // Capture the exact durable row, not just its ID or response digest.
+      // First commit the writer while the real authority RPC is blocked.
+      const row=async()=>(await monitor.query<{original:string}>('select to_jsonb(r)::text original from psi_enterprise_private.safety_scenario_assessment_responses r where request_id=$1',[responseId])).rows[0]?.original;
+      const mutationResult=()=>change().then(()=>({ok:true}),error=>({ok:false,code:error.code}));
+      await db.exec('begin');
+      const ack=await writeResponse();
+      expect(ack).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
+      await mutation.exec('begin');const pendingRollback=mutationResult();
+      await waitBlocked(mutationPid,writerPid);
+      expect(await count()).toBe(0);expect(await row()).toBeUndefined();
+      await db.exec('commit');
+      expect(await pendingRollback).toEqual({ok:true});
+      expect(await count()).toBe(1);
+      const pinned=await row();expect(typeof pinned).toBe('string');
+      // Roll back the authority change; the confirmed response must survive.
+      await mutation.exec('rollback');
+      expect(await row()).toBe(pinned);
+      expect(await writeResponse()).toEqual(ack);
+      expect(await confirmExact()).toMatchObject({state:'received',recordedAt:ack.recordedAt,responseHash:ack.responseHash});
+      // The exact replay itself holds the tenant lock. Commit a second real
+      // authority change only after that replay has completed.
+      await db.exec('begin');expect(await writeResponse()).toEqual(ack);
+      await mutation.exec('begin');const pendingCommit=mutationResult();
+      await waitBlocked(mutationPid,writerPid);
+      expect(await row()).toBe(pinned);
+      await db.exec('commit');expect(await pendingCommit).toEqual({ok:true});
+      await mutation.exec('commit');
+      const denied=isIdentity||isRelease?{ok:false,code:'42501'}:{ok:true,value:unavailable};
+      expect(await result()).toEqual(denied);
+      const newAttempt=await writeResponse(otherResponse).then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+      expect(newAttempt).toEqual(denied);
+      // Receipt reads require current identity but not current eligibility.
+      // A suspended account cannot read even its own historic receipt.
+      const digestReceipt=()=>confirm(responseId,ack.responseHash).then(value=>({ok:true,value}),error=>({ok:false,code:error.code}));
+      if(isIdentity){
+       expect(await receipt()).toEqual({ok:false,code:'42501'});
+       expect(await digestReceipt()).toEqual({ok:false,code:'42501'});
+      }else{
+       expect(await receipt()).toMatchObject({ok:true,value:{state:'received',requestId:responseId,recordedAt:ack.recordedAt,responseHash:ack.responseHash,assessmentEnabled:false}});
+       expect(await digestReceipt()).toMatchObject({ok:true,value:{state:'received',recordedAt:ack.recordedAt,responseHash:ack.responseHash}});
+       expect(await confirm(otherResponse,ack.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+       expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
+       const changed=answers.map((o:any,i:number)=>i===0?{code:o.code,state:'declined'}:o);
+       expect(await confirmExact(responseId,material.pin,changed)).toMatchObject({state:'not_confirmed',recordedAt:null});
+      }
+      expect(await count()).toBe(1);expect(await row()).toBe(pinned);
+      // Independent historical integrity does not depend on the caller retaining
+      // current identity. A later valid revocation must not invalidate evidence.
+      expect((await monitor.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
+     }else{
+     // Rollback control: same mutation, same real response and scope, both
+     // transactions rolled back. Proves the command itself could have succeeded.
+     await mutation.exec('begin');await change();
+     await db.exec('begin');const rollbackWait=result();await waitBlocked();
+     expect(await count()).toBe(0);
+     await mutation.exec('rollback');
+     expect(await rollbackWait).toMatchObject({ok:true,value:{state:'recorded',requestId:responseId,assessmentEnabled:false}});
+     await db.exec('rollback');
+     expect(await count()).toBe(0);
+     expect(await receipt()).toMatchObject({ok:true,value:{state:'not_confirmed',recordedAt:null}});
+     expect(await real()).toMatchObject({state:'design_only',language:assessmentLanguage});
+     // The same authority change now commits before the pending response.
+     // The worker request is already waiting in the real DB, not simulated.
+     await mutation.exec('begin');await change();
+     const pending=result();await waitBlocked();
+     expect(await count()).toBe(0);
+     expect((await monitor.query<{ok:boolean}>('select clock_timestamp()>=$1::timestamptz and clock_timestamp()<$2::timestamptz ok',[timing.start,timing.end])).rows[0].ok).toBe(true);
+     await mutation.exec('commit');
+     const denied=isIdentity||isRelease?{ok:false,code:'42501'}:{ok:true,value:unavailable};
+     expect(await pending).toEqual(denied);
+     expect(await result()).toEqual(denied);
+     // A denied write cannot claim success via historical receipt. Account
+     // revision invalidation also denies current identity; other mutations
+     // may leave identity valid, but never fabricate an original.
+     if(isIdentity)expect(await receipt()).toEqual({ok:false,code:'42501'});
+     else expect(await receipt()).toMatchObject({ok:true,value:{state:'not_confirmed',recordedAt:null}});
+     expect(await count()).toBe(0);
+     }
+     // Verify the committed change independently from the writer's denial.
+     let proof;
+     switch(responseMutation){
+      case 'account':proof=await monitor.query<{ok:boolean}>('select exists(select 1 from public.psi_tenant_worker_accounts where tenant_id=$1 and worker_id=$2 and not active and revision>1) ok',[tenant,worker]);break;
+      case 'release':proof=await monitor.query<{ok:boolean}>('select exists(select 1 from public.psi_tenant_education_releases where tenant_id=$1 and id=$2 and revoked) ok',[tenant,release]);break;
+      case 'qr':proof=await monitor.query<{ok:boolean}>('select exists(select 1 from psi_enterprise_private.safety_scenario_worker_links where id=$1 and revoked_at is not null) ok',[locator]);break;
+      case 'canonical':proof=await monitor.query<{ok:boolean}>("select exists(select 1 from psi_enterprise_private.safety_scenario_events where tenant_id=$1 and release_id=$2 and scenario_id=$3 and action='revoke') ok",[tenant,release,replacementId]);break;
+      case 'localization':proof=await monitor.query<{ok:boolean}>("select exists(select 1 from psi_enterprise_private.safety_scenario_localization_events where tenant_id=$1 and release_id=$2 and scenario_id=$3 and localization_id=$4 and action='revoke') ok",[tenant,release,replacementId,scLoc]);break;
+     }
+     expect(proof?.rows[0].ok).toBe(true);
+     expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_requests where id=$1',[grant])).rows[0].n).toBe(1);
+     expect((await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(1);
+     expect((await monitor.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.end])).rows[0].ok).toBe(true);
+     if(responseOrder==='response_first')console.info('PASS native assessment response-first commit: '+responseMutation+'; original unchanged, replay denied, historical receipt policy verified; rollback control passed');
+     else console.info('PASS native assessment response mutation-first commit: '+responseMutation+'; blocked write denied, zero originals, no false receipt; rollback control passed');
+    }finally{
+     await db.exec('rollback');await mutation.exec('rollback');
+     await Promise.allSettled([mutation.close(),monitor.close()]);
+    }
+    return;
+   }
+   expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await expect(writeResponse(responseId,material.pin,answers.slice(1))).rejects.toMatchObject({code:'22023'});
+   await expect(writeResponse(responseId,{...material.pin,snapshotHash:'0'.repeat(64)})).rejects.toMatchObject({code:'40001'});
+   await expect(writeResponse(responseId,material.pin,answers.map((o:any,i:number)=>i===0?{...o,index:999}:o))).rejects.toMatchObject({code:'22023'});
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+   // Same actual eligible interval, privileged corruption only in rollback scope.
+   for(const [sql,args] of [
+    ["delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='requester'",[grant]],
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set digest=repeat('0',64) where request_id=$1 and operation_kind='submit'",[grant]]
+   ] as [string,unknown[]][]){
+    await db.exec('begin');try{
+     await db.query(sql,args);
+     expect(await real()).toEqual(unavailable);
+     expect(await writeResponse()).toEqual(unavailable);
+     expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
+     expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+    }finally{await db.exec('rollback');}
+    expect(await real()).toMatchObject({state:'design_only'});
+   }
+   const publicPilot=async(action:string,id:string|null=null,p:any=null,d:any=null)=>(await db.query<any>('select public.psi_enterprise_scenario_assessment_pilot($1,$2,$3,$4,$5) j',[grant,action,id,p===null?null:JSON.stringify(p),d===null?null:JSON.stringify(d)])).rows[0].j;
+   const discover=async(access=locator)=>(await db.query<any>('select public.psi_enterprise_scenario_assessment_discover($1) j',[access])).rows[0].j;
+   await who(user);await expect(publicPilot('proof')).rejects.toMatchObject({code:'42501'});expect(await discover()).toEqual(unavailable);
+   await expect(discover(uuid(999))).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   await db.query("insert into psi_assessment_pilot_private.permits(grant_id,user_id,write_enabled,receipt_enabled,write_until,receipt_until) values($1,$2,true,true,clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')",[grant,user]);
+   await who(user);
+   expect(await publicPilot('proof')).toMatchObject({state:'design_only',grantId:grant,pin:material.pin});
+   expect(await publicPilot('material')).toMatchObject({state:'design_only',grantId:grant,material:display.material});
+   const found=await discover();
+   expect(found).toMatchObject({state:'available',assessmentEnabled:false,accessId:locator,grantId:grant,candidateId:cid,language:assessmentLanguage,canWrite:true,checkedAt:expect.any(String),receiptUntil:expect.any(String)});
+   expect(Object.keys(found).sort()).toEqual(['accessId','assessmentEnabled','canWrite','candidateId','checkedAt','grantId','language','receiptUntil','state']);
+   await expect(db.query('select * from psi_assessment_pilot_private.permits')).rejects.toMatchObject({code:'42501'});
+   const response=await publicPilot('write',responseId,material.pin,answers);
+   await claim(user);
+   expect(response).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
+   expect(await writeResponse(responseId,material.pin,[...answers].reverse())).toEqual(response);
+   await expect(writeResponse(otherResponse)).rejects.toMatchObject({code:'40001'});
+   const changed=answers.map((o:any,i:number)=>i===0?{code:o.code,state:'declined'}:o);
+   await expect(writeResponse(responseId,material.pin,changed)).rejects.toMatchObject({code:'40001'});
+   expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt,assessmentEnabled:false});
+   expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await confirm(otherResponse,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
+   expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
+   expect(await confirmExact(responseId,material.pin,changed)).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await claim(owner);await expect(confirm(responseId,response.responseHash)).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});await expect(transport('proof')).rejects.toMatchObject({code:'42501'});await expect(transport('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   await who(user);await expect(db.query('select * from psi_enterprise_private.safety_scenario_assessment_responses')).rejects.toMatchObject({code:'42501'});
+   await expect(writeResponse()).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});await expect(transport('proof')).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
+   const pinnedOriginal=(await db.query<{row:string}>('select to_jsonb(x)::text row from psi_enterprise_private.safety_scenario_assessment_responses x where request_id=$1',[responseId])).rows[0].row;
+   await db.exec('begin');
+   try{
+    await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='actor'",[grant]);
+    expect(await real()).toEqual(unavailable);expect(await writeResponse()).toEqual(unavailable);
+    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect(await confirmExact()).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect((await db.query<{row:string}>('select to_jsonb(x)::text row from psi_enterprise_private.safety_scenario_assessment_responses x where request_id=$1',[responseId])).rows[0].row).toBe(pinnedOriginal);
+   }finally{await db.exec('rollback');}
+   expect(await confirmExact()).toMatchObject({state:'received',recordedAt:response.recordedAt,responseHash:response.responseHash});
+   expect(await writeResponse()).toEqual(response);
+   console.info('PASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original');
+   console.info('PASS native private assessment response: exact version, complete explicit states, idempotent replay, conflict and private historical receipt');
+   // Hold the tenant lock in the primary session while actual requests from
+   // independent sessions enter before end and become unblocked only after end.
+   const accessSession=await nativeSession(),writeSession=await nativeSession();
+   try{
+    for(const session of [accessSession,writeSession])await session.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+    const pidA=(await accessSession.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+    const pidW=(await writeSession.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+    await db.exec('begin');await db.query('select pg_advisory_xact_lock(hashtextextended($1::text,0))',[tenant]);
+    expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.end])).rows[0].ok).toBe(true);
+    const accessWait=accessSession.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[grant]).then(x=>x.rows[0].j,e=>({error:e.code}));
+    const writeWait=writeSession.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[grant,otherResponse,JSON.stringify(material.pin),JSON.stringify(answers)]).then(x=>x.rows[0].j,e=>({error:e.code}));
+    let blocked=false;
+    for(let n=0;n<80;n++){
+     const check=(await db.query<{ok:boolean}>('select cardinality(pg_blocking_pids($1::int))>0 and cardinality(pg_blocking_pids($2::int))>0 ok',[pidA,pidW])).rows[0].ok;
+     if(check){blocked=true;break;}await db.query('select pg_sleep(0.025)');
+    }
+    expect(blocked).toBe(true);
+    expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.end])).rows[0].ok).toBe(true);
+    await waitUntil(timing.end);await db.exec('commit');
+    expect(await accessWait).toEqual(unavailable);expect(await writeWait).toEqual(unavailable);
+   }finally{await db.exec('rollback');await Promise.allSettled([accessSession.close(),writeSession.close()]);}
+   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('write',responseId,material.pin,answers)).toEqual(unavailable);expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
+   await claim(user);await db.query('update psi_assessment_pilot_private.permits set write_enabled=false where grant_id=$1',[grant]);
+   await who(user);await expect(publicPilot('write',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});await expect(publicPilot('material')).rejects.toMatchObject({code:'42501'});
+   expect(await publicPilot('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
+   expect(await discover()).toMatchObject({state:'available',grantId:grant,canWrite:false});
+   await who(owner);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});await expect(discover()).rejects.toMatchObject({code:'42501'});
+   await claim(user);await db.query("update psi_assessment_pilot_private.permits set write_until=clock_timestamp()-interval '2 seconds',receipt_until=clock_timestamp()-interval '1 second' where grant_id=$1",[grant]);
+   await who(user);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});expect(await discover()).toEqual(unavailable);
+   await claim(user);
+   expect((await db.query<{ok:boolean}>("select not has_function_privilege('anon','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') and not has_function_privilege('service_role','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') ok")).rows[0].ok).toBe(true);
+   console.info('PASS native assessment discovery: opaque QR exact self, empty and expired permit deny, current proof vs receipt-only, minimal metadata');
+   console.info('PASS native assessment HTTP pilot: empty permit denies, authenticated self only, write shutdown retains receipt, expired permit and private table ACL');
+   console.info('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL');
+   expect(await writeResponse()).toEqual(unavailable);
+   expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
+   expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
+   // Normal later withdrawal preserves the original; backdated withdrawal and
+   // privileged corruption are independently detected by historical integrity.
+   await claim(owner);expect(await lifecycle('revoke',null,uuid(994),'access_withdrawn')).toMatchObject({state:'revoke',revision:2});
+   await claim(user);expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
+   await db.exec('begin');
+   try{
+    await db.query("update psi_enterprise_private.safety_scenario_assessment_decisions set occurred_at=(select recorded_at from psi_enterprise_private.safety_scenario_assessment_responses where request_id=$1) where event_id=$2",[responseId,uuid(994)]);
+    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
+   }finally{await db.exec('rollback');}
+   await db.exec('begin');
+   try{
+    await db.query("update psi_enterprise_private.safety_scenario_assessment_responses set response_hash=repeat('0',64) where request_id=$1",[responseId]);
+    expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
+   }finally{await db.exec('rollback');}
+   expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(1);
+   console.info('PASS native assessment expiry lock crossing: actual blocked access and write rejected; immutable response and historical receipt preserved');
+   const witness=async()=>(await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_authority_witness_integrity($1) ok',[grant])).rows[0].ok;
+   const witnesses=async()=>(await db.query<any>('select operation_kind,subject_kind,actor_id,manager_role,digest from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 order by operation_kind,subject_kind',[grant])).rows;
+   expect(await witness()).toBe(true);
+   const captured=await witnesses();
+   expect(captured.map(({digest,...row}:any)=>row)).toEqual([
+    {operation_kind:'approve',subject_kind:'actor',actor_id:owner,manager_role:'owner'},
+    {operation_kind:'approve',subject_kind:'requester',actor_id:reviewer,manager_role:'admin'},
+    {operation_kind:'revoke',subject_kind:'actor',actor_id:owner,manager_role:'owner'},
+    {operation_kind:'submit',subject_kind:'actor',actor_id:reviewer,manager_role:'admin'}
+   ]);
+   expect(captured.every((r:any)=>/^[a-f0-9]{64}$/.test(r.digest))).toBe(true);
+   // A later role change must not rewrite or erase the evidence.
+   await db.exec('begin');
+   try{
+    await db.query("update public.psi_tenant_memberships set role='viewer' where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+    await db.query("update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]);
+    expect(await witness()).toBe(true);expect(await witnesses()).toEqual(captured);
+   }finally{await db.exec('rollback');}
+   for(const [sql,args] of [
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set digest=repeat('0',64) where request_id=$1 and operation_kind='submit'",[grant]],
+    ["delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='approve' and subject_kind='requester'",[grant]],
+    ["update psi_enterprise_private.safety_scenario_assessment_authority_witnesses set actor_id=$2 where request_id=$1 and operation_kind='submit'",[grant,owner]]
+   ] as [string,unknown[]][]){
+    await db.exec('begin');try{await db.query(sql,args);
+     // Even a rehashed wrong actor cannot match the authoritative lifecycle row.
+     if(sql.includes('actor_id'))await db.query("update psi_enterprise_private.safety_scenario_assessment_authority_witnesses w set digest=psi_enterprise_private.scenario_authority_witness_digest(w) where request_id=$1 and operation_kind='submit'",[grant]);
+     expect(await witness()).toBe(false);
+    }finally{await db.exec('rollback');}
+   }
+   expect(await witness()).toBe(true);expect(await witnesses()).toEqual(captured);
+   await who(user);
+   await expect(db.query('select * from psi_enterprise_private.safety_scenario_assessment_authority_witnesses')).rejects.toMatchObject({code:'42501'});
+   await expect(db.query('select psi_enterprise_private.scenario_authority_witness_integrity($1)',[grant])).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   console.info('PASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL');
+
+   expect(await preview()).toEqual(unavailable);
+   expect((await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,rid,'ko'])).rows[0].j).toMatchObject({state:'received',assessmentEnabled:false});
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_decisions where request_id=$1',[grant])).rows[0].n).toBe(2);
+   console.info('PASS native real-clock assessment window: pre-start preview only, in-window design-only, expired denial, historical language receipt retained');
+   return;
+  }
   // Deployment preflight is read-only and pins the exact current canonical and language material.
-  const plannedStart=new Date(Date.now()+3600000).toISOString(),plannedEnd=new Date(Date.now()+7200000).toISOString();
+  const restoreWindow=nativeMode&&process.env.PSI_NATIVE_RESTORE_FIXTURE==='1';
+  const plannedStart=new Date(Date.now()+(restoreWindow?30000:3600000)).toISOString(),plannedEnd=new Date(Date.now()+(restoreWindow?90000:7200000)).toISOString();
   const preflight=async(languages=['ko','vi'],s=site,h=scHash,starts=plannedStart,ends=plannedEnd)=>(await db.query<any>('select public.psi_enterprise_scenario_deployment_candidate($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) j',[tenant,s,release,replacementId,'hazard-awareness',source,h,starts,ends,languages])).rows[0].j;
   await who(owner);
   const plan=await preflight();
@@ -549,6 +914,180 @@ describe('scoped original photo receipts',()=>{
   // Native mode runs the same real SQL fixture up to the pending candidate, then independent sessions.
   // The ordinary PGlite test continues through all historical and recovery assertions.
   if(nativeMode){
+   await db.exec('reset role;begin');
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
+   await db.exec('commit');
+   if(process.env.PSI_NATIVE_RESTORE_FIXTURE==='1'){
+    // Same authentic RPC fixture, separate from the concurrency matrix. No production connection.
+    await who(reviewer);expect(await approveDeployment(deploymentId,deploymentAck.snapshotHash)).toMatchObject({state:'approve',assessmentEnabled:false});
+    const locator=uuid(961),expiry=plannedStart;
+    const link=async(op:string)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_admin($1,$2,$3,$4,$5,$6,$7,$8) j',[tenant,site,release,deploymentId,worker,locator,op,op==='issue'?expiry:null])).rows[0].j;
+    await who(owner);expect(await link('issue')).toMatchObject({state:'issued',id:locator});
+    await who(user);
+    await db.exec('reset role');
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_response_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
+    const claimRestore=async(actor:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);};
+    const lifecycleRestore=async(op:string,id:string,receipt:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,site,release,deploymentId,worker,id,op,receipt,previous,event,reason])).rows[0].j;
+    const saved=[];
+    for(const [req,lang] of [[uuid(971),'vi'],[uuid(972),'ko']]){
+     await who(user);
+     const r=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[locator,req,lang])).rows[0].j;
+     expect(r).toMatchObject({state:'recorded',requestId:req,language:lang,assessmentEnabled:false});saved.push(r);
+     const first=lang==='vi',grant=first?uuid(981):uuid(982);
+     if(!first){await claimRestore(owner);expect(await lifecycleRestore('revoke',uuid(981),null,null,uuid(984),'language_changed')).toMatchObject({state:'revoke',revision:2});}
+     await claimRestore(reviewer);expect(await lifecycleRestore('submit',grant,req,first?null:uuid(981))).toMatchObject({state:'submitted'});
+     await claimRestore(owner);expect(await lifecycleRestore('approve',grant,null,null,first?uuid(983):uuid(985),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
+    }
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_authority_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where tenant_id=$1',[tenant])).rows[0].n).toBe(7);
+    // Actual worker response after the approved start; no timestamp injection.
+    await claimRestore(user);
+    const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[uuid(972)])).rows[0];
+    const answers=material.rubric.opportunities.map((o:any,i:number)=>i===0?{code:o.code,state:'selected',index:0}:{code:o.code,state:'declined'});
+    // Native adapter enforces a 12s statement timeout. Keep it unchanged:
+    // bounded, short server-clock waits instead of a single ~30s statement.
+    let started=false;
+    for(let n=0;n<24;n++){
+     const timing=(await db.query<{started:boolean;open:boolean}>('select clock_timestamp()>=$1::timestamptz started,clock_timestamp()<$2::timestamptz open',[plannedStart,plannedEnd])).rows[0];
+     expect(timing.open).toBe(true);
+     if(timing.started){started=true;break;}
+     await db.query('select pg_sleep(least(2,greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.05))::double precision)',[plannedStart]);
+    }
+    expect(started).toBe(true);
+    // Real independent PostgreSQL sessions, same worker and exact version pin.
+    // No public API exposure. Confirm actual blocking, not simulated ordering.
+    const responseSql='select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j';
+    const params=(id:string,d=answers)=>[uuid(982),id,JSON.stringify(material.pin),JSON.stringify(d)];
+    const command=async(s:{query:<T=any>(sql:string,args?:unknown[])=>Promise<{rows:T[]}>},id=uuid(991),d=answers)=>(await s.query<any>(responseSql,params(id,d))).rows[0].j;
+    const outcome=(p:Promise<any>)=>p.then(value=>({ok:true,value}),error=>({ok:false,error}));
+    const competing=await nativeSession(),monitor=await nativeSession();
+    let original:any;
+    try{
+     await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+     const primaryPid=(await db.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     const competingPid=(await competing.query<{pid:number}>('select pg_backend_pid() pid')).rows[0].pid;
+     expect(primaryPid).not.toBe(competingPid);
+     const blocked=async(waiting:number,blocker:number)=>{
+      for(let n=0;n<80;n++){
+       const r=(await monitor.query<{ok:boolean}>('select $1::int=any(pg_blocking_pids($2::int)) ok',[blocker,waiting])).rows[0];
+       if(r.ok)return;
+       await monitor.query('select pg_sleep(0.025)');
+      }
+      throw Error('Expected real assessment response lock contention');
+     };
+     const count=async()=>(await monitor.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses where tenant_id=$1',[tenant])).rows[0].n;
+     // First writer rolls back; the blocked retry can write, but its own rollback
+     // must also leave zero durable originals and no historical ACK.
+     await db.exec('begin');
+     expect(await command(db)).toMatchObject({state:'recorded',requestId:uuid(991)});
+     await competing.exec('begin');
+     const waitingRollback=outcome(command(competing));await blocked(competingPid,primaryPid);
+     expect(await count()).toBe(0);
+     await db.exec('rollback');
+     expect(await waitingRollback).toMatchObject({ok:true,value:{state:'recorded',requestId:uuid(991)}});
+     expect(await count()).toBe(0);
+     await competing.exec('rollback');
+     expect(await count()).toBe(0);
+     const lost=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',params(uuid(991)))).rows[0].j;
+     expect(lost).toMatchObject({state:'not_confirmed',recordedAt:null});
+     // Existing account/release authority commands contend on the same tenant
+     // lock. Roll back each mutation and the waiting write; preserve zero rows.
+     for(const mode of ['account','release']){
+      await competing.exec('reset role;set role authenticated');
+      await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+      await competing.exec('begin');
+      if(mode==='account')await competing.query('select public.psi_suspend_worker_account($1,$2,1)',[tenant,worker]);
+      else await competing.query('select public.psi_revoke_tenant_education($1,$2,1)',[tenant,release]);
+      await db.exec('begin');
+      const waiting=outcome(command(db));await blocked(primaryPid,competingPid);
+      await competing.exec('rollback');
+      expect(await waiting).toMatchObject({ok:true,value:{state:'recorded'}});
+      await db.exec('rollback');expect(await count()).toBe(0);
+     }
+     await competing.exec('reset role');
+     await competing.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
+     // Commit the winner, then the exact waiting retry must return the SAME
+     // durable original. A new UUID or changed answer may not overwrite it.
+     await db.exec('begin');
+     original=await command(db);
+     expect(original).toMatchObject({state:'recorded',requestId:uuid(991)});
+     const replay=outcome(command(competing));await blocked(competingPid,primaryPid);
+     expect(await count()).toBe(0);
+     await db.exec('commit');
+     expect(await replay).toEqual({ok:true,value:original});
+     expect(await count()).toBe(1);
+     // Hold an actual replay transaction while a competing new UUID waits.
+     await db.exec('begin');expect(await command(db)).toEqual(original);
+     const conflict=outcome(command(competing,uuid(992)));await blocked(competingPid,primaryPid);
+     await db.exec('commit');
+     expect(await conflict).toMatchObject({ok:false,error:{code:'40001'}});
+     const changed=answers.map((o:any,i:number)=>i===0?{code:o.code,state:'declined'}:o);
+     await expect(command(competing,uuid(991),changed)).rejects.toMatchObject({code:'40001'});
+     expect(await count()).toBe(1);
+     console.info('PASS native V21 response race: actual blocked rollback and exact replay, one committed original, conflicting UUID rejected');
+     console.info('PASS native V21 mutation rollback: account and release commands block response, rollback leaves no original');
+    }finally{
+     await db.exec('rollback');await competing.exec('rollback');
+     await Promise.allSettled([competing.close(),monitor.close()]);
+    }
+    expect(original).toMatchObject({state:'recorded',requestId:uuid(991),grantId:uuid(982),assessmentEnabled:false});
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[uuid(991)])).rows[0].ok).toBe(true);
+    // Strict V22 in a rollback-only transaction on the complete two-generation
+    // lineage. Keep the legacy V21 restore contract after rollback.
+    await db.exec('begin');
+    try{
+     await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
+     const runtime=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[uuid(982)])).rows[0].j;
+     const receipt=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',params(uuid(991)))).rows[0].j;
+     expect(await runtime()).toMatchObject({state:'design_only',assessmentEnabled:false});
+     expect(await receipt()).toMatchObject({state:'received',responseHash:original.responseHash});
+     await db.query("delete from psi_enterprise_private.safety_scenario_assessment_authority_witnesses where request_id=$1 and operation_kind='submit'",[uuid(981)]);
+     expect(await runtime()).toEqual({state:'unavailable',assessmentEnabled:false});
+     expect(await command(db)).toEqual({state:'unavailable',assessmentEnabled:false});
+     expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+     expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(1);
+    }finally{await db.exec('rollback');}
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_authority_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    expect(await command(db)).toEqual(original);
+    console.info('PASS native V22 strict ancestor runtime: missing ancestor witness blocks access, write and receipt; rollback retains original and V21 contract');
+    await who(owner);expect(await link('revoke')).toMatchObject({state:'revoked'});
+    await claimRestore(user);
+    const recovered=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt_exact($1,$2,$3,$4) j',[uuid(982),uuid(991),JSON.stringify(material.pin),JSON.stringify(answers)])).rows[0].j;
+    expect(recovered).toMatchObject({state:'received',responseHash:original.responseHash,recordedAt:original.recordedAt});
+    console.info('Native V21 fixture seeded: actual assessment response and exact historical receipt after QR withdrawal');
+    await who(user);
+    for(const r of saved){
+     const h=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[locator,r.requestId,r.language])).rows[0].j;
+     expect(h).toMatchObject({state:'received',recordedAt:r.recordedAt,assessmentEnabled:false});
+    }
+    await db.exec('reset role');
+    // V19 includes the later risk-evidence proposal too. Install it only in the restore fixture,
+    // after the prior text-only action flow reached revision 5. Preserve real binary originals.
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_risk_evidence_pilot.sql','utf8'));
+    const restoredAfter='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+    const restoredAfterHash=createHash('sha256').update(Buffer.from(restoredAfter,'base64')).digest('hex');
+    const evidence=async(op:string,expected:number,req:string,b:string|null=null,a:string|null=null,bh:string|null=null,ah:string|null=null)=>(await db.query<any>('select public.psi_enterprise_risk_evidence_write($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) j',[tenant,site,release,response,req,expected,op,'Synthetic actual risk evidence',b?'image/png':null,b,a?'image/png':null,a,bh,ah])).rows[0].j;
+    await who(field);expect(await evidence('report',5,uuid(730),photo,restoredAfter)).toMatchObject({revision:6,state:'reported',beforeHash:hash,afterHash:restoredAfterHash});
+    await who(hq);expect(await evidence('confirm',6,uuid(731),null,null,hash,restoredAfterHash)).toMatchObject({revision:7,state:'confirmed',beforeHash:hash,afterHash:restoredAfterHash});
+    await db.exec('reset role');
+    expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.participation_action_originals where tenant_id=$1',[tenant])).rows[0].n).toBe(2);
+    console.info('Native isolated restore fixture seeded: approved materials, revoked QR, two exact historical receipts and two binary risk originals');
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,128) ok',[uuid(982)])).rows[0].ok).toBe(true);
+    console.info('Native V20 fixture seeded: two immutable assessment requests and three actual lifecycle decision events');
+    return;
+   }
+   // Native race only: install private assessment proposals in the disposable database.
+   // Independent V19 restore fixture above returns before installation.
+   if(['approval_first','selection_mutation_first'].includes(process.env.PSI_NATIVE_ORDER||'')){
+    await db.exec('reset role;begin');
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    await db.exec('commit');
+   }
    await verifyNativeDeploymentRace(db,{tenant,other,site,release,worker,user,owner,reviewer,candidateId:deploymentId,snapshotHash:deploymentAck.snapshotHash,scenarioId:replacementId,sourceHash:source,rubricHash:scHash,startsAt:plannedStart,endsAt:plannedEnd});
    return;
   }
@@ -623,6 +1162,249 @@ describe('scoped original photo receipts',()=>{
    await db.exec('savepoint link_replay');await expect(linkAdmin('issue')).rejects.toMatchObject({code:'40001'});await db.exec('rollback to savepoint link_replay;release savepoint link_replay');
    await who(user);expect(await linkRead()).toEqual(accessUnavailable);
   }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Install proposal only in the disposable PGlite database; keep schema for V19 recovery tests.
+  await db.exec('reset role;begin');
+  await db.exec(await readFile('supabase/proposals/psi_enterprise_worker_language_receipt_pilot.sql','utf8'));
+  await db.exec('commit');
+  await db.exec('begin');
+  try{
+   const selectLanguage=async(requestId=uuid(971),language:string|null='vi',accessId=linkId)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[accessId,requestId,language])).rows[0].j;
+   const receipt=async(requestId=uuid(971),language='vi',accessId=linkId)=>(await db.query<any>('select public.psi_enterprise_scenario_worker_language_receipt($1,$2,$3) j',[accessId,requestId,language])).rows[0].j;
+   await who(user);
+   expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null,assessmentEnabled:false});
+   const saved=await selectLanguage();
+   expect(saved).toMatchObject({requestId:uuid(971),accessId:linkId,language:'vi',state:'recorded',assessmentEnabled:false,recordedAt:expect.any(String)});
+   expect(Object.keys(saved).sort()).toEqual(['accessId','assessmentEnabled','language','recordedAt','requestId','state']);
+   expect(await selectLanguage()).toEqual(saved);
+   expect(await receipt()).toMatchObject({requestId:uuid(971),accessId:linkId,language:'vi',recordedAt:saved.recordedAt,state:'received',verification:'self_exact_historical',assessmentEnabled:false});
+   expect(Object.keys(await receipt()).sort()).toEqual(['accessId','assessmentEnabled','checkedAt','language','recordedAt','requestId','state','verification']);
+   expect(await receipt(uuid(971),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await receipt(uuid(973))).toMatchObject({state:'not_confirmed',recordedAt:null});
+   const ko=await selectLanguage(uuid(972),'ko');
+   expect(ko).toMatchObject({requestId:uuid(972),language:'ko',state:'recorded',assessmentEnabled:false});
+   expect(await selectLanguage(uuid(973),'zh')).toEqual(accessUnavailable);
+   const deny=async(fn:()=>Promise<any>,code:string)=>{
+    await db.exec('savepoint selection_denied');
+    try{await expect(fn()).rejects.toMatchObject({code});}
+    finally{await db.exec('rollback to savepoint selection_denied;release savepoint selection_denied');}
+   };
+   await deny(()=>selectLanguage(uuid(971),'ko'),'40001');
+   await deny(()=>selectLanguage(uuid(973),null),'22023');
+   await deny(()=>selectLanguage(uuid(973),'xx'),'22023');
+   await deny(()=>selectLanguage(uuid(973),'vi',uuid(999)),'42501');
+   await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
+   await deny(()=>db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set language='ko'"),'42501');
+   await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_worker_language_receipts'),'42501');
+   await deny(()=>db.query('select psi_enterprise_private.scenario_worker_language_receipt_integrity($1)',[uuid(971)]),'42501');
+   await who(owner);await deny(()=>selectLanguage(),'42501');await deny(()=>receipt(),'42501');
+   await who(field);await deny(()=>selectLanguage(),'42501');await deny(()=>receipt(),'42501');
+   await db.exec('reset role');
+   const savedRows=(await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows;
+   expect(savedRows).toHaveLength(2);
+   expect(savedRows[0]).toMatchObject({request_id:uuid(971),access_id:linkId,tenant_id:tenant,site_id:site,release_id:release,candidate_id:deploymentId,worker_id:worker,user_id:user,snapshot_hash:deploymentAck.snapshotHash,language:'vi',material_pin:expect.objectContaining({language:'vi'})});
+   expect(savedRows[1]).toMatchObject({request_id:uuid(972),language:'ko',material_pin:{language:'ko',localizationId:null,localizedHash:null,translationId:null,translationHash:null}});
+   // Private design-only access contract: install and remove the entire proposal inside
+   // this synthetic savepoint. V19 recovery and the actual QR route remain unchanged.
+   await db.exec('reset role;savepoint assessment_access_design');
+   try{
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql','utf8'));
+    const grantId=uuid(981);
+    await db.query("insert into psi_enterprise_private.safety_scenario_assessment_access_design(id,tenant_id,site_id,release_id,candidate_id,worker_id,language_receipt_id,snapshot_hash,requested_by,approved_by,requested_at,approved_at,starts_at,ends_at) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp(),clock_timestamp(),$11,$12)",[grantId,tenant,site,release,deploymentId,worker,uuid(972),deploymentAck.snapshotHash,reviewer,owner,plannedStart,plannedEnd]);
+    const at=async(time:string,grant=grantId)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_access_at($1,$2) j',[grant,time])).rows[0].j;
+    const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_access_design($1) j',[grantId])).rows[0].j;
+    const claim=async(id:string)=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);};
+    await claim(user);
+    expect(await real()).toEqual(accessUnavailable); // actual clock is still before start
+    expect(await at(new Date(Date.parse(plannedStart)-1).toISOString())).toEqual(accessUnavailable);
+    const eligible=await at(plannedStart);
+    expect(eligible).toMatchObject({state:'design_only',assessmentEnabled:false,language:'ko',dimension:'hazard-awareness'});
+    expect(Object.keys(eligible).sort()).toEqual(['assessmentEnabled','dimension','endsAt','language','startsAt','state']);
+    expect(await at(new Date(Date.parse(plannedEnd)-1).toISOString())).toEqual(eligible);
+    expect(await at(plannedEnd)).toEqual(accessUnavailable);
+    await deny(()=>at(plannedStart,linkId),'42501'); // the old QR is not the new grant
+    await claim(owner);await deny(()=>at(plannedStart),'42501');
+    await who(user);await deny(()=>at(plannedStart),'42501');
+    await deny(()=>real(),'42501');
+    await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_assessment_access_design'),'42501');
+    await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_assessment_access_design'),'42501');
+    await claim(user);
+    const negative: Array<[string,unknown[]]>=[
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set language_receipt_id=$2 where id=$1",[grantId,uuid(971)]],
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set snapshot_hash=repeat('0',64) where id=$1",[grantId]],
+     ["update psi_enterprise_private.safety_scenario_assessment_access_design set withdrawn_at=clock_timestamp(),withdrawn_by=$2 where id=$1",[grantId,owner]],
+     ["update psi_enterprise_private.safety_scenario_worker_links set revoked_at=clock_timestamp(),revoked_by=$2 where id=$1",[linkId,owner]],
+     ["update public.psi_enterprise_provisioners set active=false where tenant_id=$1 and user_id=$2",[tenant,reviewer]],
+    ];
+    for(const [sql,args] of negative){
+     await db.exec('savepoint assessment_access_negative');
+     try{await db.query(sql,args);expect(await at(plannedStart)).toEqual(accessUnavailable);}
+     finally{await db.exec('rollback to savepoint assessment_access_negative;release savepoint assessment_access_negative');}
+    }
+    expect(await at(plannedStart)).toEqual(eligible);
+    console.info('PASS private assessment design: exact independent grant, latest language, interval boundaries, denied public roles, revocation and scope tamper');
+    // Exercise actual private commands as the privileged synthetic harness with
+    // explicit auth.uid claims. No authenticated-role execute grant is added.
+    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_lifecycle_design.sql','utf8'));
+    const req=uuid(982),nextReq=uuid(983),thirdReq=uuid(984),approval=uuid(985),withdrawal=uuid(986),nextApproval=uuid(987);
+    const lifecycle=async(op:string,id=req,receiptId:string|null=null,previous:string|null=null,event:string|null=null,reason:string|null=null,s=site)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) j',[tenant,s,release,deploymentId,worker,id,op,receiptId,previous,event,reason])).rows[0].j;
+    const eventAt=async(id=req,time=plannedStart)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_at($1,$2) j',[id,time])).rows[0].j;
+    // Owner is otherwise allowed to approve, but never their own request.
+    await claim(owner);await db.exec('savepoint owner_self_approval');
+    try{
+     await lifecycle('submit',thirdReq,uuid(972));
+     await deny(()=>lifecycle('approve',thirdReq,null,null,approval,'independent_access_reviewed'),'42501');
+    }finally{await db.exec('rollback to savepoint owner_self_approval;release savepoint owner_self_approval');}
+    await claim(reviewer);
+    await deny(()=>lifecycle('submit',req,uuid(971)),'40001'); // stale choice
+    await deny(()=>lifecycle('submit',req,uuid(972),null,null,null,siteB),'42501');
+    const submitted=await lifecycle('submit',req,uuid(972));
+    expect(submitted).toMatchObject({id:req,state:'submitted',assessmentEnabled:false});
+    expect(await lifecycle('submit',req,uuid(972))).toEqual(submitted);
+    await deny(()=>lifecycle('submit',req,uuid(971)),'40001');
+    await deny(()=>lifecycle('submit',thirdReq,uuid(972)),'40001');
+    await deny(()=>lifecycle('approve',req,null,null,approval,'independent_access_reviewed'),'42501');
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    await deny(()=>lifecycle('submit',thirdReq,uuid(972)),'42501');
+    await claim(owner);
+    const approved=await lifecycle('approve',req,null,null,approval,'independent_access_reviewed');
+    expect(approved).toMatchObject({id:req,eventId:approval,state:'approve',revision:1,assessmentEnabled:false});
+    expect(await lifecycle('approve',req,null,null,approval,'independent_access_reviewed')).toEqual(approved);
+    await deny(()=>lifecycle('revoke',req,null,null,approval,'language_changed'),'40001');
+    await claim(user);expect(await eventAt()).toEqual(eligible);
+    expect(await eventAt(req,plannedEnd)).toEqual(accessUnavailable);
+    await db.exec('savepoint lifecycle_approval_tamper');
+    try{
+     await db.query("update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[approval,reviewer]);
+     expect(await eventAt()).toEqual(accessUnavailable);
+    }finally{await db.exec('rollback to savepoint lifecycle_approval_tamper;release savepoint lifecycle_approval_tamper');}
+    expect(await eventAt()).toEqual(eligible);
+    // New language is explicitly stored; previous grant immediately ceases to qualify.
+    await who(user);expect(await selectLanguage(uuid(975),'vi')).toMatchObject({state:'recorded',language:'vi'});
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    await claim(reviewer);await deny(()=>lifecycle('submit',nextReq,uuid(975),req),'40001');
+    await claim(owner);
+    const revoked=await lifecycle('revoke',req,null,null,withdrawal,'language_changed');
+    expect(revoked).toMatchObject({id:req,state:'revoke',revision:2,assessmentEnabled:false});
+    expect(await lifecycle('revoke',req,null,null,withdrawal,'language_changed')).toEqual(revoked);
+    // Exact historical replays do not reinstate a withdrawn request.
+    expect(await lifecycle('approve',req,null,null,approval,'independent_access_reviewed')).toEqual(approved);
+    await deny(()=>lifecycle('approve',req,null,null,uuid(988),'independent_access_reviewed'),'40001');
+    await claim(reviewer);
+    expect(await lifecycle('submit',nextReq,uuid(975),req)).toMatchObject({id:nextReq,state:'submitted'});
+    await deny(()=>lifecycle('submit',thirdReq,uuid(975),req),'40001');
+    await claim(owner);
+    await deny(()=>lifecycle('approve',nextReq,null,null,approval,'independent_access_reviewed'),'40001');
+    expect(await lifecycle('approve',nextReq,null,null,nextApproval,'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
+    await claim(user);expect(await eventAt()).toEqual(accessUnavailable);
+    expect(await eventAt(nextReq)).toMatchObject({state:'design_only',assessmentEnabled:false,language:'vi'});
+    await who(user);await deny(()=>eventAt(nextReq),'42501');
+    await deny(()=>db.query('select * from psi_enterprise_private.safety_scenario_assessment_requests'),'42501');
+    await deny(()=>db.query('delete from psi_enterprise_private.safety_scenario_assessment_decisions'),'42501');
+    await claim(owner);
+    const rows=(await db.query<any>('select id,previous_id,language_receipt_id from psi_enterprise_private.safety_scenario_assessment_requests order by id')).rows;
+    expect(rows).toEqual([{id:req,previous_id:null,language_receipt_id:uuid(972)},{id:nextReq,previous_id:req,language_receipt_id:uuid(975)}]);
+    expect((await db.query<any>('select request_id,revision,action from psi_enterprise_private.safety_scenario_assessment_decisions order by request_id,revision')).rows).toEqual([{request_id:req,revision:1,action:'approve'},{request_id:req,revision:2,action:'revoke'},{request_id:nextReq,revision:1,action:'approve'}]);
+    console.info('PASS private assessment lifecycle: independent decision, exact replay, latest language, terminal withdrawal, linear replacement and original rows retained');
+    // SQL decision contract parity including explicit decline (one opportunity
+   // in the native real-time fixture) and missing / duplicate / extra fields.
+   await db.exec('reset role');
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_response_design.sql','utf8'));
+   const responseRubric={...hazard,opportunities:[hazard.opportunities[0],{...hazard.opportunities[0],code:'FALL_02',prompt:'추가 합성 판단 기회에서 위험요인을 확인한다.'}]};
+   const selected={code:'FALL_01',state:'selected',index:0},declined={code:'FALL_02',state:'declined'};
+   const validateDecisions=async(value:unknown)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_decisions($1,$2,$3) j',['hazard-awareness',JSON.stringify(responseRubric),JSON.stringify(value)])).rows[0].j;
+   expect(await validateDecisions([declined,selected])).toEqual([selected,declined]);
+   expect(await validateDecisions([{code:'FALL_01',state:'declined'},declined])).toEqual([{code:'FALL_01',state:'declined'},declined]);
+   for(const bad of [[],[selected],[selected,selected],[{...selected,index:0.5},declined],[{...selected,index:2},declined],[{...selected,score:100},declined],[selected,{...declined,index:0}],[selected,{...declined,code:'OTHER'}]])expect(await validateDecisions(bad)).toBeNull();
+   await claim(user);
+   const beforeStart=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[nextReq,uuid(991),JSON.stringify({}),JSON.stringify([selected,declined])])).rows[0].j;
+   expect(beforeStart).toEqual(accessUnavailable);
+   expect((await db.query<{n:number}>('select count(*) n from psi_enterprise_private.safety_scenario_assessment_responses')).rows[0].n).toBe(0);
+   await claim(owner);
+   console.info('PASS private assessment response decision contract: explicit decline, complete canonical order, invalid and missing denied; no pre-start original');
+
+    // Three-generation chain: corrupt the oldest ancestor, not just the immediate parent.
+    await who(user);expect(await selectLanguage(uuid(976),'ko')).toMatchObject({state:'recorded',language:'ko'});
+    await claim(owner);expect(await lifecycle('revoke',nextReq,null,null,uuid(989),'language_changed')).toMatchObject({state:'revoke',revision:2});
+    await claim(reviewer);expect(await lifecycle('submit',thirdReq,uuid(976),nextReq)).toMatchObject({state:'submitted'});
+    await claim(owner);expect(await lifecycle('approve',thirdReq,null,null,uuid(990),'independent_access_reviewed')).toMatchObject({state:'approve',revision:1});
+    await claim(user);
+    const intact=await eventAt(thirdReq);
+    expect(intact).toMatchObject({state:'design_only',assessmentEnabled:false,language:'ko'});
+    const lineage=async(id=thirdReq,limit=128)=>(await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_lineage_integrity($1,$2) ok',[id,limit])).rows[0].ok;
+    expect(await lineage()).toBe(true);expect(await lineage(thirdReq,2)).toBe(false);expect(await lineage(req)).toBe(false);
+    const brokenAncestors:Array<[string,unknown[]]>=[
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set snapshot_hash=repeat('0',64) where id=$1",[req]],
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set requested_by=$2 where id=$1",[req,user]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[approval,reviewer]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set actor_id=$2 where event_id=$1",[withdrawal,user]],
+     ["update psi_enterprise_private.safety_scenario_assessment_decisions set occurred_at=clock_timestamp()+interval '1 hour' where event_id=$1",[withdrawal]],
+     ["delete from psi_enterprise_private.safety_scenario_assessment_decisions where event_id=$1",[approval]],
+     ["update psi_enterprise_private.safety_scenario_assessment_requests set previous_id=$2 where id=$1",[req,thirdReq]],
+    ];
+    for(const [sql,args] of brokenAncestors){
+     await db.exec('savepoint lineage_tamper');
+     try{await db.query(sql,args);expect(await lineage()).toBe(false);expect(await eventAt(thirdReq)).toEqual(accessUnavailable);}
+     finally{await db.exec('rollback to savepoint lineage_tamper;release savepoint lineage_tamper');}
+    }
+    expect(await lineage()).toBe(true);expect(await eventAt(thirdReq)).toEqual(intact);
+    await who(user);await deny(()=>lineage(),'42501');
+    await claim(user);
+    console.info('PASS private assessment whole lineage: three generations, old ancestor tamper, missing decision, cycle and traversal bound denied; intact evidence restored');
+
+
+   }finally{await db.exec('reset role;rollback to savepoint assessment_access_design;release savepoint assessment_access_design');}
+   await who(owner);await linkAdmin('revoke');
+   await who(user);expect(await selectLanguage(uuid(974),'vi')).toEqual(accessUnavailable);
+   expect(await selectLanguage()).toEqual(accessUnavailable); // current proof is not historical receipt retrieval
+   expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt,assessmentEnabled:false});
+   await db.exec('reset role;savepoint receipt_ban');
+   await db.query("update auth.users set banned_until=clock_timestamp()+interval '1 hour' where id=$1",[user]);
+   await who(user);await deny(()=>receipt(),'42501');
+   await db.exec('reset role;rollback to savepoint receipt_ban;release savepoint receipt_ban');
+   await db.exec('savepoint receipt_pin');
+   await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set material_pin=jsonb_set(material_pin,'{localizedHash}',to_jsonb(repeat('0',64))) where request_id=$1",[uuid(971)]);
+   await who(user);expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await db.exec('reset role;rollback to savepoint receipt_pin;release savepoint receipt_pin');
+   // Recheck the entire approved material chain, even when the worker selected Korean.
+   const historicalTamper:Array<[string,unknown[]]>=[
+    ["update psi_enterprise_private.safety_scenario_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and scenario_id=$2 and action='approve'",[tenant,replacementId]],
+    ["update psi_enterprise_private.safety_scenario_reviewer_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and qualification_id=$2 and action='approve'",[tenant,qHaz]],
+    ["update psi_enterprise_private.safety_scenario_language_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and language_qualification_id=$2 and action='approve'",[tenant,langVi]],
+    ["update psi_enterprise_private.safety_scenario_localization_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and localization_id=$2 and action='approve'",[tenant,scLoc]],
+    ["update psi_enterprise_private.education_translation_events set occurred_at=clock_timestamp()+interval '1 hour' where tenant_id=$1 and candidate_id=$2 and action='approve'",[tenant,candidate2]],
+    ["update psi_enterprise_private.education_translation_candidates set body=body||' altered' where tenant_id=$1 and id=$2",[tenant,candidate2]],
+   ];
+   for(const [sql,args] of historicalTamper){
+    await db.exec('reset role;savepoint material_history');
+    await db.query(sql,args);
+    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_worker_language_receipt_integrity($1) ok',[uuid(971)])).rows[0].ok).toBe(false);
+    await who(user);
+    expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+    expect(await receipt(uuid(972),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+    await db.exec('reset role;rollback to savepoint material_history;release savepoint material_history');
+   }
+   // A real later qualification withdrawal must not erase historical receipt evidence.
+   await db.exec('savepoint later_material_withdrawal');
+   await who(owner);await langQual('revoke',langVi,null,null,null,null,null,'qualification_withdrawn');
+   await who(user);expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt});
+   expect(await receipt(uuid(972),'ko')).toMatchObject({state:'received',recordedAt:ko.recordedAt});
+   await db.exec('reset role');
+   // A forged withdrawal dated before selection invalidates both pinned-language receipts.
+   await db.query("update psi_enterprise_private.safety_scenario_language_events set occurred_at=(select recorded_at-interval '1 microsecond' from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$3) where tenant_id=$1 and language_qualification_id=$2 and action='revoke'",[tenant,langVi,uuid(971)]);
+   await who(user);expect(await receipt()).toMatchObject({state:'not_confirmed',recordedAt:null});
+   expect(await receipt(uuid(972),'ko')).toMatchObject({state:'not_confirmed',recordedAt:null});
+   await db.exec('reset role;rollback to savepoint later_material_withdrawal;release savepoint later_material_withdrawal');
+   await who(user);expect(await receipt()).toMatchObject({state:'received',recordedAt:saved.recordedAt});
+   await db.exec('reset role');
+   expect((await db.query<any>('select * from psi_enterprise_private.safety_scenario_worker_language_receipts order by request_id')).rows).toEqual(savedRows);
+  }finally{await db.exec('rollback');await db.exec('reset role');}
+  // Preserve two valid historical rows for the full V19 recovery inventory (synthetic data only).
+  await who(user);
+  for(const [req,lang] of [[uuid(971),'vi'],[uuid(972),'ko']]){
+   const result=(await db.query<any>('select public.psi_enterprise_scenario_worker_language_select($1,$2,$3) j',[linkId,req,lang])).rows[0].j;
+   expect(result).toMatchObject({state:'recorded',language:lang,assessmentEnabled:false});
+  }
+  await db.exec('reset role');
   // Automatic material revocation preserves the first causal hold and historical approval.
   await db.exec('reset role;begin');
   try{
@@ -1164,7 +1946,8 @@ describe('scoped original photo receipts',()=>{
   const inventorySql=sourceSql.replace(":'tenant_id'",()=>"'"+tenant+"'").replace(' \\gset',';');
   const snapshot=async()=>{const result=await db.exec(inventorySql);return result.find(x=>x.rows[0]?.jsonb_build_object)?.rows[0].jsonb_build_object as any;};
   const inv=await snapshot();
-  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(18);expect(inv.tables).toHaveLength(38);
+  expect(inv.tenantId).toBe(tenant);expect(inv.version).toBe(19);expect(inv.tables).toHaveLength(39);
+  expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_links').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_recheck_holds').count).toBe(1);
   expect(inv.tables.find((v:any)=>v.name==='safety_scenario_deployment_candidates').count).toBe(1);
@@ -1188,6 +1971,31 @@ describe('scoped original photo receipts',()=>{
   expect(inv.tables.find((v:any)=>v.name==='education_quiz_localizations').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='participation_action_originals').count).toBe(2);
   expect(inv.tables.find((v:any)=>v.name==='education_translation_candidates').count).toBe(2);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // Receipt evidence and deletion detection: integrity assertion vs. independent source digest comparison.
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set account_revision=account_revision+1 where request_id=$1",[uuid(971)]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set account_revision=account_revision-1 where request_id=$1",[uuid(971)]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  const originalReceipt=(await db.query<any>('select recorded_at::text as recorded_at from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$1',[uuid(971)])).rows[0];
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=(select expires_at from psi_enterprise_private.safety_scenario_worker_links where id=$2) where request_id=$1",[uuid(971),linkId]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  // Restore the exact timestamp through text round-trip (microseconds, not JS Date).
+  await db.query("update psi_enterprise_private.safety_scenario_worker_language_receipts set recorded_at=$2 where request_id=$1",[uuid(971),originalReceipt.recorded_at]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  // The actual later translation withdrawal preserves prior receipts. A backdated withdrawal
+  // after material approval but before selection must fail the V19 receipt-specific gate.
+  const originalWithdrawal=(await db.query<{at:string}>("select occurred_at::text at from psi_enterprise_private.education_translation_events where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2])).rows[0];
+  expect(originalWithdrawal).toBeDefined();
+  await db.query("update psi_enterprise_private.education_translation_events set occurred_at=(select recorded_at-interval '1 microsecond' from psi_enterprise_private.safety_scenario_worker_language_receipts where request_id=$4) where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2,uuid(971)]);
+  try{await expect(snapshot()).rejects.toThrow('Worker language receipt evidence mismatch');}finally{await db.exec('rollback');}
+  await db.query("update psi_enterprise_private.education_translation_events set occurred_at=$4 where tenant_id=$1 and release_id=$2 and candidate_id=$3 and action='revoke'",[tenant,release,candidate2,originalWithdrawal.at]);
+  expect((await snapshot()).tables).toEqual(inv.tables);
+  const removed=(await db.query<{row_json:string}>('delete from psi_enterprise_private.safety_scenario_worker_language_receipts r where request_id=$1 returning to_jsonb(r)::text row_json',[uuid(972)])).rows[0];
+  const missingLanguageReceipt=await snapshot();
+  expect(missingLanguageReceipt.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').count).toBe(1);
+  expect(missingLanguageReceipt.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest).not.toBe(inv.tables.find((v:any)=>v.name==='safety_scenario_worker_language_receipts').digest);
+  await db.query('insert into psi_enterprise_private.safety_scenario_worker_language_receipts select (jsonb_populate_record(null::psi_enterprise_private.safety_scenario_worker_language_receipts,$1::jsonb)).*',[removed.row_json]);
   expect((await snapshot()).tables).toEqual(inv.tables);
   // A link's original target or snapshot pin cannot be forged and still pass recovery.
   await db.query("update psi_enterprise_private.safety_scenario_worker_links set snapshot_hash=repeat('0',64) where id=$1",[linkId]);
@@ -1218,6 +2026,6 @@ describe('scoped original photo receipts',()=>{
   try{await expect(snapshot()).rejects.toThrow('Localization receipt audit evidence mismatch');}finally{await db.exec('rollback');}
 
 
- });
+ },nativeMode?120000:30000); // Only this long integrated SQL fixture; preserve all SQL timeouts.
 
 });

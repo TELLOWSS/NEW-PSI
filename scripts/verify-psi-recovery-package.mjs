@@ -84,26 +84,31 @@ export async function compareRestoredPackages(sourceDir,sourceHash,restoredDir,r
  valid(source.tenantId===restored.tenantId&&equal(source.fingerprint,restored.fingerprint),'Restored inventory does not match source');
  return {status:'package_and_equipment_inventory_match',tenantId:source.tenantId,sourceManifestSha256:sourceHash,restoredManifestSha256:restoredHash,fingerprint:source.fingerprint,checks:source.checks,events:source.events,storageOriginals:source.storageOriginals,inlineOriginals:source.inline,databaseRestoreVerified:false};
 }
-const safetyTables=["education_quiz_events","education_quiz_receipt_audits","education_quiz_localization_events","education_quiz_localizations","education_quiz_responses","education_quiz_sets","education_releases","education_translation_candidates","education_translation_events","participation_action_events","participation_action_originals","participation_releases","participation_responses","participation_targets","safety_scenario_events","safety_scenario_sets","safety_scenario_receipt_audits","safety_scenario_reviewer_qualifications","safety_scenario_reviewer_events","safety_scenario_recheck_holds","safety_scenario_qualification_audits","safety_scenario_localizations","safety_scenario_localization_events","safety_scenario_language_qualifications","safety_scenario_language_events","safety_scenario_localization_receipt_audits","safety_scenario_localization_recheck_holds","safety_scenario_deployment_candidates","safety_scenario_deployment_events","safety_scenario_deployment_recheck_holds","safety_work_events","safety_work_records","training_drafts","worker_accounts","workers","worker_account_events","education_release_events","safety_scenario_worker_links"];
-export function validateSafetyInventory(data){
- valid(strict(data,['version','tenantId','capturedAt','tables'])&&data.version===18&&uuid.test(data.tenantId)&&iso(data.capturedAt)&&Array.isArray(data.tables)&&data.tables.length===safetyTables.length,'Invalid supplemental safety inventory');
+const safetyTables=["education_quiz_events","education_quiz_receipt_audits","education_quiz_localization_events","education_quiz_localizations","education_quiz_responses","education_quiz_sets","education_releases","education_translation_candidates","education_translation_events","participation_action_events","participation_action_originals","participation_releases","participation_responses","participation_targets","safety_scenario_events","safety_scenario_sets","safety_scenario_receipt_audits","safety_scenario_reviewer_qualifications","safety_scenario_reviewer_events","safety_scenario_recheck_holds","safety_scenario_qualification_audits","safety_scenario_localizations","safety_scenario_localization_events","safety_scenario_language_qualifications","safety_scenario_language_events","safety_scenario_localization_receipt_audits","safety_scenario_localization_recheck_holds","safety_scenario_deployment_candidates","safety_scenario_deployment_events","safety_scenario_deployment_recheck_holds","safety_work_events","safety_work_records","training_drafts","worker_accounts","workers","worker_account_events","education_release_events","safety_scenario_worker_links","safety_scenario_worker_language_receipts"];
+const safetyTablesV20=[...safetyTables,'safety_scenario_assessment_requests','safety_scenario_assessment_decisions'];
+const safetyTablesV21=[...safetyTablesV20,'safety_scenario_assessment_responses'];
+const safetyTablesV22=[...safetyTablesV21,'safety_scenario_assessment_authority_witnesses'];
+export function validateSafetyInventory(data,expectedVersion=19){
+ valid([19,20,21,22].includes(expectedVersion),'Unsupported expected safety inventory version');
+ const names=expectedVersion===22?safetyTablesV22:expectedVersion===21?safetyTablesV21:expectedVersion===20?safetyTablesV20:safetyTables;
+ valid(strict(data,['version','tenantId','capturedAt','tables'])&&data.version===expectedVersion&&uuid.test(data.tenantId)&&iso(data.capturedAt)&&Array.isArray(data.tables)&&data.tables.length===names.length,'Invalid supplemental safety inventory');
  const byName=new Map();
- for(const t of data.tables){valid(strict(t,['name','count','digest'])&&safetyTables.includes(t.name)&&!byName.has(t.name)&&int(t.count,0,maxRows)&&sha.test(t.digest),'Invalid safety inventory table');byName.set(t.name,t);}
- valid(safetyTables.every(n=>byName.has(n)),'Incomplete safety inventory');
- const canonical=safetyTables.map(n=>[n,byName.get(n).count,byName.get(n).digest]);
+ for(const t of data.tables){valid(strict(t,['name','count','digest'])&&names.includes(t.name)&&!byName.has(t.name)&&int(t.count,0,maxRows)&&sha.test(t.digest),'Invalid safety inventory table');byName.set(t.name,t);}
+ valid(names.every(n=>byName.has(n)),'Incomplete safety inventory');
+ const canonical=names.map(n=>[n,byName.get(n).count,byName.get(n).digest]);
  return {tenantId:data.tenantId,fingerprint:hash(JSON.stringify([data.tenantId,canonical])),tables:canonical.map(([name,count])=>({name,count}))};
 }
-async function loadSafetyInventory(directory,pinnedHash){
+async function loadSafetyInventory(directory,pinnedHash,expectedVersion){
  const root=await realpath(directory),s=await lstat(directory);valid(s.isDirectory()&&!s.isSymbolicLink(),'Inventory root must be a directory');
- return validateSafetyInventory(await pinnedJson(root,'safety-inventory.json',pinnedHash));
+ return validateSafetyInventory(await pinnedJson(root,'safety-inventory.json',pinnedHash),expectedVersion);
 }
-export async function compareSafetyInventories(sourceDir,sourceHash,restoredDir,restoredHash){
- const a=await loadSafetyInventory(sourceDir,sourceHash),b=await loadSafetyInventory(restoredDir,restoredHash);
+export async function compareSafetyInventories(sourceDir,sourceHash,restoredDir,restoredHash,expectedVersion=19){
+ const a=await loadSafetyInventory(sourceDir,sourceHash,expectedVersion),b=await loadSafetyInventory(restoredDir,restoredHash,expectedVersion);
  valid(a.tenantId===b.tenantId&&equal(a.fingerprint,b.fingerprint),'Restored supplemental safety inventory mismatch');
  return {status:'supplemental_safety_inventory_match',tenantId:a.tenantId,fingerprint:a.fingerprint,tables:a.tables,sourceInventorySha256:sourceHash,restoredInventorySha256:restoredHash,databaseRestoreVerified:false};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
- try{const [mode,...args]=process.argv.slice(2);valid((mode==='verify'&&args.length===2)||(['compare','compare-safety'].includes(mode)&&args.length===4),'Usage: verify <dir> <pinned-manifest-sha256> | compare <source-dir> <source-sha256> <restored-dir> <restored-sha256> | compare-safety <source-dir> <source-inventory-sha256> <restored-dir> <restored-inventory-sha256>');
-  console.log(JSON.stringify(await(mode==='verify'?verifyPackage(...args):mode==='compare-safety'?compareSafetyInventories(...args):compareRestoredPackages(...args)),null,2));
+ try{const [mode,...args]=process.argv.slice(2);valid((mode==='verify'&&args.length===2)||(['compare','compare-safety','compare-safety-v20','compare-safety-v21','compare-safety-v22'].includes(mode)&&args.length===4),'Usage: verify <dir> <pinned-manifest-sha256> | compare <source-dir> <source-sha256> <restored-dir> <restored-sha256> | compare-safety[-v20|-v21|-v22] <source-dir> <source-inventory-sha256> <restored-dir> <restored-inventory-sha256>');
+  console.log(JSON.stringify(await(mode==='verify'?verifyPackage(...args):['compare-safety','compare-safety-v20','compare-safety-v21','compare-safety-v22'].includes(mode)?compareSafetyInventories(...args,mode==='compare-safety-v22'?22:mode==='compare-safety-v21'?21:mode==='compare-safety-v20'?20:19):compareRestoredPackages(...args)),null,2));
  }catch(e){console.error('FAIL: '+(e instanceof Error?e.message:'Verification failed'));process.exitCode=1;}
 }

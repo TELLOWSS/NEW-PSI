@@ -72,6 +72,23 @@ describe('encrypted safety work outbox',()=>{
   await expect(safetyScopeKey({...worker,tenantId:id(2)})).rejects.toThrow();
   await expect(safetyScopeKey({...scope,releaseId:undefined})).rejects.toThrow();
  });
+ it('isolates worker language recovery by authenticated user and QR without changing legacy keys',async()=>{
+  const qr:SafetyOutboxScope={kind:'worker-language-selection',role:'worker',userId:id(1),accessId:id(20)};
+  const k=await safetyScopeKey(qr);
+  expect(k).not.toBe(await safetyScopeKey({...qr,accessId:id(21)}));
+  expect(k).not.toBe(await safetyScopeKey({...qr,userId:id(9)}));
+  expect(k).not.toBe(await safetyScopeKey({kind:'worker-quiz',role:'worker',userId:id(1),releaseId:id(4),workerId:id(7)}));
+  for(const bad of [{...qr,accessId:undefined},{...qr,role:'hq' as const},{...qr,tenantId:id(2)},{...qr,releaseId:id(4)},{...qr,workerId:id(7)},{...qr,siteId:id(3)},{...scope,accessId:id(20)}])await expect(safetyScopeKey(bad)).rejects.toThrow();
+  const fields=['psi-safety-work-outbox-v1',scope.kind,scope.userId,scope.role,scope.tenantId,scope.siteId,scope.releaseId,''];
+  const expected=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(fields))))).map(x=>x.toString(16).padStart(2,'0')).join('');
+  expect(await safetyScopeKey(scope)).toBe(expected);
+  const pending={accessId:id(20),requestId:id(30),language:'vi'};
+  const sealed=await sealSafetyRequest(k,pending,pass);
+  expect(JSON.stringify(sealed)).not.toContain(pending.requestId);
+  expect(await openSafetyRequest(k,sealed,pass)).toEqual(pending);
+  await expect(openSafetyRequest(await safetyScopeKey({...qr,accessId:id(21)}),sealed,pass)).rejects.toThrow();
+  await expect(openSafetyRequest(await safetyScopeKey({...qr,userId:id(9)}),sealed,pass)).rejects.toThrow();
+ },15000);
  it('authenticates exact payload, scope, slot and original bytes without plaintext fallback',async()=>{
   const k=await safetyScopeKey(scope),e=await sealSafetyRequest(k,payload,pass);
   expect(JSON.stringify(e)).not.toContain(payload.note);expect(JSON.stringify(e)).not.toContain(payload.evidence.body.beforeBase64);

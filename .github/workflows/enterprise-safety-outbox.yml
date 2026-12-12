@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'utils/enterpriseSafetyOutbox.ts'
+      - 'utils/workerAssessmentOutbox.ts'
+      - 'utils/workerAssessmentTransfer.ts'
+      - 'utils/workerEducationUi.ts'
       - 'components/SafetyOutboxControls.tsx'
       - 'components/TenantSafetyWorkPanel.tsx'
       - 'components/WorkerParticipationPanel.tsx'

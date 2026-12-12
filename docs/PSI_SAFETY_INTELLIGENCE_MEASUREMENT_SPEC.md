@@ -121,3 +121,100 @@
 - scenario-localization-draft 별도 hq-only encrypted outbox: 계정·기업·현장·배포 단위 1건(제출 요청과 분리), payload에 정확한 한국어 시나리오 UUID/지표/source hash/rubric hash 및 언어·승인 교육 번역 UUID/hash 고정. 미완성 텍스트 허용하되 문항 code/선택지 index/개수 고정 및 길이·50KB 상한, 별도 정답 필드 금지.
 - 명시 저장만 제공, 자동 제출·자동 덮어쓰기 없음. 복원 시 복구 암호·정확한 scope·한국어 원본 구조·서버 현재 canonicalCurrent 및 승인 교육 번역 ID/언어/hash 대조. 원본 보류/회수/변경·권한 상실·오프라인·암호 오류 시 암호화 자료 보존. 새 초안 저장은 이전 초안 명시 삭제 이후 가능. 저장 후 편집이 달라지면 기존 초안과 불일치 상태를 표시하며, 복원 또는 명시 삭제 전 신규 제출 차단. 동일 checkpoint에 한해 정확한 제출 요청 암호화 저장 완료 후 해당 draft slot 삭제하고 전송; 전송 실패 시 제출 outbox 보존. 동일 배포의 다른 시나리오 초안은 원래 상세에서만 복원/삭제 가능. 브라우저 데이터 삭제·기기 분실·암호 분실 복구 불가.
 - 별도 초안은 서버 데이터 변경/평가 배포/점수 산정이 아님. recovery v10 30개 테이블 유지. 과거 동일 접수 감사 및 번역 영속 재검토는 후속.
+
+
+## PHASE 05-7C6A — 근로자 시나리오 응답 검증 계약 (2026-12-11 KST)
+- C5D3H 통합판 c6428c5의 합성 기술검증 6 workflows/13 jobs PASS 및 Node 증빙 검증기 14/14 PASS를 전제로 다음 개발 준비. 실제 운영 승인 아님.
+- lib/server/scenarioAssessmentDraft.ts는 기존 safety-scenario-v1-pilot canonical rubric과 고정 순서의 다국어 localization에 대한 순수 검증 모듈이다. 입력된 정본·언어 자료의 구조 검증 뒤 작업/구간/상황 및 기회 code/prompt/선택지 index/text만 새 객체로 투영한다. correctIndex, criterion, expectedAction, sourceRef 및 내부 식별자/해시/점수 필드를 투영하지 않는다. 한국어는 정본, 비한국어는 해당 자료만 사용하며 fallback 금지. 12개 언어의 구조 시험은 합성 문자열이며 의미 동등성/답이 노출되지 않는 문항 텍스트는 독립 검수 필요.
+- 별도 draft 계약은 후보 UUID, 개인 언어 선택 receipt UUID, snapshot/source/rubric hash, 언어 및 정확한 localization/translation ID/hash의 version pin을 trusted expectedPin과 비교한다. pin 값의 형식·동일성 검증일 뿐 실제 DB 원본 hash/언어/receipt 소유권 검증 아님. JSONB hash 재계산과 실제 인증/기업/현장/계정 revision, 승인/회수/hold/중앙 통제는 후속 SQL에서 tenant lock 아래 검증.
+- 선택 응답은 code/state:selected/index, 명시 응답 거절은 code/state:declined, 작성되지 않은 문항은 별도 missingCodes로 분리. 미작성·거절을 오답/0점·위험 무인지로 해석하지 않는다. 중복/알 수 없는 문항/선택지 범위/추가 점수·신원 필드 거부. 입력 순서와 무관하게 승인된 문항 순서로 재구성. readyForReview는 모든 문항에 명시 상태가 있다는 뜻이며 제출/교육이수/실제 현장 행동을 뜻하지 않는다. 명시 거절 사유나 건강/국적 정보는 수집하지 않는다.
+- **자기규율 5단계(위험작업→위험요소→등급→안전조치→안전실천 약속) 원본과 선택형 판단 시나리오를 별도 유지한다.** 선택형 문항은 위험인지·중지/보고 판단 근거 후보에 한정. 실제 조치·보호구·보고·작업중지 행동에는 별도 현장 관찰 기회/관찰자/시각/독립 확인이 필요. 기존 교육이해도 quiz와도 혼합 집계 금지. language receipt는 단지 언어 선택 사실.
+- 현 모듈은 route/SQL/UI 미연결, assessmentEnabled=false 고정, 서버 저장·평가 시간 개시·점수 산정 없음. 기존 QR은 startsAt 이전에만 유효하며 이후 평가 접근 토큰으로 사용하지 않는다. 후속 실제 pilot은 독립 승인된 개시/종료/접근 모델, 명시 본인 언어 선택 원본, exact pin, 1인 1회 또는 재응답 정책, 고정 분모·결측·이의제기/보존 승인, 별도 암호화 원본/접수 복구, V20 후보 inventory를 먼저 설계해야 한다. 현재 V19 39 tables 변경 없음. 모든 지표 기존 상태 유지, 총점·순위 금지. 
+
+
+## PHASE 05-7C6B — 별도 평가 접근 및 시간 검증 후보
+- 기존 시작 전 개인 QR은 그대로 유지한다. 새로운 접근 후보는 다른 opaque UUID이며 QR UUID, 언어 선택 receipt 자체 또는 JWT만으로 평가 권한을 부여하지 않는다.
+- 격리 proposal `supabase/proposals/psi_enterprise_scenario_assessment_access_design.sql`: 정확한 기업·현장·배포·후보·근로자·snapshot hash 및 본인의 언어 receipt, 지정 요청자와 독립 기업 owner 승인자, 요청/승인시각, 고정 시작/종료를 묶은 후보 테이블. 한 근로자·배포 후보당 1행의 보수적 설계. 후보 승인 이전의 명시 선택, 최신 언어 receipt만 인정하며 동일 시각 복수 선택도 차단. 언어 변경 시 이전 후보는 불인정; 새 승인/후보 교체·이의제기 정책과 append-only 계보는 후속 설계가 필요하다. 현재 withdrawn 필드는 합성 반례용이며 실제 변경 RPC는 없다.
+- 비공개 invoker 검증 함수는 동일 tenant advisory lock, 기존 historical receipt의 현재 본인 identity 및 과거 무결성, 현재 cohort/교육 배포/자료·검수자 자격·승인·회수·hold 및 snapshot 검사를 재사용한다. 시작 전 QR의 자연 만료는 별개이며 QR 회수는 보수적으로 신규 평가 후보도 차단한다. 요청자 및 독립 승인자의 현재 지정 권한·활성 Auth·중앙 차단 확인. 평가 구간 [startsAt, endsAt), 종료 포함 금지; real-clock entry와 격리된 private synthetic-clock helper 구분. 기존 worker preview proof의 검증 본문을 별도 함수로 복제하였으므로 후속 공통화 및 drift test 필요. 실제 시스템 시간 경과/장기 세션/권한 변경 동시성 검증은 미완료.
+- 결과 design_only/assessmentEnabled=false 및 언어·지표·기간만. 문항/답안/정답/개인정보/권한 토큰 반환 없음. public wrapper 없음, anon/authenticated/service_role 직접 table/function 권한 모두 revoke, RLS force. 승인행은 격리 테스트 관리자만 seed하며 실제 승인/발급/회수 API는 없다. 신규 SQL을 운영 DB에 설치하지 않는다.
+- PGlite 테스트의 savepoint 안에서만 신규 테이블 및 함수 설치, synthetic time 시작·종료 경계, 이전 QR/타인/직접 권한·잘못된 receipt/snapshot/회수/승인자 권한 상실 반례 실행 후 전부 rollback. 따라서 기존 V19 39 tables 및 기존 운영/복구 계약 불변. 실제 도입 시 별도 V20 이상(신규 접근/결정/회수/감사/응답 테이블 수에 맞춰 버전 확정) 및 백업/복원 검증 필수.
+- 지표의 실제 계산, 답안 영속화, 실천행동 관찰, 개인 점수·순위·총점과 평가 활성화는 이 단계에서 구현하지 않음. 신규 SQL CI 결과는 미확정.
+
+
+## PHASE 05-7C6B2 — 독립 평가 접근 요청·결정 계보 (2026-12-12 KST)
+- 신규 격리 proposal `psi_enterprise_scenario_assessment_lifecycle_design.sql`은 C6B 접근 검증의 후속 후보이며 두 비공개 테이블을 추가한다: immutable 요청 원본과 append-only 승인/회수 이벤트. 요청 UUID·이벤트 UUID 별도, 정확한 원본 재요청만 역사적 접수 반환; 다른 범위·행위·사유·작성자의 UUID 재사용은 거부. 회수 이후 과거 승인 ACK 재확인은 신규 승인 또는 현재 접근이 아니다.
+- 지정 owner/admin이 최신 본인 언어 receipt를 기반으로 요청하고 별도 지정 owner가 독립 승인. 실제 기존 관리자 권한과 전체 배포 snapshot 재계산, 언어 receipt의 historical integrity, QR 회수 및 최신 언어, 승인·hold·회수·중앙 통제·기간을 tenant advisory lock 안에서 확인. 요청자 권한도 승인 시 다시 확인. owner 본인 요청의 자기 승인 금지. 시작 전 요청/승인만 가능, owner 회수는 시작 후에도 가능. 회수는 terminal; 별도 시도 UUID로 재승인 불가.
+- 새 언어 선택 발생 시 기존 승인 접근은 즉시 부적격. 이전 후보를 명시 회수하고 더 나중의 언어 receipt를 고정한 새 요청만 허용, 하나의 root 및 각 이전 후보 하나의 successor, 동일 scope FK. 동일 receipt 재승인/분기/이전 후보 되살리기 금지(보수적 설계, 운영 정책 미승인). 회수와 같은 언어의 신규 선택도 새 receipt가 필요. 새 배포 후보는 별도 scope이며 실제 1인 응답 정책은 후속.
+- event-derived proof는 독립 승인 event 및 최신 tip/직전 predecessor 회수·시간·새 receipt를 확인 후 C6B의 현재 근로자/전체 자료 검사 로직을 재사용한 별도 함수로 검증한다. 기존 mutable design 테이블에 행을 새로 넣거나 수정하지 않음. 전체 조상 계보의 독립 역사 검증 및 공통 proof 중복 제거는 후속. 실제 승인 당시 관리자 역할/권한을 독립 역사 자료로 재구성하는 기능은 아직 없음.
+- 신규 함수는 private invoker, 모든 API role에 직접 실행/테이블 접근 권한 없음, force RLS, public wrapper/API/UI 미연결. fixture의 privileged role에서 명시 auth.uid claim으로 실제 내부 SQL 명령을 시험하고 rollback한다. 권한 있는 DB owner의 직접 변경까지 물리적으로 방지한다는 의미는 아니다. 기존 V19 39 tables에는 신규 후보를 추가하지 않음. V20+ inventory, 실제 별도 DB 복원, native 동시성 및 실제 시계 검증은 별도 필수. assessmentEnabled=false, 응답/점수/순위/총점 없음.
+
+
+## PHASE 05-7C6B3 — 전체 승인 계보·공통 검증·동시성 보강 (2026-12-12 KST)
+- `scenario_assessment_history_at`는 각 요청 및 독립 승인 시각에 고정 언어 receipt가 최신이었는지, 기존 historical receipt/material integrity, QR/배포/교육 회수·hold·계정 revision 변경 시각을 대조한다. 이후 정상적으로 발생한 변경 자체는 과거 승인 원본을 무효로 보지 않는다. 실제 과거 관리자 역할, Auth 상태 및 중앙 차단의 독립 역사 기록은 아직 없어 역사적 권한 전체를 증명한다고 주장하지 않는다.
+- `scenario_assessment_lineage_integrity`는 현재 tip에서 root까지 최대 128행을 모두 확인한다. 동일 기업·현장·배포·후보·근로자·snapshot/기간, receipt 소유범위, 요청/승인/회수 시각·revision·행위·worker/요청자/독립 승인자 분리, 이전 회수 후 교체·더 나중 receipt, 누락·cycle·분리된 계보를 검증한다. 128행은 보수적 파일럿 처리 상한이며 운영 정책 미승인. 교체 전 127행 이하, 신규 승인 및 접근은 128행 이하. 손상된 계보는 신규 승인·교체·접근에 사용하지 않고 안전상 회수는 가능. 과거 exact ACK 재조회는 현재 적격성 검증과 별도.
+- C6B 및 C6B2 접근 후보의 중복된 현재 worker/manager/자료/pin 검증을 private invoker `scenario_assessment_current_evidence`로 통합. 기존 시작 전 QR/preview SQL은 변경하지 않는다. 두 시간 구간의 전체 후보 검증 본문 공통화와 drift gate는 후속.
+- 격리 PGlite 3세대 승인 계보, 최조상 hash·요청자·승인/회수 actor·회수 시각 변조, 누락 event·cycle·순회 한계 및 API role 직접 접근 차단 시험. 기존 native matrix의 approval_first/selection_mutation_first (account/release, 4 jobs)에 실제 두 DB 세션+monitor를 이용한 승인 vs account/release mutation rollback, approval-first commit 및 mutation rollback, language-first commit vs revoke, stale approval zero events, terminal revoke-first commit 시험 추가. 별도 V19 restore job은 기존 39 tables 유지. 신규 시험 결과 미확정이며 실제 평가 시간이 도래한 real-clock access 및 account/release mutation-first commit vs pending lifecycle approval은 후속 검증.
+- V20 이상은 immutable requests/decisions를 대상으로 별도 복구 설계와 실제 restore 필요. 임시 C6B mutable design table은 복구 운영 원본 대상으로 확정하지 않는다. 현재 신규 SQL은 private proposal, 운영 DB 설치/실제 발급/평가 응답/점수/순위/총점/활성화 금지.
+
+
+## PHASE 05-7C6B4 — V20 평가 접근 원본 복구 후보 (2026-12-12 KST)
+- V19 39개 테이블 및 모든 기존 검증 조건 보존. V20은 immutable requests와 append-only decisions 2개를 추가한 41개 테이블로 별도 명시적 버전. decisions는 request FK를 통해 정확한 tenant에 속하는 행만 집계. 임시 C6B mutable design은 목록 대상 제외(합성 schema 의존성으로는 존재하되 0행 유지). 새 V20 exporter는 V19와 동일 repeatable-read read-only transaction, 기존 전체 근거 검증 후 각 scope의 유일한 tip 및 최대 128행 lineage 전체 검증, 누락/cycle/분리/조상 손상 거부, 100000행 상한. 별도 SQL을 사용하며 offline parity test가 V19 본문과 기존 39개 표현식의 일치를 강제한다.
+- compare-safety는 기존 strict V19만 허용, compare-safety-v20은 strict 20 및 정확한 41개 이름/건수/digest만 허용. 혼합 버전·누락·중복·변조 거부, 독립 source/restore inventory hash pin 필수. offline verifier의 databaseRestoreVerified=false는 그대로 유지.
+- 동일 합성 PostgreSQL 16 native restore job에서 실제 언어 receipt 및 독립 관리자 명령으로 2세대 requests와 3 decisions 생성 후 QR 회수, 원본 V19/V20 별도 export→동일 pg_dump→별도 빈 DB pg_restore→V19 및 V20 각각 비교. V20 lineage/ACL/RLS 및 빈 C6B prototype 확인. 복원 DB에서 최신 approve 삭제(합법적 pending처럼 보일 수 있으므로 독립 source 비교로 탐지), 조상 revoke 시각 변조(exporter 자체 거부), source와 dump 불변 확인. 이후 이미 손상된 합성 복원 DB에서 lifecycle dependent rows만 제거하고 기존 V19 receipt 삭제·위변조 시험을 그대로 실행한다. 운영 원본에 삭제 수행 없음.
+- 최신 운영 승인 증빙 검증기는 기존 marker에 V20 restore 3개와 native lifecycle 4 jobs의 marker를 추가 요구한다. V20 검증기/restore 신규 CI 및 실제 실행 결과 미확정. 이전 SHA의 성공을 신규 V20 성공으로 인정하지 않는다. 실제 별도 Supabase 프로젝트/Storage/Auth restore, 과거 관리자 권한 역사적 독립 증거, 실제 평가시간 경계·mutation-first commit vs pending lifecycle approval, preview/assessment proof drift 및 응답 영속화는 후속. 운영 DB 설치·평가 활성화·점수/순위/총점 산정 금지.
+
+
+## PHASE 05-7C6B5 — V20 복원 검증 및 실제 시간·변경 선행 시험 (2026-12-12 KST)
+- 기준 a03a944에서 PostgreSQL 16 실제 별도 DB dump/restore V19 39 및 V20 41 tables 일치, 2 immutable requests/3 decisions, historical lineage/forced RLS/API denial, 최신 승인 삭제/조상 회수시각 위변조 거부 및 원본/dump 불변의 로그 확인. Offline package 8/8, evidence evaluator 16/16, release 338 files/2349 tests PASS. 동일 SHA의 전사 통합검증은 취소되어 전체 기술 승인 판정은 아직 blocked.
+- 기존 selection_mutation_first 2 jobs에서 최신 언어 receipt와 terminal predecessor에 연결된 실제 pending lifecycle request를 만들고, account/release mutation이 tenant lock을 잡은 상태에서 근로자 선택 및 독립 승인 요청을 별도 실제 세션으로 대기시킨다. mutation commit 후 selection 42501, approval 40001, 신규 decision 0행, 기존 pending request 1행 보존을 검사한다. 현재 소스 신규 CI 미확정.
+- 별도 native-assessment-real-clock job: 실제 DB clock +9초 개시/+14초 종료의 합성 짧은 승인구간, 실제 preflight/승인/QR/언어 receipt/독립 lifecycle 승인으로 fixture 구성, QR 자연 만료와 실제 pg_sleep 시간 경과 확인. 개시 전 preview only/평가 unavailable, 구간 내 preview unavailable/별도 lifecycle design_only, 종료 후 모두 unavailable, 본인 historical receipt 유지. synthetic clock argument는 전달하지 않고 실제 private real-clock entry 호출. 운영 기간 정책이 아니며 테스트 전용. 종료 경계 경쟁(검증 호출이 잠금 대기 중 종료시각을 넘기는 경우)은 후속 추가 검증.
+- 기존 preview 후보 proof와 assessment 후보 proof의 SQL 본문을 직접 비교한 결과, 명시된 함수명·권한·시간 조건·결과 상태 차이만 존재함을 확인. parity regression으로 고정하며 실제 공통 함수 추출은 운영 접근 변화 위험 때문에 별도 단계에서 실시.
+- 정확 SHA 승인 증빙에 8 native jobs(기존 6 matrix+restore+real-clock), 신규 clock marker 및 mutation-first 2 marker 요구. evaluator 18개 로직 시험 별도 JS 실행 PASS(전체 Node CLI 및 새 CI 미확정).
+- 응답 저장 준비: 먼저 본인 current lifecycle tip의 독립 승인, 실제 window, exact receipt/version pin, 현재 권한/자료 증거 검증을 저장 transaction 내부에서 재수행하고 원본·접수증을 분리할 것. 동일 요청 UUID 정확 재시도만 기존 receipt 확인, 내용이 다르면 conflict, 한 배포 후보·근로자당 첫 확정 응답만 허용하는 보수적 후보(실제 정책 승인 필요). 선택/명시 거절/미작성 분리, 미작성 차단 또는 별도 결측 기록 정책을 명시하고, 종료·권한회수 뒤에는 신규 쓰기 금지, 정확 historical confirmation은 현재 본인 확인과 원본 검증을 별도 수행. 재응답/이의제기/보존 기간/관리자 접근 정책 및 V21+ 복구 대상 수는 추가 검토. 아직 응답 table/RPC/API/UI/score/실제 평가 활성화 없음.
+
+
+## PHASE 05-7C6B6 / C6C1 — 평가 응답 원본·정확 접수 후보 (2026-12-12 KST)
+- 기준 71caab5의 동일 SHA 6 CI 전체 PASS, release 339 files/2350 tests, native 8/8 jobs, recovery evidence evaluator 18/18 PASS. Native real clock, account/release mutation-first commit 및 V20 restore 실제 marker 확인.
+- 신규 private proposal `psi_enterprise_scenario_assessment_response_design.sql`: immutable responses 1 table, request UUID PK, 동일 기업/배포/후보/근로자당 확정 원본 1건 unique, exact 승인 request FK 및 language receipt FK. 본인/계정 revision/범위/시각은 DB에서 파생하고, caller가 제출하는 자료 pin은 server-derived pin과 동일할 때만 허용. 실제 current lifecycle real-clock proof와 tenant lock을 같은 transaction에서 재검증. 원문 rubric의 승인된 문항 수·code·선택지 범위 및 정확 key set, 중복/미작성/추가 필드 차단. 선택/명시 declined만 완전한 원본으로 인정하며 canonical 순서 정규화, 전 문항 declined도 오답이나 미이수로 판정하지 않음. 미작성은 제출 불가한 draft 상태. 1건 정책은 사용자/책임자 승인 전 보수적 후보.
+- 서버 SHA-256은 canonical PostgreSQL JSONB representation의 pin/requestId/decisions에 대해 계산. 동일 UUID+동일 정규화 원본 재시도는 현재 적격시간 안에서만 원래 ACK; 다른 내용/새 UUID의 추가 저장은 conflict. SHA-256은 독립적인 원본 inventory와 결합할 때 변조 검증 근거이며 DB owner의 원본+해시 동시 변조에 대한 서명은 아님. 종료 직전 재검증, 늦은 insert/replay에는 예외로 statement rollback. 외부 transaction이 commit을 늦출 수 있는 한계 및 운영 정책 별도 검토.
+- 별도 read-only receipt는 기존 언어 receipt의 현재 본인 identity/site/계정 revision 확인과 원본 요청·승인·자료·언어·회수시각·응답 digest 역사 검증 후 최소 상태/UUID/hash/시각만 반환. 종료 또는 정상적인 사후 회수 뒤에도 역사적 접수 확인 가능, 신규 저장은 불가. digest 없는 lost ACK의 경우 exact 원본 pin/decisions로 서버 digest 재구성 후 동일 receipt gate 실행. 원본을 재작성하거나 신규 UUID를 생성하지 않음. 관리자 직접 원본 조회나 개인 평가 결과 조회는 없음.
+- 실제 native real-clock job의 짧은 합성 구간을 +9초 시작/+19초 종료로 조정하고 유효/무효 원본, 동일 UUID replay/conflict, 다른 UUID 추가 등록 거부, 정확 receipt 및 lost ACK, 타인/직접 API role 거부, 실제 tenant lock 대기 중 종료 경과 시 access 및 write unavailable, 정상 사후 회수와 backdated revoke/hash tamper 반례를 추가. PGlite savepoint의 두 문항 합성 rubric으로 선택/declined/미작성/중복/범위/추가 필드 및 pre-start 원본 0행 검증. 신규 CI 실행 결과 미확정.
+- 승인 증빙 evaluator는 기존 8 native jobs 유지하며 response storage/expiry lock crossing marker 2개 추가, 20개 로직 시험 별도 JS 실행 PASS. 아직 V21+ inventory 및 실제 복원에는 새 응답 테이블을 연결하지 않았다(V20 41 tables 유지). 원어민 의미 검수, 과거 관리자 권한 독립 증거, 응답 원본 보존/이의제기/재평가 정책, client 암호화 outbox와 접근권한/API/UI, V21+ 복구는 후속. 운영 평가 활성화·실제 응답 수집·점수/순위/총점 금지. 안전행동 관찰 및 자기규율 5단계와 선택형 시나리오 판단의 구분 유지.
+
+
+## PHASE 05-7C6C2F — 승인 당시 권한 관측 증빙 후보 (2026-12-12 KST)
+- 신규 격리 authority witness proposal은 기존 승인 명령의 transaction에서 실제 권한을 다시 조회하여 요청자, 독립 승인자, 승인 당시 요청자, 회수 담당자의 역할 및 검증 상태를 해당 operation ID/tenant/site/time에 결합하고 최소 메타데이터와 digest를 보존한다. 사후 역할 변경은 당시 관측 기록을 덮어쓰지 않는다. 직접 API 접근 및 과거 backfill 금지. 기존 V21은 변경하지 않는다.
+- 현재는 transaction-time 관측 증빙이며 과거 관리자 역할 이력을 독립적으로 재구성하는 원장/외부 서명은 아니다. 신규 V22 inventory·physical restore·lineage gate 연결 및 관리자 변경 원장, 개인정보 보존·삭제 정책 확정 필요. 신규 native 시험/CI 결과 미확정. 실제 운영 적용·평가 활성화·점수·순위 금지.
+
+
+## PHASE 05-7C6C2G — V22 권한 증빙 복구 후보 (2026-12-12 KST)
+- 기준 203526e 동일 SHA 6 CI/18 native jobs/2350 tests/10+35 offline tests PASS. V22는 기존 V21 42개 목록에 권한 증빙 1개 추가, 43개 엄격 버전. 원본과 독립 pin 비교 및 전체 승인 계보 증빙, tenant/site, count, full row digest 검증. 기존 V19~V21 및 운영 runtime 경로 불변. 실제 복원 합성 fixture는 2 requests/3 decisions/7 authority witnesses/1 assessment response를 사용하고 누락/변조/정상형 역할+digest 동시 변경의 반례를 요구한다. 신규 CI 미확정. 독립 권한 변경 사건 원장, runtime gate, 보존/삭제 정책, 외부 증명, 암호화 outbox/API/UI 후속. 운영 활성화 금지.
+
+
+## PHASE 05-7C6C2H — V22 엄격 runtime 후보 (2026-12-12 KST)
+- 기준 302fa77 V22 43개 table/7 witnesses 실복원 및 6 CI/18 native jobs/2350 tests/12+38 offline tests PASS. 별도 opt-in private proposal psi_enterprise_scenario_authority_runtime_design.sql은 기존 lifecycle/access/response integrity를 권한 증빙 전체 계보와 연결한다. 신규 승인 및 후속 요청, 현재 접근/쓰기, 과거 원본 확인에서 증빙 무결성을 요구하며 새 회수 자체는 차단하지 않는다. 기존 SQL 본문 parity 유지, 기존 V21 경로와 운영판 미변경.
+- 실제 합성 interval과 2-generation lineage에서 누락/변조 증빙으로 신규 쓰기 및 잘못된 접수 확인을 차단하고 원본을 보존하는 시험 추가. 독립 역할 원장/외부 서명/운영 정책/암호화 outbox/API/UI는 후속. 신규 CI 미확정.
+
+
+## PHASE 05-7C6C2I — 암호화 평가 응답 임시보관 후보
+- 기존 안전 보관함 암호화·slot CAS 재사용, 본인+후보별 독립 scope, 동일 후보 후속 grant도 unresolved slot을 덮어쓰지 못함. strict exact pin/explicit decisions, approved opportunity count/order/range, fresh proof; 오프라인 저장은 이미 확보한 짧은 proof 기반 임시보관일 뿐 접수 아님. DB real clock/current authority remains authoritative. 별도 exact historical receipt 확인 후 slot/payload match cleanup, 불명확/실패/변조는 보존. API/UI/자동 재전송 미연결, 실제 데이터 없음. 합성 browser/단위 시험 추가, CI 미확정. 독립 관리자 변경 이력·보존 삭제 정책 및 실제 단말 검증 후속.
+
+
+## PHASE 05-7C6C2J — 평가 응답 전송 경계 후보
+- 기존 strict V22 private DB 함수에 연결하는 최소 proof/write/receipt 명령, 본인 인증/현재 시각/자료 pin/선택지 수만 proof에 포함하고 정답·점수·관리자 내부정보 미포함. 신규 API 공개 없음. explicit retry is receipt-first, same candidate Web Locks, exact stored payload and fresh proof before new write, lost ACK receipt-only recovery and guard/CAS cleanup. Browser test transport mocked, actual SQL verified separately in CI. 신규 CI 미확정. 관리자 변경 원장/보존 정책/실제 HTTP/API/UI/device verification 후속.
+
+
+## PHASE 05-7C6C2K — Preview HTTP pilot boundary (candidate only)
+- Separate server-only Preview gate, prerequisite flags, write kill switch and DB per-grant authenticated permit. Public invoker delegates to narrow private definer; private schema must remain non-exposed. DB empty allowlist and expiry deny by default. Server flags are NOT a direct RPC kill switch; disable DB write permissions too. Receipt recovery remains separate and requires authorized permit. No real SQL/API deployment, actual identity provider/advisor or UI testing. No real assessment activation, scores/rank changes. V22 recovery unchanged; future recovery must explicitly handle pilot permit deny-by-default or new inventory version. New CI unconfirmed.
+
+
+## PHASE 05-7C6C2L — 승인자료 표시 전용 계약 및 문항 UI 후보
+- e329fec native 18/18, offline 13+44 PASS; release ESM import 오류로 실패(단위시험 미실행), 명시 .js 경로 및 browser alias 시정. 신규 material action은 정확한 pin 및 승인 언어 자료의 표시용 문장만 제공, 정답/채점기준 제외, permit/권한/시간 확인. 신규 독립 한 문항 UI와 draft validator는 응답 없음/명시적 거절/선택 구분. 실제 근로자 경로 마운트와 전송 controller/다국어 copy는 후속. 신규 CI 미확정, 운영 변경 없음.
+
+
+## PHASE 05-7C6C2M — 근로자 평가 전 과정 독립 화면 후보
+- 9d62049 release 2364/2364, native 18/18, offline 13+46 PASS; outbox browser import 경로 불일치 FAIL, .js 경로 통일 시정. 신규 독립 패널은 명시 자료 확인→한 문항 응답→암호화 기기 저장(미접수)→별도 exact receipt/retry. 계정·화면·네트워크·timeout guard, 원본 슬롯 보존, 12개 언어 UI chrome 초안. 합성 브라우저 full panel/viewport 시험 추가, 신규 CI 미확정. 운영 route 및 grant discovery 미연결, 실제 Supabase/Auth/실단말/원어민/관리자 승인 별도.
+
+
+## PHASE 05-7C6C2N — 개인 평가 승인 조회·접근 경로 후보
+- 1e2ac84 browser outbox/full panel, native 18/18, offline 13+47 PASS; Release TS2322 key 속성 실패 시정. 승인된 QR locator 전용 경로, verified self discovery, DB exact historical/current proof and permit expiry, HTTP write gate, receipt-only mode; one latest permit only and no account enumeration. Preview-only server and default-off client flag; no real activation. New synthetic route component, native and API tests; CI unconfirmed. Actual login integration, independent authority history, permit retention/restore remain separate.
