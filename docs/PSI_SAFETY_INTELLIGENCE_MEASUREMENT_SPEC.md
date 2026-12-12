@@ -198,3 +198,7 @@
 
 ## PHASE 05-7C6C2I — 암호화 평가 응답 임시보관 후보
 - 기존 안전 보관함 암호화·slot CAS 재사용, 본인+후보별 독립 scope, 동일 후보 후속 grant도 unresolved slot을 덮어쓰지 못함. strict exact pin/explicit decisions, approved opportunity count/order/range, fresh proof; 오프라인 저장은 이미 확보한 짧은 proof 기반 임시보관일 뿐 접수 아님. DB real clock/current authority remains authoritative. 별도 exact historical receipt 확인 후 slot/payload match cleanup, 불명확/실패/변조는 보존. API/UI/자동 재전송 미연결, 실제 데이터 없음. 합성 browser/단위 시험 추가, CI 미확정. 독립 관리자 변경 이력·보존 삭제 정책 및 실제 단말 검증 후속.
+
+
+## PHASE 05-7C6C2J — 평가 응답 전송 경계 후보
+- 기존 strict V22 private DB 함수에 연결하는 최소 proof/write/receipt 명령, 본인 인증/현재 시각/자료 pin/선택지 수만 proof에 포함하고 정답·점수·관리자 내부정보 미포함. 신규 API 공개 없음. explicit retry is receipt-first, same candidate Web Locks, exact stored payload and fresh proof before new write, lost ACK receipt-only recovery and guard/CAS cleanup. Browser test transport mocked, actual SQL verified separately in CI. 신규 CI 미확정. 관리자 변경 원장/보존 정책/실제 HTTP/API/UI/device verification 후속.

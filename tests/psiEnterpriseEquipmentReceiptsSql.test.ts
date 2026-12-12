@@ -503,6 +503,7 @@ describe('scoped original photo receipts',()=>{
    // The physical restore fixture tests it transactionally and retains V21.
    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
+   await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_transport_design.sql','utf8'));
    if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
    const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
    if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
@@ -533,11 +534,12 @@ describe('scoped original photo receipts',()=>{
    await claim(user);
    const unavailable={state:'unavailable',assessmentEnabled:false};
    const real=async()=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_lifecycle_design($1) j',[grant])).rows[0].j;
+   const transport=async(action:string,id:string|null=null,p:any=null,d:any=null)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_transport($1,$2,$3,$4,$5) j',[grant,action,id,p===null?null:JSON.stringify(p),d===null?null:JSON.stringify(d)])).rows[0].j;
    const preview=async()=>(await db.query<any>('select public.psi_enterprise_scenario_worker_link_read($1,$2) j',[locator,'ko'])).rows[0].j;
    const waitUntil=async(at:string)=>{await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[at]);};
    expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.start])).rows[0].ok).toBe(true);
    expect(await preview()).toMatchObject({state:'selection_only',assessmentEnabled:false});
-   expect(await real()).toEqual(unavailable);
+   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);
    await waitUntil(timing.start);
    expect((await db.query<{ok:boolean}>('select clock_timestamp()>=$1::timestamptz and clock_timestamp()<$2::timestamptz ok',[timing.start,timing.end])).rows[0].ok).toBe(true);
    expect(await preview()).toEqual(unavailable);
@@ -546,6 +548,10 @@ describe('scoped original photo receipts',()=>{
    // an untrusted worker/tenant ID. Explicit decline and omitted answers differ.
    const material=(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_pin(r) pin,s.rubric from psi_enterprise_private.safety_scenario_worker_language_receipts r join psi_enterprise_private.safety_scenario_deployment_candidates c on c.tenant_id=r.tenant_id and c.release_id=r.release_id and c.id=r.candidate_id join psi_enterprise_private.safety_scenario_sets s on s.tenant_id=c.tenant_id and s.release_id=c.release_id and s.id=c.scenario_id where r.request_id=$1',[rid])).rows[0];
    const answers=material.rubric.opportunities.map((o:any,i:number)=>i===0?{code:o.code,state:'selected',index:0}:{code:o.code,state:'declined'});
+   const safeProof=await transport('proof');
+   expect(safeProof).toMatchObject({state:'design_only',assessmentEnabled:false,grantId:grant,pin:material.pin,opportunities:material.rubric.opportunities.map((o:any)=>({code:o.code,choiceCount:o.choices.length})),checkedAt:expect.any(String),startsAt:expect.any(String),endsAt:expect.any(String)});
+   expect(Object.keys(safeProof).sort()).toEqual(['assessmentEnabled','checkedAt','endsAt','grantId','opportunities','pin','startsAt','state']);
+   expect(safeProof.opportunities.every((o:any)=>Object.keys(o).sort().join(',')==='choiceCount,code')).toBe(true);
    const responseId=uuid(991),otherResponse=uuid(992);
    const writeResponse=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
    const confirm=async(id:string,digest:string)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt($1,$2,$3) j',[grant,id,digest])).rows[0].j;
@@ -704,7 +710,7 @@ describe('scoped original photo receipts',()=>{
     }finally{await db.exec('rollback');}
     expect(await real()).toMatchObject({state:'design_only'});
    }
-   const response=await writeResponse();
+   const response=await transport('write',responseId,material.pin,answers);
    expect(response).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
    expect(await writeResponse(responseId,material.pin,[...answers].reverse())).toEqual(response);
    await expect(writeResponse(otherResponse)).rejects.toMatchObject({code:'40001'});
@@ -714,10 +720,11 @@ describe('scoped original photo receipts',()=>{
    expect(await confirm(responseId,'0'.repeat(64))).toMatchObject({state:'not_confirmed',recordedAt:null});
    expect(await confirm(otherResponse,response.responseHash)).toMatchObject({state:'not_confirmed',recordedAt:null});
    expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
+   expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});
    expect(await confirmExact(responseId,material.pin,changed)).toMatchObject({state:'not_confirmed',recordedAt:null});
-   await claim(owner);await expect(confirm(responseId,response.responseHash)).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});
+   await claim(owner);await expect(confirm(responseId,response.responseHash)).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});await expect(transport('proof')).rejects.toMatchObject({code:'42501'});await expect(transport('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
    await who(user);await expect(db.query('select * from psi_enterprise_private.safety_scenario_assessment_responses')).rejects.toMatchObject({code:'42501'});
-   await expect(writeResponse()).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});
+   await expect(writeResponse()).rejects.toMatchObject({code:'42501'});await expect(confirmExact()).rejects.toMatchObject({code:'42501'});await expect(transport('proof')).rejects.toMatchObject({code:'42501'});
    await claim(user);
    expect((await db.query<{ok:boolean}>('select psi_enterprise_private.scenario_assessment_response_integrity($1) ok',[responseId])).rows[0].ok).toBe(true);
    const pinnedOriginal=(await db.query<{row:string}>('select to_jsonb(x)::text row from psi_enterprise_private.safety_scenario_assessment_responses x where request_id=$1',[responseId])).rows[0].row;
@@ -754,7 +761,8 @@ describe('scoped original photo receipts',()=>{
     await waitUntil(timing.end);await db.exec('commit');
     expect(await accessWait).toEqual(unavailable);expect(await writeWait).toEqual(unavailable);
    }finally{await db.exec('rollback');await Promise.allSettled([accessSession.close(),writeSession.close()]);}
-   expect(await real()).toEqual(unavailable);
+   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('write',responseId,material.pin,answers)).toEqual(unavailable);expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
+   console.info('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL');
    expect(await writeResponse()).toEqual(unavailable);
    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});
    expect(await confirmExact()).toMatchObject({state:'received',responseHash:response.responseHash,recordedAt:response.recordedAt});

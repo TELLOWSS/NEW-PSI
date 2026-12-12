@@ -72,6 +72,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    }
    if(!(logsByJob[clock.id]||'').includes('PASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL'))blockers.push('native: missing authority witness marker');
    if(!(logsByJob[clock.id]||'').includes('PASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original'))blockers.push('native: missing V22 strict runtime marker');
+   if(!(logsByJob[clock.id]||'').includes('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL'))blockers.push('native: missing assessment transport marker');
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
@@ -82,6 +83,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    }
   }
   if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation')))blockers.push('outbox: missing assessment encrypted browser marker');
+  if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment transfer: real two-tab Web Locks, lost ACK receipt-first recovery, stale proof and interruption preserve slot, no automatic retry')))blockers.push('outbox: missing assessment transfer browser marker');
   if(name==='mobile'){
    const logs=jobs.map(j=>logsByJob[j.id]||'');
    if(!logs.some(log=>mobileMarkers.every(marker=>log.includes(marker))))blockers.push('mobile: missing complete two-tab/interruption evidence');

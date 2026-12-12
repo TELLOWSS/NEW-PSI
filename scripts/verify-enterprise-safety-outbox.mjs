@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 const source=await readFile('utils/enterpriseSafetyOutbox.ts','utf8');
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
 const modules=new Map([['/outbox.js',js],['/enterpriseSafetyOutbox',js]]);
-for(const name of ['workerAssessmentOutbox','workerEducationUi']){
+for(const name of ['workerAssessmentOutbox','workerEducationUi','workerAssessmentTransfer']){
  const src=await readFile('utils/'+name+'.ts','utf8');
  modules.set('/'+name,ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
 }
@@ -81,7 +81,61 @@ try{
   const receipt={state:'received',requestId:p.requestId,grantId:p.grantId,responseHash:'f'.repeat(64),recordedAt:new Date(Date.now()-1000).toISOString(),checkedAt:new Date().toISOString(),verification:'self_exact_historical',assessmentEnabled:false};
   await m.clearConfirmedAssessment(s,slot.slotId,p,receipt,pass);return (await m.restoreAssessmentPending(s,pass))===null;
  },saved);
- assert.equal(removed,true);await context.close();
+ assert.equal(removed,true);
+ // Real two-tab Web Locks against a deliberately interrupted synthetic transport.
+ const tab=await context.newPage();await tab.goto(url);
+ await second.evaluate(async(saved)=>{
+  const m=await import('/workerAssessmentOutbox'),{s,p}=saved,now=Date.now(),at=n=>new Date(now+n).toISOString();
+  const proof={state:'design_only',assessmentEnabled:false,grantId:p.grantId,pin:p.pin,opportunities:[{code:'HAZARD_1',choiceCount:2}],checkedAt:at(-1000),startsAt:at(-10000),endsAt:at(300000)};
+  await m.saveAssessmentPending(s,p,proof,'synthetic-recovery-password',now);
+ },saved);
+ // Keep each page visible for its explicit invocation (headless Chromium).
+ const firstTransfer=second.evaluate(async(saved)=>{
+  const m=await import('/workerAssessmentTransfer'),{s,p}=saved;
+  const at=n=>new Date(Date.now()+n).toISOString();
+  const negative=()=>({state:'not_confirmed',grantId:p.grantId,requestId:p.requestId,recordedAt:null,checkedAt:at(0),verification:'self_exact_historical',assessmentEnabled:false});
+  const proof=()=>({state:'design_only',assessmentEnabled:false,grantId:p.grantId,pin:p.pin,opportunities:[{code:'HAZARD_1',choiceCount:2}],checkedAt:at(-1000),startsAt:at(-10000),endsAt:at(300000)});
+  window.transferCalls=[];
+  const result=await m.transferAssessmentPending(s,'synthetic-recovery-password','retry',async body=>{
+   window.transferCalls.push(body.action);
+   if(body.action==='receipt')return negative();
+   if(body.action==='proof')return proof();
+   if(body.action==='write'){
+    window.transferWaiting=true;
+    await new Promise(r=>window.releaseTransfer=r);
+    throw Error('synthetic lost ACK after server commit');
+   }
+   throw Error('unexpected');
+  },new AbortController().signal,()=>true);
+  return {result,calls:window.transferCalls};
+ },saved);
+ await second.waitForFunction(()=>window.transferWaiting===true);
+ const loser=await tab.evaluate(async({s})=>{
+  const m=await import('/workerAssessmentTransfer');let calls=0;
+  const result=await m.transferAssessmentPending(s,'synthetic-recovery-password','retry',async()=>{calls++;throw Error('unexpected network');},new AbortController().signal,()=>true);
+  return {result,calls};
+ },saved);
+ assert.deepEqual(loser,{result:'busy',calls:0});
+ await second.evaluate(()=>window.releaseTransfer());
+ assert.deepEqual(await firstTransfer,{result:'interrupted',calls:['receipt','proof','write']});
+ const result=await tab.evaluate(async(saved)=>{
+  const m=await import('/workerAssessmentTransfer'),o=await import('/workerAssessmentOutbox'),{s,p}=saved,pass='synthetic-recovery-password';
+  const at=n=>new Date(Date.now()+n).toISOString();
+  const neg=()=>({state:'not_confirmed',grantId:p.grantId,requestId:p.requestId,recordedAt:null,checkedAt:at(0),verification:'self_exact_historical',assessmentEnabled:false});
+  const receipt=()=>({...neg(),state:'received',recordedAt:at(-1000),responseHash:'f'.repeat(64)});
+  const calls=[];
+  const stale=await m.transferAssessmentPending(s,pass,'retry',async body=>{calls.push(body.action);return body.action==='receipt'?neg():{state:'unavailable',assessmentEnabled:false};},new AbortController().signal,()=>true);
+  const preserved=!!await o.restoreAssessmentPending(s,pass);
+  const c=new AbortController(),abortCalls=[];
+  const interrupted=await m.transferAssessmentPending(s,pass,'receipt',async body=>{abortCalls.push(body.action);c.abort();return receipt();},c.signal,()=>true);
+  const preservedAfterAbort=!!await o.restoreAssessmentPending(s,pass);
+  const retryCalls=[];
+  const received=await m.transferAssessmentPending(s,pass,'retry',async body=>{retryCalls.push(body.action);return receipt();},new AbortController().signal,()=>true);
+  return {stale,calls,preserved,interrupted,abortCalls,preservedAfterAbort,received,retryCalls,cleared:(await o.restoreAssessmentPending(s,pass))===null};
+ },saved);
+ assert.deepEqual(result,{stale:'unavailable',calls:['receipt','proof'],preserved:true,interrupted:'interrupted',abortCalls:['receipt'],preservedAfterAbort:true,received:'received',retryCalls:['receipt'],cleared:true});
+ await context.close();
+ console.log('PASS assessment transfer: real two-tab Web Locks, lost ACK receipt-first recovery, stale proof and interruption preserve slot, no automatic retry');
  console.log('PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation');
  console.log('PASS safety outbox encrypted reload recovery, offline read, scope isolation, duplicate and stale slot rejection');
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

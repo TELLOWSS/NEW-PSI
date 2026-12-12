@@ -65,8 +65,8 @@ export async function addSafetyOutbox(e:SafetyEnvelope):Promise<void>{
  t.objectStore(storeName).add({scopeKey:e.scopeKey,version:e.version,slotId:e.slotId,salt:e.salt,iv:e.iv,ciphertext:e.ciphertext});
  t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(Error('미접수 기록이 이미 있거나 기기 저장공간이 부족합니다. 기존 기록은 보존됩니다.'));});}finally{c.close();}
 }
-export async function acknowledgeSafetyOutbox(scopeKey:string,slotId:string):Promise<void>{
- const c=await db();try{await new Promise<void>((resolve,reject)=>{const t=c.transaction(storeName,'readwrite'),s=t.objectStore(storeName),r=s.get(scopeKey);
- r.onsuccess=()=>{if(r.result?.slotId===slotId)s.delete(scopeKey);else if(r.result)t.abort();};
+export async function acknowledgeSafetyOutbox(scopeKey:string,slotId:string,guard:()=>void=()=>{}):Promise<void>{
+ guard();const c=await db();try{guard();await new Promise<void>((resolve,reject)=>{const t=c.transaction(storeName,'readwrite'),s=t.objectStore(storeName),r=s.get(scopeKey);
+ r.onsuccess=()=>{try{guard();if(r.result?.slotId===slotId)s.delete(scopeKey);else if(r.result)t.abort();}catch{t.abort();}};
  t.oncomplete=()=>resolve();t.onabort=t.onerror=()=>reject(Error('접수 확인 후 기기 보관함 정리 실패. 동일 요청으로 재확인하세요.'));});}finally{c.close();}
 }

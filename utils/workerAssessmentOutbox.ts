@@ -100,8 +100,10 @@ export async function restoreAssessmentPending(s:AssessmentScope,pass:string){
 // Caller MUST use a fresh, authenticated exact-payload receipt endpoint.
 // Reopen current slot; reject stale caller snapshot or mismatched payload.
 // No receipt hash is fabricated from JS (server uses PostgreSQL canonical JSONB).
-export async function clearConfirmedAssessment(s:AssessmentScope,slotId:string,payload:AssessmentPending,receipt:unknown,pass:string,ack?:AssessmentAck,now=Date.now()){
+export async function clearConfirmedAssessment(s:AssessmentScope,slotId:string,payload:AssessmentPending,receipt:unknown,pass:string,ack?:AssessmentAck,now=Date.now(),guard:()=>void=()=>{}){
+ guard();
  const current=await restoreAssessmentPending(s,pass);
  if(!current||current.slotId!==slotId||!same(current.payload,parseAssessmentPending(payload,s.candidateId))||!parseAssessmentReceipt(receipt,current.payload,ack,now))throw Error('Exact receipt required; encrypted record retained');
- await acknowledgeSafetyOutbox(await scopeKey(s),slotId);
+ guard();const key=await scopeKey(s);guard();
+ await acknowledgeSafetyOutbox(key,slotId,guard);
 }

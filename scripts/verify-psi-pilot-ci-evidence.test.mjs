@@ -48,6 +48,8 @@ function fixture(){
  logs[507]+='\nPASS native authority witness: exact submit/approve/requester/revoke coverage, later role change preserved, tamper and missing witness denied, private ACL';
  logs[507]+='\nPASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original';
  logs[400]='PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation';
+ logs[507]+='\nPASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL';
+ logs[400]+='\nPASS assessment transfer: real two-tab Web Locks, lost ACK receipt-first recovery, stale proof and interruption preserve slot, no automatic retry';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  return {runs,jobs,logs};
 }
@@ -84,6 +86,8 @@ for(const [name,modify] of [
  ['missing authority witness marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native authority witness:')).join('\n');}],
  ['missing V22 strict runtime marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native V22 runtime authority:')).join('\n');}],
  ['missing V22 strict ancestor marker',f=>{f.logs[506]=f.logs[506].split('\n').filter(x=>!x.includes('native V22 strict ancestor runtime:')).join('\n');}],
+ ['missing assessment transport marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('native assessment transport:')).join('\n');}],
+ ['missing assessment transfer marker',f=>{f.logs[400]=f.logs[400].split('\n').filter(x=>!x.includes('assessment transfer:')).join('\n');}],
  ['missing assessment outbox marker',f=>{delete f.logs[400];}],
  ['missing real-clock marker',f=>{delete f.logs[507];}],
  ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
