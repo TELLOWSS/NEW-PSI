@@ -38,7 +38,11 @@ try {
         };
         await navigate('a4-education-material');
         const studio = page.locator('[data-psi-screen="a4-education-studio"]');
-        await studio.getByRole('heading', { name: '위험성평가 교육자료 스튜디오' }).waitFor();
+        // Embedded A4 uses the education hub heading and selected tab.
+        const hub = page.locator('[data-psi-hub="unified-education"]');
+        await hub.getByRole('heading', { name: '전파교육 · 서명' }).waitFor();
+        await hub.getByRole('tab', { name: /한 장 교육자료/, selected: true }).waitFor();
+        await studio.waitFor({ state: 'visible' });
         const nav = studio.getByRole('navigation', { name: '교육자료 제작 단계' });
         const buttons = nav.getByRole('button');
         assert.equal(await buttons.count(), 5, 'education 5-step navigation missing');
