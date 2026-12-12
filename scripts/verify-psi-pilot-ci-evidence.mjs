@@ -104,7 +104,7 @@ export function collectPilotEvidence(sha){
  for(const [name,path] of Object.entries(paths)){
   const r=latest(runs,sha,path);if(!good(r))continue;
   const j=list(base+'/runs/'+r.id+'/attempts/'+r.run_attempt+'/jobs?per_page=100','jobs');jobs[r.id]=j;
-  for(const item of j.filter(x=>good(x)&&(name==='mobile'||(name==='native'&&(['native-isolated-restore','native-assessment-real-clock'].includes(x.name)||/approval_first|selection_mutation_first|native-assessment-response-mutation|native-assessment-response-first/.test(x.name))))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
+  for(const item of j.filter(x=>good(x)&&(name==='mobile'||name==='outbox'||(name==='native'&&(['native-isolated-restore','native-assessment-real-clock'].includes(x.name)||/approval_first|selection_mutation_first|native-assessment-response-mutation|native-assessment-response-first/.test(x.name))))))logs[item.id]=gh(base+'/jobs/'+item.id+'/logs');
  }
  // Reject changed PR head, newer rerun or attempt while collecting evidence.
  checkPr(sha);
