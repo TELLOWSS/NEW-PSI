@@ -202,3 +202,7 @@
 
 ## PHASE 05-7C6C2J — 평가 응답 전송 경계 후보
 - 기존 strict V22 private DB 함수에 연결하는 최소 proof/write/receipt 명령, 본인 인증/현재 시각/자료 pin/선택지 수만 proof에 포함하고 정답·점수·관리자 내부정보 미포함. 신규 API 공개 없음. explicit retry is receipt-first, same candidate Web Locks, exact stored payload and fresh proof before new write, lost ACK receipt-only recovery and guard/CAS cleanup. Browser test transport mocked, actual SQL verified separately in CI. 신규 CI 미확정. 관리자 변경 원장/보존 정책/실제 HTTP/API/UI/device verification 후속.
+
+
+## PHASE 05-7C6C2K — Preview HTTP pilot boundary (candidate only)
+- Separate server-only Preview gate, prerequisite flags, write kill switch and DB per-grant authenticated permit. Public invoker delegates to narrow private definer; private schema must remain non-exposed. DB empty allowlist and expiry deny by default. Server flags are NOT a direct RPC kill switch; disable DB write permissions too. Receipt recovery remains separate and requires authorized permit. No real SQL/API deployment, actual identity provider/advisor or UI testing. No real assessment activation, scores/rank changes. V22 recovery unchanged; future recovery must explicitly handle pilot permit deny-by-default or new inventory version. New CI unconfirmed.

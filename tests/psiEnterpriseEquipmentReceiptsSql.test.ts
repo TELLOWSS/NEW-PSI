@@ -504,6 +504,7 @@ describe('scoped original photo receipts',()=>{
    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_witness_design.sql','utf8'));
    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_authority_runtime_design.sql','utf8'));
    await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_transport_design.sql','utf8'));
+   if(!responseMutation)await db.exec(await readFile('supabase/proposals/psi_enterprise_scenario_assessment_http_pilot_design.sql','utf8'));
    if(responseMutation&&!['account','release','qr','canonical','localization'].includes(responseMutation))throw Error('Unknown isolated response mutation');
    const responseOrder=process.env.PSI_NATIVE_RESPONSE_ORDER||'mutation_first';
    if(!['mutation_first','response_first'].includes(responseOrder)||(!responseMutation&&responseOrder==='response_first'))throw Error('Unknown isolated response order');
@@ -710,7 +711,15 @@ describe('scoped original photo receipts',()=>{
     }finally{await db.exec('rollback');}
     expect(await real()).toMatchObject({state:'design_only'});
    }
-   const response=await transport('write',responseId,material.pin,answers);
+   const publicPilot=async(action:string,id:string|null=null,p:any=null,d:any=null)=>(await db.query<any>('select public.psi_enterprise_scenario_assessment_pilot($1,$2,$3,$4,$5) j',[grant,action,id,p===null?null:JSON.stringify(p),d===null?null:JSON.stringify(d)])).rows[0].j;
+   await who(user);await expect(publicPilot('proof')).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   await db.query("insert into psi_assessment_pilot_private.permits(grant_id,user_id,write_enabled,receipt_enabled,write_until,receipt_until) values($1,$2,true,true,clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')",[grant,user]);
+   await who(user);
+   expect(await publicPilot('proof')).toMatchObject({state:'design_only',grantId:grant,pin:material.pin});
+   await expect(db.query('select * from psi_assessment_pilot_private.permits')).rejects.toMatchObject({code:'42501'});
+   const response=await publicPilot('write',responseId,material.pin,answers);
+   await claim(user);
    expect(response).toMatchObject({state:'recorded',requestId:responseId,grantId:grant,responseHash:expect.stringMatching(/^[a-f0-9]{64}$/),assessmentEnabled:false});
    expect(await writeResponse(responseId,material.pin,[...answers].reverse())).toEqual(response);
    await expect(writeResponse(otherResponse)).rejects.toMatchObject({code:'40001'});
@@ -762,6 +771,15 @@ describe('scoped original photo receipts',()=>{
     expect(await accessWait).toEqual(unavailable);expect(await writeWait).toEqual(unavailable);
    }finally{await db.exec('rollback');await Promise.allSettled([accessSession.close(),writeSession.close()]);}
    expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('write',responseId,material.pin,answers)).toEqual(unavailable);expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
+   await claim(user);await db.query('update psi_assessment_pilot_private.permits set write_enabled=false where grant_id=$1',[grant]);
+   await who(user);await expect(publicPilot('write',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   expect(await publicPilot('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
+   await who(owner);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   await claim(user);await db.query("update psi_assessment_pilot_private.permits set write_until=clock_timestamp()-interval '2 seconds',receipt_until=clock_timestamp()-interval '1 second' where grant_id=$1",[grant]);
+   await who(user);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   await claim(user);
+   expect((await db.query<{ok:boolean}>("select not has_function_privilege('anon','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') and not has_function_privilege('service_role','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') ok")).rows[0].ok).toBe(true);
+   console.info('PASS native assessment HTTP pilot: empty permit denies, authenticated self only, write shutdown retains receipt, expired permit and private table ACL');
    console.info('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL');
    expect(await writeResponse()).toEqual(unavailable);
    expect(await confirm(responseId,response.responseHash)).toMatchObject({state:'received',recordedAt:response.recordedAt});

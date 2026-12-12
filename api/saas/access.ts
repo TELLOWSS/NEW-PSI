@@ -21,9 +21,12 @@ import tenantInviteDelivery from '../../lib/server/tenantInviteDelivery.js';
 import tenantAccountInvites from '../../lib/server/tenantAccountInvites.js';
 import tenantSiteAdmin from '../../lib/server/tenantSiteAdmin.js';
 
+import tenantAssessmentPilot from '../../lib/server/tenantAssessmentPilot.js';
+
 export default async function handler(req: any, res: any) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Authorization, X-PSI-Tenant-ID');
+    if (req.query?.resource === 'scenario-assessment-pilot') return tenantAssessmentPilot(req,res);
     if (req.query?.resource === 'risk-evidence') return tenantRiskEvidence(req,res);
     if (['education-quizzes','quiz-localizations','worker-quiz','quiz-receipt-check','quiz-comprehension','quiz-review-overview','safety-scenarios','scenario-receipt-check','scenario-reviewer-qualifications','scenario-language-qualifications','scenario-localizations','scenario-localization-receipt-check','scenario-deployment-candidate','scenario-deployment-review','scenario-worker-access-candidate','scenario-worker-link-admin','scenario-worker-link','scenario-worker-language-selection'].includes(req.query?.resource)) return tenantEducationQuiz(req,res);
     if (['education-translations','worker-translation'].includes(req.query?.resource)) return tenantEducationTranslations(req,res);
