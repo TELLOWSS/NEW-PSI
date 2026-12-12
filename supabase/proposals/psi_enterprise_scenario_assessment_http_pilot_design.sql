@@ -62,3 +62,49 @@ language sql security invoker set search_path='' as $fn$
 $fn$;
 revoke all on function public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb) to authenticated;
+
+-- Discover at most one permitted candidate via an opaque existing QR locator.
+-- Historical recovery intentionally does not require the QR to be unexpired:
+-- its exact historical receipt still requires the current verified account/site.
+-- A current write proof is a separate gate, not inferred from permit or receipt.
+create function psi_assessment_pilot_private.discover(p_access uuid) returns jsonb
+language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
+declare actor uuid:=auth.uid(); tid uuid; chosen record; proof jsonb; history jsonb; checked timestamptz; writable boolean:=false;
+ unavailable jsonb:=jsonb_build_object('state','unavailable','assessmentEnabled',false);
+begin
+ if actor is null or p_access is null then raise exception 'Forbidden' using errcode='42501';end if;
+ select l.tenant_id into tid from psi_enterprise_private.safety_scenario_worker_links l where l.id=p_access and l.user_id=actor;
+ if not found then raise exception 'Forbidden' using errcode='42501';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(tid::text,0));
+ select q.id grant_id,q.candidate_id,q.language_receipt_id,r.language,p.write_enabled,p.write_until,p.receipt_until
+ into chosen
+ from psi_assessment_pilot_private.permits p
+ join psi_enterprise_private.safety_scenario_assessment_requests q on q.id=p.grant_id
+ join psi_enterprise_private.safety_scenario_worker_language_receipts r on r.request_id=q.language_receipt_id
+ where r.access_id=p_access and r.user_id=actor and p.user_id=actor and q.tenant_id=tid
+ and r.tenant_id=q.tenant_id and r.site_id=q.site_id and r.release_id=q.release_id and r.candidate_id=q.candidate_id
+ and r.worker_id=q.worker_id and r.snapshot_hash=q.snapshot_hash
+ and p.receipt_enabled and p.receipt_until>clock_timestamp()
+ order by q.requested_at desc,q.id desc limit 1 for share of p;
+ if not found then return unavailable;end if;
+ history:=psi_enterprise_private.scenario_worker_language_receipt(p_access,chosen.language_receipt_id,chosen.language);
+ if history->>'state' is distinct from 'received' or psi_enterprise_private.scenario_assessment_lineage_authority_integrity(chosen.grant_id,128) is distinct from true then return unavailable;end if;
+ if chosen.write_enabled and chosen.write_until>clock_timestamp() then
+  begin
+   proof:=psi_assessment_pilot_private.command(chosen.grant_id,'proof',null,null,null);
+   writable:=proof->>'state'='design_only';
+  exception when insufficient_privilege or serialization_failure then writable:=false;
+  end;
+ end if;
+ checked:=clock_timestamp();
+ if checked>=chosen.receipt_until then return unavailable;end if;
+ return jsonb_build_object('state','available','assessmentEnabled',false,'accessId',p_access,'grantId',chosen.grant_id,'candidateId',chosen.candidate_id,'language',chosen.language,'checkedAt',checked,'receiptUntil',chosen.receipt_until,'canWrite',coalesce(writable,false) and checked<chosen.write_until);
+end $fn$;
+revoke all on function psi_assessment_pilot_private.discover(uuid) from public,anon,authenticated,service_role;
+grant execute on function psi_assessment_pilot_private.discover(uuid) to authenticated;
+create function public.psi_enterprise_scenario_assessment_discover(p_access uuid) returns jsonb
+language sql security invoker set search_path='' as $fn$
+ select psi_assessment_pilot_private.discover(p_access)
+$fn$;
+revoke all on function public.psi_enterprise_scenario_assessment_discover(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.psi_enterprise_scenario_assessment_discover(uuid) to authenticated;

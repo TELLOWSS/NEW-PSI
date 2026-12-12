@@ -2,6 +2,7 @@
 import {authenticateTenantUser,sendTenantError,TenantAccessError} from './tenantAuth.js';
 import {parseAssessmentPending,parseAssessmentPin,prepareAssessmentWrite,parseAssessmentAck,parseAssessmentReceipt} from '../../utils/workerAssessmentOutbox.js';
 import {parseAssessmentMaterial} from '../../utils/workerAssessmentMaterial.js';
+import {parseAssessmentAccess} from '../../utils/workerAssessmentAccess.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sha=/^[a-f0-9]{64}$/;
 const id=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);
@@ -22,6 +23,19 @@ export default async function tenantAssessmentPilot(req:any,res:any){
   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
   if(!raw||Buffer.byteLength(raw)>24000)return invalid();
   let b:any;try{b=JSON.parse(raw);}catch{return invalid();}
+  if(b?.action==='discover'){
+   if(!exact(b,['action','accessId'])||!id(b.accessId))return invalid();
+   const {client}=await authenticateTenantUser(req);
+   const {data,error}=await client.rpc('psi_enterprise_scenario_assessment_discover',{p_access:b.accessId});
+   if(error){
+    if(error.code==='42501')throw new TenantAccessError(403,'ASSESSMENT_FORBIDDEN','평가 권한을 확인하세요.');
+    return unavailable();
+   }
+   if(exact(data,['state','assessmentEnabled'])&&data.state==='unavailable'&&data.assessmentEnabled===false)return res.status(200).json({ok:true,result:data});
+   const result=parseAssessmentAccess(data,b.accessId);
+   if(!result)return unavailable();
+   return res.status(200).json({ok:true,result:{...result,canWrite:result.canWrite&&process.env.PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED==='true'}});
+  }
   if(!b||!id(b.grantId)||!['proof','material','write','receipt'].includes(b.action))return invalid();
   if(b.action!=='receipt'&&process.env.PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED!=='true')return res.status(503).json({ok:false,code:'ASSESSMENT_WRITES_NOT_READY'});
   const proof=b.action==='proof'||b.action==='material';

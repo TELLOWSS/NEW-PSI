@@ -52,6 +52,14 @@ describe('assessment HTTP pilot boundary',()=>{
   const bad=res();await handler(req(body),bad);expect(bad.code).toBe(503);expect(JSON.stringify(bad.body)).not.toContain('correctIndex');
   vi.stubEnv('PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED','false');const stopped=res();await handler(req(body),stopped);expect(stopped.code).toBe(503);
  });
+ it('discovers only exact self locator metadata and retains receipt-only after HTTP write shutdown',async()=>{
+  const accessId=id(8),body={action:'discover',accessId},data={state:'available',assessmentEnabled:false,accessId,grantId:p.grantId,candidateId:pin.candidateId,language:'ko',checkedAt:at(0),receiptUntil:at(60000),canWrite:true};
+  mocks.rpc.mockResolvedValue({data,error:null});const r=res();await handler(req(body),r);expect(r.code).toBe(200);expect(r.body.result).toEqual(data);
+  expect(mocks.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_assessment_discover',{p_access:accessId});
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED','false');const stopped=res();await handler(req(body),stopped);expect(stopped.body.result.canWrite).toBe(false);
+  for(const bad of [{...body,userId:id(9)},{...body,grantId:p.grantId},{...body,accessId:'invalid'}]){const r=res();await handler(req(bad),r);expect(r.code).toBe(400);}
+  for(const bad of [{...data,accessId:id(9)},{...data,workerId:id(9)},{...data,receiptUntil:at(-1000)}]){mocks.rpc.mockResolvedValue({data:bad,error:null});const r=res();await handler(req(body),r);expect(r.code).toBe(503);}
+ });
  it('sanitizes authentication, authorization, conflict and database errors',async()=>{
   mocks.auth.mockRejectedValueOnce(new TenantAccessError(401,'SESSION_INVALID','Login'));const r=res();await handler(req(),r);expect(r.code).toBe(401);expect(mocks.rpc).not.toHaveBeenCalled();
   for(const [code,status] of [['42501',403],['22023',400],['40001',409],['PGRST202',503]] as const){

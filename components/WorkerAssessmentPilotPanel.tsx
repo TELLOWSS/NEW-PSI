@@ -6,16 +6,16 @@ import {saveAssessmentPending,type AssessmentDecision} from '../utils/workerAsse
 import {safetyScopeKey,readSafetyOutbox} from '../utils/enterpriseSafetyOutbox';
 import {transferAssessmentPending} from '../utils/workerAssessmentTransfer';
 import type {TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
-type Props={userId:string;candidateId:string;grantId:string;language:string;sessionEpoch:number;isCurrent:()=>boolean;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
+type Props={key?:string;receiptOnly?:boolean;userId:string;candidateId:string;grantId:string;language:string;sessionEpoch:number;isCurrent:()=>boolean;request:(o:TenantWorkspaceRequestOptions)=>Promise<any>};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const btn='min-h-12 w-full rounded-xl border px-3 py-3 text-base font-semibold break-words disabled:opacity-50';
 const input='block w-full min-w-0 min-h-12 rounded-lg border p-2';
 const sameMaterial=(a:AssessmentMaterialPacket,b:AssessmentMaterialPacket)=>JSON.stringify(a.pin)===JSON.stringify(b.pin)&&JSON.stringify(a.material)===JSON.stringify(b.material);
-// Not mounted on an existing route. The parent must supply a verified identity,
+// Mounted only by the opt-in access controller. The parent must supply a verified identity,
 // permit grant and generation-bound request without a tenant header.
 export default function WorkerAssessmentPilotPanel(p:Props){
  if(![p.userId,p.candidateId,p.grantId].every(x=>uuid.test(x))||!workerAssessmentCopy(p.language)||!p.isCurrent())return null;
- return <Session key={JSON.stringify([p.userId,p.candidateId,p.grantId,p.language,p.sessionEpoch])} {...p}/>;
+ return <Session key={JSON.stringify([p.userId,p.candidateId,p.grantId,p.language,p.sessionEpoch,p.receiptOnly===true])} {...p}/>;
 }
 function Session(p:Props){
  const copy=workerAssessmentCopy(p.language)!;
@@ -53,16 +53,16 @@ function Session(p:Props){
  };
  const fresh=packet&&parseAssessmentMaterial(packet,p.grantId,p.candidateId,p.language,now);
  const complete=!!fresh&&draft.length===fresh.material.opportunities.length;
- const canSave=complete&&slot==='empty'&&pass.length>=12&&pass===confirm&&!busy;
+ const canSave=!p.receiptOnly&&complete&&slot==='empty'&&pass.length>=12&&pass===confirm&&!busy;
  const call=async(body:unknown,signal:AbortSignal)=>(await latest.current.request({resource:'scenario-assessment-pilot',method:'POST',body,signal})).result;
- const load=()=>run(true,async(guard,signal)=>{
+ const load=()=>{if(p.receiptOnly)return;run(true,async(guard,signal)=>{
   if(await readSlot(guard)) {clearDraft();return;}
   const result=await call({action:'material',grantId:p.grantId},signal);guard();
   const next=parseAssessmentMaterial(result,p.grantId,p.candidateId,p.language);
   if(!next){clearDraft();throw Error('unavailable');}
   if(!packet||!sameMaterial(packet,next)){setDraft([]);setStep(0);}
   setPacket(next);setNow(Date.now());
- });
+ });};
  const choose=(d:AssessmentDecision)=>{
   if(lock.current||!current()||!packet||!parseAssessmentMaterial(packet,p.grantId,p.candidateId,p.language))return;
   setDraft(old=>parseAssessmentDraft(packet,[...old.filter(x=>x.code!==d.code),d])??old);
@@ -79,7 +79,7 @@ function Session(p:Props){
   });
  };
  const transmit=(mode:'receipt'|'retry')=>{
-  if(slot!=='stored'||pass.length<12||!current()||!online||busy)return;
+  if((mode==='retry'&&p.receiptOnly)||slot!=='stored'||pass.length<12||!current()||!online||busy)return;
   if(mode==='retry'&&!window.confirm(copy.retry+'?'))return;
   run(true,async(guard,signal)=>{
    const result=await transferAssessmentPending(scope,pass,mode,call,signal,()=>{try{guard();return true;}catch{return false;}});
@@ -92,7 +92,8 @@ function Session(p:Props){
   {status&&<p role={status==='received'?'status':'alert'} data-testid="assessment-transfer-status" className="break-words font-semibold">{status==='received'?copy.success:copy.uncertain}</p>}
   {slot==='checking'&&<p>{copy.checking}</p>}
   {slot==='error'&&<p role="alert">{copy.error}</p>}
-  {slot==='empty'&&status!=='received'&&<>
+  {slot==='empty'&&p.receiptOnly&&status!=='received'&&<p role="status">{copy.unavailable}</p>}
+  {slot==='empty'&&!p.receiptOnly&&status!=='received'&&<>
    <button type="button" className={btn} disabled={busy||!online} onClick={load}>{copy.load}</button>
    {packet&&<><WorkerAssessmentQuestions packet={packet} grantId={p.grantId} candidateId={p.candidateId} language={p.language} decisions={draft} step={step} onStep={setStep} onDecision={choose} disabled={busy} copy={copy} now={now}/>
     <p className="text-sm break-words">{copy.draftWarning}</p></>}
@@ -107,7 +108,7 @@ function Session(p:Props){
    <p className="font-semibold break-words">{copy.pending}</p><p className="text-sm break-words">{copy.localOnly}</p><p className="text-sm break-words">{copy.warning}</p>
    <label className="block">{copy.pass}<input type="password" autoComplete="new-password" maxLength={256} className={input} value={pass} disabled={busy} onChange={e=>setPass(e.target.value)}/></label>
    <button type="button" className={btn} disabled={busy||!online||pass.length<12} onClick={()=>transmit('receipt')}>{copy.receipt}</button>
-   <button type="button" className={btn} disabled={busy||!online||pass.length<12} onClick={()=>transmit('retry')}>{copy.retry}</button>
+   {!p.receiptOnly&&<button type="button" className={btn} disabled={busy||!online||pass.length<12} onClick={()=>transmit('retry')}>{copy.retry}</button>}
   </div>}
   <button type="button" className={btn} disabled={busy} onClick={()=>run(false,async guard=>{if(await readSlot(guard))clearDraft();})}>{copy.refresh}</button>
  </section>;

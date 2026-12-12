@@ -55,6 +55,7 @@ function fixture(){
  for(const job of jobs[5].filter(j=>j.name==='native-assessment-response-mutation (localization)'||j.name==='native-assessment-response-first (localization)'))logs[job.id]+='\nPASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: vi';
  logs[300]=['PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh',...['offline','hidden','timeout'].map(x=>'PASS worker language in-flight '+x+' preserves exact pending slot; no automatic retry')].join('\n');
  logs[300]+='\nPASS assessment full panel: explicit material load, one-question draft, offline encrypted save, reload receipt-first retry, receipt-only and scope invalidation, 12 languages and responsive viewport';
+ logs[507]+='\nPASS native assessment discovery: opaque QR exact self, empty and expired permit deny, current proof vs receipt-only, minimal metadata';logs[300]+='\nPASS assessment access entry: explicit discovery before panel, receipt-only no material or write, account switch invalidation';
  return {runs,jobs,logs};
 }
 const evaluate=f=>evaluatePilotEvidence(sha,f.runs,f.jobs,f.logs);
@@ -100,6 +101,8 @@ for(const [name,modify] of [
  ['missing response original marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('private assessment response')).join('\n');}],
  ['missing expiry crossing marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('expiry lock crossing')).join('\n');}],
  ['missing committed mutation marker',f=>{f.logs[502]=f.logs[502].split('\n')[0];}],
+ ['missing assessment discovery marker',f=>{f.logs[507]=f.logs[507].split('\n').filter(x=>!x.includes('PASS native assessment discovery:')).join('\n');}],
+ ['missing assessment access entry marker',f=>{f.logs[300]=f.logs[300].split('\n').filter(x=>!x.includes('PASS assessment access entry:')).join('\n');}],
  ['missing assessment full panel marker',f=>{f.logs[300]=f.logs[300].split('\n').filter(x=>!x.includes('PASS assessment full panel:')).join('\n');}],
  ['missing mobile marker',f=>{f.logs[300]='PASS worker language full two-tab UI race: one POST, exact shared encrypted winner, loser no false receipt, explicit refresh';}],
  ['duplicate job id',f=>{f.jobs[5][1].id=f.jobs[5][0].id;}],

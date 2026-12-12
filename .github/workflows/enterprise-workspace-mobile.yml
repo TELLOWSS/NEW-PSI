@@ -22,6 +22,8 @@ on:
       - 'utils/workerAssessmentTransfer.ts'
       - 'components/WorkerAssessmentQuestions.tsx'
       - 'components/WorkerAssessmentPilotPanel.tsx'
+      - 'components/WorkerAssessmentAccessPanel.tsx'
+      - 'utils/workerAssessmentAccess.ts'
       - 'scripts/verify-enterprise-assessment-browser.mjs'
       - 'utils/enterpriseSafetyOutbox.ts'
       - '.github/workflows/enterprise-workspace-mobile.yml'

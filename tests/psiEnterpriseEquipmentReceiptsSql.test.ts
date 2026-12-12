@@ -718,12 +718,17 @@ describe('scoped original photo receipts',()=>{
     expect(await real()).toMatchObject({state:'design_only'});
    }
    const publicPilot=async(action:string,id:string|null=null,p:any=null,d:any=null)=>(await db.query<any>('select public.psi_enterprise_scenario_assessment_pilot($1,$2,$3,$4,$5) j',[grant,action,id,p===null?null:JSON.stringify(p),d===null?null:JSON.stringify(d)])).rows[0].j;
-   await who(user);await expect(publicPilot('proof')).rejects.toMatchObject({code:'42501'});
+   const discover=async(access=locator)=>(await db.query<any>('select public.psi_enterprise_scenario_assessment_discover($1) j',[access])).rows[0].j;
+   await who(user);await expect(publicPilot('proof')).rejects.toMatchObject({code:'42501'});expect(await discover()).toEqual(unavailable);
+   await expect(discover(uuid(999))).rejects.toMatchObject({code:'42501'});
    await claim(user);
    await db.query("insert into psi_assessment_pilot_private.permits(grant_id,user_id,write_enabled,receipt_enabled,write_until,receipt_until) values($1,$2,true,true,clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')",[grant,user]);
    await who(user);
    expect(await publicPilot('proof')).toMatchObject({state:'design_only',grantId:grant,pin:material.pin});
    expect(await publicPilot('material')).toMatchObject({state:'design_only',grantId:grant,material:display.material});
+   const found=await discover();
+   expect(found).toMatchObject({state:'available',assessmentEnabled:false,accessId:locator,grantId:grant,candidateId:cid,language:assessmentLanguage,canWrite:true,checkedAt:expect.any(String),receiptUntil:expect.any(String)});
+   expect(Object.keys(found).sort()).toEqual(['accessId','assessmentEnabled','canWrite','candidateId','checkedAt','grantId','language','receiptUntil','state']);
    await expect(db.query('select * from psi_assessment_pilot_private.permits')).rejects.toMatchObject({code:'42501'});
    const response=await publicPilot('write',responseId,material.pin,answers);
    await claim(user);
@@ -781,11 +786,13 @@ describe('scoped original photo receipts',()=>{
    await claim(user);await db.query('update psi_assessment_pilot_private.permits set write_enabled=false where grant_id=$1',[grant]);
    await who(user);await expect(publicPilot('write',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});await expect(publicPilot('material')).rejects.toMatchObject({code:'42501'});
    expect(await publicPilot('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
-   await who(owner);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   expect(await discover()).toMatchObject({state:'available',grantId:grant,canWrite:false});
+   await who(owner);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});await expect(discover()).rejects.toMatchObject({code:'42501'});
    await claim(user);await db.query("update psi_assessment_pilot_private.permits set write_until=clock_timestamp()-interval '2 seconds',receipt_until=clock_timestamp()-interval '1 second' where grant_id=$1",[grant]);
-   await who(user);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   await who(user);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});expect(await discover()).toEqual(unavailable);
    await claim(user);
    expect((await db.query<{ok:boolean}>("select not has_function_privilege('anon','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') and not has_function_privilege('service_role','public.psi_enterprise_scenario_assessment_pilot(uuid,text,uuid,jsonb,jsonb)','EXECUTE') ok")).rows[0].ok).toBe(true);
+   console.info('PASS native assessment discovery: opaque QR exact self, empty and expired permit deny, current proof vs receipt-only, minimal metadata');
    console.info('PASS native assessment HTTP pilot: empty permit denies, authenticated self only, write shutdown retains receipt, expired permit and private table ACL');
    console.info('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL');
    expect(await writeResponse()).toEqual(unavailable);

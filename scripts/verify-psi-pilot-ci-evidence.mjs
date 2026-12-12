@@ -79,6 +79,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
     const job=jobs.find(j=>j.name===name);
     if(!(logsByJob[job.id]||'').includes('PASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: vi'))blockers.push('native: missing Vietnamese assessment material marker '+name);
    }
+   if(!(logsByJob[clock.id]||'').includes('PASS native assessment discovery: opaque QR exact self, empty and expired permit deny, current proof vs receipt-only, minimal metadata'))blockers.push('native: missing assessment discovery marker');
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);
@@ -91,6 +92,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
   if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation')))blockers.push('outbox: missing assessment encrypted browser marker');
   if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment transfer: real two-tab Web Locks, lost ACK receipt-first recovery, stale proof and interruption preserve slot, no automatic retry')))blockers.push('outbox: missing assessment transfer browser marker');
   if(name==='mobile'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment full panel: explicit material load, one-question draft, offline encrypted save, reload receipt-first retry, receipt-only and scope invalidation, 12 languages and responsive viewport')))blockers.push('mobile: missing assessment full panel marker');
+  if(name==='mobile'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment access entry: explicit discovery before panel, receipt-only no material or write, account switch invalidation')))blockers.push('mobile: missing assessment access entry marker');
   if(name==='mobile'){
    const logs=jobs.map(j=>logsByJob[j.id]||'');
    if(!logs.some(log=>mobileMarkers.every(marker=>log.includes(marker))))blockers.push('mobile: missing complete two-tab/interruption evidence');

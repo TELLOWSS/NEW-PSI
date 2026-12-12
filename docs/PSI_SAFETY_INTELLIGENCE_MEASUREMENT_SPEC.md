@@ -214,3 +214,7 @@
 
 ## PHASE 05-7C6C2M — 근로자 평가 전 과정 독립 화면 후보
 - 9d62049 release 2364/2364, native 18/18, offline 13+46 PASS; outbox browser import 경로 불일치 FAIL, .js 경로 통일 시정. 신규 독립 패널은 명시 자료 확인→한 문항 응답→암호화 기기 저장(미접수)→별도 exact receipt/retry. 계정·화면·네트워크·timeout guard, 원본 슬롯 보존, 12개 언어 UI chrome 초안. 합성 브라우저 full panel/viewport 시험 추가, 신규 CI 미확정. 운영 route 및 grant discovery 미연결, 실제 Supabase/Auth/실단말/원어민/관리자 승인 별도.
+
+
+## PHASE 05-7C6C2N — 개인 평가 승인 조회·접근 경로 후보
+- 1e2ac84 browser outbox/full panel, native 18/18, offline 13+47 PASS; Release TS2322 key 속성 실패 시정. 승인된 QR locator 전용 경로, verified self discovery, DB exact historical/current proof and permit expiry, HTTP write gate, receipt-only mode; one latest permit only and no account enumeration. Preview-only server and default-off client flag; no real activation. New synthetic route component, native and API tests; CI unconfirmed. Actual login integration, independent authority history, permit retention/restore remain separate.
