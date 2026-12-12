@@ -43,7 +43,7 @@ export interface SiteWeatherSnapshot {
 }
 
 export const SITE_WEATHER_CACHE_KEY = 'psi_site_weather_cache_v1';
-const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
+export const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
 
 export const KOREA_SITE_WEATHER_REGIONS: readonly SiteWeatherRegion[] = [
   { code: 'yongin-cheoin', label: '경기 용인시 처인구', shortLabel: '용인 처인구', lat: 37.2343, lon: 127.2013, keywords: ['용인', '원클러스터', '처인', '기흥', '수지', '푸르지오'] },

@@ -818,6 +818,7 @@
 .aether-sanctuary .aether-toast {
   position: fixed;
   top: 56px;
+  pointer-events: none;
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -2180,4 +2181,151 @@
   .aether-sanctuary .aether-radar-sweep {
     animation: none !important;
   }
+}
+
+.aether-sanctuary .aether-replay {
+  position: fixed;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  border: 1px solid var(--aether-line-strong);
+  border-radius: 6px;
+  padding: 10px 14px;
+  background: var(--aether-panel-strong);
+  font-size: 12px;
+  text-align: center;
+}
+.aether-sanctuary .aether-replay strong { color: var(--aether-gold); }
+.aether-sanctuary .aether-replay div { display: flex; gap: 5px; margin-top: 6px; }
+.aether-sanctuary .aether-replay button {
+  padding: 7px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--aether-line);
+  color: var(--aether-ink);
+  background: #122539;
+}
+.aether-sanctuary .aether-replay button[aria-pressed="true"] {
+  color: #021323;
+  background: var(--aether-cyan);
+}
+.aether-sanctuary .aether-hologram:focus { outline: none; }
+@media (min-width: 781px) and (max-width: 1120px) {
+  .aether-sanctuary .aether-clock,
+  .aether-sanctuary .aether-health-pill,
+  .aether-sanctuary .mono-brand,
+  .aether-sanctuary .nexus-sanctuary-weather-chip { display: none; }
+  .aether-sanctuary .aether-dock { max-width: calc(100vw - 20px); overflow-x: auto; }
+  .aether-sanctuary .aether-dock button { padding-inline: 5px; }
+}
+
+/* One live priority at a time, clear of the orb and view controls. */
+.aether-sanctuary .aether-priority {
+  --priority: var(--aether-cyan);
+  position: fixed;
+  z-index: 13;
+  right: 16px;
+  bottom: 92px;
+  width: 248px;
+  display: flex;
+  align-items: stretch;
+  color: var(--aether-ink);
+  border: 1px solid var(--aether-line);
+  border-left: 3px solid var(--priority);
+  border-radius: 6px;
+  background: linear-gradient(110deg, #12263bf5, #060f1bf5);
+  box-shadow: 0 10px 30px #0005;
+  cursor: default;
+}
+.aether-sanctuary .aether-priority[data-tone="urgent"] { --priority: #ff8296; }
+.aether-sanctuary .aether-priority[data-tone="pending"] { --priority: var(--aether-gold); }
+.aether-sanctuary .aether-priority button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding: 11px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.aether-sanctuary .aether-priority-open { flex: 1; }
+.aether-sanctuary .aether-priority-icon { color: var(--priority); }
+.aether-sanctuary .aether-priority-copy { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.aether-sanctuary .aether-priority-copy small { font-size: 11px; color: var(--priority); }
+.aether-sanctuary .aether-priority-copy strong { font-size: 15px; line-height: 1.4; }
+.aether-sanctuary .aether-priority-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--aether-muted);
+}
+.aether-sanctuary .aether-priority .aether-priority-next {
+  flex: 0 0 46px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  border-left: 1px solid var(--aether-line);
+  color: var(--aether-muted);
+  font-size: 11px;
+}
+.aether-sanctuary .aether-priority button:hover { background: #5be2fa12; }
+.aether-sanctuary .aether-priority svg { flex-shrink: 0; }
+.aether-sanctuary .aether-filters,
+.aether-sanctuary .aether-sim-compare { display: flex; gap: 6px; flex-wrap: wrap; }
+.aether-sanctuary .aether-sim-compare {
+  justify-content: space-between;
+  color: var(--aether-cyan);
+  padding-block: 7px;
+  border-block: 1px solid var(--aether-line);
+  font-size: 13px;
+}
+.aether-sanctuary .aether-sim-compare strong { flex-basis: 100%; color: var(--aether-ink); }
+.aether-sanctuary .aether-filters button {
+  border: 1px solid var(--aether-line);
+  border-radius: 5px;
+  background: #0a1627;
+  color: var(--aether-muted);
+  padding: 7px 10px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.aether-sanctuary .aether-filters button[aria-pressed="true"] {
+  background: #12374a;
+  color: #c0f8ff;
+  border-color: var(--aether-cyan);
+}
+.aether-sanctuary button:focus-visible { outline: 2px solid #a2f6ff; outline-offset: -2px; }
+.aether-sanctuary .aether-hologram { overscroll-behavior: contain; touch-action: pan-y; }
+.aether-sanctuary .nexus-sanctuary-toolbar { font-size: 13px; flex-wrap: wrap; }
+.aether-sanctuary .aether-sim-drawer { max-height: calc(100dvh - 174px); overflow-y: auto; }
+.aether-sanctuary .aether-math-summary { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+.aether-sanctuary .aether-mode-pills { flex-shrink: 0; }
+.aether-sanctuary.is-wall-ambient .aether-priority[data-tone="info"] { opacity: 0.35; }
+@media (max-width: 1290px) {
+  .aether-sanctuary .aether-priority {
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 146px;
+    width: min(350px, calc(100vw - 24px));
+  }
+  .aether-sanctuary .aether-math-hud { max-width: calc(100vw - 36px); }
+}
+@media (max-width: 780px) {
+  .aether-sanctuary .aether-priority { bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .aether-sanctuary .aether-priority button { padding-block: 8px; }
+  .aether-sanctuary .aether-hologram {
+    max-height: min(68dvh, calc(100dvh - 124px - env(safe-area-inset-bottom)));
+  }
+  .aether-sanctuary .aether-filters button { font-size: 12px; min-height: 40px; }
+  .aether-sanctuary .nexus-sanctuary-holo-body,
+  .aether-sanctuary .aether-holo-title-wrap { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (max-height: 620px) {
+  .aether-sanctuary .aether-priority-copy > span,
+  .aether-sanctuary .aether-priority-icon { display: none; }
+  .aether-sanctuary .aether-priority button { padding-block: 5px; }
+  .aether-sanctuary .aether-hologram { max-height: calc(100dvh - 124px); }
 }

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { buildOrbOperations, isCurrentWeather } from '../utils/aetherOperations';
+import { buildExecutiveBriefingScript } from '../utils/aetherBriefingVoice';
+import { WEATHER_CACHE_TTL_MS } from '../utils/siteWeatherService';
 import {
   buildAetherReplayFrames,
   computeAetherPhysicsTelemetry,
@@ -123,6 +126,73 @@ const makeInv = (
   preventiveMeasureDraft: '',
   authorLabel: '현장',
   status,
+});
+
+describe('Pure Orb operations', () => {
+  it('keeps open, stopped and closed records separate, with oldest pending photo first', () => {
+    const photos = [
+      makePhoto('new', 'submitted_to_hq', '03', '2026-12-09T10:00:00Z'),
+      makePhoto('old', 'submitted_to_hq'),
+      makePhoto('done', 'hq_verified_for_ceo'),
+    ];
+    const cases = [
+      makeCase('closed', 'closed', true), makeCase('stop', 'action_required', true),
+      makeCase('handover', 'handover_pending'), makeCase('recheck', 'recheck_pending'),
+    ];
+    const ops = buildOrbOperations(photos, [makeInv('done', 'hq_approved_propagated'),
+      makeInv('revise', 'revision_requested')], cases, makeSites(), {
+      'SITE-02-GANGFORM': makeWeather(16), 'SITE-01-SUBRC': makeWeather(10),
+    });
+    expect(ops.stopped.map(c => c.caseId)).toEqual(['stop']);
+    expect(ops.actions.map(c => c.caseId)).toEqual(['handover', 'recheck']);
+    expect(ops.reviews.map(i => i.investigationId)).toEqual(['revise']);
+    expect(ops.history).toHaveLength(1);
+    expect(ops.pending.map(p => p.submissionId)).toEqual(['old', 'new']);
+    expect(photos[0].submissionId).toBe('new');
+    expect(ops.alerts[0].siteId).toBe('SITE-02-GANGFORM');
+    expect(ops.missing).toHaveLength(1);
+    expect(ops.priorities.map(p => p.filter || p.portal)).toEqual([
+      'stopped', 'weather', 'investigations', 'actions', 'photo', 'weather',
+    ]);
+  });
+
+  it('rejects expired and offline weather and avoids speaking a fabricated wind speed', () => {
+    const w = makeWeather(0);
+    expect(isCurrentWeather(w, WEATHER_CACHE_TTL_MS - 1)).toBe(true);
+    expect(isCurrentWeather(w, WEATHER_CACHE_TTL_MS)).toBe(false);
+    const offline = { ...w, source: 'offline_fallback' as const };
+    expect(isCurrentWeather(offline, 1)).toBe(false);
+    const math = computeAetherPhysicsTelemetry({
+      managedSites: makeSites(), selectedSiteId: '', weatherBySiteId: { 'SITE-01-SUBRC': offline },
+      equipmentReports: [], investigations: [], pipelineCases: [], orbitLayer: 'cycle',
+    });
+    expect(math.missingWeatherCount).toBe(3);
+    expect(buildExecutiveBriefingScript(math)[3].spokenText).not.toContain('초속');
+  });
+
+  it('only applies simulations to the selected site, even with conflicting free text', () => {
+    const managedSites = makeSites();
+    const [first, second] = managedSites;
+    const other = { ...makePhoto('other', 'submitted_to_hq'), siteId: second.siteId };
+    const baseline: AetherMathInput = {
+      managedSites, selectedSiteId: first.siteId, orbitLayer: 'cycle',
+      weatherBySiteId: { [first.siteId]: makeWeather(7), [second.siteId]: makeWeather(9) },
+      equipmentReports: [makePhoto('mine', 'submitted_to_hq'), other],
+      investigations: [], pipelineCases: [{ ...makeCase('other', 'action_required', true), siteId: second.siteId }],
+    };
+    const live = computeAetherPhysicsTelemetry(baseline);
+    expect(live.pendingPhotoCount).toBe(1);
+    expect(live.vetoTriggered).toBe(false);
+    const sim = computeAetherPhysicsTelemetry({
+      ...baseline, whatIf: { approveAllPhotos: true, clearStopWork: true, windGustDeltaMs: 4 },
+    });
+    expect(sim.pendingPhotoCount).toBe(0);
+    expect(sim.peakWindGustMs).toBe(11);
+    expect(sim.rankedSites.find(s => s.siteId === second.siteId)).toEqual(
+      live.rankedSites.find(s => s.siteId === second.siteId),
+    );
+    expect(computeAetherPhysicsTelemetry({ ...baseline, selectedSiteId: 'archived' }).pendingPhotoCount).toBe(0);
+  });
 });
 
 describe('V7 Mathematical Aether Safety Physics Engine', () => {
