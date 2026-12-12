@@ -26,10 +26,10 @@ revoke all on psi_assessment_pilot_private.permits from public,anon,authenticate
 -- Private definer boundary, narrow typed arguments, no dynamic SQL.
 create function psi_assessment_pilot_private.command(p_grant uuid,p_action text,p_request uuid,p_pin jsonb,p_decisions jsonb) returns jsonb
 language plpgsql security definer set search_path='' set timezone='UTC' as $fn$
-declare actor uuid:=auth.uid(); tid uuid; p psi_assessment_pilot_private.permits%rowtype; checked timestamptz;
+declare actor uuid:=auth.uid(); tid uuid; p psi_assessment_pilot_private.permits%rowtype; checked timestamptz; result jsonb;
 begin
  if actor is null or p_grant is null then raise exception 'Forbidden' using errcode='42501';end if;
- if p_action is null or p_action not in ('proof','write','receipt') then raise exception 'Invalid action' using errcode='22023';end if;
+ if p_action is null or p_action not in ('proof','material','write','receipt') then raise exception 'Invalid action' using errcode='22023';end if;
  -- Do not reveal whether another account's grant or permit exists.
  select q.tenant_id into tid from psi_enterprise_private.safety_scenario_assessment_requests q
  join psi_enterprise_private.safety_scenario_worker_language_receipts r on r.request_id=q.language_receipt_id and r.user_id=actor
@@ -46,7 +46,12 @@ begin
  end if;
  -- A permit is an extra restriction, never an alternative to existing strict
  -- worker identity, account revision, material, history, time and scope checks.
- return psi_enterprise_private.scenario_assessment_transport(p_grant,p_action,p_request,p_pin,p_decisions);
+ result:=psi_enterprise_private.scenario_assessment_transport(p_grant,p_action,p_request,p_pin,p_decisions);
+ -- A command crossing the independent permit cutoff must not leave an
+ -- original behind while reporting failure. Raise to roll back the statement.
+ checked:=clock_timestamp();
+ if checked>=p.receipt_until or (p_action<>'receipt' and checked>=p.write_until) then raise exception 'Permit expired' using errcode='40001';end if;
+ return result;
 end $fn$;
 revoke all on function psi_assessment_pilot_private.command(uuid,text,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
 grant usage on schema psi_assessment_pilot_private to authenticated;

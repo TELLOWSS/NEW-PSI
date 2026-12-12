@@ -206,3 +206,7 @@
 
 ## PHASE 05-7C6C2K — Preview HTTP pilot boundary (candidate only)
 - Separate server-only Preview gate, prerequisite flags, write kill switch and DB per-grant authenticated permit. Public invoker delegates to narrow private definer; private schema must remain non-exposed. DB empty allowlist and expiry deny by default. Server flags are NOT a direct RPC kill switch; disable DB write permissions too. Receipt recovery remains separate and requires authorized permit. No real SQL/API deployment, actual identity provider/advisor or UI testing. No real assessment activation, scores/rank changes. V22 recovery unchanged; future recovery must explicitly handle pilot permit deny-by-default or new inventory version. New CI unconfirmed.
+
+
+## PHASE 05-7C6C2L — 승인자료 표시 전용 계약 및 문항 UI 후보
+- e329fec native 18/18, offline 13+44 PASS; release ESM import 오류로 실패(단위시험 미실행), 명시 .js 경로 및 browser alias 시정. 신규 material action은 정확한 pin 및 승인 언어 자료의 표시용 문장만 제공, 정답/채점기준 제외, permit/권한/시간 확인. 신규 독립 한 문항 UI와 draft validator는 응답 없음/명시적 거절/선택 구분. 실제 근로자 경로 마운트와 전송 controller/다국어 copy는 후속. 신규 CI 미확정, 운영 변경 없음.

@@ -1,6 +1,7 @@
 // Preview-only, opt-in HTTP adapter. No service-role fallback or live approval.
 import {authenticateTenantUser,sendTenantError,TenantAccessError} from './tenantAuth.js';
 import {parseAssessmentPending,parseAssessmentPin,prepareAssessmentWrite,parseAssessmentAck,parseAssessmentReceipt} from '../../utils/workerAssessmentOutbox.js';
+import {parseAssessmentMaterial} from '../../utils/workerAssessmentMaterial.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sha=/^[a-f0-9]{64}$/;
 const id=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);
@@ -21,9 +22,9 @@ export default async function tenantAssessmentPilot(req:any,res:any){
   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body);
   if(!raw||Buffer.byteLength(raw)>24000)return invalid();
   let b:any;try{b=JSON.parse(raw);}catch{return invalid();}
-  if(!b||!id(b.grantId)||!['proof','write','receipt'].includes(b.action))return invalid();
+  if(!b||!id(b.grantId)||!['proof','material','write','receipt'].includes(b.action))return invalid();
   if(b.action!=='receipt'&&process.env.PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED!=='true')return res.status(503).json({ok:false,code:'ASSESSMENT_WRITES_NOT_READY'});
-  const proof=b.action==='proof';
+  const proof=b.action==='proof'||b.action==='material';
   if(proof&&!exact(b,['action','grantId']))return invalid();
   let pending:ReturnType<typeof parseAssessmentPending>=null;
   if(!proof){
@@ -41,7 +42,10 @@ export default async function tenantAssessmentPilot(req:any,res:any){
   }
   const now=Date.now();let result:unknown;
   if((proof||b.action==='write')&&exact(data,['state','assessmentEnabled'])&&data.state==='unavailable'&&data.assessmentEnabled===false)result={state:'unavailable',assessmentEnabled:false};
-  else if(proof){
+  else if(b.action==='material'){
+   const parsed=parseAssessmentMaterial(data,b.grantId,data?.pin?.candidateId,data?.pin?.language,now);
+   if(!parsed)return unavailable();result=parsed;
+  }else if(proof){
    const pin=parseAssessmentPin(data?.pin,data?.pin?.candidateId);
    if(!pin||data.grantId!==b.grantId||!Array.isArray(data.opportunities)||data.opportunities.length<1||data.opportunities.length>20)return unavailable();
    // Use the shared strict shape/time/opportunity validator with synthetic

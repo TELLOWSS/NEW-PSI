@@ -44,6 +44,14 @@ describe('assessment HTTP pilot boundary',()=>{
    mocks.rpc.mockResolvedValue({data,error:null});const r=res();await handler(req(body),r);expect(r.code).toBe(503);expect(JSON.stringify(r.body)).not.toContain('correctIndex');
   }
  });
+ it('returns only exact approved material and refuses answer keys or write shutdown',async()=>{
+  const body={action:'material',grantId:p.grantId},data={...proof(),material:{task:'형틀 작업',zone:'슬래브',scenario:'합성 시험 상황',opportunities:[{code:'HAZARD_1',prompt:'어떤 위험이 있습니까?',choices:['첫 번째','두 번째']}]}};
+  mocks.rpc.mockResolvedValue({data,error:null});const r=res();await handler(req(body),r);expect(r.code).toBe(200);expect(r.body.result).toEqual(data);
+  expect(mocks.rpc).toHaveBeenCalledWith('psi_enterprise_scenario_assessment_pilot',{p_grant:p.grantId,p_action:'material',p_request:null,p_pin:null,p_decisions:null});
+  mocks.rpc.mockResolvedValue({data:{...data,material:{...data.material,opportunities:[{...data.material.opportunities[0],correctIndex:0}]}},error:null});
+  const bad=res();await handler(req(body),bad);expect(bad.code).toBe(503);expect(JSON.stringify(bad.body)).not.toContain('correctIndex');
+  vi.stubEnv('PSI_ENTERPRISE_SCENARIO_ASSESSMENT_PILOT_WRITES_ENABLED','false');const stopped=res();await handler(req(body),stopped);expect(stopped.code).toBe(503);
+ });
  it('sanitizes authentication, authorization, conflict and database errors',async()=>{
   mocks.auth.mockRejectedValueOnce(new TenantAccessError(401,'SESSION_INVALID','Login'));const r=res();await handler(req(),r);expect(r.code).toBe(401);expect(mocks.rpc).not.toHaveBeenCalled();
   for(const [code,status] of [['42501',403],['22023',400],['40001',409],['PGRST202',503]] as const){

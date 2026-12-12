@@ -1,8 +1,8 @@
 // Isolated response client contract: no route, UI, auto-send, score or activation.
 // This layer cannot authorize a worker. Future authenticated server adapter must
 // supply current material proof and exact historical receipt, not cached claims.
-import {safetyScopeKey,sealSafetyRequest,openSafetyRequest,addSafetyOutbox,readSafetyOutbox,acknowledgeSafetyOutbox} from './enterpriseSafetyOutbox';
-import {workerUiLanguages} from './workerEducationUi';
+import {safetyScopeKey,sealSafetyRequest,openSafetyRequest,addSafetyOutbox,readSafetyOutbox,acknowledgeSafetyOutbox} from './enterpriseSafetyOutbox.js';
+import {workerUiLanguages} from './workerEducationUi.js';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const sha=/^[a-f0-9]{64}$/;
 const id=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);

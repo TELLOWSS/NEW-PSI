@@ -540,7 +540,7 @@ describe('scoped original photo receipts',()=>{
    const waitUntil=async(at:string)=>{await db.query('select pg_sleep(greatest(0,extract(epoch from ($1::timestamptz-clock_timestamp()))+0.1)::double precision)',[at]);};
    expect((await db.query<{ok:boolean}>('select clock_timestamp()<$1::timestamptz ok',[timing.start])).rows[0].ok).toBe(true);
    expect(await preview()).toMatchObject({state:'selection_only',assessmentEnabled:false});
-   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);
+   expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('material')).toEqual(unavailable);
    await waitUntil(timing.start);
    expect((await db.query<{ok:boolean}>('select clock_timestamp()>=$1::timestamptz and clock_timestamp()<$2::timestamptz ok',[timing.start,timing.end])).rows[0].ok).toBe(true);
    expect(await preview()).toEqual(unavailable);
@@ -553,6 +553,12 @@ describe('scoped original photo receipts',()=>{
    expect(safeProof).toMatchObject({state:'design_only',assessmentEnabled:false,grantId:grant,pin:material.pin,opportunities:material.rubric.opportunities.map((o:any)=>({code:o.code,choiceCount:o.choices.length})),checkedAt:expect.any(String),startsAt:expect.any(String),endsAt:expect.any(String)});
    expect(Object.keys(safeProof).sort()).toEqual(['assessmentEnabled','checkedAt','endsAt','grantId','opportunities','pin','startsAt','state']);
    expect(safeProof.opportunities.every((o:any)=>Object.keys(o).sort().join(',')==='choiceCount,code')).toBe(true);
+   const display=await transport('material');
+   const sourceMaterial=assessmentLanguage==='ko'?material.rubric:(await db.query<any>('select localized from psi_enterprise_private.safety_scenario_localizations where id=$1',[material.pin.localizationId])).rows[0].localized;
+   expect(display).toMatchObject({state:'design_only',assessmentEnabled:false,grantId:grant,pin:material.pin,opportunities:safeProof.opportunities,material:{task:sourceMaterial.task,zone:sourceMaterial.zone,scenario:sourceMaterial.scenario,opportunities:sourceMaterial.opportunities.map((q:any)=>({code:q.code,prompt:q.prompt,choices:q.choices.map((v:any)=>assessmentLanguage==='ko'?v:v.text)}))}});
+   expect(Object.keys(display.material).sort()).toEqual(['opportunities','scenario','task','zone']);
+   expect(display.material.opportunities.every((q:any)=>Object.keys(q).sort().join(',')==='choices,code,prompt')).toBe(true);
+   console.info('PASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: '+assessmentLanguage);
    const responseId=uuid(991),otherResponse=uuid(992);
    const writeResponse=async(id=responseId,p=material.pin,d=answers)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_write($1,$2,$3,$4) j',[grant,id,JSON.stringify(p),JSON.stringify(d)])).rows[0].j;
    const confirm=async(id:string,digest:string)=>(await db.query<any>('select psi_enterprise_private.scenario_assessment_response_receipt($1,$2,$3) j',[grant,id,digest])).rows[0].j;
@@ -717,6 +723,7 @@ describe('scoped original photo receipts',()=>{
    await db.query("insert into psi_assessment_pilot_private.permits(grant_id,user_id,write_enabled,receipt_enabled,write_until,receipt_until) values($1,$2,true,true,clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')",[grant,user]);
    await who(user);
    expect(await publicPilot('proof')).toMatchObject({state:'design_only',grantId:grant,pin:material.pin});
+   expect(await publicPilot('material')).toMatchObject({state:'design_only',grantId:grant,material:display.material});
    await expect(db.query('select * from psi_assessment_pilot_private.permits')).rejects.toMatchObject({code:'42501'});
    const response=await publicPilot('write',responseId,material.pin,answers);
    await claim(user);
@@ -772,7 +779,7 @@ describe('scoped original photo receipts',()=>{
    }finally{await db.exec('rollback');await Promise.allSettled([accessSession.close(),writeSession.close()]);}
    expect(await real()).toEqual(unavailable);expect(await transport('proof')).toEqual(unavailable);expect(await transport('write',responseId,material.pin,answers)).toEqual(unavailable);expect(await transport('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
    await claim(user);await db.query('update psi_assessment_pilot_private.permits set write_enabled=false where grant_id=$1',[grant]);
-   await who(user);await expect(publicPilot('write',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
+   await who(user);await expect(publicPilot('write',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});await expect(publicPilot('material')).rejects.toMatchObject({code:'42501'});
    expect(await publicPilot('receipt',responseId,material.pin,answers)).toMatchObject({state:'received',responseHash:response.responseHash});
    await who(owner);await expect(publicPilot('receipt',responseId,material.pin,answers)).rejects.toMatchObject({code:'42501'});
    await claim(user);await db.query("update psi_assessment_pilot_private.permits set write_until=clock_timestamp()-interval '2 seconds',receipt_until=clock_timestamp()-interval '1 second' where grant_id=$1",[grant]);

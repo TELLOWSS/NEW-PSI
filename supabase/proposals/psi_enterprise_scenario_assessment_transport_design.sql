@@ -16,12 +16,13 @@ declare actor uuid:=auth.uid();
  r psi_enterprise_private.safety_scenario_worker_language_receipts%rowtype;
  c psi_enterprise_private.safety_scenario_deployment_candidates%rowtype;
  s psi_enterprise_private.safety_scenario_sets%rowtype;
- proof jsonb; opportunities jsonb; checked timestamptz;
+ l psi_enterprise_private.safety_scenario_localizations%rowtype;
+ proof jsonb; opportunities jsonb; checked timestamptz; raw_material jsonb; safe_material jsonb; result jsonb;
  unavailable jsonb:=jsonb_build_object('state','unavailable','assessmentEnabled',false);
 begin
  if actor is null or p_grant is null then raise exception 'Forbidden' using errcode='42501';end if;
- if p_action is null or p_action not in ('proof','write','receipt') then raise exception 'Invalid action' using errcode='22023';end if;
- if p_action='proof' then
+ if p_action is null or p_action not in ('proof','material','write','receipt') then raise exception 'Invalid action' using errcode='22023';end if;
+ if p_action in ('proof','material') then
   if p_request is not null or p_pin is not null or p_decisions is not null then raise exception 'Invalid proof request' using errcode='22023';end if;
   proof:=psi_enterprise_private.scenario_assessment_lifecycle_design(p_grant);
   if proof->>'state' is distinct from 'design_only' then return unavailable;end if;
@@ -35,9 +36,34 @@ begin
   if not found or psi_enterprise_private.validate_safety_scenario(c.dimension,s.rubric) is distinct from true then return unavailable;end if;
   select jsonb_agg(jsonb_build_object('code',v->>'code','choiceCount',jsonb_array_length(v->'choices')) order by i) into opportunities
    from jsonb_array_elements(s.rubric->'opportunities') with ordinality as x(v,i);
+  if p_action='material' then
+   -- Use only the exact already-approved language version; never auto-translate or
+   -- fall back to Korean. Independently check the material bytes and ordered rubric.
+   if s.source_hash is distinct from r.source_hash or s.rubric_hash is distinct from encode(pg_catalog.sha256(convert_to(s.rubric::text,'UTF8')),'hex') then return unavailable;end if;
+   if r.language='ko' then raw_material:=s.rubric;
+   else
+    select * into l from psi_enterprise_private.safety_scenario_localizations
+     where tenant_id=c.tenant_id and release_id=c.release_id and scenario_id=c.scenario_id
+      and id=(r.material_pin->>'localizationId')::uuid and language=r.language
+      and source_hash=r.source_hash and rubric_hash=r.rubric_hash
+      and localized_hash=r.material_pin->>'localizedHash' and translation_id=(r.material_pin->>'translationId')::uuid
+      and translation_hash=r.material_pin->>'translationHash';
+    if not found or l.localized_hash is distinct from encode(pg_catalog.sha256(convert_to(l.localized::text,'UTF8')),'hex') or psi_enterprise_private.validate_scenario_localization(s.rubric,l.localized) is distinct from true then return unavailable;end if;
+    raw_material:=l.localized;
+   end if;
+   -- Project display strings only, never include criterion, correctIndex,
+   -- expectedAction, sourceRef, manager identity or raw rubric.
+   select jsonb_build_object('task',raw_material->>'task','zone',raw_material->>'zone','scenario',raw_material->>'scenario',
+    'opportunities',jsonb_agg(jsonb_build_object('code',v->>'code','prompt',v->>'prompt',
+     'choices',(select jsonb_agg(case when r.language='ko' then opt else to_jsonb(opt->>'text') end order by j)
+        from jsonb_array_elements(v->'choices') with ordinality as z(opt,j))) order by i))
+    into safe_material from jsonb_array_elements(raw_material->'opportunities') with ordinality as x(v,i);
+  end if;
   checked:=clock_timestamp();
   if checked<q.starts_at or checked>=q.ends_at then return unavailable;end if;
-  return jsonb_build_object('state','design_only','assessmentEnabled',false,'grantId',q.id,'pin',psi_enterprise_private.scenario_assessment_response_pin(r),'opportunities',opportunities,'checkedAt',checked,'startsAt',q.starts_at,'endsAt',q.ends_at);
+  result:=jsonb_build_object('state','design_only','assessmentEnabled',false,'grantId',q.id,'pin',psi_enterprise_private.scenario_assessment_response_pin(r),'opportunities',opportunities,'checkedAt',checked,'startsAt',q.starts_at,'endsAt',q.ends_at);
+  if p_action='material' then return result||jsonb_build_object('material',safe_material);end if;
+  return result;
  end if;
  if p_request is null or jsonb_typeof(p_pin) is distinct from 'object' or jsonb_typeof(p_decisions) is distinct from 'array'
  or octet_length(p_pin::text)>4000 or octet_length(p_decisions::text)>20000 then raise exception 'Invalid response request' using errcode='22023';end if;

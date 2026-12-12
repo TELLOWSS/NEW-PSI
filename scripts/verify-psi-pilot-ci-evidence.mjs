@@ -74,6 +74,11 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
    if(!(logsByJob[clock.id]||'').includes('PASS native V22 runtime authority: missing or altered witness blocks approval, access, write and historical receipt; rollback restores exact original'))blockers.push('native: missing V22 strict runtime marker');
    if(!(logsByJob[clock.id]||'').includes('PASS native assessment transport: strict self proof, minimal opportunity metadata, exact write and historical receipt, pre-start/expiry and private ACL'))blockers.push('native: missing assessment transport marker');
    if(!(logsByJob[clock.id]||'').includes('PASS native assessment HTTP pilot: empty permit denies, authenticated self only, write shutdown retains receipt, expired permit and private table ACL'))blockers.push('native: missing assessment HTTP pilot marker');
+   if(!(logsByJob[clock.id]||'').includes('PASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: ko'))blockers.push('native: missing Korean assessment material marker');
+   for(const name of ['native-assessment-response-mutation (localization)','native-assessment-response-first (localization)']){
+    const job=jobs.find(j=>j.name===name);
+    if(!(logsByJob[job.id]||'').includes('PASS native assessment material: pinned exact language, ordered display-only questions and choices, no answer keys: vi'))blockers.push('native: missing Vietnamese assessment material marker '+name);
+   }
    const restore=jobs.find(j=>j.name==='native-isolated-restore');
    const log=logsByJob[restore.id]||'';
    for(const marker of restoreMarkers)if(!log.includes(marker))blockers.push('native restore: missing marker '+marker);

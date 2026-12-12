@@ -5,10 +5,11 @@ import ts from 'typescript';
 import {chromium} from 'playwright';
 const source=await readFile('utils/enterpriseSafetyOutbox.ts','utf8');
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const modules=new Map([['/outbox.js',js],['/enterpriseSafetyOutbox',js]]);
+const modules=new Map([['/outbox.js',js],['/enterpriseSafetyOutbox',js],['/enterpriseSafetyOutbox.js',js]]);
 for(const name of ['workerAssessmentOutbox','workerEducationUi','workerAssessmentTransfer']){
  const src=await readFile('utils/'+name+'.ts','utf8');
- modules.set('/'+name,ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+ const compiled=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ modules.set('/'+name,compiled);modules.set('/'+name+'.js',compiled);
 }
 const server=createServer((req,res)=>{if(modules.has(req.url)){res.setHeader('Content-Type','text/javascript');res.end(modules.get(req.url));}else{res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Synthetic safety outbox QA</title>');}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
