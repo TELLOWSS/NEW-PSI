@@ -194,3 +194,7 @@
 ## PHASE 05-7C6C2H — V22 엄격 runtime 후보 (2026-12-12 KST)
 - 기준 302fa77 V22 43개 table/7 witnesses 실복원 및 6 CI/18 native jobs/2350 tests/12+38 offline tests PASS. 별도 opt-in private proposal psi_enterprise_scenario_authority_runtime_design.sql은 기존 lifecycle/access/response integrity를 권한 증빙 전체 계보와 연결한다. 신규 승인 및 후속 요청, 현재 접근/쓰기, 과거 원본 확인에서 증빙 무결성을 요구하며 새 회수 자체는 차단하지 않는다. 기존 SQL 본문 parity 유지, 기존 V21 경로와 운영판 미변경.
 - 실제 합성 interval과 2-generation lineage에서 누락/변조 증빙으로 신규 쓰기 및 잘못된 접수 확인을 차단하고 원본을 보존하는 시험 추가. 독립 역할 원장/외부 서명/운영 정책/암호화 outbox/API/UI는 후속. 신규 CI 미확정.
+
+
+## PHASE 05-7C6C2I — 암호화 평가 응답 임시보관 후보
+- 기존 안전 보관함 암호화·slot CAS 재사용, 본인+후보별 독립 scope, 동일 후보 후속 grant도 unresolved slot을 덮어쓰지 못함. strict exact pin/explicit decisions, approved opportunity count/order/range, fresh proof; 오프라인 저장은 이미 확보한 짧은 proof 기반 임시보관일 뿐 접수 아님. DB real clock/current authority remains authoritative. 별도 exact historical receipt 확인 후 slot/payload match cleanup, 불명확/실패/변조는 보존. API/UI/자동 재전송 미연결, 실제 데이터 없음. 합성 browser/단위 시험 추가, CI 미확정. 독립 관리자 변경 이력·보존 삭제 정책 및 실제 단말 검증 후속.

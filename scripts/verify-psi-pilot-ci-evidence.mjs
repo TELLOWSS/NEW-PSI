@@ -81,6 +81,7 @@ export function evaluatePilotEvidence(sha,runs,jobsByRun,logsByJob){
     if(job.name.includes('selection_mutation_first')&&!(logsByJob[job.id]||'').includes('PASS native assessment mutation-first commit: '+mode+' pending approval rejected, no decision event, request preserved'))blockers.push('native lifecycle: missing committed mutation marker '+job.name);
    }
   }
+  if(name==='outbox'&&!jobs.some(j=>(logsByJob[j.id]||'').includes('PASS assessment outbox: offline encrypted save and reload, one candidate slot across grants, exact receipt only cleanup, scope isolation')))blockers.push('outbox: missing assessment encrypted browser marker');
   if(name==='mobile'){
    const logs=jobs.map(j=>logsByJob[j.id]||'');
    if(!logs.some(log=>mobileMarkers.every(marker=>log.includes(marker))))blockers.push('mobile: missing complete two-tab/interruption evidence');

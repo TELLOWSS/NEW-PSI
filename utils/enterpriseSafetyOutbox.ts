@@ -1,6 +1,6 @@
 // Separate safety-data outbox. One unresolved request per authenticated scope.
 // No plaintext fallback, automatic eviction, or cross-account replay.
-export type SafetyOutboxScope={userId:string;kind:'safety-work'|'risk-action'|'worker-participation'|'worker-quiz'|'quiz-admin'|'quiz-draft'|'scenario-admin'|'scenario-draft'|'scenario-qualification'|'scenario-language-qualification'|'scenario-localization'|'scenario-localization-draft'|'scenario-deployment-review'|'scenario-worker-link'|'worker-language-selection';accessId?:string;tenantId?:string;siteId?:string;releaseId?:string;workerId?:string;role:'field'|'hq'|'worker'};
+export type SafetyOutboxScope={userId:string;kind:'safety-work'|'risk-action'|'worker-participation'|'worker-quiz'|'quiz-admin'|'quiz-draft'|'scenario-admin'|'scenario-draft'|'scenario-qualification'|'scenario-language-qualification'|'scenario-localization'|'scenario-localization-draft'|'scenario-deployment-review'|'scenario-worker-link'|'worker-language-selection'|'worker-assessment-response';candidateId?:string;accessId?:string;tenantId?:string;siteId?:string;releaseId?:string;workerId?:string;role:'field'|'hq'|'worker'};
 export type SafetyEnvelope={scopeKey:string;version:1;slotId:string;salt:Uint8Array<ArrayBuffer>;iv:Uint8Array<ArrayBuffer>;ciphertext:ArrayBuffer};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const encoder=new TextEncoder(),dbName='psi-safety-work-outbox-v1',storeName='pending';
@@ -9,6 +9,13 @@ const keyHex=/^[0-9a-f]{64}$/;
 const validId=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);
 const err=()=>new Error('기기 보관 내용을 확인할 수 없습니다. 기존 암호화 기록은 삭제하지 않습니다.');
 export async function safetyScopeKey(s:SafetyOutboxScope){
+ // Candidate rather than grant: a successor grant cannot hide an unresolved original.
+ if(s.kind==='worker-assessment-response'){
+  if(!validId(s.userId)||!validId(s.candidateId)||s.role!=='worker'||s.accessId!==undefined||s.tenantId!==undefined||s.siteId!==undefined||s.releaseId!==undefined||s.workerId!==undefined)throw err();
+  const fields=['psi-safety-work-outbox-v1',s.kind,s.userId,s.role,s.candidateId].map(v=>v.toLowerCase());
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(fields))))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ if(s.candidateId!==undefined)throw err();
  // Keep all pre-existing v1 scope keys unchanged. A QR-only worker scope is a new domain.
  if(s.kind==='worker-language-selection'){
   if(!validId(s.userId)||!validId(s.accessId)||s.role!=='worker'||s.tenantId!==undefined||s.siteId!==undefined||s.releaseId!==undefined||s.workerId!==undefined)throw err();
