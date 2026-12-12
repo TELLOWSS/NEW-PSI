@@ -187,3 +187,24 @@ export const IconCameraSnap: React.FC<IconProps> = ({ size = 14, className }) =>
     <circle cx="12" cy="13.5" r="3.2" />
   </svg>
 );
+
+const orbPaths = {
+  sphere: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
+  bars: 'M3 19h18M5 15V9h2v6H5ZM11 15V3h2v12h-2ZM17 15V6h2v9h-2Z',
+  drum: 'M3 6a9 3 0 1 0 18 0A9 3 0 1 0 3 6Zm0 0v12a9 3 0 0 0 18 0V6M3 12a9 3 0 0 0 18 0',
+  wave: 'M2 7q5-4 10 0t10 0M2 12q5-4 10 0t10 0M2 17q5-4 10 0t10 0',
+  spiral: 'M11 12a2 2 0 0 1 4 0 4 4 0 0 1-8 0 6 6 0 0 1 12 0 8 8 0 0 1-16 0A10 10 0 0 1 17 3',
+  layers: 'm12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  home: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m4-3a4 4 0 1 0 8 0 4 4 0 1 0-8 0Z',
+  down: 'm6 9 6 6 6-6',
+  minus: 'M5 12h14',
+  plus: 'M5 12h14M12 5v14',
+  expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  back: 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5',
+  auto: 'M20 10a8.2 8.2 0 0 0-14-4L3 9m0 0V3m0 6h6M4 14a8.2 8.2 0 0 0 14 4l3-3m0 0v6m0-6h-6',
+} as const;
+
+export function OrbGlyph({ name, size = 18 }: { name: keyof typeof orbPaths; size?: number }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={orbPaths[name]} /></svg>;
+}
