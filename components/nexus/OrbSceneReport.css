@@ -260,3 +260,45 @@
   .aether-sanctuary[data-report=true] .scene-report { top: 124px; }
   .aether-sanctuary[data-report=true] .scene-switch { top: 74px; }
 }
+
+/* Landscape phones have room beside the chart for the controls. */
+@media (min-width: 540px) and (max-height: 590px) {
+  .aether-sanctuary[data-report=true] {
+    --dock: calc(56px + env(safe-area-inset-bottom));
+    --tools-y: calc(57px + env(safe-area-inset-top));
+  }
+  .aether-sanctuary[data-report=true] .orb-header { height: calc(50px + env(safe-area-inset-top)); }
+  .aether-sanctuary[data-report=true] .orb-portals button { min-height: 50px; }
+  .aether-sanctuary[data-report=true] .orb-overview { display: none; }
+  .aether-sanctuary[data-report=true] .orb-scenes {
+    top: var(--tools-y); bottom: auto; left: max(112px, calc(50% - 304px));
+    transform: none; width: min(365px, calc(100vw - 125px));
+  }
+  .aether-sanctuary[data-report=true] .orb-scene-strip { width: 100%; padding: 2px; }
+  .aether-sanctuary[data-report=true] .orb-scene-strip button {
+    flex: 1; flex-direction: column; padding: 0; gap: 1px; min-height: 40px; font-size: 11px;
+  }
+  .aether-sanctuary[data-report=true] .orb-modes {
+    left: max(486px, calc(50% + 70px)); transform: none; top: var(--tools-y);
+  }
+  .aether-sanctuary[data-report=true] .orb-modes button { padding-inline: 8px; }
+  .aether-sanctuary[data-report=true] .scene-switch { top: var(--tools-y); left: 10px; padding: 0 10px; }
+  .aether-sanctuary[data-report=true] .scene-report {
+    top: calc(var(--tools-y) + 51px); bottom: calc(var(--dock) + 6px);
+    width: min(calc(100% - 24px), 960px); gap: 5px 12px; align-content: center;
+    grid-template-columns: minmax(0, 1fr) minmax(268px, 46%);
+    grid-template-rows: auto minmax(52px, auto) auto; overflow: visible;
+  }
+  .aether-sanctuary[data-report=true] .scene-figure {
+    position: absolute; inset: 0 49% 0 0; container-type: size;
+  }
+  .aether-sanctuary[data-report=true] .scene-report > :not(.scene-figure) { grid-column: 2; }
+  .aether-sanctuary[data-report=true] .scene-title span { font-size: 15px; }
+  .aether-sanctuary[data-report=true] .scene-title small { font-size: 11px; }
+  .aether-sanctuary[data-report=true] .scene-number strong { font-size: min(8cqw, 15cqh); }
+  .aether-sanctuary[data-report=true] .scene-number > span { font-size: min(4cqw, 8cqh); }
+  .aether-sanctuary[data-report=true] .scene-legend button { min-height: 48px; gap: 3px; }
+  .aether-sanctuary[data-report=true] .scene-legend span { font-size: 12px; gap: 3px; }
+  .aether-sanctuary[data-report=true] .scene-legend strong { font-size: 19px; }
+  .aether-sanctuary[data-report=true] .scene-link { min-height: 40px; }
+}
