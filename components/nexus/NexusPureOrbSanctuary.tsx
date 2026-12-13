@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './NexusAetherSanctuary.css';
+import { OrbSceneReport, type PhotoView } from './OrbSceneReport';
 import { buildOrbOperations, isCurrentWeather, type OrbCaseFilter } from '../../utils/aetherOperations';
 import { NEXUS_PIPELINE_STATUS_LABELS } from '../../utils/nexusQuickPipeline';
 import { setActiveBackdropSiteId } from '../../utils/backdropSkinUtils';
@@ -139,10 +140,10 @@ const LAYER_PILLS: readonly { id: NexusOrbitLayer; code: string; label: string }
 
 const AETHER_ACTS = [
   { id: 0, short: '오브', icon: 'sphere' },
-  { id: 1, short: '점검 부하', icon: 'bars' },
+  { id: 1, short: '점검', icon: 'bars' },
   { id: 2, short: '분포', icon: 'drum' },
   { id: 3, short: '기상', icon: 'wave' },
-  { id: 4, short: '조치 흐름', icon: 'spiral' },
+  { id: 4, short: '조치', icon: 'spiral' },
 ] as const;
 
 const HOME_VIEW = { yaw: 0.18, pitch: 0.16 };
@@ -198,7 +199,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const [weatherTime, setWeatherTime] = useState(Date.now);
   const [caseFilter, setCaseFilter] = useState<OrbCaseFilter>('open');
   const [priorityIndex, setPriorityIndex] = useState(0);
-  const [photoFilterPendingOnly, setPhotoFilterPendingOnly] = useState(true);
+  const [photoView, setPhotoView] = useState<PhotoView>('pending');
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [photoReviewNote, setPhotoReviewNote] = useState('');
   const [accidentNote, setAccidentNote] = useState('');
@@ -238,6 +239,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingEnergy, setBriefingEnergy] = useState(0);
   const [wallMode, setWallMode] = useState(false);
+  const [spatial, setSpatial] = useState(false);
+  const report = activeAct !== 0 && !spatial && simMode === 'live' && !wallMode && !briefingActive && !activePortal;
   const [wallIdle, setWallIdle] = useState(false);
   const [confirmedPlan, setConfirmedPlan] = useState<string | null>(null);
   const [floatingAnchors, setFloatingAnchors] = useState<
@@ -489,7 +492,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   const { pending, reviews, history, stopped, actions, alerts, missing, priorities } = operations;
   const pendingPhotoCount = pending.length;
-  const scopedPhotos = photoFilterPendingOnly ? pending : sitePhotos;
+  const scopedPhotos = photoView === 'all' ? sitePhotos : operations[photoView];
   const accidentAlertCount = reviews.length + stopped.length + actions.length;
   const weatherAlertCount = alerts.length;
   const weatherSite = activeSiteMeta ?? alerts[0] ?? (allSites ? managedSites
@@ -499,7 +502,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const scopedInvestigations = caseFilter === 'history' ? history :
     caseFilter === 'open' || caseFilter === 'investigations' ? reviews : [];
   const scopedStopWorkCases = caseFilter === 'open' ? [...stopped, ...actions] :
-    caseFilter === 'stopped' ? stopped : caseFilter === 'actions' ? actions : [];
+    caseFilter === 'stopped' ? stopped : caseFilter === 'actions' ? actions :
+    caseFilter === 'closed' || caseFilter === 'working' || caseFilter === 'recheck' ? operations[caseFilter] : [];
+  const flowFilter = caseFilter === 'working' || caseFilter === 'recheck' || caseFilter === 'closed';
   const priority = priorities[priorityIndex % priorities.length];
 
   const safePhotoIndex =
@@ -706,7 +711,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   // V9 Act 1 Top-2 3D Projected Floating Labels (rAF synchronized at ~50ms cadence)
   useEffect(() => {
-    if (!open || isMobile || activeAct !== 1 || activePortal !== null) {
+    if (!open || report || isMobile || activeAct !== 1 || activePortal !== null) {
       setFloatingAnchors([]);
       return;
     }
@@ -743,7 +748,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     };
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, isMobile, activeAct, activePortal, displayedMath.barMetas, paused, reducedMotion]);
+  }, [open, report, isMobile, activeAct, activePortal, displayedMath.barMetas, paused, reducedMotion]);
 
   // V9 Command Wall Ambient Idle Fade (20s)
   useEffect(() => {
@@ -773,12 +778,19 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const handleTogglePortal = (id: Exclude<SanctuaryPortalId, null>) => {
     if (id === 'sites' && activePortal !== id) triggerVortex();
     if (id === 'accident') setCaseFilter('open');
+    if (id === 'photo' && activePortal !== id) {
+      setPhotoView('pending');
+      setActivePhotoIndex(0);
+    }
     setActivePortal(prev => prev === id ? null : id);
   };
 
   const chooseScene = (act: AetherActId) => {
     setBriefingActive(false);
     setAutoActCycle(false);
+    setTelemetryOpen(false);
+    setSpatial(false);
+    setZoom(1);
     setActiveAct(act);
     fireShockwave('cyan');
     playAetherAudioCue('pulse', audioEnabled);
@@ -832,7 +844,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         showToast(`${currentPhoto.siteName} · ${currentPhoto.equipmentLabel} 보완 재전송 요청 완료`);
       }
       // Removing a reviewed photo shifts its successor into the current slot.
-      setActivePhotoIndex(photoFilterPendingOnly
+      setActivePhotoIndex(photoView === 'pending'
         ? safePhotoIndex >= scopedPhotos.length - 1 ? 0 : safePhotoIndex
         : (safePhotoIndex + 1) % scopedPhotos.length);
     } catch (err) {
@@ -867,6 +879,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     const nextId = site?.siteId || '';
     setConfirmedPlan(null);
     onSelectSite(nextId);
+    if (activePortal === 'sites') setActivePortal(null);
     triggerVortex();
     if (site) {
       setActiveBackdropSiteId(site.siteId);
@@ -875,11 +888,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       fireShockwave('cyan');
       playAetherAudioCue('pulse', audioEnabled);
       triggerAetherHaptic(12, !reducedMotion);
-      showToast(`ORBIT JUMP · ${site.siteName} (#${site.focusNodeIndex}) 궤도 동기화`);
+      showToast(`${site.siteName} 선택`);
     } else {
       fireShockwave('cyan');
       playAetherAudioCue('pulse', audioEnabled);
-      showToast('ORBIT JUMP · 전사 통합 궤도로 복귀했습니다.');
+      showToast('전체 현장을 표시합니다.');
     }
   };
 
@@ -942,7 +955,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
   const handlePointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
     if (!ev.isPrimary || ev.button !== 0 || (ev.target as HTMLElement).closest('button, input, section, nav, header, aside, [data-orb-popup]')) return;
-    if (menu) return;
+    if (menu || report) return;
     ev.currentTarget.setPointerCapture(ev.pointerId);
     dragRef.current = {
       active: true,
@@ -1032,6 +1045,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const handlePointerMove = (ev: React.PointerEvent<HTMLDivElement>) => {
     if (!ev.isPrimary) return;
     if (wallIdle) setWallIdle(false);
+    if (report) return;
     if (typeof window !== 'undefined') {
       setPointerNdc({
         x: (ev.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
@@ -1175,7 +1189,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
   const currentActMeta = AETHER_ACTS[activeAct];
   const showPanels = !wallMode && !briefingActive;
-  const currentMathReadout = displayedMath.actReadouts[activeAct];
+  const currentMathReadout = report && activeAct === 2 ? {
+    summary: `미결 전체 ${accidentAlertCount}건`,
+    formulaDetail: `작업중지 ${stopped.length}건 · 사고조사 ${reviews.length}건 · 후속 조치 ${actions.length}건`,
+  } : displayedMath.actReadouts[activeAct];
   const activeGpuMetrics = activeAct === 2 ? displayedMath.spectrum8 : displayedMath.barLoads;
   const azDeg = ((Math.round((dragAngles.yaw * 180) / Math.PI) % 360) + 360) % 360;
   const elDeg = Math.round((dragAngles.pitch * 180) / Math.PI);
@@ -1189,6 +1206,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       data-aether-mode={simMode}
       data-aether-state={choreographyState}
       data-aether-act={activeAct}
+      data-report={report}
+      data-briefing={briefingActive}
       data-active-portal={activePortal || 'none'}
       data-paused={paused ? 'true' : 'false'}
       data-wall-mode={wallMode ? 'true' : 'false'}
@@ -1226,7 +1245,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           satellites={satellites}
           yaw={dragAngles.yaw}
           pitch={dragAngles.pitch}
-          paused={paused}
+          paused={paused || report}
           reduced={reducedMotion}
           isMobile={isMobile}
           activeAct={activeAct}
@@ -1314,7 +1333,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
         )}
 
         {/* V8 3D Raycast Hover Micro-Tooltip (Desktop Sovereign Stage) */}
-        {!isMobile && hoverPick && activePortal === null && (
+        {!report && !isMobile && hoverPick && activePortal === null && (
           <div
             className="aether-3d-tooltip"
             data-aether-3d-tooltip="true"
@@ -1479,6 +1498,33 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               </section>
             )}
 
+            {report && activeAct !== 0 && (
+              <OrbSceneReport scene={activeAct} zoom={zoom} operations={operations}
+                weather={activeWeather} weatherSite={weatherSite?.shortLabel} loading={weatherLoading}
+                onPhoto={view => { setPhotoView(view); setActivePhotoIndex(0); setActivePortal('photo'); }}
+                onCases={filter => { setCaseFilter(filter); setAccidentNote(''); setActivePortal('accident'); }}
+                onWeather={() => setActivePortal('weather')} />
+            )}
+            {showPanels && activeAct !== 0 && simMode === 'live' && (
+              <button type="button" className="scene-switch" aria-pressed={spatial}
+                onClick={() => { setSpatial(v => !v); setAutoActCycle(false); setHoverPick(null); }}>
+                <OrbGlyph name={spatial ? 'bars' : 'sphere'} size={16} />{spatial ? '수치 보기' : '3D 보기'}
+              </button>
+            )}
+            {isMobile && showPanels && !report && !telemetryOpen && (
+              <aside className="scene-mobile-summary" aria-label="현장 빠른 확인">
+                <button type="button" onClick={() => chooseScene(1)}>
+                  <span>사진 대기</span><strong>{pendingPhotoCount}<small>건</small></strong>
+                </button>
+                <button type="button" onClick={() => chooseScene(2)}>
+                  <span>사고·조치 미결</span><strong>{accidentAlertCount}<small>건</small></strong>
+                </button>
+                <button type="button" onClick={() => chooseScene(3)}>
+                  <span>{weatherAlertCount ? '기상 경보' : missing.length ? '기상 미수신' : '돌풍'}</span>
+                  <strong>{weatherAlertCount || missing.length || activeWeather?.windGustMs.toFixed(1) || '—'}<small>{weatherAlertCount || missing.length ? '곳' : 'm/s'}</small></strong>
+                </button>
+              </aside>
+            )}
             {showPanels && (
               <div className="aether-callout-layer orb-overview">
                 <aside className="orb-sites" aria-label="현장별 현황">
@@ -1546,13 +1592,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               </div>
             )}
 
-            {simMode === 'live' && showPanels && !telemetryOpen && (
+            {simMode === 'live' && showPanels && !telemetryOpen && priority && (
               <aside className="aether-priority" data-tone={priority.tone} aria-label="우선 확인 목록">
                 <button type="button" className="aether-priority-open" data-orb-priority={priority.filter ?? priority.portal}
                   onClick={() => {
                     if (priority.portal === 'accident') setCaseFilter(priority.filter ?? 'open');
                     if (priority.portal === 'photo') {
-                      setPhotoFilterPendingOnly(true);
+                      setPhotoView('pending');
                       setActivePhotoIndex(0);
                     }
                     setActivePortal(priority.portal);
@@ -1580,14 +1626,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
             {!briefingActive && (
               <div className="orb-scenes">
-                <div className="orb-chapter">
+                {!report && <div className="orb-chapter">
                   <span>{currentActMeta.short}</span>
                   <span>{dragging ? `수평 ${azDeg}° · 수직 ${elDeg}°` : zoom !== 1 ? `확대율 ${Math.round(zoom * 100)}%` :
                     activeAct === 0 ? (isMobile ? '드래그하여 회전' : '드래그하여 회전 · 휠로 확대') :
                     activeAct === 1 ? '막대를 눌러 사진 확인' :
                     activeAct === 2 ? '분포를 눌러 사고·조치 확인' :
-                    activeAct === 3 ? '지평선을 눌러 기상 확인' : `조치 종결률 ${displayedMath.closureRatePct.toFixed(1)}%`}</span>
-                </div>
+                    activeAct === 3 ? '지평선을 눌러 기상 확인' : '조치 흐름 · 수치 보기에서 기록 확인'}</span>
+                </div>}
                 <div role="group" aria-label="구체 장면 선택" className="orb-scene-strip">
                   {AETHER_ACTS.map(act => (
                     <button type="button" key={act.id} data-act-btn={act.id} aria-pressed={activeAct === act.id}
@@ -1664,7 +1710,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   <IconWallScreen size={18} />집중 보기 <b>{wallMode ? '켜짐' : '꺼짐'}</b>
                 </button>
                 <button type="button" data-aether-snapshot-btn="true" onClick={() => { setMenu(null); void handleCaptureSnapshot(); }}>
-                  <IconCameraSnap size={18} />화면 저장 (PNG)
+                  <IconCameraSnap size={18} />{report ? '3D 요약 저장 (PNG)' : '화면 저장 (PNG)'}
                 </button>
                 {!activePortal && <button type="button" data-aether-telemetry-toggle="true" onClick={() => { setMenu(null); setTelemetryOpen(true); }}>
                   <IconTelemetryDeck size={18} />지수와 상세 현황
@@ -1698,7 +1744,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           tabIndex={-1}
           key={activePortal}
           data-pure-orb-panel={activePortal}
-          aria-label="구체 내 즉결 지휘 홀로그램 패널"
+          aria-label="업무 상세"
         >
           <span className="aether-bracket tl" aria-hidden="true" />
           <span className="aether-bracket tr" aria-hidden="true" />
@@ -1708,30 +1754,26 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           <div className="nexus-sanctuary-holo-head aether-holo-head">
             <div className="aether-holo-title-wrap">
               <small className="mono-tag">
-                {activePortal === 'photo' && '01 // PHOTO VERIFICATION · 건설기계 사용전 점검'}
-                {activePortal === 'weather' && '02 // STRUCTURAL METEO · 현장 골조 기상 경보'}
-                {activePortal === 'sites' && '03 // ORBITAL SWITCH · 현장 위성 궤도 도약'}
-                {activePortal === 'accident' && '04 // CRISIS LOCK-ON · 사고조사 · 작업중지 즉결'}
-                {activePortal === 'voice' && '05 // ACOUSTIC CORE · 경영진 결재 음성 지휘'}
+                {{photo:'사진 검토', weather:'기상 정보', sites:'현장 선택', accident:'사고·조치', voice:'음성 요청'}[activePortal]}
               </small>
               <h3>
                 {activePortal === 'photo' && `장비 점검 사진 · ${scopeTitle}`}
                 {activePortal === 'weather' &&
                   `${weatherSite?.siteName || scopeTitle} · 기상 현황`}
-                {activePortal === 'sites' && `현장 위성 궤도 선택 (${managedSites.length}개 현장)`}
+                {activePortal === 'sites' && `현장 선택 (${managedSites.length}개 현장)`}
                 {activePortal === 'accident' &&
                   `사고·조치 현황 · ${scopeTitle}`}
-                {activePortal === 'voice' && '본사·경영진 전용 구체 음성 지휘 코어'}
+                {activePortal === 'voice' && '본사·경영진 음성 요청'}
               </h3>
             </div>
             <button
               type="button"
               className="nexus-sanctuary-holo-close aether-close-chip"
               onClick={() => setActivePortal(null)}
-              aria-label="홀로그램 접고 구체만 보기"
+              aria-label="업무 상세 닫기"
             >
-              <IconClose size={12} />
-              <span>구체 복귀</span>
+              <IconClose size={18} />
+              <span>닫기</span>
             </button>
           </div>
 
@@ -1740,12 +1782,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
             <div className="nexus-sanctuary-holo-body">
               <div className="nexus-sanctuary-toolbar">
                 <div className="aether-filters" role="group" aria-label="점검 사진 필터">
-                  {[true, false].map(onlyPending => (
-                    <button key={String(onlyPending)} type="button" aria-pressed={photoFilterPendingOnly === onlyPending}
-                      onClick={() => { setPhotoFilterPendingOnly(onlyPending); setActivePhotoIndex(0); }}>
-                      {onlyPending ? `검토 대기 ${pendingPhotoCount}` : `전체 ${sitePhotos.length}`}
-                    </button>
-                  ))}
+                  {([['pending', '검토 대기', pending.length], ['revise', '보완 요청', operations.revise.length],
+                    ['verified', '검토 완료', operations.verified.length], ['all', '전체', sitePhotos.length]] as const)
+                    .map(([view, label, count]) => (
+                      <button key={view} type="button" aria-pressed={photoView === view}
+                        onClick={() => { setPhotoView(view); setActivePhotoIndex(0); }}>
+                        {label} {count}
+                      </button>
+                    ))}
                 </div>
                 {scopedPhotos.length > 1 && (
                   <div className="nexus-sanctuary-nav-pair">
@@ -1829,7 +1873,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                             type="text"
                             value={photoReviewNote}
                             onChange={e => setPhotoReviewNote(e.target.value)}
-                            placeholder="본사 검토 의견 (선택 입력 · 미입력 시 표준 승인문구 적용)"
+                            placeholder="검토 의견 (선택)"
                             aria-label="사진 검토 의견 입력"
                           />
                           <div className="nexus-sanctuary-btn-row">
@@ -1877,7 +1921,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 </div>
               ) : (
                 <div className="nexus-sanctuary-empty">
-                  <p>{sitePhotos.length ? '검토 대기 사진이 없습니다. 전체에서 처리 내역을 볼 수 있습니다.' : '접수된 장비 점검 사진이 없습니다.'}</p>
+                  <p>{!sitePhotos.length ? '접수된 장비 점검 사진이 없습니다.' : photoView === 'revise' ? '보완 요청된 사진이 없습니다.' :
+                    photoView === 'verified' ? '검토가 완료된 사진이 없습니다.' : '검토 대기 사진이 없습니다. 전체에서 처리 내역을 볼 수 있습니다.'}</p>
                   {effectiveRole === 'hq' && allSites && !sitePhotos.length && (
                     <button type="button" onClick={onLoadSimulationData}>
                       <IconBolt size={14} />다현장 모의 사진·사고 데이터 불러오기
@@ -1995,10 +2040,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     onClick={() => handleSelectSatelliteSite(null)}
                   >
                     <div className="nexus-sanctuary-sat-top">
-                      <strong>전사 통합 궤도</strong>
+                      <strong>전체 현장</strong>
                       <em className="mono-num">ALL</em>
                     </div>
-                    <span>모든 현장 미결 사진·기상·사고 통합 관제</span>
+                    <span>모든 현장의 사진·기상·사고를 함께 봅니다.</span>
                   </button>
                 )}
                 {managedSites.map(site => {
@@ -2014,13 +2059,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   ).length;
                   const siteAlerts = investigations.filter(
                     i =>
-                      (i.status === 'ai_draft_pending_hq' || i.status === 'revision_requested') &&
+                      i.status !== 'hq_approved_propagated' &&
                       matchesScopedSiteRecord(
                         i.siteId,
                         `${i.siteName} ${i.incidentTitle} ${i.rawSummary}`,
                         site.siteId,
                       ),
                   ).length;
+                  const siteOpen = pipelineCases.filter(c => c.status !== 'closed' &&
+                    matchesScopedSiteRecord(c.siteId, [c.locationLabel, c.actionTitle || c.matchedCaseTitle, c.observationNote].join(' '), site.siteId));
+                  const siteStops = siteOpen.filter(c => c.stopWorkFlag).length;
                   const isActive = selectedSiteId === site.siteId;
                   return (
                     <button
@@ -2032,7 +2080,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     >
                       <div className="nexus-sanctuary-sat-top">
                         <strong>{site.siteName}</strong>
-                        <em className="mono-num">#{site.focusNodeIndex}</em>
+                        {isActive ? <IconCheck size={18} /> : <IconChevronRight size={16} />}
                       </div>
                       <span>
                         {site.regionLabel || '지역'} · {site.managerName}
@@ -2046,7 +2094,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                         {sitePendingPhotos > 0 && (
                           <span className="is-amber">사진 {sitePendingPhotos}</span>
                         )}
-                        {siteAlerts > 0 && <span className="is-red">사고 {siteAlerts}</span>}
+                        {!w && <span>기상 미수신</span>}
+                        {siteAlerts + siteOpen.length > 0 && <span>미결 {siteAlerts + siteOpen.length}</span>}
+                        {siteStops > 0 && <span className="is-red">작업중지 {siteStops}</span>}
                       </div>
                     </button>
                   );
@@ -2058,8 +2108,16 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           {/* 04 // CRISIS LOCK-ON (Incident Investigation & Stop-Work Triage) */}
           {activePortal === 'accident' && (
             <div className="nexus-sanctuary-holo-body">
+              <div className="scene-case-tabs" role="group" aria-label="사고·조치 보기">
+                <button type="button" aria-pressed={!flowFilter} onClick={() => { setCaseFilter('open'); setAccidentNote(''); }}>미결 분포</button>
+                <button type="button" aria-pressed={flowFilter} onClick={() => { setCaseFilter('working'); setAccidentNote(''); }}>조치 단계</button>
+              </div>
               <div className="aether-filters" role="group" aria-label="사고·조치 필터">
-                {([
+                {(flowFilter ? [
+                  ['working', '조치 중', operations.working.length],
+                  ['recheck', '재점검 대기', operations.recheck.length],
+                  ['closed', '종결', operations.closed.length],
+                ] as const : [
                   ['open', '미결 전체', accidentAlertCount],
                   ['stopped', '작업중지', stopped.length],
                   ['investigations', '사고조사', reviews.length],
@@ -2072,11 +2130,11 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   </button>
                 ))}
               </div>
-              {effectiveRole === 'hq' && caseFilter !== 'history' &&
+              {effectiveRole === 'hq' && caseFilter !== 'history' && caseFilter !== 'closed' &&
                 (scopedInvestigations.length > 0 || scopedStopWorkCases.length > 0) && (
                 <div className="nexus-sanctuary-action-stack">
                   <input type="text" value={accidentNote} onChange={e => setAccidentNote(e.target.value)}
-                    placeholder="선택할 건에 적용할 검토 메모 (선택)" aria-label="사고조치 긴급 지시 메모" />
+                    placeholder="검토 메모 (선택)" aria-label="사고조치 긴급 지시 메모" />
                 </div>
               )}
 
@@ -2134,17 +2192,17 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   ))}
 
                   {scopedStopWorkCases.map(c => (
-                    <article key={c.caseId} className="nexus-sanctuary-incident-card is-stopwork">
+                    <article key={c.caseId} className={`nexus-sanctuary-incident-card${c.stopWorkFlag && c.status !== 'closed' ? ' is-stopwork' : ''}`}>
                       <div className="nexus-sanctuary-badges">
-                        <span className="is-red">
-                          {c.stopWorkFlag ? '작업중지 발동' : NEXUS_PIPELINE_STATUS_LABELS[c.status]}
+                        <span className={c.stopWorkFlag && c.status !== 'closed' ? 'is-red' : ''}>
+                          {c.stopWorkFlag && c.status !== 'closed' ? '작업중지 발동' : NEXUS_PIPELINE_STATUS_LABELS[c.status]}
                         </span>
                         <span>{c.locationLabel}</span>
                         <span className="mono-num">{c.matchedCaseCode}</span>
                       </div>
                       <h4>{c.actionTitle || c.matchedCaseTitle}</h4>
                       <p>{c.observationNote}</p>
-                      {effectiveRole === 'hq' && <div className="nexus-sanctuary-btn-row">
+                      {effectiveRole === 'hq' && c.status !== 'closed' && <div className="nexus-sanctuary-btn-row">
                         <button
                           type="button"
                           data-pure-orb-case-directive="true"

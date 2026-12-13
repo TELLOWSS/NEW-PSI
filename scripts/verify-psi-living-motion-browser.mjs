@@ -20,12 +20,17 @@ try {
   await page.route('https://fonts.googleapis.com/**',route=>route.fulfill({body:'',contentType:'text/css'}));
   await page.route('https://fonts.gstatic.com/**',route=>route.fulfill({body:''}));
   await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({body:'',contentType:'text/css'}));
-  await page.addInitScript(()=>sessionStorage.setItem('isAdminAuthenticated','true'));
+  await page.addInitScript(()=>{
+   sessionStorage.setItem('isAdminAuthenticated','true');
+   localStorage.setItem('psi_ui_composition_v1',JSON.stringify({version:4,sidebarOrder:['dashboard','survey-intelligence','reports','ocr-analysis'],hiddenSidebarPages:[]}));
+  });
   await page.goto(root+'/',{waitUntil:'domcontentloaded'});
   // The role-aware landing page can start on the 3D tab. Enter the real operations tab first.
   await page.getByTestId('psi-home-ops-tab').click();
   await page.getByRole('heading',{name:'현장 안전, 한눈에.'}).waitFor({timeout:40000});
-  await page.getByTestId('psi-nav-settings').click();
+  // Settings intentionally hides the shared PageHeader (config/routeMeta.ts).
+  // Survey intelligence retains it; verify the actual rendered header, not a hidden one.
+  await page.getByTestId('psi-nav-survey-intelligence').click();
   const header=page.locator('.psi-app-shell.psi-platform-field-canvas .psi-page-header.psi-living-page-enter').first();
   await header.waitFor({state:'visible'});
   const state=await page.evaluate(()=>{

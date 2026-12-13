@@ -127,8 +127,8 @@ export const buildExecutiveBriefingScript = (
       ? `본사 검토를 기다리는 장비 사진이 ${pendingCount}건 있습니다.`
       : '현재 본사 검토 대기 중인 장비 사진이 없습니다.';
 
-  const peakNode = cleanSymbolForSpeech(telemetry.peakSpectrumNodeLabel);
-  const peakPct = Math.round(telemetry.peakSpectrumValue * 100);
+  const { stoppedActions, openActions, openInvestigations, closureRatePct } = telemetry;
+  const openCount = stoppedActions + openActions + openInvestigations;
 
   const windGust = telemetry.peakWindGustMs.toFixed(1);
   const windSite = telemetry.peakWindSiteLabel || leadSite?.shortLabel || '주요 현장';
@@ -138,12 +138,6 @@ export const buildExecutiveBriefingScript = (
       : telemetry.peakWindGustMs >= 10
         ? '고소 작업 및 크레인 인양 전 풍속 재점검을 권장합니다.'
         : '작업 전 현장 풍속과 작업 조건을 확인해 주세요.';
-
-  const closurePct = telemetry.closureRatePct.toFixed(0);
-  const closureNote =
-    telemetry.closureRatePct >= 80
-      ? '대부분의 지적 사항이 신속히 종결되며 안정 궤도에 수렴하고 있습니다.'
-      : '미결 시정 조치와 보완 이행 확인에 본사 집중 지원이 필요합니다.';
 
   return {
     0: {
@@ -158,8 +152,8 @@ export const buildExecutiveBriefingScript = (
     },
     2: {
       actId: 2,
-      headline: `${orbitLayerLabel} 집중 스펙트럼 · ${peakNode}`,
-      spokenText: `세 번째 ${orbitLayerLabel} 입체 스펙트럼에서는 ${peakNode} 항목의 위험 신호가 ${peakPct}퍼센트로 가장 높게 포착되었습니다.`,
+      headline: `미결 ${openCount}건 · ${orbitLayerLabel}`,
+      spokenText: `선택한 범위에서 작업중지 ${stoppedActions}건, 사고조사 ${openInvestigations}건, 후속 조치 ${openActions}건이 남아 있습니다.`,
     },
     3: {
       actId: 3,
@@ -170,8 +164,9 @@ export const buildExecutiveBriefingScript = (
     },
     4: {
       actId: 4,
-      headline: `시정조치 수렴률 ${closurePct}퍼센트`,
-      spokenText: `마지막으로 시정 조치 수렴률은 ${closurePct}퍼센트입니다. ${closureNote}`,
+      headline: telemetry.actReadouts[4].summary,
+      spokenText: closureRatePct === null ? '현재 선택한 범위에 등록된 현장 조치 기록이 없습니다.' :
+        `현장 조치 종결률은 ${closureRatePct}퍼센트입니다. 미결 조치는 ${stoppedActions + openActions}건입니다.`,
     },
   };
 };

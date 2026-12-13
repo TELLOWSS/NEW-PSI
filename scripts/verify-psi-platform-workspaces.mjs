@@ -64,8 +64,13 @@ try {
   const edu=await inspect('education','[data-psi-screen="education-return"]');
   assert.ok(await page.locator('[data-education-return="three-step-flow"]').count()>0,'Education 3-step verification missing');
   assert.ok(await page.getByText('교육 이수·이해 답변과 작업 중 실제 안전행동 관찰은 별개입니다.',{exact:false}).count()>0,'Education completion is not field completion');
-  const eduBg=await page.locator('[data-education-return="hero"]').evaluate(el=>getComputedStyle(el).backgroundImage);
-  assert.match(eduBg,/linear-gradient\(135deg, rgba\(255, 255, 255, 0\.52\)/i,'Education hero must have Field Canvas gradient');
+  // The education hub uses a dark glass hero even when the outer shell is light.
+  const hero=await page.locator('[data-embedded-in-hub="true"] > [data-education-return="hero"]').evaluate(el=>{
+   const styles=getComputedStyle(el);
+   return {background:styles.backgroundImage,color:styles.color};
+  });
+  assert.equal(hero.background,'linear-gradient(125deg, rgba(16, 45, 62, 0.92) 0%, rgba(20, 71, 80, 0.9) 58%, rgba(18, 99, 88, 0.88) 100%)','Education hub hero gradient on '+width);
+  assert.equal(hero.color,'rgb(255, 255, 255)','Education hub hero foreground on '+width);
   const steps=await page.locator('[data-education-return="three-step-flow"]').evaluate(el=>{
    const grid=el.querySelector(':scope>div');
    const first=grid?.querySelector(':scope>div');

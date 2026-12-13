@@ -68,7 +68,9 @@ try {
     assert.match(await queue.innerText(),/합성 최근 철근/);
     assert.doesNotMatch(await queue.innerText(),/합성 이전 철근|합성 최근 다른공종|합성 우선 철근|합성 완료 철근/);
     await queue.getByRole('button',{name:/합성 최근 철근/}).click();
-    await page.getByRole('button',{name:/닫기/,exact:true}).first().click();
+    const detail=page.getByRole('dialog',{name:/합성 최근 철근/});
+    await detail.getByRole('button',{name:'상세창 닫기',exact:true}).click();
+    await detail.waitFor({state:'hidden'});
     const back=page.getByRole('button',{name:/돌아가기 · 위험관리 홈/});
     await back.click();
     assert.equal(await job.inputValue(),'철근');

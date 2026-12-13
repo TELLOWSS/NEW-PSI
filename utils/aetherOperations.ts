@@ -4,7 +4,7 @@ import type { NexusPipelineCase } from './nexusQuickPipeline';
 import type { NexusManagedSite } from './nexusSiteRegistry';
 import { WEATHER_CACHE_TTL_MS, type SiteWeatherSnapshot } from './siteWeatherService';
 
-export type OrbCaseFilter = 'open' | 'stopped' | 'investigations' | 'actions' | 'history';
+export type OrbCaseFilter = 'open' | 'stopped' | 'investigations' | 'actions' | 'history' | 'closed' | 'working' | 'recheck';
 
 export interface OrbPriority {
   portal: 'photo' | 'weather' | 'accident' | 'sites';
@@ -34,6 +34,11 @@ export function buildOrbOperations(
   const open = cases.filter(c => c.status !== 'closed');
   const stopped = open.filter(c => c.stopWorkFlag);
   const actions = open.filter(c => !c.stopWorkFlag);
+  const closed = cases.filter(c => c.status === 'closed');
+  const working = open.filter(c => c.status !== 'recheck_pending');
+  const recheck = open.filter(c => c.status === 'recheck_pending');
+  const revise = photos.filter(p => p.status === 'revision_requested_hq');
+  const verified = photos.filter(p => p.status === 'hq_verified_for_ceo' || p.status === 'reported_to_ceo');
   const alerts = sites.filter(s => {
     const level = weather[s.siteId]?.risk.level;
     return level === 'stop_work' || level === 'caution';
@@ -72,5 +77,5 @@ export function buildOrbOperations(
     portal: 'sites', tone: 'info', title: sites.length ? '대기 항목 없음' : '현장 설정 확인',
     detail: `현장 ${sites.length}곳 · 현장별 현황 보기`,
   });
-  return { pending, reviews, history, stopped, actions, alerts, missing, priorities };
+  return { pending, revise, verified, reviews, history, stopped, actions, working, recheck, closed, alerts, missing, priorities };
 }

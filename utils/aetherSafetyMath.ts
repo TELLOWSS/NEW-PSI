@@ -85,7 +85,10 @@ export interface AetherPhysicsTelemetry {
   pendingPhotoCount: number;
   avgPhotoWaitHours: number;
   slaPenaltyPct: number;
-  closureRatePct: number;
+  closureRatePct: number | null;
+  openInvestigations: number;
+  openActions: number;
+  stoppedActions: number;
   peakSpectrumNodeLabel: string;
   peakSpectrumValue: number;
   barLoads: readonly number[];
@@ -500,7 +503,9 @@ export const computeAetherPhysicsTelemetry = (
   const stopWorkCount = stopWorkCases.length;
   const denom = closedCount + openCount + 1.5 * stopWorkCount;
   const closureRate = denom === 0 ? 1.0 : clamp(closedCount / denom, 0, 1);
-  const closureRatePct = Math.round(closureRate * 1000) / 10;
+  // The weighted convergence above drives the animation. Report actual case counts to people.
+  const closedActions = scopedCases.length - openCases.length;
+  const closureRatePct = scopedCases.length ? Math.round(closedActions / scopedCases.length * 1000) / 10 : null;
 
   // 5. V8 Risk Entropy R_total + Exponential Stop/Inv Pressure + Bayesian Photo + Legal Veto Ceiling
   const stopInvPressure =
@@ -596,8 +601,8 @@ export const computeAetherPhysicsTelemetry = (
     },
     4: {
       formulaTag: 'LOOP // C = CLOSED / ALL',
-      summary: `수렴률 C=${closureRatePct.toFixed(1)}% · ${closureRatePct >= 75 ? '안정 수렴' : '엔트로피 확산 감시'}`,
-      formulaDetail: `종결 ${closedCount} / 미결 ${openCount} (중지 ${stopWorkCount}) -> 나선 확산 ${gpu.vortexSpread.toFixed(2)}`,
+      summary: closureRatePct === null ? '등록된 조치 기록 없음' : `조치 종결률 ${closureRatePct}%`,
+      formulaDetail: `현장 조치 ${scopedCases.length}건 중 종결 ${closedActions}건 · 미결 ${openCases.length}건`,
     },
   };
 
@@ -618,6 +623,9 @@ export const computeAetherPhysicsTelemetry = (
     avgPhotoWaitHours: Number(avgPhotoWaitHours.toFixed(1)),
     slaPenaltyPct,
     closureRatePct,
+    openInvestigations: openInvs.length,
+    openActions: openCases.length - stopWorkCount,
+    stoppedActions: stopWorkCount,
     peakSpectrumNodeLabel,
     peakSpectrumValue: Number(peakSpectrumValue.toFixed(2)),
     barLoads,
