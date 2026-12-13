@@ -149,6 +149,25 @@ try {
   await scene(3).click();
   assert.match(await report.innerText(), /8\.0/);
   await shot('weather');
+  // Check the chart's entire touch area, including the narrowest two-column layout.
+  for (const [width, height] of [[540, 320], [568, 320], [667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await checkDock();
+    for (const id of [1, 2, 3, 4]) {
+      await scene(id).click();
+      await orb.locator('[data-scene-report="' + id + '"]').waitFor();
+      const chart = await report.locator('.scene-figure').boundingBox();
+      const controls = await legend.boundingBox();
+      const label = width + 'px landscape scene ' + id;
+      assert.ok(chart?.width > 0 && chart.height > 0 && chart.x >= 0 && chart.y >= 0 &&
+        chart.y + chart.height <= height, label + ': chart outside viewport');
+      assert.ok(controls?.width > 0 && controls.height > 0 && controls.y >= 0 &&
+        controls.x + controls.width <= width && controls.y + controls.height <= height,
+        label + ': controls outside viewport');
+      assert.ok(chart.x + chart.width <= controls.x, label + ': chart overlaps controls');
+    }
+    await shot('landscape-' + width);
+  }
   await scene(0).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await orb.locator('[data-aether-replay-toggle]').click();
