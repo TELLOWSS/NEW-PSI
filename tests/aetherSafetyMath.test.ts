@@ -147,6 +147,10 @@ describe('Pure Orb operations', () => {
     expect(ops.actions.map(c => c.caseId)).toEqual(['handover', 'recheck']);
     expect(ops.reviews.map(i => i.investigationId)).toEqual(['revise']);
     expect(ops.history).toHaveLength(1);
+    expect(ops.closed.map(c => c.caseId)).toEqual(['closed']);
+    expect(ops.working.map(c => c.caseId)).toEqual(['stop', 'handover']);
+    expect(ops.recheck.map(c => c.caseId)).toEqual(['recheck']);
+    expect(ops.verified.map(p => p.submissionId)).toEqual(['done']);
     expect(ops.pending.map(p => p.submissionId)).toEqual(['old', 'new']);
     expect(photos[0].submissionId).toBe('new');
     expect(ops.alerts[0].siteId).toBe('SITE-02-GANGFORM');
@@ -167,6 +171,8 @@ describe('Pure Orb operations', () => {
       equipmentReports: [], investigations: [], pipelineCases: [], orbitLayer: 'cycle',
     });
     expect(math.missingWeatherCount).toBe(3);
+    expect(math.closureRatePct).toBeNull();
+    expect(buildExecutiveBriefingScript(math)[4].spokenText).toContain('기록이 없습니다');
     expect(buildExecutiveBriefingScript(math)[3].spokenText).not.toContain('초속');
   });
 
@@ -263,6 +269,8 @@ describe('V7 Mathematical Aether Safety Physics Engine', () => {
     const mModules = computeAetherPhysicsTelemetry({ ...common, orbitLayer: 'modules' });
     const mStruct = computeAetherPhysicsTelemetry({ ...common, orbitLayer: 'structural' });
 
+    expect(mCycle.closureRatePct).toBe(50);
+    expect(buildExecutiveBriefingScript(mCycle)[2].spokenText).toContain('작업중지 1건, 사고조사 1건');
     expect(mCycle.gpu.layerChannels).toBe(5);
     expect(mModules.gpu.layerChannels).toBe(6);
     expect(mStruct.gpu.layerChannels).toBe(10);

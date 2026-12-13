@@ -1,0 +1,262 @@
+/* Live reports keep the same selected site as the 3D view. */
+.aether-sanctuary[data-report=true] .orb-viewport canvas,
+.aether-sanctuary[data-report=true] .orb-viewport svg { visibility: hidden; }
+.aether-sanctuary[data-report=true] .orb-viewport { cursor: default; }
+.aether-sanctuary[data-report=true] .orb-sky {
+  background: radial-gradient(ellipse at 50% 46%, #16355390, transparent 58%),
+    radial-gradient(#8adfff29 .8px, transparent 1px) center / 31px 31px;
+}
+.aether-sanctuary .scene-report {
+  --accent: #78e1ff;
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(152px, 18dvh);
+  bottom: calc(var(--dock) + max(95px, 12dvh));
+  width: min(580px, calc(100vw - 2 * (var(--gutter) + var(--rail) + 26px)));
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto auto;
+  gap: 10px;
+  color: #f5fbff;
+  cursor: default;
+}
+.aether-sanctuary [data-scene-report="2"] { --accent: #c8b4ff; }
+.aether-sanctuary [data-scene-report="3"] { --accent: #82e9f3; }
+.aether-sanctuary [data-scene-report="4"] { --accent: #70f1cf; }
+.scene-title, .scene-title > span, .scene-legend span, .scene-mobile-summary span,
+.aether-sanctuary .scene-switch, .aether-sanctuary .scene-link {
+  display: flex; align-items: center; gap: 7px;
+}
+.scene-title { justify-content: space-between; min-width: 0; padding: 0 5px; }
+.scene-title > span { font-size: 20px; font-weight: 720; white-space: nowrap; }
+.scene-title svg { color: var(--accent); }
+.scene-title small, .scene-link span {
+  font-size: 14px; color: #b8cee2; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.scene-figure { position: relative; min-height: 0; color: var(--accent); }
+.scene-art { width: 100%; height: 100%; display: block; }
+.scene-glow { filter: drop-shadow(0 0 7px currentColor); }
+.scene-number { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+.scene-number > span { color: #b8cee2; font-size: 14px; font-weight: 550; }
+.scene-number strong { font-size: clamp(28px, 5dvh, 50px); font-weight: 620; letter-spacing: -.04em; line-height: 1.2; color: white; }
+.scene-number small, .scene-legend small, .scene-mobile-summary small {
+  font-size: 13px; letter-spacing: 0; margin-left: 3px; font-weight: 500; color: #abc8dc;
+}
+.scene-legend, .scene-mobile-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 5px; background: linear-gradient(112deg, #11263dec, #0b1829f0);
+  border: 1px solid #90caff33; border-radius: 20px;
+}
+.aether-sanctuary :is(.scene-legend, .scene-mobile-summary) button {
+  display: grid; align-content: center; justify-items: center; gap: 5px; min-height: 76px;
+  border: 0; border-radius: 14px; background: transparent; color: inherit; font-family: inherit; cursor: pointer;
+  min-width: 0; position: relative; padding: 5px 0;
+}
+:is(.scene-legend, .scene-mobile-summary) button + button::before {
+  content: ''; position: absolute; left: 0; top: 18%; height: 64%; border-left: 1px solid #9ec7f226;
+}
+:is(.scene-legend, .scene-mobile-summary) span { color: #c4d6e9; font-size: 14px; font-weight: 550; }
+.scene-legend i { width: 7px; height: 7px; border-radius: 50%; }
+:is(.scene-legend, .scene-mobile-summary) strong { color: white; font-size: 26px; font-weight: 660; line-height: 1.15; }
+.aether-sanctuary .scene-switch, .aether-sanctuary .scene-link {
+  font-family: inherit; color: var(--accent, var(--ice)); background: #0c1e31;
+  min-height: 44px; padding: 0 16px; font-size: 13px; font-weight: 600;
+  border-radius: 13px; border: 1px solid #7ecbfc35; cursor: pointer;
+}
+.aether-sanctuary .scene-link { justify-content: space-between; }
+.scene-link span { color: inherit; }
+.aether-sanctuary .scene-switch {
+  position: absolute; z-index: 12; top: 88px; left: calc(50% + 166px);
+}
+.aether-sanctuary :is(.scene-link, .scene-switch, .scene-legend button, .scene-mobile-summary button):hover { background: #1a3b55; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-paused=false] .scene-art { animation: scene-arrive .38s ease-out; }
+  [data-paused=false] .scene-wind { stroke-dasharray: 6 44 200 15; animation: scene-current 10s linear infinite; }
+}
+@keyframes scene-arrive { from { opacity: .5; transform: translateY(6px); } }
+@keyframes scene-current { to { stroke-dashoffset: -530; } }
+.aether-sanctuary .aether-hologram {
+  background: linear-gradient(150deg, #10243afc, #081526fc 60%); border-color: #7ccaff40;
+  scrollbar-width: thin; scrollbar-color: #456682 transparent; border-radius: 20px;
+}
+.aether-sanctuary .aether-holo-head { align-items: center; }
+.aether-sanctuary .aether-holo-head .mono-tag { font-family: inherit; letter-spacing: 0; font-size: 12px; }
+.aether-sanctuary .aether-close-chip { min-height: 44px; border-radius: 12px; font-size: 13px; }
+.aether-sanctuary .aether-filters button { border-radius: 10px; min-height: 40px; font-size: 13px; }
+.aether-sanctuary .aether-filters button[aria-pressed=true] { color: #031725; background: var(--ice); }
+@media (min-width:781px) and (max-width:1040px) {
+  .aether-sanctuary .scene-report { width: min(550px, 66vw); bottom: calc(var(--dock) + 176px); }
+  .aether-sanctuary[data-report=true] .aether-priority { bottom: calc(var(--dock) + 82px); width: 340px; right: 50%; transform: translateX(50%); }
+  .aether-sanctuary .scene-switch { left: 22px; }
+}
+@media (min-width:781px) and (max-height:740px) {
+  .aether-sanctuary .scene-report { top: 142px; gap: 6px; }
+  .aether-sanctuary .scene-legend button { min-height: 56px; }
+  .scene-number strong { font-size: 27px; }
+}
+
+@media (max-width:780px) {
+  .aether-sanctuary {
+    --tools-y: calc(132px + env(safe-area-inset-top));
+    --summary-y: calc(var(--dock) + 103px);
+  }
+  .aether-sanctuary .orb-scenes {
+    top: calc(64px + env(safe-area-inset-top)); bottom: auto;
+    width: min(calc(100vw - 20px), 544px);
+  }
+  .aether-sanctuary .orb-scene-strip { width: 100%; max-width: none; border-radius: 17px; }
+  .aether-sanctuary .orb-scene-strip button { flex: 1; min-height: 49px; font-size: 12px; }
+  .aether-sanctuary .orb-scene-strip button[aria-pressed=true]:not(:last-child) { box-shadow: 0 2px 16px #47cbff28; }
+  .aether-sanctuary .orb-chapter { display: none; }
+  .aether-sanctuary .orb-layer-picker, .aether-sanctuary .orb-metrics { top: var(--tools-y); }
+  .aether-sanctuary .orb-layers { max-height: calc(100dvh - var(--tools-y) - var(--dock) - 54px); }
+  .aether-sanctuary:not([data-active-portal=none]) .orb-layer-picker,
+  .aether-sanctuary[data-briefing=true] .orb-layer-picker,
+  .aether-sanctuary:not([data-aether-act="0"])[data-wall-mode=false] .orb-layer-picker { display: none; }
+  .aether-sanctuary .scene-switch { top: var(--tools-y); left: 12px; min-height: 40px; }
+  .aether-sanctuary .scene-mobile-summary {
+    position: absolute; bottom: var(--summary-y); left: 50%; transform: translateX(-50%); width: min(540px, calc(100% - 24px));
+    z-index: 10;
+  }
+  .aether-sanctuary .aether-priority {
+    position: absolute; bottom: calc(var(--dock) + 12px); top: auto;
+    right: 50%; transform: translateX(50%); width: min(540px, calc(100% - 24px)); border-radius: 18px;
+  }
+  .aether-sanctuary .aether-priority-copy strong { font-size: 17px; }
+  .aether-sanctuary .aether-priority-copy small { font-size: 12px; }
+  .aether-sanctuary .aether-priority-copy > span { font-size: 12px; }
+  .aether-sanctuary .scene-report {
+    width: min(540px, calc(100% - 24px));
+    top: calc(var(--tools-y) + 54px);
+    bottom: var(--summary-y); gap: 8px;
+  }
+  .aether-sanctuary .scene-title > span { font-size: 18px; }
+  .scene-title small, .scene-link span { font-size: 13px; }
+  .aether-sanctuary :is(.scene-legend, .scene-mobile-summary) button { min-height: 65px; }
+  :is(.scene-legend, .scene-mobile-summary) strong { font-size: 23px; }
+  :is(.scene-legend, .scene-mobile-summary) span { font-size: 13px; gap: 5px; }
+  .aether-sanctuary .scene-figure { container-type: size; }
+  .scene-number strong { font-size: min(8cqw, 15cqh); }
+  .scene-number > span, .scene-number small { font-size: min(3.5cqw, 8cqh); }
+  .aether-sanctuary .orb-options { z-index: 8; }
+  .aether-sanctuary .aether-telemetry-drawer { bottom: calc(var(--dock) + 8px); max-height: calc(100dvh - 262px); }
+  .aether-sanctuary .aether-hologram {
+    inset: calc(68px + env(safe-area-inset-top)) 0 var(--dock);
+    width: auto; max-height: none; border-radius: 24px 24px 0 0; border-bottom: 0;
+    padding: 0 16px 24px; align-content: start; gap: 14px;
+    box-shadow: 0 -12px 52px #0008;
+  }
+  .aether-sanctuary .aether-holo-head {
+    position: sticky; top: 0; background: #102138; z-index: 3; padding: 15px 0; min-height: 79px;
+  }
+  .aether-sanctuary .aether-holo-head h3 { font-size: 17px; line-height: 1.35; }
+  .aether-sanctuary .aether-hologram :is(button, input:not([type=range])) { min-height: 44px; }
+  .aether-sanctuary .aether-hologram .aether-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .aether-sanctuary .aether-hologram .aether-filters button { font-size: 13px; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-toolbar { flex-wrap: wrap; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-incident-card { padding: 14px; border-radius: 15px; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-incident-card p { font-size: 14px; line-height: 1.55; }
+  .aether-sanctuary .orb-portals { touch-action: manipulation; }
+}
+@media (max-width:780px) and (max-height:720px) {
+  .aether-sanctuary { --summary-y: calc(var(--dock) + 80px); --tools-y: calc(124px + env(safe-area-inset-top)); }
+  .aether-sanctuary .orb-scene-strip button { min-height: 44px; }
+  .aether-sanctuary .aether-priority button { padding-block: 5px; }
+  .aether-sanctuary .aether-priority-copy > span { display:none; }
+  .aether-sanctuary :is(.scene-mobile-summary, .scene-legend) button { min-height: 52px; gap: 3px; }
+  .aether-sanctuary .scene-report { gap: 5px; top: calc(var(--tools-y) + 46px); }
+  .aether-sanctuary .scene-title small { max-width: 54%; }
+}
+@media (max-width:360px) {
+  .aether-sanctuary .orb-scene-strip button, .aether-sanctuary .scene-title small { font-size: 11px; }
+  :is(.scene-legend, .scene-mobile-summary) span { font-size: 12px; }
+  .aether-sanctuary .aether-hologram { padding-inline: 12px; }
+}
+@media (max-height:590px) {
+  .aether-sanctuary[data-report=true] .scene-report {
+    overflow-y: auto; grid-template-rows: auto 155px auto auto; touch-action: pan-y;
+    bottom: calc(var(--dock) + 8px); min-height: 0;
+  }
+  .aether-sanctuary[data-report=true] .aether-priority { display: none; }
+  .aether-sanctuary .scene-mobile-summary { display: none; }
+}
+
+.aether-sanctuary .scene-case-tabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: var(--edge);
+}
+.aether-sanctuary .scene-case-tabs button {
+  min-height: 44px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 15px;
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.aether-sanctuary .scene-case-tabs button[aria-pressed=true] {
+  border-bottom-color: var(--ice);
+  color: var(--ice);
+  font-weight: 700;
+}
+.aether-sanctuary .nexus-sanctuary-sat-card {
+  padding: 16px;
+  gap: 9px;
+  background: #11243b;
+  border: var(--edge);
+  border-radius: 16px;
+}
+.aether-sanctuary .nexus-sanctuary-sat-card.is-active { background: #0e3046; border-color: var(--ice); }
+.aether-sanctuary .nexus-sanctuary-sat-card span { font-size: 13px; }
+.aether-sanctuary .nexus-sanctuary-sat-top svg { flex: none; color: var(--ice); }
+.aether-sanctuary .nexus-sanctuary-sat-top strong { font-size: 16px; }
+.aether-sanctuary .nexus-sanctuary-holo-body .nexus-sanctuary-btn-row button,
+.aether-sanctuary .nexus-sanctuary-holo-body .nexus-sanctuary-action-stack input { border-radius: 11px; }
+.aether-sanctuary .nexus-sanctuary-holo-body .nexus-voice-console {
+  padding: 18px; border-radius: 18px; background: #0b192b; border: var(--edge);
+}
+.aether-sanctuary .nexus-voice-console .nexus-voice-status { font-size: 14px; line-height: 1.65; }
+.aether-sanctuary .nexus-voice-console .nexus-voice-gov-approve-row { gap: 10px; }
+@media (max-width:780px) {
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-holo-body { gap: 12px; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-sat-grid { grid-template-columns: 1fr; gap: 12px; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-nav-pair { width: 100%; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-holo-body > .nexus-sanctuary-toolbar { height: auto; min-height: 0; gap: 10px; }
+  .aether-sanctuary .aether-hologram .aether-spatial-toolbar { flex-wrap: wrap; gap: 4px; }
+  .aether-sanctuary .aether-hologram .aether-spatial-tabs { flex-wrap: wrap; }
+  .aether-sanctuary .aether-hologram .aether-spatial-stage:not(.is-lightbox-stage) { height: clamp(136px, 20dvh, 220px); }
+  .aether-sanctuary .aether-hologram .aether-photo-frame img { max-height: 100%; }
+  .aether-sanctuary .aether-hologram .nexus-voice-gov-approve-row > * { width: 100%; min-width: 0; }
+  .aether-sanctuary .nexus-sanctuary-holo-body .nexus-sanctuary-btn-row button { flex-grow: 1; }
+  .aether-sanctuary .aether-hologram .nexus-sanctuary-holo-body > .aether-filters button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .aether-sanctuary .aether-hologram .aether-meteo-bars-head { font-size: 12px; }
+  .aether-sanctuary .aether-hologram .aether-meteo-bar-card { padding: 14px; border-radius: 13px; }
+  .aether-sanctuary .aether-hologram .aether-bar-top strong { font-size: 14px; }
+}
+
+.scene-figure { overflow: hidden; }
+.scene-scale { position: absolute; inset: 0; }
+.aether-sanctuary .scene-hit {
+  position: absolute; inset: 0; display: block; padding: 0; border: 0; background: transparent; cursor: pointer;
+  width: 100%; height: 100%; border-radius: 16px; outline-offset: -3px;
+}
+.aether-sanctuary .scene-hit:focus-visible { outline-offset: -3px; }
+@media (min-width:781px) and (max-height:690px) {
+  .aether-sanctuary[data-report=true] .scene-report {
+    top: 138px; bottom: calc(var(--dock) + 78px); grid-template-rows: auto minmax(130px, 1fr) auto auto;
+    overflow-y: auto; touch-action: pan-y;
+  }
+  .aether-sanctuary[data-report=true] .aether-priority { display: none; }
+  .aether-sanctuary[data-report=true] .scene-switch { top: 82px; }
+  .aether-sanctuary[data-report=true] .scene-number strong { font-size: 22px; }
+  .aether-sanctuary[data-report=true] .scene-number > span { font-size: 11px; }
+}
+@media (max-height:500px) and (min-width:781px) {
+  .aether-sanctuary[data-report=true] .scene-report { top: 124px; }
+  .aether-sanctuary[data-report=true] .scene-switch { top: 74px; }
+}
