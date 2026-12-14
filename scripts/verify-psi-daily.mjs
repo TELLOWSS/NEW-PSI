@@ -42,6 +42,14 @@ try {
         assert.match(await daily.innerText(),/동관 2층/);
         await shot('today');
         const rail=page.getByRole('navigation',{name:'모바일 하단 탐색'});
+        for (const [width,height] of [[320,568],[667,375],[844,390],[390,844]]) {
+          await page.setViewportSize({width,height});
+          await shot('today-'+width);
+          const action=await daily.locator('.psi-day-focus button').boundingBox();
+          const dock=await rail.boundingBox();
+          assert.ok(action && dock && action.y>=0 && action.y+action.height<=dock.y, 'First action obscured at '+width);
+          assert.ok(await daily.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+        }
         await rail.getByRole('button',{name:'기록',exact:true}).click();
         await page.getByRole('dialog').getByText('위험성평가 기록지 촬영').waitFor();
         await shot('record');
