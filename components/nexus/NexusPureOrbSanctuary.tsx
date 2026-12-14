@@ -241,7 +241,10 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const [briefingEnergy, setBriefingEnergy] = useState(0);
   const [wallMode, setWallMode] = useState(false);
   const [spatial, setSpatial] = useState(false);
-  const report = activeAct !== 0 && !spatial && simMode === 'live' && !wallMode && !briefingActive && !activePortal;
+  // During automatic playback, let the 3D geometry resolve before the figures appear.
+  const [transitionAct, setTransitionAct] = useState<AetherActId | null>(null);
+  const transitioning = autoActCycle && !paused && !reducedMotion && transitionAct === activeAct;
+  const report = activeAct !== 0 && !transitioning && !spatial && simMode === 'live' && !wallMode && !briefingActive && !activePortal;
   const [wallIdle, setWallIdle] = useState(false);
   const [confirmedPlan, setConfirmedPlan] = useState<string | null>(null);
   const [floatingAnchors, setFloatingAnchors] = useState<
@@ -618,7 +621,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       return;
     }
     const id = window.setTimeout(() => {
-      setActiveAct(prev => ((prev + 1) % 5) as AetherActId);
+      const next = ((activeAct + 1) % 5) as AetherActId;
+      setTransitionAct(next || null);
+      setActiveAct(next);
     }, 7500);
     return () => window.clearTimeout(id);
   }, [
@@ -633,6 +638,17 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     dragging,
     simMode,
   ]);
+
+  useEffect(() => {
+    if (!transitionAct) return;
+    if (!transitioning || !open || activePortal || briefingActive || displayedMath.urgentLock.active ||
+        spatial || simMode !== 'live' || wallMode) {
+      setTransitionAct(null);
+      return;
+    }
+    const id = window.setTimeout(() => setTransitionAct(null), 1900);
+    return () => window.clearTimeout(id);
+  }, [transitionAct, transitioning, open, activePortal, briefingActive, displayedMath.urgentLock.active, spatial, simMode, wallMode]);
 
   // V8 Risk-First Auto-Lock: snaps orb onto urgent root-cause act until user manually overrides
   useEffect(() => {
@@ -1251,6 +1267,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
           isMobile={isMobile}
           activeAct={activeAct}
           liveMetrics={activeGpuMetrics}
+          workSignal={simMode !== 'live' ? 0 :
+            stopped.length || reviews.length || weatherAlertCount ? 1 :
+            pendingPhotoCount || operations.revise.length || actions.length ? 0.55 : 0}
           pointerNdc={pointerNdc}
           physics={displayedMath.gpu}
           pickRef={webglPickRef}
@@ -1507,9 +1526,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 onWeather={() => setActivePortal('weather')} />
             )}
             {showPanels && activeAct !== 0 && simMode === 'live' && (
-              <button type="button" className="scene-switch" aria-pressed={spatial}
-                onClick={() => { setSpatial(v => !v); setAutoActCycle(false); setHoverPick(null); }}>
-                <OrbGlyph name={spatial ? 'bars' : 'sphere'} size={16} />{spatial ? '수치 보기' : '3D 보기'}
+              <button type="button" className="scene-switch" aria-pressed={spatial || transitioning}
+                onClick={() => { setSpatial(!spatial && !transitioning); setAutoActCycle(false); setHoverPick(null); }}>
+                <OrbGlyph name={spatial || transitioning ? 'bars' : 'sphere'} size={16} />{spatial || transitioning ? '수치 보기' : '3D 보기'}
               </button>
             )}
             {isMobile && showPanels && !report && !telemetryOpen && (

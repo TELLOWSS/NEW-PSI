@@ -73,6 +73,9 @@ try {
   };
   await checkDock();
   await shot('desktop');
+  const cycle = orb.locator('[data-act-cycle-btn]');
+  await cycle.click();
+  assert.equal(await cycle.getAttribute('aria-pressed'), 'false', 'reduced motion must prevent automatic playback');
   await stage.press('4');
   assert.equal(await scene(3).getAttribute('aria-pressed'), 'true');
   await stage.press('ArrowRight');
@@ -108,19 +111,24 @@ try {
   const legend = report.locator('.scene-legend');
   await orb.locator('.scene-mobile-summary').getByText('사진 대기').click();
   assert.equal(await report.getAttribute('data-scene-report'), '1');
+  assert.equal(await report.locator('.scene-column').count(), 1, 'only nonempty photo groups should rise');
+  assert.equal(await report.locator('.scene-lift').first().evaluate(el => getComputedStyle(el).animationName), 'none');
   await shot('inspection');
   await legend.getByText('보완 요청').click();
   await orb.getByText('보완 요청된 사진이 없습니다.').waitFor();
   await esc();
   await scene(2).click();
+  assert.equal(await report.locator('.scene-population').count(), 2);
   await shot('distribution');
   await legend.getByText('후속 조치').click();
   assert.equal(await orb.locator('.nexus-sanctuary-incident-card').count(), 2);
   await esc();
   await scene(3).click();
   assert.match(await report.innerText(), /최신 자료 없음|기상 자료 수신 중/);
+  assert.equal(await report.locator('.scene-compass,.scene-rain,.scene-wind').count(), 0, 'no simulated readings when weather is missing');
   await scene(4).click();
   assert.match(await report.innerText(), /12\.5/);
+  assert.equal(await report.locator('.scene-repair circle').first().getAttribute('stroke-dasharray'), '0.09375 1');
   await shot('closure');
   await legend.getByText('종결').click();
   assert.equal(await orb.locator('.nexus-sanctuary-incident-card').count(), 1);
@@ -148,6 +156,8 @@ try {
   await esc();
   await scene(3).click();
   assert.match(await report.innerText(), /8\.0/);
+  assert.equal(await report.locator('.scene-compass').count(), 1);
+  assert.equal(await report.locator('.scene-rain').count(), 0);
   await shot('weather');
   // Check the chart's entire touch area, including the narrowest two-column layout.
   for (const [width, height] of [[540, 320], [568, 320], [667, 375], [844, 390]]) {

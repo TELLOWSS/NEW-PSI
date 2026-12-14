@@ -1,4 +1,5 @@
-import { appendOrbLines, PsiOrb } from '../shared/PsiOrb';
+import { ORB_FLOW } from './orbFlowShader';
+import { appendOrbLines } from '../shared/PsiOrb';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AetherGpuPhysics } from '../../utils/aetherSafetyMath';
 import type { NexusOrbitLayer } from '../../utils/nexusSphereProjection';
@@ -62,6 +63,7 @@ export interface NexusAetherWebGLCoreProps {
   isMobile: boolean;
   zoom?: number;
   activeAct?: 0 | 1 | 2 | 3 | 4;
+  workSignal?: number;
   liveMetrics?: readonly number[];
   pointerNdc?: AetherPointerNdc;
   physics?: AetherGpuPhysics;
@@ -795,7 +797,7 @@ void main() {
 }`;
 
 const COMPOSITE_FS = `
-precision mediump float;
+precision highp float;
 uniform sampler2D u_scene;
 uniform sampler2D u_bloomTex;
 uniform vec2 u_orbUv;
@@ -807,6 +809,7 @@ uniform float u_bloomGain;
 uniform vec4 u_shell;
 uniform float u_time;
 varying vec2 v_uv;
+${ORB_FLOW}
 
 void main() {
   vec4 sc = texture2D(u_scene, v_uv);
@@ -817,30 +820,14 @@ void main() {
   vec2 q = d / max(0.001, u_shell.x);
   float r = length(q);
   float w = u_shell.y;
-  vec3 ice = vec3(0.12, 0.78, 1.0);
-  vec3 azure = vec3(0.035, 0.27, 0.94);
-  vec3 amber = vec3(1.0, 0.43, 0.095);
-  vec3 corona = mix(amber, u_accentColor, 0.24) * exp(-r * r * 1.5) * 0.22;
-  if (w > 0.001 && r < 2.6) {
-    // Limb scattering, lens glint and aurora contours on a rotating spherical surface.
-    float edge = abs(r - 1.006);
-    float glint = clamp(0.5 + 0.42 * q.y - 0.33 * q.x, 0.0, 1.0);
-    vec3 rim = mix(azure, ice, glint);
-    vec3 glass = rim * (0.26 * exp(-edge * 9.0) + 0.52 * exp(-edge * 100.0)
-      + 0.9 * exp(-edge * 510.0)) * (0.55 + 0.76 * glint);
-    glass += azure * 0.08 * exp(-edge * 3.2);
-    if (r < 1.0) {
-      glass *= .31;
-      glass += mix(vec3(.015,.17,.16),vec3(.01,.085,.18),q.x*.5+.5) * (1.-r*.45);
-      vec2 offset = q - vec2(.078,.063);
-      float d2 = dot(offset,offset);
-      glass += amber * (.63 * exp(-d2*14.) + .24 * exp(-d2*4.));
-      glass += vec3(1.,.83,.49) * (1.38 * exp(-d2*120.) + 2.0 * exp(-d2*1480.));
-    }
-    corona = mix(corona, glass, w);
+  vec3 combined = sc.rgb + bl.rgb * u_bloomGain;
+  vec3 glow = mix(vec3(1.,.43,.095), u_accentColor, .24) * exp(-r*r*1.5) * .22;
+  combined += (1.-w) * glow;
+  combined /= 1. + combined * .38;
+  if (w > .001 && r < 1.48) {
+    vec3 light = aurora(q);
+    combined = mix(combined, light + combined * (1. - .78 * (1.-smoothstep(.91,1.05,r))), w);
   }
-  vec3 combined = sc.rgb + bl.rgb * u_bloomGain + corona;
-  combined = combined / (1.0 + combined * 0.38);
   float peak = max(max(combined.r, combined.g), combined.b);
   float alpha = clamp(max(sc.a * 0.90, peak * 2.2 + w * 0.82 * (1.0 - smoothstep(0.98, 1.08, r))), 0.0, 1.0);
   gl_FragColor = vec4(combined, alpha);
@@ -889,38 +876,85 @@ const SHOCK_RGB: Record<NexusAetherWebGLCoreProps['shockwaveTone'], [number, num
   cyan: [0.24, 0.90, 1.0],
 };
 
+// Orthographic fallback for devices without a WebGL context. All paths are
+// generated once per camera position, motion only changes the light along them.
+function RibbonField({ yaw, pitch, act, values }: {
+  yaw: number; pitch: number; act: number; values: readonly number[];
+}) {
+  const paths = useMemo(() => Array.from({ length: 82 }, (_, i) => {
+    const lat = (i / 81 - .5) * Math.PI;
+    const points = Array.from({ length: 129 }, (_, j) => {
+      const a = j * Math.PI / 64;
+      const b = lat + Math.cos(lat) * (.34 * Math.sin(3*a + 2*lat) +
+        .16 * Math.cos(4*a + lat) + .065 * Math.cos(7*a - 5*lat));
+      const x = Math.cos(a + yaw) * Math.cos(b);
+      const z = Math.sin(a + yaw) * Math.cos(b);
+      const tilt = pitch + .6 * Math.cos(x * 2);
+      const y = Math.sin(b) * Math.cos(tilt) - z * Math.sin(tilt);
+      const v = j / 128;
+      const load = values[i % Math.max(1, values.length)] ?? 0;
+      const radius = act === 2 ? 168 + (i % 10) * 8 + load * 51 : 290;
+      const arc = a * .75 + Math.PI * .75;
+      if (act === 1) return [(i%8 - 3.5)*68 + 20*Math.cos(a), 142-300*load*v + 8*Math.sin(a)];
+      if (act === 2) return [radius*Math.cos(a),radius*Math.sin(a)*.62 + 68*Math.sin(3*a + lat)];
+      if (act === 3) return [(v-.5)*692, lat*65 + Math.sin(a+lat+yaw)*76 + 28*Math.sin(a*2-pitch)];
+      if (act === 4) return [(220+44*Math.cos(lat*4))*Math.cos(arc), (220+44*Math.sin(lat*4))*Math.sin(arc)];
+      return [(x*.89-y*.456)*radius,(y*.89+x*.456)*radius];
+    });
+    return 'M' + points.map(([x,y]) => Math.round(x) + ',' + Math.round(y)).join('L');
+  }), [yaw, pitch, act, values]);
+  return <g fill="none" stroke="url(#orb-ribbon)">
+    {paths.map((d,i) => <path key={i} d={d} strokeWidth={i%11 ? 1.5 : 3.2}
+      opacity={i%11 ? .34 : .97} pathLength={100} className={i%5 === 0 ? 'orb-tracer' : undefined}
+      style={{animationDelay: -i*.27 + 's'}} />)}
+  </g>;
+}
+
 const AetherSvgFallback: React.FC<{
   choreographyState: AetherChoreographyState;
-  accentTone: NexusAetherWebGLCoreProps['accentTone'];
   zoom: number;
   yaw: number;
   pitch: number;
-}> = ({ choreographyState, accentTone, zoom, yaw, pitch }) => {
-  const isCrown = choreographyState !== 'sovereign';
-  const strokeCol =
-    accentTone === 'crimson'
-      ? '#ff385c'
-      : accentTone === 'emerald'
-        ? '#34d399'
-        : accentTone === 'cyan'
-          ? '#38d9f5'
-          : '#f4c16d';
+  workSignal: number;
+  activeAct: number;
+  liveMetrics: readonly number[];
+  satellites: readonly AetherSatelliteNode[];
+}> = ({ choreographyState, zoom, yaw, pitch, activeAct, workSignal, liveMetrics, satellites }) => {
+  const crown = choreographyState !== 'sovereign';
+  const act = crown ? 0 : activeAct;
   return (
-    <svg
-      className="nexus-core-canvas nexus-aether-svg-fallback"
-      data-renderer="svg-fallback"
-      viewBox="0 0 1000 1000"
-      preserveAspectRatio="xMidYMid meet"
-      aria-hidden="true"
-    >
-      <g transform={`translate(500 ${isCrown ? 215 : 430}) scale(${isCrown ? 0.45 : zoom}) rotate(${yaw * 42})`}>
-        <svg x="-350" y="-350" width="700" height="700"><PsiOrb /></svg>
-        {[-32, 52].map(angle => (
-          <g key={angle} transform={`rotate(${angle + pitch * 48})`}>
-            <ellipse rx="326" ry="100" fill="none" stroke={strokeCol} strokeOpacity=".65" />
-            <circle cx="326" r="7" fill={strokeCol} />
-          </g>
-        ))}
+    <svg className="nexus-core-canvas nexus-aether-svg-fallback" data-renderer="svg-fallback"
+      viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <defs>
+        <linearGradient id="orb-ribbon" gradientUnits="userSpaceOnUse" x1="-142" y1="-248" x2="171" y2="245">
+          <stop stopColor="#66fff2"/><stop offset=".5" stopColor="#70cfff"/>
+          <stop offset="1" stopColor={act===4 ? '#6bffdb' : '#9480ff'}/>
+        </linearGradient>
+        <radialGradient id="orb-shell">
+          <stop stopColor="#040b20"/><stop offset=".68" stopColor="#09204c"/>
+          <stop offset=".94" stopColor="#005276"/><stop offset=".995" stopColor="#4cedff"/>
+        </radialGradient>
+        <radialGradient id="orb-heat">
+          <stop stopColor="#fff"/><stop offset=".09" stopColor="#ffd580"/>
+          <stop offset=".32" stopColor="#ff9137" stopOpacity=".95"/>
+          <stop offset="1" stopColor="#ff490a" stopOpacity="0"/>
+        </radialGradient>
+      </defs>
+      <g transform={`translate(500 ${crown ? 215 : 447}) scale(${crown ? .45 : zoom})`}>
+        {!act && <circle r="290" fill="url(#orb-shell)" className="orb-rim" />}
+        <RibbonField yaw={yaw} pitch={pitch} act={act} values={liveMetrics} />
+        {!act && <>
+          {[-32,38].map((angle, i) => <g key={angle} transform={`rotate(${angle + pitch * 38})`}>
+            <ellipse rx="362" ry="132" fill="none" stroke="#97e5ff" strokeOpacity=".38" />
+            {satellites.map((s, k) => k%2 === i && <circle key={s.id}
+              cx={362*Math.cos(k*2.4+yaw)} cy={132*Math.sin(k*2.4+yaw)}
+              r={s.selected ? 10 : 6} fill={s.status==='alert' ? '#ff8969' : s.status==='caution' ? '#ffda80' : '#9af9ff'} />)}
+          </g>)}
+          {workSignal > 0 && <g transform="translate(185 -110)">
+            <circle r="154" opacity={workSignal} fill="url(#orb-heat)" />
+            <circle r="24" stroke="#ffe9bd" strokeWidth="2" fill="none" className="orb-ping" />
+          </g>}
+        </>}
       </g>
     </svg>
   );
@@ -942,6 +976,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
   isMobile,
   zoom = 1.0,
   activeAct = 0,
+  workSignal = 0,
   liveMetrics = DEFAULT_METRICS,
   pointerNdc,
   physics = DEFAULT_PHYSICS,
@@ -962,6 +997,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     isMobile,
     zoom,
     activeAct,
+    workSignal,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
     physics,
@@ -978,6 +1014,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
     isMobile,
     zoom,
     activeAct,
+    workSignal,
     liveMetrics,
     pointerNdc: pointerNdc ?? { x: 0, y: 0, active: false },
     physics,
@@ -1034,7 +1071,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
 
   useEffect(() => {
     animRef.current.repaint();
-  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, zoom, isMobile, activeAct, liveMetrics, physics]);
+  }, [choreographyState, accentTone, voiceEnergy, satellites, yaw, pitch, zoom, isMobile, activeAct, workSignal, liveMetrics, physics, paused, reduced]);
 
   const lodProfile = useMemo(() => {
     if (typeof navigator === 'undefined') return 'sanctuary-desktop-ultra';
@@ -1135,7 +1172,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       floorProgram = linkProgram(gl, POST_VS, FLOOR_FS);
       holoMeshProgram = linkProgram(gl, HOLO_MESH_VS, HOLO_MESH_FS);
       blurProgram = linkProgram(gl, POST_VS, BLUR_FS);
-      compProgram = linkProgram(gl, POST_VS, COMPOSITE_FS);
+      compProgram = linkProgram(gl, POST_VS, (isMobile ? '#define LITE\n' : '') + COMPOSITE_FS);
 
       const isMob = lodProfile !== 'aether-desktop-ultra';
       const isLow = lodProfile === 'aether-mobile-lite';
@@ -1341,6 +1378,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
       const compOrbScaleLoc = gl.getUniformLocation(compProgram, 'u_orbScale');
       const compAccentLoc = gl.getUniformLocation(compProgram, 'u_accentColor');
       const compShellLoc = gl.getUniformLocation(compProgram, 'u_shell');
+      const flowLoc = gl.getUniformLocation(compProgram, 'u_flow');
       const compTimeLoc = gl.getUniformLocation(compProgram, 'u_time');
       const compGainLoc = gl.getUniformLocation(compProgram, 'u_bloomGain');
 
@@ -1429,7 +1467,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         }
       };
 
-      const getDpr = () => Math.min(window.devicePixelRatio || 1, isLow ? 1.5 : isMob ? 2.0 : 2.5);
+      const getDpr = () => Math.min(window.devicePixelRatio || 1, isLow ? 1.25 : isMob ? 1.8 : 2,
+        Math.sqrt(2400000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
 
       const satFlat = new Float32Array(48);
       const packSatsFlat = () => {
@@ -1664,7 +1703,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         gl.uniform1f(uBloom, 0);
         gl.drawArrays(gl.POINTS, 0, totalVerts);
 
-        if (w0 > 0.001) gl.drawArrays(gl.LINES, contours.start, contours.count);
+        if (!useFboBloom && w0 > 0.001) gl.drawArrays(gl.LINES, contours.start, contours.count);
 
         // Pass 2 & 3: 4-Stage Multi-Pass FBO Gaussian Bloom & Solar Corona Composite
         if (useFboBloom && blurProgram && compProgram && sceneTex && pingTex && pongTex && pingFbo && pongFbo) {
@@ -1718,6 +1757,9 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const base = aspect < 1 ? Math.min(aspect * 0.34, 0.205) : Math.min(aspect * 0.275, 0.30);
           gl.uniform4f(compShellLoc, base * Math.max(0.32, a.curScale), w0 * (1 - vortexVal), a.curYaw, a.curPitch);
           gl.uniform1f(compTimeLoc, phase);
+          const confirmation = !isStatic && a.absorbStarted > 0
+            ? Math.max(0, 1 - (now - a.absorbStarted) / 2400) : 0;
+          gl.uniform3f(flowLoc, st.workSignal, confirmation, 1 - confirmation);
           gl.uniform1f(compGainLoc, (isCrown ? 0.95 : 1.15) - w0 * 0.32);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -1999,7 +2041,8 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
   }, [lodProfile, unavailable]);
 
   if (unavailable) {
-    return <AetherSvgFallback choreographyState={choreographyState} accentTone={accentTone} zoom={zoom} yaw={yaw} pitch={pitch} />;
+    return <AetherSvgFallback choreographyState={choreographyState} activeAct={activeAct}
+      workSignal={workSignal} satellites={satellites} liveMetrics={liveMetrics} zoom={zoom} yaw={yaw} pitch={pitch} />;
   }
 
   return (
