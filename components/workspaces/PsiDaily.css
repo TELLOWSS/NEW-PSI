@@ -124,3 +124,5 @@
   .psi-day-list button span{font-size:12px}
   .psi-day-focus button{width:100%;min-height:44px}
 }
+
+.psi-replies-link{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 14px;background:var(--day-tint);color:var(--day-accent);font-weight:700;border-radius:12px;margin-top:10px}

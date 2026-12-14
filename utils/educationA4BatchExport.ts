@@ -37,8 +37,16 @@ const put32 = (view: DataView, offset: number, value: number) => view.setUint32(
  * PNG is already compressed; ZIP's STORE method avoids costly phone-side recompression.
  * Rejects unsafe names and excessive archives before starting a download.
  */
-export const buildEducationPngZip = async (files: readonly EducationZipFile[]): Promise<Blob> => {
-    if (!files.length || files.length > 20) {
+export const buildEducationPngZip = async (files: readonly EducationZipFile[]): Promise<Blob> =>
+    buildStoredZip(files, false);
+
+export const buildReplyEvidenceZip = (files: readonly EducationZipFile[]) => buildStoredZip(files, true);
+
+async function buildStoredZip(files: readonly EducationZipFile[], evidence: boolean): Promise<Blob> {
+    if (evidence && (!files.length || files.length > 200 || files.some(f=>!/^[-a-z0-9_]+\.(?:jpg|png|pdf|json|txt)$/i.test(f.name)))) {
+        throw new Error('증빙 파일 이름 또는 개수를 확인해 주세요.');
+    }
+    if (!evidence && (!files.length || files.length > 20)) {
         throw new Error('한 번에 보관할 PNG 파일은 1~20개여야 합니다.');
     }
     const encoder = new TextEncoder();
@@ -50,7 +58,7 @@ export const buildEducationPngZip = async (files: readonly EducationZipFile[]): 
     let totalBytes = 0;
     for (const file of files) {
         const name = file.name;
-        if (!name || /[\\/\u0000-\u001f\u007f]/.test(name) || name === '.' || name === '..' || !/\.png$/i.test(name)) {
+        if (!name || /[\\/\u0000-\u001f\u007f]/.test(name) || name === '.' || name === '..' || (!evidence && !/\.png$/i.test(name))) {
             throw new Error('PNG 보관 파일 이름을 확인할 수 없습니다.');
         }
         const nameBytes = encoder.encode(name);
@@ -61,7 +69,7 @@ export const buildEducationPngZip = async (files: readonly EducationZipFile[]): 
         }
         totalBytes += file.content.size;
         if (totalBytes > 100 * 1024 * 1024) {
-            throw new Error('PNG 묶음이 100MB를 초과합니다. 언어별로 나누어 저장해 주세요.');
+            throw new Error(evidence ? '묶음이 100MB를 초과합니다. 현장별로 나누어 저장해 주세요.' : 'PNG 묶음이 100MB를 초과합니다. 언어별로 나누어 저장해 주세요.');
         }
         const bytes = new Uint8Array(await file.content.arrayBuffer());
         const checksum = crc32(bytes);

@@ -45,3 +45,30 @@ describe('tenant handoff HTTP boundary',()=>{
   expect(JSON.stringify(res.json.mock.calls)).not.toContain('do not expose this');
  });
 });
+
+import siteReplies from '../lib/server/tenantSiteReplies';
+
+it('scopes replies by server membership and refuses field-supplied overrides',async()=>{
+ vi.stubEnv('PSI_ROLE_HANDOFF_ENABLED','true');
+ vi.stubEnv('PSI_SITE_REPLIES_ENABLED','false');
+ const res=response();
+ await siteReplies({method:'GET'},res);
+ expect(res.status).toHaveBeenCalledWith(503);
+ expect(mocks.auth).not.toHaveBeenCalled();
+ vi.stubEnv('PSI_SITE_REPLIES_ENABLED','true');
+ mocks.auth.mockResolvedValue({tenantId:tenant,client:{rpc:mocks.rpc}});
+ const body={action:'remind',site:id,id,version:0,note:'위치 확인 요청'};
+ for(const extra of [{role:'hq'},{tenant},{version:-1},{source:id},{action:'submit'},{note:' '}]) {
+   const denied=response();
+   await siteReplies({method:'POST',body:{...body,...extra}},denied);
+   expect(denied.status).toHaveBeenCalledWith(400);
+ }
+ expect(mocks.rpc).not.toHaveBeenCalled();
+ mocks.rpc.mockResolvedValue({data:{id},error:null});
+ await siteReplies({method:'POST',body},res);
+ expect(mocks.rpc).toHaveBeenCalledWith('psi_site_replies',{p_tenant:tenant,p_action:'remind',p_id:id,p_site:id,p_expected:0,p_note:body.note});
+ mocks.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'private details'}});
+ await siteReplies({method:'GET'},res);
+ expect(res.status).toHaveBeenCalledWith(403);
+ expect(JSON.stringify(res.json.mock.calls)).not.toContain('private details');
+});

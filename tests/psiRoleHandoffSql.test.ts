@@ -25,7 +25,7 @@ beforeAll(async()=>{
  db=new PGlite();
  await db.exec("create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;");
  await db.exec(await readFile('supabase/migrations/20260929000000_tenant_identity_foundation.sql','utf-8'));
- for(const f of ['role_handoff_site_identity.sql','role_handoff.sql','role_handoff_recheck_return.sql'])await db.exec(await readFile('supabase/releases/'+f,'utf-8'));
+ for(const f of ['role_handoff_site_identity.sql','role_handoff.sql','role_handoff_recheck_return.sql','site_replies.sql'])await db.exec(await readFile('supabase/releases/'+f,'utf-8'));
  await db.query('insert into auth.users values($1),($2),($3),($4),($5)',[field,hq,executive,fieldB,noAssignment]);
  await db.query("insert into public.psi_tenants(id,name) values($1,'Synthetic A'),($2,'Synthetic B')",[tenant,other]);
  await db.query("insert into public.psi_tenant_memberships(tenant_id,user_id,role) values($1,$3,'reviewer'),($1,$4,'admin'),($1,$5,'viewer'),($1,$6,'reviewer'),($1,$7,'owner'),($2,$6,'reviewer')",[tenant,other,field,hq,executive,fieldB,noAssignment]);
@@ -109,4 +109,62 @@ describe('Role-specific evidence handoff in a disposable PostgreSQL instance',()
   expect((await read(null)).sites).toEqual([]);
   await expect(read()).rejects.toMatchObject({code:'42501'});
  });
+});
+
+it('links only assigned sites, requires independent recheck and keeps executive snapshots separate',async()=>{
+ await db.exec('reset role;begin');
+ try{
+ const sites=[uuid(101),uuid(102),uuid(103)],origin=sites[0],target=sites[1],source=uuid(104),campaign=uuid(105);
+ for(const s of sites){
+  await db.query("insert into public.psi_tenant_sites(tenant_id,id,name) values($1,$2,'Relay')",[tenant,s]);
+  for(const [user,role] of [[hq,'hq'],[s===origin?field:fieldB,'field'],[executive,'executive']]){
+   await db.query("insert into public.psi_tenant_site_memberships(tenant_id,site_id,user_id) values($1,$2,$3)",[tenant,s,user]);
+   await db.query("insert into public.psi_role_handoff_assignments(tenant_id,site_id,user_id,work_role) values($1,$2,$3,$4)",[tenant,s,user,role]);
+  }
+ }
+ let sp=0;
+ async function attempt<T>(fn:()=>Promise<T>){
+  const name='point'+(++sp);
+  await db.exec('savepoint '+name);
+  try{return await fn()}catch(e){await db.exec('rollback to savepoint '+name);throw e}
+ }
+ const relay=async (a='list',id:string|null=null,s:string|null=null,v=0,targets:string[]|null=null)=>{
+  const rows=await db.query<{data:any}>('select public.psi_site_replies('+arg(9)+') data',[tenant,a,id,s,a==='issue'?source:null,v,'위치 표지 확인','2099-12-21',targets]);
+  return rows.rows[0].data;
+ };
+ const issue=()=>relay('issue',campaign,origin,2,sites.slice(1));
+ await who(field);await step('submit',0,{s:origin,c:source});
+ await expect(attempt(issue)).rejects.toMatchObject({code:'42501'});
+ await who(hq);
+ await expect(attempt(issue)).rejects.toMatchObject({code:'23514'});
+ await step('confirm',1,{s:origin,c:source});
+ await expect(attempt(()=>relay('issue',campaign,origin,2,[origin]))).rejects.toMatchObject({code:'22023'});
+ await expect(attempt(()=>relay('issue',campaign,origin,2,[siteOther]))).rejects.toMatchObject({code:'42501'});
+ await issue();await issue();
+ const rows=(await relay()).rows;
+ expect(rows).toHaveLength(2);
+ const child=rows.find((x:any)=>x.site_id===target).id;
+ const otherId=rows.find((x:any)=>x.site_id===sites[2]).id;
+ await relay('remind',child,target);
+ await expect(attempt(()=>relay('remind',child,target))).rejects.toMatchObject({code:'40001'});
+ await who(field);expect((await relay()).rows).toEqual([]);
+ await who(fieldB);expect(JSON.stringify(await relay())).not.toContain(source);
+ await relay('request_exclusion',otherId,sites[2]);
+ await who(hq);await relay('exclude',otherId,sites[2],1);
+ await who(fieldB);
+ const submit=(s:string,id:string)=>db.query("select public.psi_role_handoff_write($1,$2,$3,0,'submit','합성 자료','action','normal','위치 표지 확인','2099-12-21','image/jpeg','/9j/AQI=')",[tenant,s,id]);
+ await expect(attempt(()=>submit(sites[2],otherId))).rejects.toMatchObject({code:'23514'});
+ await submit(target,child);await submit(target,child);
+ const task={s:target,c:child};
+ await who(hq);await step('confirm',1,task);await step('report',2,task);
+ await who(executive);const exec=(await relay()).rows;
+ expect(exec).toHaveLength(1);expect(exec[0].state).toBe('confirmed');
+ for(const k of ['id','source_id','prompt','events','origin'])expect(exec[0]).not.toHaveProperty(k);
+ await who(fieldB);await step('submit_recheck',3,task);
+ await who(hq);await step('confirm_recheck',4,task);
+ expect((await relay()).rows.map((r:any)=>r.state).sort()).toEqual(['excluded','rechecked']);
+ await who(executive);expect((await relay()).rows[0].state).toBe('confirmed');
+ await who(hq);await step('report',5,task);
+ await who(executive);expect((await relay()).rows[0].state).toBe('rechecked');
+ }finally{await db.exec('rollback; reset role')}
 });

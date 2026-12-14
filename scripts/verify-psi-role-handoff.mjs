@@ -24,7 +24,9 @@ async function transport(user,method,path,body,scope=tenant) {
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user.id]);
   try{
-   const [fn,args]=method==='GET'?
+   const [fn,args]=path.searchParams.get('resource')==='site-replies'?
+    ['psi_site_replies',[scope,body?.action??'list',body?.id??null,body?.site??null,body?.source??null,body?.version??null,body?.note??null,body?.due??null,body?.sites??null]]:
+    method==='GET'?
     ['psi_role_handoff_read',[scope,path.searchParams.get('site'),path.searchParams.get('id'),path.searchParams.get('revision')]]:
     ['psi_role_handoff_write',[scope,body.site,body.id,body.revision,body.action,body.note,body.category??null,body.priority??null,body.title??null,body.dueOn??null,body.media??null,body.base64??null]];
    const output=await db.query('select public.'+fn+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args);
@@ -38,11 +40,12 @@ const runAction=(person,caseId,revision,action,extra={})=>transport(person,'POST
 const errors=[];
 let capturedWrites=0;
 let loseFreshAck=true;
+let loseReplyAck=true;
 let addConcurrentReport=true;
 let loseResubmitAck=true;
 const getCase=async()=>(
  await db.query('select id,revision,state from public.psi_role_handoff_cases')).rows[0];
-async function signIn(user,mobile){
+async function signIn(user,mobile,replies=false){
  const page=await browser.newPage({viewport:{width:mobile?320:1440,height:800},isMobile:mobile,hasTouch:mobile});
  page.on('pageerror',e=>errors.push(e.message));
  await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z')); // Dec 6, midnight KST, still Dec 5 in UTC
@@ -57,7 +60,7 @@ async function signIn(user,mobile){
   if(path.origin!==origin)return route.abort();
   if(path.pathname==='/api/saas/access'){
    assert.equal(req.headers().authorization,'Bearer '+token);
-   if(path.searchParams.get('resource')==='role-handoff'){
+   if(['role-handoff','site-replies'].includes(path.searchParams.get('resource'))){
     const scope=req.headers()['x-psi-tenant-id'];
     assert.ok(scope===tenant||(scope===secondTenant&&user.assignment==='field'));
     const body=req.method()==='POST'?req.postDataJSON():null;
@@ -68,6 +71,7 @@ async function signIn(user,mobile){
       await transport(user,'POST',path,{...body,action:'report',note:'합성 동시 보고'});
      }
      const result=await transport(user,req.method(),path,body,scope);
+     if(replies&&body?.action==='submit'&&loseReplyAck){loseReplyAck=false;return route.abort('connectionreset');}
      if(body?.action==='submit'&&loseFreshAck){loseFreshAck=false;return route.abort('connectionreset');}
      if(body?.action==='resubmit'&&loseResubmitAck){loseResubmitAck=false;return route.abort('connectionreset');}
      return await route.fulfill({json:result});
@@ -84,11 +88,12 @@ async function signIn(user,mobile){
   }
   return route.continue();
  });
- await page.goto(origin+'/saas/access?workspace=handoff');
+ await page.goto(origin+'/saas/access?workspace='+(replies?'replies':'handoff'));
  await page.getByLabel('이메일').fill(email);
  await page.getByLabel('비밀번호').fill('synthetic-test-password');
  await page.getByRole('button',{name:'로그인',exact:true}).click();
  await page.getByRole('button',{name:/Synthetic Co/}).click();
+ if(replies){page.on('dialog',dialog=>dialog.accept());page.setDefaultTimeout(9000);return page;}
  await page.getByRole('button',{name:new RegExp('합성 현장 · '+user.label)}).click();
  return page;
 }
@@ -636,6 +641,8 @@ try{
  assert.equal(await retrySite(hq).count(),0,'authorization loss does not offer a generic retry');
  assert.equal(await hqOverview.count(),0);
 
+ const {verifySiteReplies}=await import('./verify-site-replies.mjs');
+ await verifySiteReplies({db,id,tenant,signIn,personas,siteId,secondSite,transport,origin});
  assert.deepEqual(errors,[]);
  console.log('PASS: three separate browser accounts use a shared disposable SQL database; safe recovery is verified without duplicate POST side effects.');
 }finally{
