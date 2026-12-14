@@ -169,6 +169,9 @@ describe('Equipment Pre-Use Photo Report & Sovereign Executive Bento Metrics', (
       { decision: 'revision_requested_hq', reviewerLabel: '본사 안전보건실 박실장', reviewNote: '샤클 핀 재촬영 요망' },
       '2026-11-24T07:20:00Z',
     );
+    expect(() => resubmitEquipmentPhotoByField(fieldUpload.submissionId, {
+      supplementNote:'이전 화면',expectedUpdatedAt:'stale',
+    })).toThrow(/변경/);
     const afterResubmit = resubmitEquipmentPhotoByField(
       fieldUpload.submissionId,
       { supplementNote: '샤클 핀 풀림방지 클로즈업 재촬영 완료', resubmittedBy: '제2현장 안전관리자 이현장' },

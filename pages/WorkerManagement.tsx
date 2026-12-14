@@ -1,3 +1,4 @@
+import { PsiBrandMark } from '../components/shared/BrandPhilosophyLogo';
 import type { HarnessDrilldown, WorkerListEntry } from '../config/psiFieldFlow';
 import type { ReportWorkspacePosition, WorkerListPosition } from '../config/psiNavigationTrail';
 import { escapeSpreadsheetCsvCell } from '../utils/spreadsheetCsv';
@@ -713,7 +714,7 @@ const PremiumIDCard: React.FC<{ worker: WorkerRecord }> = React.memo(({ worker }
         <div className="w-[54mm] h-[86mm] bg-white rounded-[4mm] border border-slate-300 overflow-hidden flex flex-col relative break-inside-avoid box-border shadow-sm print:shadow-none">
             {/* Header */}
             <div className="h-[16mm] bg-slate-900 flex items-center justify-between px-3 print-color-exact">
-                <span className="text-white font-black text-xs tracking-widest">PSI</span>
+                <PsiBrandMark lockup variant="reverse" className="w-16 h-auto" />
                 <div className="flex flex-col items-end">
                     <span className="text-[6px] text-slate-400 font-bold uppercase">Safety License</span>
                     <span className="text-[8px] text-white font-bold">2026</span>

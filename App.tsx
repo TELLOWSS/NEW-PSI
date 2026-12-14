@@ -989,7 +989,8 @@ const App: React.FC = () => {
         const samePage = resolvedPage === currentPage;
         const sameOcrCapture = targetEntry === 'ocr-capture' && position?.hub === 'ocr' && position.intent === 'new';
         const ocrTask = targetEntry === 'ocr-capture' || getOcrReviewEntry(targetEntry);
-        if (samePage && (sameOcrCapture || (!ocrTask && (!targetTab || (position && 'tab' in position && position.tab === targetTab))))) return true;
+        const homeTask = targetEntry === 'home-today' || targetEntry === 'home-work' || targetEntry === 'home-review';
+        if (samePage && !homeTask && (sameOcrCapture || (!ocrTask && (!targetTab || (position && 'tab' in position && position.tab === targetTab))))) return true;
         if (!canLeaveFeature()) return false;
         const frame = captureFeatureFrame();
         setFeatureTrail(previous => pushTrail(previous, frame));
@@ -1630,6 +1631,7 @@ const App: React.FC = () => {
                         {currentPage === 'dashboard' && <Dashboard key={remountKey} initialDashboardPosition={restoredDashboard} onDashboardPositionChange={reportDashboardPosition} workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { if (!navigateToPage('safety-nexus')) return; setDashboardView(view); setNexusInitialTrade(trade); reportNexusView(nextNexusEntryView(nexusViewRef.current, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
+                                entry={!restored && (fieldFlowEntry === 'home-today' || fieldFlowEntry === 'home-work' || fieldFlowEntry === 'home-review') ? fieldFlowEntry : undefined}
                                 workerRecords={workerRecords}
                                 safetyCheckRecords={safetyCheckRecords}
                                 loadState={workerRecordsLoadState}

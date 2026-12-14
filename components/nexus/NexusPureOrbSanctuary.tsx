@@ -1,3 +1,4 @@
+import { PsiBrandMark } from '../shared/BrandPhilosophyLogo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './NexusAetherSanctuary.css';
 import { OrbSceneReport, type PhotoView } from './OrbSceneReport';
@@ -1662,12 +1663,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
 
       <header className="orb-header">
         <div className="orb-brand">
-          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <circle cx="18" cy="18" r="12" stroke="#77eaff" strokeWidth="2" />
-            <ellipse cx="18" cy="18" rx="17" ry="6.5" transform="rotate(-36 18 18)" stroke="#90cfff" strokeWidth="1.5" />
-            <circle cx="18" cy="18" r="3" fill="#ffca78" />
-            <circle cx="31" cy="7" r="2" fill="white" />
-          </svg>
+          <PsiBrandMark variant="reverse" className="w-8 h-8" decorative />
           <strong>PSI</strong><span>PURE ORB</span>
         </div>
         <button type="button" className="orb-scope" onClick={() => handleTogglePortal('sites')} title={scopeTitle}

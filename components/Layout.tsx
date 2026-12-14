@@ -1,3 +1,4 @@
+import './workspaces/PsiDaily.css';
 import type { FieldFlowEntry } from '../config/psiFieldFlow';
 import { isRouteAccessibleInMode } from '../config/routeMeta';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -208,103 +209,30 @@ export const Layout: React.FC<LayoutProps> = ({
     const todayLabel = formatTodayLabel();
     const analysisModeLabel = isPaidApiMode ? '고급 분석 사용' : '기본 분석 사용';
 
-    const mobilePageGroupsBase: Record<MobileTabId, Page[]> = nexusAuthority === 'field'
-        ? {
-            home: ['safety-nexus', 'dashboard', 'introduction'],
-            alerts: ['ocr-analysis'],
-            inspector: ['safety-compliance-hub', 'safety-inspector', 'site-issue-management'],
-            predictive: ['education-return', 'a4-education-material', 'admin-training'],
-            defense: ['sapa-defense-center'],
-            more: ['worker-management', 'accident-bigdata', 'settings'],
-        }
-        : {
-            home: ['safety-nexus', 'dashboard', 'introduction'],
-            alerts: ['sapa-defense-center', 'ocr-analysis'],
-            inspector: ['safety-compliance-hub', 'safety-inspector', 'site-issue-management'],
-            predictive: ['accident-bigdata', 'monthly-guidance-report', 'reports'],
-            defense: [],
-            more: ['education-return', 'worker-management', 'settings'],
-        };
-
     const isMobilePageVisible = (page: Page) =>
         isPageVisibleByOperationalMode(page, operationalMode)
         && !uiCompositionConfig.hiddenSidebarPages.includes(page);
-
-    const filteredMobilePageGroups: Record<MobileTabId, Page[]> = {
-        home: mobilePageGroupsBase.home.filter(isMobilePageVisible),
-        alerts: mobilePageGroupsBase.alerts.filter(isMobilePageVisible),
-        inspector: mobilePageGroupsBase.inspector.filter(isMobilePageVisible),
-        predictive: mobilePageGroupsBase.predictive.filter(isMobilePageVisible),
-        defense: mobilePageGroupsBase.defense.filter(isMobilePageVisible),
-        more: mobilePageGroupsBase.more.filter(isMobilePageVisible),
-    };
-
-    const mobileBottomTabs: Array<{ id: MobileTabId; label: string; page?: Page; icon: React.ReactNode }> = nexusAuthority === 'field'
-        ? [
-            {
-                id: 'home',
-                label: '홈',
-                page: filteredMobilePageGroups.home[0] || 'safety-nexus',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>,
-            },
-            {
-                id: 'alerts',
-                label: '위험평가',
-                page: filteredMobilePageGroups.alerts[0] || 'ocr-analysis',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m8 5H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2z" /></svg>,
-            },
-            {
-                id: 'inspector',
-                label: '사진점검',
-                page: filteredMobilePageGroups.inspector[0] || 'safety-compliance-hub',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h2.5l1.5-2h6l1.5 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><circle cx="12" cy="13" r="3" strokeWidth={2} /></svg>,
-            },
-            {
-                id: 'predictive',
-                label: '교육자료',
-                page: filteredMobilePageGroups.predictive[0] || 'education-return',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18s-3.332.477-4.5 1.253" /></svg>,
-            },
-            {
-                id: 'defense',
-                label: '이행체계',
-                page: filteredMobilePageGroups.defense[0] || 'sapa-defense-center',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 3.5v5.5c0 4.6-3 8.5-7 9.8-4-1.3-7-5.2-7-9.8V6.5L12 3z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.5 12.2l1.8 1.8 3.6-3.8" /></svg>,
-            },
-        ]
-        : [
-            {
-                id: 'home',
-                label: '안전지능',
-                page: filteredMobilePageGroups.home[0] || 'safety-nexus',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="3" strokeWidth={1.8} /><ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-35 12 12)" strokeWidth={1.5} /><ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(35 12 12)" strokeWidth={1.5} /></svg>,
-            },
-            {
-                id: 'alerts',
-                label: '이행체계',
-                page: filteredMobilePageGroups.alerts[0] || 'sapa-defense-center',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 3.5v5.5c0 4.6-3 8.5-7 9.8-4-1.3-7-5.2-7-9.8V6.5L12 3z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.5 12.2l1.8 1.8 3.6-3.8" /></svg>,
-            },
-            {
-                id: 'inspector',
-                label: '사진점검',
-                page: filteredMobilePageGroups.inspector[0] || 'safety-compliance-hub',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h2.5l1.5-2h6l1.5 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><circle cx="12" cy="13" r="3" strokeWidth={2} /></svg>,
-            },
-            {
-                id: 'predictive',
-                label: '증빙',
-                page: filteredMobilePageGroups.predictive[0] || 'accident-bigdata',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>,
-            },
-            {
-                id: 'more',
-                label: '더보기',
-                page: filteredMobilePageGroups.more[0] || 'settings',
-                icon: <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6h.01M12 12h.01M12 18h.01" /></svg>,
-            },
-        ];
-    const activeMobileTab = (Object.entries(filteredMobilePageGroups).find(([, pages]) => pages.includes(currentPage))?.[0] as MobileTabId | undefined) ?? 'home';
+    const field = nexusAuthority === 'field';
+    const taskSheet = useRef<HTMLDialogElement>(null);
+    const [taskType, setTaskType] = useState<'record' | 'work'>('record');
+    const choices: {label:string; page:Page; entry?:FieldFlowEntry}[] = taskType === 'record'
+        ? [{label:'점검 사진 찍기',page:'safety-compliance-hub',entry:'inspection-photo'},
+           {label:'위험성평가 기록지 촬영',page:'ocr-analysis',entry:'ocr-capture'}]
+        : [{label:field ? '오늘의 조치와 보완 요청' : '현장별 사진 검토',page:'safety-nexus',entry:field ? 'home-work' : 'home-review'},
+           {label:'점검 이력과 미결 조치',page:'safety-compliance-hub',entry:'inspection-ledger'},
+           {label: '교육자료',page:'education-return',entry:'education-feedback'},
+           {label: '이행체계',page:'sapa-defense-center'}];
+    const mobileBottomTabs: Array<{id: MobileTabId; label:string; page?:Page; icon:React.ReactNode}> = [
+        {id:'home',label:'오늘',page:'safety-nexus',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>},
+        {id:'alerts',label:field ? '내 업무' : '검토함',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m8 5H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2z" /></svg>},
+        {id:'inspector',label:'기록',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h2.5l1.5-2h6l1.5 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><circle cx="12" cy="13" r="3" strokeWidth={2} /></svg>},
+        {id:'predictive',label:'증빙',page:'reports',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18s-3.332.477-4.5 1.253" /></svg>},
+        {id:'more',label:'더보기',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6h.01M12 12h.01M12 18h.01" /></svg>},
+    ];
+    const activeMobileTab: MobileTabId = ['safety-nexus','dashboard'].includes(currentPage) ? 'home'
+        : ['safety-compliance-hub','ocr-analysis','safety-inspector'].includes(currentPage) ? 'inspector'
+        : ['reports','monthly-guidance-report','accident-bigdata'].includes(currentPage) ? 'predictive'
+        : ['sapa-defense-center','education-return','site-issue-management'].includes(currentPage) ? 'alerts' : 'more';
 
     const handlePageChange = (page: Page, entry?: FieldFlowEntry) => {
         if (currentPage === 'dashboard' || currentPage === 'safety-nexus') {
@@ -995,6 +923,16 @@ export const Layout: React.FC<LayoutProps> = ({
             }
             mobileBottomNav={currentPage === 'safety-inspector' ? undefined :
                 <nav className="psi-mobile-nav fixed inset-x-0 bottom-0 z-40 border-t px-2 pb-[calc(env(safe-area-inset-bottom)+0.4rem)] pt-2 backdrop-blur transition-colors lg:hidden no-print" aria-label="모바일 하단 탐색">
+                    <dialog ref={taskSheet} className="psi-task-sheet" aria-labelledby="psi-task-heading"
+                        onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close()}}>
+                        <div>
+                            <header><strong id="psi-task-heading">{taskType === 'record' ? '무엇을 기록할까요?' : field ? '내 업무' : '검토함'}</strong>
+                                <button type="button" onClick={()=>taskSheet.current?.close()}>닫기</button></header>
+                            {choices.filter(c=>isMobilePageVisible(c.page)).map(c=><button key={c.page} type="button"
+                                onClick={()=>{ taskSheet.current?.close(); handlePageChange(c.page,c.entry); }}>{c.label}<span aria-hidden="true">→</span></button>)}
+                            {taskType==='work' && <a href="/saas/access?workspace=handoff" target="_blank" rel="noopener noreferrer">기업 계정 증빙 업무함 ↗</a>}
+                        </div>
+                    </dialog>
                     <div className="grid grid-cols-5 gap-1">
                         {mobileBottomTabs.map((tab) => {
                             const isActive = tab.id === activeMobileTab;
@@ -1003,8 +941,13 @@ export const Layout: React.FC<LayoutProps> = ({
                                     setIsMobileMenuOpen(true);
                                     return;
                                 }
+                                if (tab.id === 'alerts' || tab.id === 'inspector') {
+                                    setTaskType(tab.id === 'alerts' ? 'work' : 'record');
+                                    taskSheet.current?.showModal();
+                                    return;
+                                }
                                 if (tab.page) {
-                                    handlePageChange(tab.page);
+                                    handlePageChange(tab.page, tab.id === 'home' ? 'home-today' : undefined);
                                 }
                             };
 

@@ -90,6 +90,8 @@ interface Props {
   investigations: readonly NexusAiInvestigationRecord[];
   onInvestigationsChange: (next: NexusAiInvestigationRecord[]) => void;
   equipmentReports: readonly NexusEquipmentPhotoSubmission[];
+  focusPhotoId?: string;
+  focusCaseId?: string;
   onEquipmentReportsChange: (next: NexusEquipmentPhotoSubmission[]) => void;
   onLockOntoStructuralNode: (structuralNodeIndex: string) => void;
   onExportExecutivePptx?: () => Promise<void> | void;
@@ -115,7 +117,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   onVisitPlansChange,
   investigations,
   onInvestigationsChange,
-  equipmentReports,
+  equipmentReports, focusPhotoId, focusCaseId,
   onEquipmentReportsChange,
   onLockOntoStructuralNode,
   onExportExecutivePptx,
@@ -190,6 +192,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [eqNotice, setEqNotice] = useState('');
   const [eqError, setEqError] = useState('');
   const [latestExecutivePack, setLatestExecutivePack] = useState<NexusExecutivePhotoBriefingPack | null>(null);
+  const [selectedPhoto, selectPhoto] = useState(focusPhotoId);
   const [eqStatusFilter, setEqStatusFilter] = useState<'all' | NexusEquipmentPhotoStatus>('all');
   const [selectedEquipIds, setSelectedEquipIds] = useState<string[]>([]);
   const [lightboxItem, setLightboxItem] = useState<NexusEquipmentPhotoSubmission | null>(null);
@@ -197,13 +200,26 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [eqResubmitPhotosById, setEqResubmitPhotosById] = useState<Record<string, { name: string; url: string }>>({});
   const [visitAckNotesById, setVisitAckNotesById] = useState<Record<string, string>>({});
 
-  const filteredEquipmentReports = useMemo(
-    () =>
-      eqStatusFilter === 'all'
-        ? equipmentReports
-        : equipmentReports.filter(item => item.status === eqStatusFilter),
-    [equipmentReports, eqStatusFilter],
+  const [siteFilter, setSiteFilter] = useState('');
+  const siteReports = useMemo(
+    () => equipmentReports.filter(item => !siteFilter || item.siteId === siteFilter),
+    [equipmentReports, siteFilter],
   );
+  const filteredEquipmentReports = useMemo(
+    () => siteReports.filter(item => eqStatusFilter === 'all' || item.status === eqStatusFilter),
+    [siteReports, eqStatusFilter],
+  );
+  const currentPhoto = filteredEquipmentReports.find(p=>p.submissionId===selectedPhoto)
+    ?? filteredEquipmentReports.find(p=>p.status===(isHq?'submitted_to_hq':'revision_requested_hq'))
+    ?? filteredEquipmentReports[0];
+  const feedback = React.useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(eqError || eqNotice) feedback.current?.scrollIntoView({block:'center'});}, [eqError,eqNotice]);
+  const reviewQueue = React.useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (activeTab!=='equipment_photo' || !reviewQueue.current || (!focusPhotoId && !isHq)) return;
+    const frame=requestAnimationFrame(()=>reviewQueue.current?.scrollIntoView({block:'start',behavior:'instant'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[focusPhotoId,activeTab,isHq]);
 
   useEffect(() => {
     if (!lightboxItem || typeof document === 'undefined') return;
@@ -245,45 +261,70 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     [eqType],
   );
 
+  const readPhoto = async (input: HTMLInputElement, file: File) => {
+    try {
+      const url = await compressFieldPhotoForNexus(file);
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (input.isConnected && input.files?.[0] === file) return url;
+    } catch {
+      if (input.isConnected && input.files?.[0] === file) setEqError('사진을 읽지 못했습니다. 다른 사진을 선택해 주세요.');
+    }
+    return '';
+  };
+
   const handleEquipPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setEqPhotoName(file.name);
-    const dataUrl = await compressFieldPhotoForNexus(file);
-    setEqPhotoUrl(dataUrl);
+    const input = e.currentTarget;
+    setEqPhotoName('');
+    setEqPhotoUrl('');
+    setEqError('');
+    const dataUrl = await readPhoto(input, file);
+    if (dataUrl) {
+      setEqPhotoName(file.name);
+      setEqPhotoUrl(dataUrl);
+    }
   };
 
   const handleSubmitEquipmentPhoto = () => {
     setEqError('');
+    setEqNotice('');
     const targetSiteMeta = isHq
       ? activeManagedSites.find(s => s.siteId === eqSiteId) ?? activeManagedSites[0] ?? boundSiteMeta
       : boundSiteMeta;
-    const created = submitEquipmentPhotoReport({
-      siteId: targetSiteMeta.siteId,
-      siteName: targetSiteMeta.siteName,
-      equipmentType: eqType,
-      workActivity:
-        eqWorkActivity.trim() || `${targetSiteMeta.shortLabel} ${selectedEquipMeta.label} 사용전 안전점검`,
-      inspectionPointSummary: eqChecklistNote.trim() || selectedEquipMeta.defaultChecklist,
-      photoName: eqPhotoName || undefined,
-      photoDataUrl: eqPhotoUrl || undefined,
-      uploadedBy: eqUploadedBy.trim() || '현장 안전관리자',
-    });
-    enqueueNexusOfflineMutation({
-      kind: 'equipment_photo',
-      siteId: created.siteId,
-      recordId: created.submissionId,
-      summary: `${created.siteName} · ${created.equipmentLabel} 사용전 사진`,
-    });
-    onEquipmentReportsChange([created]);
-    onLockOntoStructuralNode(created.structuralNodeIndex);
-    setEqNotice(
-      `[사용전 점검 사진 전송 완료] ${created.siteName} · ${created.equipmentLabel} 사진이 본사 안전보건실 검토대기함으로 등록되었습니다 (구체 #${created.structuralNodeIndex}).`,
-    );
-    setEqWorkActivity('');
-    setEqChecklistNote('');
-    setEqPhotoName('');
-    setEqPhotoUrl('');
+    if (!eqPhotoUrl) { setEqError('현장 사진을 먼저 첨부해 주세요.'); return; }
+    try {
+      const created = submitEquipmentPhotoReport({
+        siteId: targetSiteMeta.siteId,
+        siteName: targetSiteMeta.siteName,
+        equipmentType: eqType,
+        workActivity:
+          eqWorkActivity.trim() || `${targetSiteMeta.shortLabel} ${selectedEquipMeta.label} 사용전 안전점검`,
+        inspectionPointSummary: eqChecklistNote.trim() || selectedEquipMeta.defaultChecklist,
+        photoName: eqPhotoName || undefined,
+        photoDataUrl: eqPhotoUrl || undefined,
+        uploadedBy: eqUploadedBy.trim() || '현장 안전관리자',
+      });
+      enqueueNexusOfflineMutation({
+        kind: 'equipment_photo',
+        siteId: created.siteId,
+        recordId: created.submissionId,
+        summary: `${created.siteName} · ${created.equipmentLabel} 사용전 사진`,
+      });
+      onEquipmentReportsChange([created]);
+      onLockOntoStructuralNode(created.structuralNodeIndex);
+      setEqNotice(
+        `${created.siteName} · ${created.equipmentLabel} 사진을 기기에 저장했습니다. 기업 계정 접수는 증빙 업무함에서 확인하세요.`,
+      );
+      setEqWorkActivity('');
+      setEqChecklistNote('');
+      setEqPhotoName('');
+      setEqPhotoUrl('');
+    } catch (error) {
+      setEqError(error instanceof Error ? error.message : '사진 저장에 실패했습니다.');
+    }
   };
 
   const handleReviewEquipmentPhoto = (
@@ -292,17 +333,22 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   ) => {
     if (!isHq) return;
     setEqError('');
+    setEqNotice('');
     try {
+      if (decision==='revision_requested_hq' && !eqReviewNotesById[item.submissionId]?.trim()) {
+        throw new Error('보완할 위치와 필요한 사진 구도를 검토 의견에 적어 주세요.');
+      }
       const updated = reviewEquipmentPhotoByHq(item.submissionId, {
         decision,
         reviewerLabel: eqReviewer.trim() || '본사 안전보건실장 (CSO 보고)',
         reviewNote: eqReviewNotesById[item.submissionId],
+        expectedUpdatedAt: item.updatedAt,
       });
       onEquipmentReportsChange([...updated]);
       setEqNotice(
         decision === 'hq_verified_for_ceo'
           ? `[본사 적합 확인] ${item.siteName} · ${item.equipmentLabel} 사진이 대표이사·경영진 보고 대상에 편입되었습니다.`
-          : `[보완 요청 발령] ${item.siteName} · ${item.equipmentLabel} 점검 사진 보완을 현장에 요청했습니다.`,
+          : `${item.siteName} · ${item.equipmentLabel} 보완 요청을 이 기기에 저장했습니다.`,
       );
     } catch (err) {
       setEqError(err instanceof Error ? err.message : '본사 사진 검토 중 확인이 필요합니다.');
@@ -312,8 +358,9 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const handleCompileExecutivePhotoPack = () => {
     if (!isHq) return;
     setEqError('');
+    setEqNotice('');
     try {
-      const eligibleIds = equipmentReports
+      const eligibleIds = filteredEquipmentReports
         .filter(e => e.status === 'hq_verified_for_ceo' || e.status === 'reported_to_ceo')
         .map(e => e.submissionId);
       const selectedReadyIds = selectedEquipIds.filter(id => eligibleIds.includes(id));
@@ -336,20 +383,26 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const handleBatchVerifyPendingEquipment = () => {
     if (!isHq) return;
     setEqError('');
-    const pendingIds = equipmentReports
+    setEqNotice('');
+    const pendingIds = filteredEquipmentReports
       .filter(e => e.status === 'submitted_to_hq')
       .map(e => e.submissionId);
     if (pendingIds.length === 0) {
       setEqError('일괄 적합 처리할 본사 검토대기 사진이 없습니다.');
       return;
     }
-    const result = batchVerifyPendingEquipmentPhotosByHq(pendingIds, {
+    try {
+      const result = batchVerifyPendingEquipmentPhotosByHq(pendingIds, {
+      expectedUpdates: new Map(filteredEquipmentReports.map(p=>[p.submissionId,p.updatedAt])),
       reviewerLabel: eqReviewer.trim() || '본사 안전보건실장 (CSO 보고)',
     });
     onEquipmentReportsChange([...result.updated]);
     setEqNotice(
       `[일괄 적합 검토 완료] ${result.verifiedCount}건이 경영진 보고 대상으로 편입되었습니다.${result.skippedSelfCount > 0 ? ` (직무분리 원칙으로 자가업로드 ${result.skippedSelfCount}건 제외)` : ''}`,
     );
+    } catch (err) {
+      setEqError(err instanceof Error ? err.message : '사진 검토 결과를 저장하지 못했습니다.');
+    }
   };
 
   const handleResubmitPhotoFileChange = async (
@@ -358,20 +411,29 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await compressFieldPhotoForNexus(file);
+    setEqError('');
+    setEqResubmitPhotosById(prev => {
+      const next = { ...prev };
+      delete next[submissionId];
+      return next;
+    });
+    const url = await readPhoto(e.currentTarget, file);
+    if (!url) return;
     setEqResubmitPhotosById(prev => ({ ...prev, [submissionId]: { name: file.name, url } }));
   };
 
   const handleResubmitEquipmentPhoto = (item: NexusEquipmentPhotoSubmission) => {
     setEqError('');
+    setEqNotice('');
     try {
       const picked = eqResubmitPhotosById[item.submissionId];
+      if (!picked?.url || !eqResubmitNotesById[item.submissionId]?.trim())
+        throw new Error('보완 사진과 변경한 내용을 모두 입력해 주세요.');
       const updated = resubmitEquipmentPhotoByField(item.submissionId, {
+        expectedUpdatedAt: item.updatedAt,
         photoName: picked?.name,
         photoDataUrl: picked?.url,
-        supplementNote:
-          eqResubmitNotesById[item.submissionId]?.trim() ||
-          '본사 지적사항 반영 보완 촬영 완료 · 안전장치 근접 확인 재전송',
+        supplementNote: eqResubmitNotesById[item.submissionId].trim(),
         resubmittedBy: `${boundSiteMeta.shortLabel} 안전관리자`,
       });
       enqueueNexusOfflineMutation({
@@ -382,7 +444,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       });
       onEquipmentReportsChange([...updated]);
       setEqNotice(
-        `[현장 보완 사진 본사 재전송] ${item.siteName} · ${item.equipmentLabel} 건이 본사 검토대기로 재상신되었습니다.`,
+        `보완 사진을 이 기기에 저장했습니다. ${item.equipmentLabel} · 기업 계정 접수 여부는 증빙 업무함에서 확인하세요.`,
       );
     } catch (err) {
       setEqError(err instanceof Error ? err.message : '보완 사진 재전송 중 확인이 필요합니다.');
@@ -654,8 +716,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const openActionsCount = pipelineCases.filter(c => c.status !== 'closed').length;
   const pendingApprovalCount = investigations.filter(i => i.status === 'ai_draft_pending_hq').length;
   const revisionRequestedCount = investigations.filter(i => i.status === 'revision_requested').length;
-  const equipPendingCount = equipmentReports.filter(e => e.status === 'submitted_to_hq').length;
-  const equipVerifiedReadyCount = equipmentReports.filter(
+  const equipPendingCount = filteredEquipmentReports.filter(e => e.status === 'submitted_to_hq').length;
+  const equipVerifiedReadyCount = filteredEquipmentReports.filter(
     e => e.status === 'hq_verified_for_ceo' || e.status === 'reported_to_ceo',
   ).length;
   const activeVisitCount = visitPlans.filter(v => v.status !== 'action_issued_closed').length;
@@ -998,7 +1060,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         </label>
         {eqPhotoUrl && <img src={eqPhotoUrl} alt="사용전 점검 사진 미리보기" className="nexus-inline-thumb" />}
         <button type="button" className="nexus-3axis-submit" onClick={handleSubmitEquipmentPhoto}>
-          건설기계 사용전 점검 사진 본사 전송 ↗
+          점검 사진 저장 · 전송 대기
         </button>
       </div>
     </div>
@@ -1062,20 +1124,29 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         </>
       )}
 
+      {showHqControls && !effectiveSiteId && equipmentReports.length>0 && (
+        <label className="psi-review-site">현장 선택
+          <select value={siteFilter} onChange={e=>{setSiteFilter(e.target.value); setSelectedEquipIds([]); setLatestExecutivePack(null);}}>
+            <option value="">전체 현장</option>
+            {Array.from(new Map(equipmentReports.map(p=>[p.siteId,p.siteName]))).map(([id,name])=>
+              <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+      )}
       {equipmentReports.length > 0 && (
         <div className="nexus-equip-filter-bar" role="group" aria-label="건설기계 사진 상태별 필터">
           {[
-            ['all', `전체 (${equipmentReports.length})`],
-            ['submitted_to_hq', `검토대기 (${equipmentReports.filter(e => e.status === 'submitted_to_hq').length})`],
-            ['revision_requested_hq', `보완요청 (${equipmentReports.filter(e => e.status === 'revision_requested_hq').length})`],
-            ['hq_verified_for_ceo', `본사적합 (${equipmentReports.filter(e => e.status === 'hq_verified_for_ceo').length})`],
-            ['reported_to_ceo', `CEO보고완료 (${equipmentReports.filter(e => e.status === 'reported_to_ceo').length})`],
+            ['all', `전체 (${siteReports.length})`],
+            ['submitted_to_hq', `검토대기 (${siteReports.filter(e => e.status === 'submitted_to_hq').length})`],
+            ['revision_requested_hq', `보완요청 (${siteReports.filter(e => e.status === 'revision_requested_hq').length})`],
+            ['hq_verified_for_ceo', `본사적합 (${siteReports.filter(e => e.status === 'hq_verified_for_ceo').length})`],
+            ['reported_to_ceo', `CEO보고완료 (${siteReports.filter(e => e.status === 'reported_to_ceo').length})`],
           ].map(([key, label]) => (
             <button
               key={key}
               type="button"
               aria-pressed={eqStatusFilter === key}
-              onClick={() => setEqStatusFilter(key as typeof eqStatusFilter)}
+              onClick={() => {setEqStatusFilter(key as typeof eqStatusFilter); setSelectedEquipIds([]);}}
             >
               {label}
             </button>
@@ -1104,11 +1175,20 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           )}
         </div>
       ) : (
+        <div className="psi-review-desk" ref={reviewQueue}>
+          <div className="psi-review-queue" role="group" aria-label="점검 사진별 업무">
+            {filteredEquipmentReports.map(p=><button key={p.submissionId} type="button"
+              onClick={()=>selectPhoto(p.submissionId)} aria-pressed={p===currentPhoto}>
+              <strong>{p.siteName}　{p.equipmentLabel}</strong>
+              <small>{NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS[p.status]}</small>
+              <time>{p.updatedAt?.slice(0,10)}</time>
+            </button>)}
+          </div>
         <div
           className="nexus-equip-photo-grid"
           aria-label={showHqControls ? '전사 건설기계 사용전 점검 사진 목록' : '우리 현장 건설기계 사용전 점검 사진 전송 내역'}
         >
-          {filteredEquipmentReports.map(item => (
+          {filteredEquipmentReports.filter(item=>item===currentPhoto).map(item => (
             <article key={item.submissionId} className="nexus-equip-photo-card" data-status={item.status}>
               <div className="nexus-equip-thumb-wrap">
                 <button
@@ -1127,6 +1207,13 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               <div className="nexus-equip-card-body">
                 <small>{item.siteName} · {item.equipmentLabel} · 구체 #{item.structuralNodeIndex}</small>
                 <h4>{item.workActivity}</h4>
+                {item.revisionHistory?.length ? <details className="psi-review-history">
+                  <summary>요청과 보완 이력 {item.revisionHistory.length}건</summary>
+                  {item.revisionHistory.map((event,i)=><p key={i}>
+                    <strong>{new Date(event.timestamp).toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})}　{event.actor}</strong><br/>{event.note}
+                    {event.previousPhoto && <img className="psi-supplement-preview" alt="보완 전 사진" src={event.previousPhoto} />}
+                  </p>)}
+                </details> : null}
                 <p>{item.inspectionPointSummary}</p>
                 <div className="nexus-equip-meta-line">
                   <span>업로드: {item.uploadedBy}</span>
@@ -1186,6 +1273,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                 )}
                 {!showHqControls && item.status === 'revision_requested_hq' && (
                   <div className="nexus-equip-field-resubmit">
+                    {eqResubmitPhotosById[item.submissionId]?.url && <img alt="보완 사진 미리보기" className="psi-supplement-preview" src={eqResubmitPhotosById[item.submissionId].url} />}
                     <div className="nexus-case-evidence-row">
                       <input
                         type="text"
@@ -1213,13 +1301,14 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                       className="nexus-3axis-submit"
                       onClick={() => handleResubmitEquipmentPhoto(item)}
                     >
-                      현장 보완 사진 본사 재전송 ↗
+                      보완 사진 저장 · 전송 대기
                     </button>
                   </div>
                 )}
               </div>
             </article>
           ))}
+        </div>
         </div>
       )}
 
@@ -1641,6 +1730,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       <div className="nexus-workbench-panel">
         {resolvedActiveTab === 'inspect_03_06' && (
           <InspectorNexus3AxisBridge
+            focusCaseId={focusCaseId}
             workspaceRole={workspaceRole}
             note=""
             source="safety-nexus-quick"
@@ -1675,8 +1765,10 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               </span>
             </div>
 
+            <div ref={feedback}>
             {eqError && <p role="alert" className="nexus-inv-error">{eqError}</p>}
             {eqNotice && <p role="status" className="nexus-3axis-feedback">{eqNotice}</p>}
+            </div>
 
             {isHq ? (
               <>
@@ -1688,8 +1780,9 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               </>
             ) : (
               <>
+                {focusPhotoId && renderEquipmentGalleryAndCeoPack(false)}
                 {renderEquipmentUploadForm(true)}
-                {renderEquipmentGalleryAndCeoPack(false)}
+                {!focusPhotoId && renderEquipmentGalleryAndCeoPack(false)}
               </>
             )}
           </div>

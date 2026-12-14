@@ -360,11 +360,11 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
                 <div key={metric.id} className="psi-cd-mini-kpi">
                   <small>{metric.label}</small>
                   <b>
-                    <KineticCounter
+                    {metric.unavailable || (<KineticCounter
                       value={metric.numericValue}
                       suffix={metric.unitSuffix}
                       fallbackText={metric.value}
-                    />
+                    />)}
                   </b>
                 </div>
               ))}
@@ -436,7 +436,7 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
           </div>
           <div className="psi-cd-outcome-metrics">
             {vm.outcomeMetrics.map(metric => {
-              const subNote =
+              const subNote = metric.unavailable ? '산정 전' :
                 metric.deltaBadge && metric.deltaBadge !== metric.deltaNote
                   ? `${metric.deltaNote} · ${metric.deltaBadge}`
                   : metric.deltaNote;
@@ -447,17 +447,17 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
                     <small className="psi-cd-metric-delta">{subNote}</small>
                   </div>
                   <strong>
-                    <KineticCounter
+                    {metric.unavailable || (<KineticCounter
                       value={metric.numericValue}
                       suffix={metric.unitSuffix}
                       fallbackText={metric.value}
-                    />
+                    />)}
                   </strong>
-                  <KineticSparkline
+                  {!metric.unavailable && (<KineticSparkline
                     points={metric.trendPoints}
                     tone={metric.trendTone}
                     label={metric.label}
-                  />
+                  />)}
                 </div>
               );
             })}

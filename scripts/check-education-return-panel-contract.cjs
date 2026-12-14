@@ -29,7 +29,7 @@ const required = [
   ['config/routeMeta.ts', files.routeMeta, "id: 'education-return'"],
   ['config/routeMeta.ts', files.routeMeta, "practitionerLabel: '교육 환류'"],
   ['components/Sidebar.tsx', files.sidebar, "id: 'education-return'"],
-  ['components/Layout.tsx', files.layout, "predictive: ['education-return'"],
+  ['components/Layout.tsx', files.layout, "page:'education-return',entry:'education-feedback'"],
   ['components/IntegratedWorkBoard.tsx', files.workBoard, "setCurrentPage('education-return')"],
   ['pages/EducationReturn.tsx', files.page, 'data-education-return="page"'],
   ['pages/EducationReturn.tsx', files.page, 'data-education-return="three-step-flow"'],

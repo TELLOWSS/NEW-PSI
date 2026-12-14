@@ -206,7 +206,7 @@ export const NexusExecutiveBentoBoard: React.FC<Props> = ({
                   <small>{kpi.eyebrow}</small>
                   <h3>{kpi.label}</h3>
                 </div>
-                <svg className="nexus-bento-ring" viewBox="0 0 44 44" aria-hidden="true">
+                {!kpi.unavailable && <svg className="nexus-bento-ring" viewBox="0 0 44 44" aria-hidden="true">
                   <circle cx="22" cy="22" r={radius} className="ring-bg" />
                   <circle
                     cx="22"
@@ -217,11 +217,13 @@ export const NexusExecutiveBentoBoard: React.FC<Props> = ({
                     strokeDashoffset={offset}
                   />
                   <text x="22" y="25" textAnchor="middle">{kpi.targetRatePct}%</text>
-                </svg>
+                </svg>}
               </div>
               <div className="nexus-bento-card-mid">
+                {kpi.unavailable ? <strong>{kpi.unavailable}</strong> : <>
                 <KineticNumberText value={kpi.primaryValue} unit={kpi.unit} reduced={reducedMotion} />
                 <MiniSparkline points={kpi.sparkline} tone={kpi.tone} />
+                </>}
               </div>
               <div className="nexus-bento-card-foot">
                 <span className="nexus-bento-delta-pill">{kpi.badgeText}</span>

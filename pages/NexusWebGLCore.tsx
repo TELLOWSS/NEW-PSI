@@ -1,3 +1,4 @@
+import { appendOrbLines } from '../components/shared/PsiOrb';
 import React, { useEffect, useRef, useState } from 'react';
 
 type Props = {
@@ -77,7 +78,8 @@ void main() {
   bool isConstEdge = kind >= 11.5 && kind < 12.5;
   bool isConstStar = kind >= 12.5 && kind < 14.5;
   bool isBgStar = kind >= 14.5 && kind < 15.5;
-  bool isConstDust = kind >= 15.5;
+  bool isContour = kind > 16.5;
+  bool isConstDust = kind >= 15.5 && !isContour;
   vec3 p = a_data.xyz;
   float t = u_time;
   float kinetic = clamp(u_kinetic, 0.0, 1.0);
@@ -86,7 +88,11 @@ void main() {
   float shockTravel = (1.0 - shockVal) * 3.14159;
   float shockAngle = acos(clamp(normalize(a_data.xyz).z, -0.999, 0.999));
   float shockBand = shockVal * exp(-pow(shockAngle - shockTravel, 2.0) * 14.0);
-  if(kind < 0.5 || isGeodesic || isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
+  if(isContour) {
+    p = yawPitch(p, u_yaw+t*.09, u_pitch+.24);
+    p.xy = mat2(.954,.30,-.30,.954)*p.xy;
+    p *= .86;
+  } else if(kind < 0.5 || isGeodesic || isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
     float depthYaw = u_yaw + t*(0.24 + kinetic * 0.28) + u_focus*0.04;
     float depthPitch = u_pitch + sin(t*(0.35 + kinetic * 0.22))*(0.08 + kinetic * 0.05);
     if(isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
@@ -138,7 +144,11 @@ void main() {
   vec3 cyanBase = vec3(0.36, 0.90, 0.96);
   vec3 violetBase = vec3(0.80, 0.66, 0.99);
   vec3 layerAccent = u_tone > 1.5 ? violetBase : u_tone > 0.5 ? cyanBase : goldBase;
-  if(kind < .5) {
+  if(isContour) {
+    v_color = mix(vec3(.32,1.,.82),vec3(.08,.56,1.),smoothstep(-.8,.9,p.x+.35*p.y));
+    v_alpha = .35+.55*smoothstep(-.32,.6,p.z);
+    gl_PointSize = 1.;
+  } else if(kind < .5) {
     float near = clamp((p.z+1.)*.5,0.,1.);
     float rim = pow(clamp(1.0 - abs(p.z), 0.0, 1.0), 2.35);
     float resDot = clamp(dot(normalize(a_data.xyz), u_activeVec), -0.9999, 0.9999);
@@ -179,6 +189,7 @@ void main() {
     litCol = mix(litCol, alertCrimson, alertWave * 0.68);
     v_color = mix(litCol, u_shockColor, shockBand * 0.85);
     v_alpha = mix(.22,.92,near)*(0.72 + .28*sin(t*1.6+seed*31.0)*sin(t*1.6+seed*31.0)) * (kind > .1 ? .42 : 0.96) * (1.0 + rim * 0.42 + sparkle * 0.52 + resWave * 0.22 + modeShimmer * 0.24 + clickRipple * 0.34 + alertWave * 0.14 + shockBand * 0.62) * u_intensity;
+    v_alpha *= kind > .1 ? .40 : (.16 + alertWave*.7 + shockBand*.5);
     float bloomSize = mix(12.0 + seed * 9.0, 7.6 + seed * 6.2, u_sanctuary);
     float coreSize = mix(1.5 + seed * 2.1, 1.4 + seed * 1.9, u_sanctuary);
     gl_PointSize = u_ratio*lens*(u_bloom > .5 ? bloomSize : coreSize)*(1.0 + sparkle * 0.52 + resWave * 0.22 + modeShimmer * 0.18 + clickRipple * 0.42 + alertWave * 0.18 + shockBand * 0.52);
@@ -683,6 +694,7 @@ const WebGLNexusCore: React.FC<Props> = ({
         }
       }
 
+      const contours = appendOrbLines(raw, 5, lowBudget);
       const data = new Float32Array(raw);
       buffer = gl.createBuffer();
       if (!buffer) throw new Error('GPU buffer unavailable');
@@ -791,11 +803,12 @@ const WebGLNexusCore: React.FC<Props> = ({
         gl.uniform1f(locIntensity, Math.min(1, widthFactor * sanctuaryGain));
         gl.uniform1f(locLine, 0);
         gl.uniform1f(locBloom, 1);
-        gl.drawArrays(gl.POINTS, 0, data.length / 5);
+        gl.drawArrays(gl.POINTS, 0, contours.start);
         gl.uniform1f(locBloom, 0);
-        gl.drawArrays(gl.POINTS, 0, data.length / 5);
+        gl.drawArrays(gl.POINTS, 0, contours.start);
 
         gl.uniform1f(locLine, 1);
+        gl.drawArrays(gl.LINES, contours.start, contours.count);
         const orbitStart = shellCount + interiorCount;
         for (let ring = 0; ring < 3; ring++) {
           gl.drawArrays(gl.LINE_LOOP, orbitStart + ring * (ringCount + 2), ringCount);

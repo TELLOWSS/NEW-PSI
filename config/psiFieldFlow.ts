@@ -13,7 +13,8 @@ export function getOcrReviewEntry(entry?: FieldFlowEntry): OcrReviewEntry | unde
     return entry && typeof entry === 'object' && entry.kind === 'ocr-review' ? entry : undefined;
 }
 
-export type FieldFlowEntry = 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | WorkerListEntry;
+export type HomeEntry = 'home-today' | 'home-work' | 'home-review';
+export type FieldFlowEntry = HomeEntry | 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | WorkerListEntry;
 
 export function getWorkerListEntry(entry?: FieldFlowEntry): WorkerListEntry | undefined {
     return entry && typeof entry === 'object' && entry.kind === 'worker-list' ? entry : undefined;
@@ -22,6 +23,7 @@ export type FieldFlowPurpose = 'recheck';
 export type FieldFlowNavigate = (page: Page, entry?: FieldFlowEntry) => void;
 
 export function resolveFieldFlowEntry(page: Page, entry?: FieldFlowEntry): FieldFlowEntry | undefined {
+    if (page === 'safety-nexus' && (entry === 'home-today' || entry === 'home-work' || entry === 'home-review')) return entry;
     if (page === 'safety-compliance-hub' && (entry === 'inspection-ledger' || entry === 'inspection-photo')) return entry;
     if (page === 'education-return' && (entry === 'education-feedback' || entry === 'education-qr')) return entry;
     if (page === 'ocr-analysis') return entry === 'ocr-capture' ? entry : getOcrReviewEntry(entry);

@@ -1,3 +1,4 @@
+import {PsiDaily, type HomeLaunch} from './PsiDaily';
 import type { DashboardPosition, ReportWorkspacePosition } from '../../config/psiNavigationTrail';
 import type { FieldFlowNavigate } from '../../config/psiFieldFlow';
 import { nextNexusEntryView } from '../../utils/nexusEntryView';
@@ -14,6 +15,7 @@ const Dashboard = lazy(() => import('../../pages/Dashboard'));
 export type UnifiedHomeTab = 'nexus' | 'ops';
 
 interface UnifiedHomeHubProps {
+    entry?: import('../../config/psiFieldFlow').HomeEntry;
     workerRecords: WorkerRecord[];
     safetyCheckRecords: SafetyCheckRecord[];
     loadState: 'loading' | 'ready' | 'error';
@@ -42,7 +44,7 @@ const readAuthority = (): 'hq' | 'field' => {
 };
 
 export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
-    workerRecords,
+    entry, workerRecords,
     safetyCheckRecords,
     loadState,
     initialTrade,
@@ -64,8 +66,10 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
     onOpenRecord,
 }) => {
     const [authority, setAuthority] = useState<'hq' | 'field'>(() => readAuthority());
+    const [siteId, setSiteId] = useState<string | undefined>(() => initialView?.workspaceRole===authority ? initialView.siteScope : undefined);
+    const [launch, setLaunch] = useState<HomeLaunch | undefined>(entry==='home-review' ? {kind:'photo'} : undefined);
     const [activeTab, setActiveTab] = useState<UnifiedHomeTab>(() =>
-        restoreTab ?? (readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus'),
+        restoreTab ?? (entry ? entry === 'home-review' ? 'nexus' : 'ops' : readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus'),
     );
 
     const authorityRef = useRef(authority);
@@ -140,6 +144,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
             operationsSelection.current = null;
             dashboardPosition.current = undefined;
             setAuthority(next);
+            setSiteId(undefined);
+            setLaunch(undefined);
             setActiveTab(next === 'field' ? 'ops' : 'nexus');
         };
         window.addEventListener('psi-nexus-authority-updated', syncAuthority);
@@ -171,7 +177,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             aria-selected={activeTab === 'nexus'}
                             data-testid="psi-home-nexus-tab"
                             className={`psi-glass-tab ${activeTab === 'nexus' ? 'is-active' : ''}`}
-                            onClick={() => switchTab('nexus')}
+                            onClick={() => {setLaunch(undefined);switchTab('nexus');}}
                         >
                             3D 위험 관제
                         </button>
@@ -199,7 +205,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
             <div className="psi-glass-hub-body" ref={bodyRef}>
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'nexus' ? (
-                        <SafetyNexus
+                        <SafetyNexus key={authority}
+                            launch={launch} onScopeChange={setSiteId} homeSiteId={siteId}
                             workerRecords={workerRecords}
                             loadState={loadState}
                             initialTrade={initialTrade}
@@ -216,6 +223,9 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             onOpenRecord={(record) => onOpenRecord(record)}
                         />
                     ) : (
+                        <>
+                        <PsiDaily key={authority+':'+siteId} role={authority} siteId={siteId} navigate={onNavigateToPage}
+                            open={target=>{setLaunch(target);switchTab('nexus');}}/>
                         <Dashboard
                             workerRecords={workerRecords}
                             safetyCheckRecords={safetyCheckRecords}
@@ -227,12 +237,14 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             onDashboardPositionChange={saveDashboardPosition}
                             onOpenRecord={(record) => onOpenRecord(record, 'ocr-analysis')}
                             onOpenNexus={(trade, view, purpose) => {
+                                setLaunch(undefined);
                                 onSetDashboardView(view);
                                 onSetNexusInitialTrade(trade);
                                 switchTab('nexus');
                                 onViewChange(nextNexusEntryView(initialView, trade, purpose));
                             }}
                         />
+                        </>
                     )}
                 </Suspense>
             </div>

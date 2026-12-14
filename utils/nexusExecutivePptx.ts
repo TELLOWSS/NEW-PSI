@@ -60,7 +60,7 @@ export const buildExecutiveBriefingDeckSpec = (
   const stopWorkCases = openCases.filter(c => c.stopWorkFlag);
   const closureRatePct = input.pipelineCases.length
     ? Math.round((closedCases.length / input.pipelineCases.length) * 100)
-    : 100;
+    : 0;
 
   const readyEquip = input.equipmentReports.filter(
     e => e.status === 'hq_verified_for_ceo' || e.status === 'reported_to_ceo',
@@ -87,7 +87,7 @@ export const buildExecutiveBriefingDeckSpec = (
       {
         label: '⛔ 임시통제·작업중지',
         value: `${stopWorkCases.length}건`,
-        sub: `전체 미결 ${openCases.length}건 / 종결률 ${closureRatePct}%`,
+        sub: input.pipelineCases.length ? `전체 미결 ${openCases.length}건 / 종결률 ${closureRatePct}%` : '조치 기록 없음',
       },
       {
         label: '🏗️ 건설기계 사용전 사진',
@@ -100,8 +100,8 @@ export const buildExecutiveBriefingDeckSpec = (
         sub: `사례DB 편입 ${approvedInvs.length}건 · 현장 순회접수 ${ackedVisits.length}건`,
       },
       {
-        label: '🌐 12개국어 교육 이수율',
-        value: `${avgTrainingPct}%`,
+        label: '🌐 12개국어 교육 서명률',
+        value: totalTargetWorkers ? `${avgTrainingPct}%` : '대상 미지정',
         sub: `${totalConfirmedSigs}/${totalTargetWorkers}명 서명 완료`,
       },
     ],
@@ -113,7 +113,7 @@ export const buildExecutiveBriefingDeckSpec = (
     kind: 'site_matrix',
     title: '전사 현장별 위험 · 조치 · 순회 · 교육 포트폴리오 매트릭스',
     subtitle: '단일 현장 격리(Field) 데이터 기반 본사 전사 통합 집계',
-    tableHeaders: ['현장명', '등급', '미결', '초과', '순회', '승인·보완', '교육 이수율'],
+    tableHeaders: ['현장명', '등급', '미결', '초과', '순회', '승인·보완', '교육 서명률'],
     tableRows: input.siteMatrix.map(site => [
       site.shortLabel,
       site.urgencyLabel,
@@ -353,7 +353,7 @@ export const exportExecutiveBriefingPptx = async (
         fontFace: 'Malgun Gothic',
       });
       slide.addText(
-        `• 본 보고서는 현장 단일 격리(Field) 환경에서 수집된 건설기계 사용전 점검 사진·작업중지·사고조사 승인 및 12개국어 교육 이수율 실데이터를 본사 CSO 책임으로 취합한 경영진 보고 자료입니다.\n• 보고 책임자: ${spec.reporterLabel} / 작성 기준일: ${spec.asOfDate} / 포함 슬라이드: ${spec.totalSlides}장`,
+        `• 본 보고서는 현장 단일 격리(Field) 환경에서 수집된 건설기계 사용전 점검 사진·작업중지·사고조사 승인 및 12개국어 교육 서명률 실데이터를 본사 CSO 책임으로 취합한 경영진 보고 자료입니다.\n• 보고 책임자: ${spec.reporterLabel} / 작성 기준일: ${spec.asOfDate} / 포함 슬라이드: ${spec.totalSlides}장`,
         {
           x: 0.85,
           y: 4.92,
