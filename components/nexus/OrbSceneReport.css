@@ -302,3 +302,27 @@
   .aether-sanctuary[data-report=true] .scene-legend strong { font-size: 19px; }
   .aether-sanctuary[data-report=true] .scene-link { min-height: 40px; }
 }
+
+/* Keep data marks stationary. Only light, texture and the one-time entrance move. */
+.aether-sanctuary .orb-rim { filter:drop-shadow(0 0 19px #13bdff66); }
+.aether-sanctuary .orb-tracer { stroke-dasharray: 9 3 18 1 2 1 64 2; }
+.aether-sanctuary .scene-lift { stroke-dasharray: 12 88; }
+.aether-sanctuary .scene-rain { stroke-dasharray: 5 95; }
+.aether-sanctuary .scene-compass { transform-origin: 260px 134px; }
+@media (prefers-reduced-motion: no-preference) {
+  .aether-sanctuary .orb-tracer { animation: psi-stream 9s linear infinite; }
+  .aether-sanctuary .orb-ping { animation: psi-pulse 2.65s ease-out infinite; }
+  .aether-sanctuary .scene-column { animation: psi-rise .7s cubic-bezier(.18,.66,.2,1) both; }
+  .aether-sanctuary .scene-lift { animation: psi-stream 2.4s ease-in-out infinite; }
+  .aether-sanctuary .scene-population { animation: psi-density 3s ease-in-out infinite alternate; }
+  .aether-sanctuary .scene-rain { animation: psi-stream 1.4s linear infinite; }
+  .aether-sanctuary .scene-compass { animation: psi-drift 15s linear infinite; }
+  .aether-sanctuary .scene-repair { animation: psi-density 2.2s ease-in-out infinite alternate; }
+  .aether-sanctuary[data-paused=true] :is(.orb-tracer,.orb-ping,.scene-lift,.scene-population,.scene-rain,.scene-compass,.scene-repair) { animation-play-state: paused; }
+  .aether-sanctuary[data-paused=true] .scene-column { animation: none; }
+}
+@keyframes psi-stream { to { stroke-dashoffset:-100; } }
+@keyframes psi-pulse { from { transform:scale(.6); opacity:1 } to { transform:scale(2); opacity:0 } }
+@keyframes psi-rise { from { transform:scaleY(.08) } }
+@keyframes psi-density { from { opacity:.28 } to { opacity:1 } }
+@keyframes psi-drift { to { transform:rotate(360deg) } }
