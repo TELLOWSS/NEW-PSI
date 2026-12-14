@@ -1694,6 +1694,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               onClick={e => toggleMenu('options', e.currentTarget)}><IconSliders size={19} /></button>
             {menu === 'options' && (
               <div className="orb-popup orb-options" role="group" aria-label="화면 설정">
+                <button type="button" onClick={()=>window.open('/saas/access?workspace=replies','_blank','noopener,noreferrer')}>기업 현장 회신함 ↗</button>
                 <button type="button" data-aether-audio-toggle="true" aria-pressed={audioEnabled}
                   onClick={() => { if (!audioEnabled) playAetherAudioCue('approve', true); setAudioEnabled(!audioEnabled); }}>
                   {audioEnabled ? <IconSoundOn size={18} /> : <IconSoundOff size={18} />}소리와 음성 <b>{audioEnabled ? '켜짐' : '꺼짐'}</b>

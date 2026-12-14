@@ -72,6 +72,7 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate}) => {
         <button type="button" onClick={()=>open({kind:'orb'})}><span>현장 보기</span><strong>퓨어오브 열기</strong></button>
       </div>
     </div>
+    <a className="psi-replies-link" href="/saas/access?workspace=replies" target="_blank" rel="noopener noreferrer">기업 현장 회신함 <span>↗</span></a>
     <div className="psi-day-receipt">
       <span>{pending.length?'동기화 확인 필요 '+pending.length+'건':'이 기기의 기록 기준'}</span>
       <a href="/saas/access?workspace=handoff" rel="noopener noreferrer" target="_blank">기업 계정 접수 확인 ↗</a>
