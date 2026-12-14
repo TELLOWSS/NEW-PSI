@@ -1,3 +1,4 @@
+import { orbContours } from '../components/shared/PsiOrb';
 import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -126,7 +127,7 @@ const FOLLOWUP_FILTER_LABELS = { overdue: '기한 초과', unresolved: '미완�
 type FollowupFilter = keyof typeof FOLLOWUP_FILTER_LABELS;
 type NexusWorkFrame = { view: NexusWorkspaceView; tab: NexusWorkbenchTab };
 const isNexusWorkbench = (view: NexusWorkspaceView) => view === 'hq_ops' || view === 'field_ops' || view === 'field_inbox';
-export type NexusViewState = { month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | 'recheck-all' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer; workspaceRole?: NexusWorkspaceAuthority; workspaceView?: NexusWorkspaceView; workbenchTab?: NexusWorkbenchTab; workbenchTrail?: NexusWorkFrame[] };
+export type NexusViewState = { siteScope?: string; month: string; trade: string; active: number; flat: boolean; question: number | null; priority: FollowupFilter | 'recheck' | 'recheck-all' | null; practice?: PracticeEvidenceSelection | null; orbitLayer?: NexusOrbitLayer; workspaceRole?: NexusWorkspaceAuthority; workspaceView?: NexusWorkspaceView; workbenchTab?: NexusWorkbenchTab; workbenchTrail?: NexusWorkFrame[] };
 export type NexusWorkspaceView =
   | 'hq_command'
   | 'hq_bi'
@@ -136,6 +137,9 @@ export type NexusWorkspaceView =
   | 'field_inbox'
   | 'field_sphere';
 type Props = {
+  launch?: import('../components/workspaces/PsiDaily').HomeLaunch;
+  onScopeChange?: (id:string) => void;
+  homeSiteId?: string;
   workerRecords: WorkerRecord[];
   loadState?: 'loading' | 'ready' | 'error';
   initialTrade?: string;
@@ -170,6 +174,7 @@ const CoreArt: React.FC<{ active: number; paused: boolean; reduced: boolean; seq
     let raf = 0;
     let last = 0;
     let phase = 0;
+    const contours = orbContours(38, 72);
     const sceneStarted = performance.now();
     let smoothedFocus = focusRef.current;
     let smoothedYaw = yawRef.current;
@@ -209,20 +214,20 @@ const CoreArt: React.FC<{ active: number; paused: boolean; reduced: boolean; seq
       halo.addColorStop(.8, 'rgba(22,115,139,.023)'); halo.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = halo; ctx.fillRect(cx - R * 2.3, cy - R * 2.3, R * 4.6, R * 4.6);
       const project = (x: number, y: number, z: number) => { const d = 3 / (3 - z * .45); return { x: cx + x * R * d, y: cy + y * R * d, d }; };
-      // Geodesic latitude rings on fallback 2D canvas
-      for (const lat of [-0.55, 0, 0.55]) {
-        const gr = Math.cos(lat) * 1.02, gy = Math.sin(lat) * 1.02;
-        ctx.lineWidth = 0.65;
-        ctx.strokeStyle = lat === 0 ? 'rgba(251,196,120,0.22)' : 'rgba(98,218,228,0.14)';
-        ctx.beginPath();
-        for (let j = 0; j <= 64; j++) {
-          const a = (j / 64) * Math.PI * 2;
-          const p = rotate(Math.cos(a) * gr, gy, Math.sin(a) * gr, smoothedYaw + t * 0.24, smoothedPitch);
-          const s = project(p.x, p.y, p.z);
-          if (j === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
-        }
-        ctx.stroke();
+      const thread = ctx.createLinearGradient(cx-R, cy-R*.4, cx+R, cy+R*.4);
+      thread.addColorStop(0, '#78ffe1bd'); thread.addColorStop(1, '#3eb2ff9c');
+      ctx.strokeStyle = thread;
+      ctx.lineWidth = .75;
+      ctx.beginPath();
+      for (const band of contours) {
+        band.forEach(([x,y,z],i) => {
+          const p = rotate(x,y,z,smoothedYaw+t*.09,smoothedPitch+.24);
+          const point = project(.954*p.x-.3*p.y,.3*p.x+.954*p.y,p.z);
+          if (i) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x,point.y);
+        });
+        ctx.closePath();
       }
+      ctx.stroke();
       for (let ring = 0; ring < 3; ring++) {
         const incline = [.43, -.84, 1.06][ring] + smoothedPitch * 0.3, spin = t * [.43, -.29, .17][ring] + ring * .8 + smoothedYaw * 0.4;
         ctx.lineWidth = .7;
@@ -411,6 +416,7 @@ const SafetyNexus: React.FC<Props> = ({
   lockedRole,
   lockedSiteId,
   initialRole = 'hq',
+  launch, onScopeChange, homeSiteId,
   resumeSphere = false,
   onViewChange,
   onNavigateToPage,
@@ -459,6 +465,7 @@ const SafetyNexus: React.FC<Props> = ({
     }
   });
   const [pureOrbOpen, setPureOrbOpen] = useState<boolean>(() => {
+    if (launch) return launch.kind === 'orb';
     try {
       return typeof window !== 'undefined' && window.localStorage?.getItem(PURE_ORB_DEFAULT_KEY) === 'true';
     } catch {
@@ -749,9 +756,9 @@ const SafetyNexus: React.FC<Props> = ({
   );
   const [managedSites, setManagedSites] = useState<NexusManagedSite[]>(() => readManagedNexusSites(false));
   const [workspaceRole, setWorkspaceRole] = useState<NexusWorkspaceAuthority>(lockedRole ?? initialRole);
-  const [hqSelectedSiteId, setHqSelectedSiteId] = useState<string>('');
+  const [hqSelectedSiteId, setHqSelectedSiteId] = useState<string>(initialRole === 'hq' ? homeSiteId || '' : '');
   const [assignedFieldSiteId, setAssignedFieldSiteId] = useState<string>(
-    lockedSiteId || readManagedNexusSites(false)[0]?.siteId || 'SITE-01-SUBRC',
+    lockedSiteId || (initialRole === 'field' && homeSiteId && managedSites.some(s=>s.siteId===homeSiteId) ? homeSiteId : '') || readManagedNexusSites(false)[0]?.siteId || 'SITE-01-SUBRC',
   );
   const initialWorkspaceRole = lockedRole ?? initialRole;
   const restoredWorkspace = initialView?.workspaceRole === initialWorkspaceRole ? initialView : null;
@@ -928,7 +935,7 @@ const SafetyNexus: React.FC<Props> = ({
       window.removeEventListener('storage', handleStorageChange);
     };
   }, [assignedFieldSiteId, lockedSiteId]);
-  useEffect(() => { onViewChange?.({ month: filterMonth, trade: filterTrade, active: safeActive, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail }); }, [filterMonth, filterTrade, safeActive, flat, selectedQuestion, priorityFilter, practiceFilter, orbitLayer, effectiveRole, activeView, workbenchTab, workbenchTrail, onViewChange]);
+  useEffect(() => { onViewChange?.({ month: filterMonth, trade: filterTrade, active: safeActive, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, siteScope: effectiveRole === "hq" ? hqSelectedSiteId : effectiveFieldSiteId, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail }); }, [filterMonth, filterTrade, safeActive, flat, selectedQuestion, priorityFilter, practiceFilter, orbitLayer, effectiveRole, activeView, workbenchTab, workbenchTrail, hqSelectedSiteId, effectiveFieldSiteId, onViewChange]);
   const loadedSlice = useMemo(
     () => sliceLoadedNexusRecords(workerRecords, { month: filterMonth, trade: filterTrade }),
     [workerRecords, filterMonth, filterTrade]
@@ -1470,6 +1477,14 @@ const SafetyNexus: React.FC<Props> = ({
     setHandoff({ id: 'nexus-closed-loop-workbench' });
   };
 
+  useEffect(() => { onScopeChange?.(scopedData.effectiveSiteId); }, [onScopeChange, scopedData.effectiveSiteId]);
+  const launched = useRef(false);
+  useEffect(() => {
+    if (!launch || launched.current) return;
+    launched.current = true;
+    if (launch.kind !== 'orb') openWorkbench(launch.kind === 'cases' ? 'inspect_03_06' : 'equipment_photo');
+  }, [launch]);
+
   const openSphereNode = (index: number) => {
     setSelectedSeedIdx(0);
     lockOntoNode(index, orbitLayer);
@@ -1477,7 +1492,7 @@ const SafetyNexus: React.FC<Props> = ({
     if (destination.kind === 'workbench') openWorkbench(destination.tab);
     else {
       // A parent page change can unmount Nexus before the selection effect runs.
-      onViewChange?.({ month: filterMonth, trade: filterTrade, active: index, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail });
+      onViewChange?.({ month: filterMonth, trade: filterTrade, active: index, flat, question: selectedQuestion, priority: priorityFilter, practice: practiceFilter, orbitLayer, siteScope: effectiveRole === "hq" ? hqSelectedSiteId : effectiveFieldSiteId, workspaceRole: effectiveRole, workspaceView: activeView, workbenchTab, workbenchTrail });
       (onNavigateFromSphere ?? onNavigateToPage)(destination.page, destination.entry);
     }
   };
@@ -1780,6 +1795,10 @@ const SafetyNexus: React.FC<Props> = ({
     <section className="nexus-priority-summary" aria-label="우선 확인할 후속조치">
       <div className="nexus-priority-ribbon-head">
         <strong>지금 확인할 조치와 재확인</strong>
+        {effectiveRole==='hq' && hqEquipPendingCount>0 &&
+          <button type="button" className="psi-hq-open" onClick={()=>openWorkbench('equipment_photo')}>
+            사진 검토 대기 {hqEquipPendingCount}건 열기 →
+          </button>}
         <p>불러온 기록 · {filterMonth || '전체 기간'} · {filterTrade || '전체 공종'} · 기준 {followup.asOfDate}</p>
       </div>
       <div className="nexus-priority-counts" role="group" aria-label="후속조치 상태 선택">
@@ -3018,7 +3037,7 @@ const SafetyNexus: React.FC<Props> = ({
         <div className="nexus-hq-daily-bar">
           <div>
             <strong>🏛️ 대표이사 · 경영진 일일 전사 안전 통합 보고서</strong>
-            <small>전 현장의 작업중지·건설기계 사진·사고조사 승인·다국어 교육 이수율을 1장 보고서·PPTX·증빙 ZIP으로 즉시 취합합니다.</small>
+            <small>전 현장의 작업중지·건설기계 사진·사고조사 승인·다국어 교육 서명률을 1장 보고서·PPTX·증빙 ZIP으로 즉시 취합합니다.</small>
           </div>
           <div className="nexus-3axis-case-row-actions">
             <button
@@ -3107,7 +3126,7 @@ const SafetyNexus: React.FC<Props> = ({
               <span>⛔ 작업중지 <b>{dailyCeoBriefing.stopWorkCount}건</b> (전체 미결 {dailyCeoBriefing.openActionsCount})</span>
               <span>🏗️ 건설기계 사진 <b>{dailyCeoBriefing.equipReadyCount}건</b> (대기 {dailyCeoBriefing.equipPendingCount})</span>
               <span>🔍 조사승인·순회 <b>{dailyCeoBriefing.pendingApprovalCount} / {dailyCeoBriefing.activeVisitCount}건</b> (접수 {dailyCeoBriefing.ackedVisitCount})</span>
-              <span>🌐 교육이수율 <b>{dailyCeoBriefing.trainingCompletionPct}%</b></span>
+              <span>🌐 교육 서명률 <b>{dailyCeoBriefing.trainingCompletionPct === null ? '대상 미지정' : dailyCeoBriefing.trainingCompletionPct+'%'}</b></span>
             </div>
             {dailyCeoBriefing.verifiedPhotoThumbs.length > 0 && (
               <div className="nexus-ceo-daily-thumbs" aria-label="경영진 보고 편입 건설기계 점검 사진">
@@ -3184,6 +3203,9 @@ const SafetyNexus: React.FC<Props> = ({
           <button type="button" className="nexus-back-sphere" onClick={returnToSphere}>← 구체로 돌아가기</button>
         </div>
         <NexusHqCommandWorkbench
+          key={effectiveRole + ':' + scopedData.effectiveSiteId}
+          focusCaseId={launch?.kind === 'cases' ? launch.id : undefined}
+          focusPhotoId={launch?.kind === 'photo' ? launch.id : undefined}
           workspaceRole={effectiveRole}
           fieldSection={activeView === 'field_inbox' ? 'inbox' : 'execute'}
           effectiveSiteId={scopedData.effectiveSiteId}

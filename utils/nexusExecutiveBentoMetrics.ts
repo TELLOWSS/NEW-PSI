@@ -21,6 +21,7 @@ export interface NexusBentoKpiItem {
   eyebrow: string;
   label: string;
   primaryValue: number;
+  unavailable?: string;
   unit: string;
   targetRatePct: number;
   badgeText: string;
@@ -141,7 +142,7 @@ export const buildExecutiveBentoSnapshot = (input: {
   const equipPending = scopedEquip.filter(e => e.status === 'submitted_to_hq').length;
   const equipReadyRatePct = equipTotal > 0 ? Math.round((equipVerified / equipTotal) * 100) : 0;
 
-  const totalTargets = scopedTraining.reduce((sum, t) => sum + Math.max(1, t.targetWorkers || 0), 0);
+  const totalTargets = scopedTraining.reduce((sum, t) => sum + Math.max(0, t.targetWorkers || 0), 0);
   const totalSignatures = scopedTraining.reduce((sum, t) => sum + Math.max(0, t.confirmedSignatures || 0), 0);
   const trainingCompletionPct =
     totalTargets > 0 ? Math.min(100, Math.round((totalSignatures / totalTargets) * 100)) : 0;
@@ -162,6 +163,7 @@ export const buildExecutiveBentoSnapshot = (input: {
       eyebrow: '03 · 06 조치 종결',
       label: '전 현장 조치 종결률',
       primaryValue: closureRatePct,
+      unavailable: totalCases ? undefined : '기록 없음',
       unit: '%',
       targetRatePct: totalCases > 0 ? closureRatePct : 0,
       badgeText: stopWorkCount > 0 ? `작업중지 ${stopWorkCount}건` : `미결 ${openCases.length} · 초과 ${overdueCount}건`,
@@ -190,8 +192,9 @@ export const buildExecutiveBentoSnapshot = (input: {
     {
       key: 'training',
       eyebrow: '04 대표이사 다국어 교육',
-      label: '12개국어 교육 서명 이수율',
+      label: '12개국어 교육 서명률',
       primaryValue: trainingCompletionPct,
+      unavailable: totalTargets ? undefined : '대상 미지정',
       unit: '%',
       targetRatePct: trainingCompletionPct,
       badgeText: `${totalSignatures}/${totalTargets}명 (${maxNationalities}개국)`,
@@ -328,7 +331,7 @@ export const buildExecutiveDashboardCsv = (snapshot: NexusExecutiveBentoSnapshot
       snapshot.scopeLabel,
       '핵심KPI',
       k.label,
-      `${k.primaryValue}${k.unit}`,
+      k.unavailable || `${k.primaryValue}${k.unit}`,
       `${k.badgeText} / ${k.helperText}`,
     ]),
     ...snapshot.siteComboSeries.map(s => [

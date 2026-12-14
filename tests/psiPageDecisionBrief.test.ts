@@ -185,6 +185,24 @@ describe('Connected Subpages Decision-First Brief & Global Sunlight Mode', () =>
     }
   });
 
+  it('distinguishes no denominator from a real zero in the report', () => {
+    const base = {
+      page: 'reports', authority: 'hq', persona: 'executive',
+      workerRecords: [], safetyCheckRecords: [], pipelineCases: [], equipmentReports: [],
+      trainingCampaigns: [], visitPlans: [], investigations: [], offlinePendingCount: 0,
+    } as const;
+    const empty = buildConnectedPageDecisionBrief(base);
+    expect(empty.soWhatHeadline).toContain('평가 기록 없음');
+    expect(empty.outcomeMetrics.map(metric => metric.value)).toEqual(['평가 기록 없음','기록 없음','대상 미지정']);
+    expect(empty.signalLevel).not.toBe('stable');
+    const scored = buildConnectedPageDecisionBrief({...base,workerRecords:[
+      {...sampleWorkerRecords[0], safetyScore:0},
+      {...sampleWorkerRecords[0], safetyScore:80},
+      {...sampleWorkerRecords[0], safetyScore:NaN},
+    ]});
+    expect(scored.outcomeMetrics[0].value).toBe('40점');
+  });
+
   it('clamps field authority away from executive persona on connected pages', () => {
     const seeded = seedMultiSiteOperationalSimulation('2026-11-25T09:00:00Z');
     const vm = buildConnectedPageDecisionBrief({

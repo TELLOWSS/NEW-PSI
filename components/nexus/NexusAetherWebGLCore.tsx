@@ -1,3 +1,4 @@
+import { appendOrbLines, PsiOrb } from '../shared/PsiOrb';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AetherGpuPhysics } from '../../utils/aetherSafetyMath';
 import type { NexusOrbitLayer } from '../../utils/nexusSphereProjection';
@@ -364,7 +365,7 @@ void main() {
     float frontLight = smoothstep(-0.32, 0.64, p.z);
     float exposure = isInner ? (0.32 + coreGlow * 0.24)
       : (0.24 + 0.55 * frontLight) * (0.32 + crest * 1.05 + seed * 0.24);
-    alpha *= mix(1.0, exposure, w0);
+    alpha *= mix(1.0, exposure * (isInner ? 0.40 : 0.18), w0);
     float baseBloom = 9.0 + seed * 6.8 + (isInner ? 3.0 : 0.0) + coreGlow * 3.0;
     baseBloom *= 1.0 - 0.29 * w0;
     float baseCore = 1.65 + seed * 1.85 + coreGlow * 0.8;
@@ -463,6 +464,17 @@ void main() {
     alpha = w0 * pulse * (1.0 - clamp(u_beamAlpha, 0.0, 1.0)) * u_intensity;
     ptSize = u_ratio * lens * (u_bloom > 0.5 ? 32.0 : 6.2);
   }
+  else if (kind > 16.5) {
+    // The proposal's contour surface rotates with the same camera as the live data.
+    vec3 n = rotYP(p, u_yaw + t * 0.09, u_pitch + 0.24);
+    vec2 uv = mat2(.954,.30,-.30,.954) * n.xy;
+    vec2 sc = uv * radius * 0.965 + centerPx;
+    gl_Position = vec4(sc.x * 2.0/u_size.x, -sc.y * 2.0/u_size.y, 0.0, 1.0);
+    float light = smoothstep(-.95,.86,uv.x + uv.y*.38);
+    col = mix(vec3(.34,1.,.81),vec3(.09,.55,1.),light);
+    alpha = (.31 + .51*smoothstep(-.32,.6,n.z))*w0*(1.0-vortex);
+    v_planet = -1.0;
+  }
   // Kind 15..15.9: Deep Space Starfield
   else {
     vec3 sp = rotYP(p, u_yaw * 0.12 + t * 0.014, u_pitch * 0.10);
@@ -486,6 +498,7 @@ varying float v_alpha;
 varying float v_planet;
 void main() {
   if (v_alpha <= 0.004) discard;
+  if (v_planet < -0.5) { gl_FragColor = vec4(v_color, v_alpha); return; }
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(p, p);
   if (r2 > 1.0) discard;
@@ -817,20 +830,12 @@ void main() {
       + 0.9 * exp(-edge * 510.0)) * (0.55 + 0.76 * glint);
     glass += azure * 0.08 * exp(-edge * 3.2);
     if (r < 1.0) {
-      vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r * r)));
-      float pitch = u_shell.w;
-      float yaw = u_shell.z + u_time * 0.18;
-      float y = n.y * cos(pitch) - n.z * sin(pitch);
-      float x = n.x * cos(yaw) - (n.y * sin(pitch) + n.z * cos(pitch)) * sin(yaw);
-      float field = y + 0.19 * sin(x * 3.7 + y * 1.6 + u_time * 0.62)
-        + 0.10 * sin(x * 5.9 - y * 3.4 - u_time * 0.52);
-      float wave = 0.5 + 0.5 * cos(10.0 * field + 1.2 * x);
-      float filaments = pow(0.5 + 0.5 * cos(158.0 * field), 7.0);
-      float mask = smoothstep(0.04, 0.46, n.z);
-      glass += mix(azure, ice, wave) * (0.10 + pow(wave, 3.0) * (0.18 + 0.48 * filaments)) * mask;
-      glass += vec3(0.34, 0.86, 1.0) * pow(max(dot(n, normalize(vec3(-0.55, 0.75, 0.41))), 0.0), 46.0) * 0.45;
-      glass += amber * (0.68 * exp(-r*r*17.0) + 0.11 * exp(-r*r*4.0));
-      glass += vec3(1.0, 0.88, 0.54) * 1.2 * exp(-r*r*95.0);
+      glass *= .31;
+      glass += mix(vec3(.015,.17,.16),vec3(.01,.085,.18),q.x*.5+.5) * (1.-r*.45);
+      vec2 offset = q - vec2(.078,.063);
+      float d2 = dot(offset,offset);
+      glass += amber * (.63 * exp(-d2*14.) + .24 * exp(-d2*4.));
+      glass += vec3(1.,.83,.49) * (1.38 * exp(-d2*120.) + 2.0 * exp(-d2*1480.));
     }
     corona = mix(corona, glass, w);
   }
@@ -908,29 +913,14 @@ const AetherSvgFallback: React.FC<{
       preserveAspectRatio="xMidYMid meet"
       aria-hidden="true"
     >
-      <defs>
-        <radialGradient id="orb-fallback-shell">
-          <stop stopColor="#fff5ba" />
-          <stop offset=".08" stopColor="#ffc578" />
-          <stop offset=".32" stopColor="#845339" />
-          <stop offset=".62" stopColor="#06223e" />
-          <stop offset=".94" stopColor="#06426a" />
-          <stop offset="1" stopColor="#49cfff" />
-        </radialGradient>
-      </defs>
       <g transform={`translate(500 ${isCrown ? 215 : 430}) scale(${isCrown ? 0.45 : zoom}) rotate(${yaw * 42})`}>
-        <circle r="244" fill="url(#orb-fallback-shell)" stroke="#98efff" strokeWidth="2" />
-        {Array.from({ length: 19 }, (_, i) => (
-          <ellipse key={i} rx="243" ry={20 + i * 11} fill="none" stroke="#a2edff"
-            strokeOpacity=".32" strokeDasharray="3 5" transform={`rotate(${i * 4 + pitch * 100})`} />
-        ))}
+        <svg x="-350" y="-350" width="700" height="700"><PsiOrb /></svg>
         {[-32, 52].map(angle => (
           <g key={angle} transform={`rotate(${angle + pitch * 48})`}>
             <ellipse rx="326" ry="100" fill="none" stroke={strokeCol} strokeOpacity=".65" />
             <circle cx="326" r="7" fill={strokeCol} />
           </g>
         ))}
-        <circle r="9" fill="#fff4dc" />
       </g>
     </svg>
   );
@@ -1290,6 +1280,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         pushHoloQuad([-1, -1, 0, 0, 0], [1, -1, 0, 1, 0], [1, 1, 0, 1, 1], [-1, 1, 0, 0, 1], 2, colIdx);
       }
 
+      const contours = appendOrbLines(raw, 6, isLow);
       const data = new Float32Array(raw);
       buffer = gl.createBuffer();
       if (!buffer) throw new Error('WebGL buffer error');
@@ -1667,11 +1658,13 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         const widthFactor = Math.max(0.5, Math.pow(Math.min(1, displayW / 720), 0.72));
         gl.uniform1f(uIntensity, Math.min(1.08, widthFactor * (st.isMobile ? 1.16 : 1.04)));
 
-        const totalVerts = data.length / 6;
+        const totalVerts = contours.start;
         gl.uniform1f(uBloom, 1);
         gl.drawArrays(gl.POINTS, 0, totalVerts);
         gl.uniform1f(uBloom, 0);
         gl.drawArrays(gl.POINTS, 0, totalVerts);
+
+        if (w0 > 0.001) gl.drawArrays(gl.LINES, contours.start, contours.count);
 
         // Pass 2 & 3: 4-Stage Multi-Pass FBO Gaussian Bloom & Solar Corona Composite
         if (useFboBloom && blurProgram && compProgram && sceneTex && pingTex && pongTex && pingFbo && pongFbo) {

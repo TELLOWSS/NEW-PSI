@@ -40,6 +40,7 @@ interface Props {
   source: 'safety-inspector' | 'safety-nexus-quick';
   lockedSiteId?: string;
   lockedSiteName?: string;
+  focusCaseId?: string;
   cases?: readonly NexusPipelineCase[];
   onCaseCreated?: (created: NexusPipelineCase) => void;
   onCaseUpdated?: (cases: NexusPipelineCase[]) => void;
@@ -59,7 +60,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
   source,
   lockedSiteId,
   lockedSiteName,
-  cases = [],
+  cases = [], focusCaseId,
   onCaseCreated,
   onCaseUpdated,
   onEscalateToInvestigation,
@@ -195,6 +196,15 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
     setBeforePhotoUrl(dataUrl);
   };
 
+  const focusRow = React.useRef<HTMLLIElement>(null);
+  React.useEffect(()=>{
+    if(!focusCaseId) return;
+    const frame=requestAnimationFrame(()=>{
+      focusRow.current?.scrollIntoView({block:'center',behavior:'instant'});
+      focusRow.current?.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[focusCaseId]);
   const handleAfterPhotoChange = async (caseId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -583,7 +593,9 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                         ? 1
                         : 0;
                 return (
-                  <li key={item.caseId} data-status={item.status} className={item.stopWorkFlag ? 'is-stopwork-item' : undefined}>
+                  <li key={item.caseId} data-status={item.status}
+                    tabIndex={focusCaseId===item.caseId ? -1 : undefined}
+                    ref={focusCaseId===item.caseId ? focusRow : undefined} className={item.stopWorkFlag ? 'is-stopwork-item' : undefined}>
                     <div className="nexus-3axis-case-row-top">
                       <span>
                         {item.stopWorkFlag && <em className="nexus-stopwork-badge">⛔ 임시통제·작업중지</em>}{' '}

@@ -84,7 +84,7 @@ export const getAllowedDecisionPersonas = (
   workspaceRole === 'hq' ? ['executive', 'site_director'] : ['field_manager', 'site_director'];
 
 const pct = (part: number, total: number): number =>
-  total <= 0 ? 100 : Math.round((part / total) * 100);
+  total <= 0 ? 0 : Math.round((part / total) * 100);
 
 export const buildNexusDecisionBrief = (params: {
   workspaceRole: NexusWorkspaceAuthority;
@@ -127,7 +127,8 @@ export const buildNexusDecisionBrief = (params: {
     0,
   );
   const trainingSignPct =
-    totalTargetWorkers > 0 ? Math.min(100, Math.round((totalConfirmedWorkers / totalTargetWorkers) * 100)) : 100;
+    totalTargetWorkers > 0 ? Math.min(100, Math.round((totalConfirmedWorkers / totalTargetWorkers) * 100)) : 0;
+  const signature = totalTargetWorkers ? `${trainingSignPct}%` : '대상 미지정';
 
   const sampleEquipPhoto =
     revisionEquip[0] ?? pendingEquip[0] ?? verifiedOrReportedEquip[0] ?? params.equipmentReports[0];
@@ -145,7 +146,7 @@ export const buildNexusDecisionBrief = (params: {
         ? '즉시 통제·결재 필요'
         : signalLevel === 'watch'
           ? '본사 검토·승인 대기'
-          : '전사 기준 정상 가동';
+          : '등록된 긴급 확인 항목 없음';
 
     const topRiskSite = criticalSites[0] ?? (params.siteMatrix ?? [])[0];
     const reasons: NexusDecisionReason[] = [];
@@ -189,7 +190,7 @@ export const buildNexusDecisionBrief = (params: {
           ? `전사 작업중지 ${stopWorkCases.length}건 · 본사 결재 대기 ${pendingEquip.length + pendingApprovals.length}건 즉시 확인 필요`
           : pendingEquip.length + pendingApprovals.length + openCases.length > 0
             ? `건설기계 사진 검토 ${pendingEquip.length}건 · 사고조사 승인 ${pendingApprovals.length}건 확인 후 정상 가동`
-            : '전 현장 작업중지 없음 · 건설기계·다국어 교육 증빙 기준 정상 가동 중',
+            : '등록된 작업중지 표시 없음 · 현장별 증빙을 확인하세요',
       soWhatSubline: `중점 권고: ${criticalSites.length > 0 ? `${criticalSites.map(s => s.shortLabel).join(', ')} 우선 지휘` : '사전 예방 증빙 유지 및 순회 점검'}`,
       whyReasons: reasons.slice(0, 2),
       previewPhotoUrl: sampleEquipPhoto?.photoDataUrl,
@@ -220,22 +221,22 @@ export const buildNexusDecisionBrief = (params: {
         {
           id: 'out-closure',
           label: '조치 종결률',
-          value: `${closureRatePct}%`,
+          value: params.pipelineCases.length ? `${closureRatePct}%` : '기록 없음',
           deltaNote: `종결 ${closedCases.length} / 전체 ${params.pipelineCases.length}건`,
         },
         {
           id: 'out-equip',
           label: '장비 사전검증률',
-          value: `${equipReadyPct}%`,
+          value: params.equipmentReports.length ? `${equipReadyPct}%` : '기록 없음',
           deltaNote: `적합·보고 ${verifiedOrReportedEquip.length} / ${params.equipmentReports.length}건`,
         },
         {
           id: 'out-train',
           label: '다국어 서명률',
-          value: `${trainingSignPct}%`,
+          value: signature,
           deltaNote:
             totalTargetWorkers > 0
-              ? `${totalConfirmedWorkers}/${totalTargetWorkers}명 이수`
+              ? `${totalConfirmedWorkers}/${totalTargetWorkers}명 서명`
               : '대기 교육 없음',
         },
       ],
@@ -295,7 +296,7 @@ export const buildNexusDecisionBrief = (params: {
           ? `타설·인양 전 작업중지 ${stopWorkCases.length}건 해제 확인 및 보완 ${revisionEquip.length}건 처리 필수`
           : openCases.length + unackedVisits.length + revisionEquip.length > 0
             ? `현장 미결 ${openCases.length}건 · 본사 순회/보완 ${unackedVisits.length + revisionEquip.length}건 확인 후 작업 진행`
-            : '오늘 현장 작업 전 병목 없음 · 교대 지시 전파 후 정상 공정 진행',
+            : '등록된 우선 업무 없음 · 교대 기록을 확인하세요',
       soWhatSubline: `소장 확인 포인트: ${stopWorkCases.length > 0 ? '위험구간 선조치 후 작업 재개 승인' : '근로자 서명 및 장비 반입 사진 유지'}`,
       whyReasons: reasons.slice(0, 2),
       previewPhotoUrl: sampleEquipPhoto?.photoDataUrl,
@@ -327,7 +328,7 @@ export const buildNexusDecisionBrief = (params: {
           id: 'dir-out-close',
           label: '현장 조치 종결',
           value: `${closedCases.length}/${params.pipelineCases.length}건`,
-          deltaNote: `종결률 ${closureRatePct}%`,
+          deltaNote: params.pipelineCases.length ? `종결률 ${closureRatePct}%` : '기록 없음',
         },
         {
           id: 'dir-out-eq',
@@ -338,7 +339,7 @@ export const buildNexusDecisionBrief = (params: {
         {
           id: 'dir-out-sign',
           label: '모국어 서명 완료',
-          value: `${trainingSignPct}%`,
+          value: signature,
           deltaNote: `${totalConfirmedWorkers}명 서명 확인`,
         },
       ],
@@ -443,7 +444,7 @@ export const buildNexusDecisionBrief = (params: {
         id: 'fld-out-sign',
         label: '모국어 서명 수합',
         value: totalTargetWorkers > 0 ? `${totalConfirmedWorkers}/${totalTargetWorkers}명` : `${totalConfirmedWorkers}명`,
-        deltaNote: `달성 ${trainingSignPct}%`,
+        deltaNote: signature,
       },
       {
         id: 'fld-out-done',

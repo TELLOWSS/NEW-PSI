@@ -1,3 +1,4 @@
+import { PsiOrb } from './shared/PsiOrb';
 import React,{useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
 import PsiEvidenceOriginalField,{evidenceMedia,isEvidenceOriginal} from './PsiEvidenceOriginalField';
 import {TenantWorkspaceRequestError,type TenantWorkspaceRequestOptions} from '../utils/tenantWorkspaceRequest';
@@ -696,6 +697,14 @@ const TenantRoleHandoffPanel: React.FC<Props> = ({companyRole,registerExitGuard,
        {!editing&&<p className="mt-1 text-sm text-slate-700">{lead[site.role]}</p>}
      </div>
      {!editing&&<div className="space-y-3">
+       {!listReceipt && site.role!=='executive' && ranked[0] && needsAttention(site.role,ranked[0].state) &&
+         <section aria-label="우선 확인" className="relative isolate overflow-hidden rounded-2xl bg-[#062635] p-5 text-white">
+           <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-4 -z-10 w-48 opacity-60"><PsiOrb/></div>
+           <p className="text-sm font-bold text-[#ffce90]">{statusLabel(ranked[0].state)}　/　{ranked[0].due_on}까지</p>
+           <h4 className="my-3 max-w-[70%] break-words text-xl font-bold">{ranked[0].title}</h4>
+           <button type="button" className="min-h-12 rounded-xl bg-[#70f5ce] px-5 font-bold text-[#092f3b]"
+             disabled={busy||offline} onClick={()=>void openEntry(ranked[0])}>먼저 확인하기 →</button>
+         </section>}
        {listReceipt&&<section aria-label="최근 증빙 저장 확인" className="space-y-2 rounded-2xl border border-teal-300 bg-teal-50 p-3 text-sm text-teal-950 sm:p-4">
          <div role="status">
            <p className="font-bold">서버 저장을 확인했습니다.</p>

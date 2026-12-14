@@ -39,9 +39,11 @@ describe('cross-feature integration and UX hardening', () => {
     expect(quickJump).not.toContain('건설기계 사용전 사진점검 및 현장 개선 등록');
   });
 
-  it('exposes direct mobile 사진점검 tab and quick return bar in Layout.tsx', () => {
+  it('offers mobile photo and OCR capture through 기록 and preserves the quick return bar', () => {
     const layout = readRepoFile('components/Layout.tsx');
-    expect(layout).toContain("label: '사진점검'");
+    expect(layout).toContain("label:'기록'");
+    expect(layout).toContain("page:'safety-compliance-hub',entry:'inspection-photo'");
+    expect(layout).toContain("page:'ocr-analysis',entry:'ocr-capture'");
     expect(layout).toContain('aria-label="사진점검 빠른 화면 이동"');
     expect(layout).toContain('onOpenWorkerRecord={onOpenWorkerRecord}');
   });

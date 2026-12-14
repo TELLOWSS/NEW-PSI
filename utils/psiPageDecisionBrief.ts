@@ -33,6 +33,7 @@ export interface PsiConnectedPageReason {
 export type PsiConnectedPageTrendTone = 'positive' | 'warning' | 'critical' | 'neutral';
 
 export interface PsiConnectedPageMetric {
+  unavailable?: string;
   id: string;
   label: string;
   value: string;
@@ -75,7 +76,7 @@ export const readActiveNexusAuthority = (): NexusWorkspaceAuthority => {
 };
 
 const pct = (part: number, total: number): number =>
-  total <= 0 ? 100 : Math.round((part / total) * 100);
+  total <= 0 ? 0 : Math.round((part / total) * 100);
 
 /**
  * 지표의 현재 수준과 경보 성격에 맞춰 결정론적 6단계 추세선(0..100)을 생성합니다.
@@ -99,6 +100,7 @@ const buildMetricTrend = (
 };
 
 const makeMetric = (params: {
+  unavailable?: string;
   id: string;
   label: string;
   numericValue: number;
@@ -110,13 +112,14 @@ const makeMetric = (params: {
 }): PsiConnectedPageMetric => ({
   id: params.id,
   label: params.label,
-  value: `${params.numericValue}${params.unitSuffix}`,
+  unavailable: params.unavailable,
+  value: params.unavailable || `${params.numericValue}${params.unitSuffix}`,
   deltaNote: params.deltaNote,
   numericValue: params.numericValue,
   unitSuffix: params.unitSuffix,
-  deltaBadge: params.deltaBadge,
+  deltaBadge: params.unavailable || params.deltaBadge,
   trendPoints: buildMetricTrend(params.trendPct, params.trendTone),
-  trendTone: params.trendTone,
+  trendTone: params.unavailable ? 'neutral' : params.trendTone,
 });
 
 export const buildConnectedPageDecisionBrief = (params: {
@@ -145,8 +148,9 @@ export const buildConnectedPageDecisionBrief = (params: {
     (params.authority === 'hq' ? '전사 통합 관제 범위' : '단일 현장 격리 범위');
 
   const records = params.workerRecords ?? [];
+  const scored = records.filter(r => typeof r.safetyScore === 'number' && Number.isFinite(r.safetyScore));
   const beginnerOrHighRisk = records.filter(
-    r => r.safetyLevel === '초급' || r.selfAssessedRiskLevel === '상' || Number(r.safetyScore) < 70,
+    r => r.safetyLevel === '초급' || r.selfAssessedRiskLevel === '상' || (typeof r.safetyScore === 'number' && r.safetyScore < 70),
   );
   const ocrAttention = records.filter(
     r => r.ocrStatus === 'OCR_REQUIRED' || r.ocrStatus === 'TEXT_ONLY_REVIEW',
@@ -154,10 +158,8 @@ export const buildConnectedPageDecisionBrief = (params: {
   const missingPhotoWorkers = records.filter(
     r => !r.profileImage || r.profileImage.length <= 50,
   );
-  const avgScore =
-    records.length > 0
-      ? Math.round(records.reduce((s, r) => s + (Number(r.safetyScore) || 0), 0) / records.length)
-      : 0;
+  const avgScore = scored.length ? Math.round(scored.reduce((s, r) => s + Number(r.safetyScore), 0) / scored.length) : 0;
+  const scoreText = scored.length ? `평균 ${avgScore}점` : records.length ? '평가 점수 없음' : '평가 기록 없음';
 
   const jobCounts = new Map<string, number>();
   for (const r of beginnerOrHighRisk) {
@@ -190,7 +192,9 @@ export const buildConnectedPageDecisionBrief = (params: {
   const trainingRatePct =
     totalTargetWorkers > 0
       ? Math.min(100, Math.round((totalConfirmedWorkers / totalTargetWorkers) * 100))
-      : 100;
+      : 0;
+  const signature = totalTargetWorkers ? `교육 서명률 ${trainingRatePct}% (${totalConfirmedWorkers}/${totalTargetWorkers}명)` : '교육 대상 미지정';
+  const closure = params.pipelineCases.length ? `조치 종결률 ${closureRatePct}% (${params.pipelineCases.length - openCases.length}/${params.pipelineCases.length}건)` : '조치 기록 없음';
 
   const personaTag = NEXUS_DECISION_PERSONA_META[resolvedPersona].shortLabel;
 
@@ -231,7 +235,7 @@ export const buildConnectedPageDecisionBrief = (params: {
             }
           : {
               id: 'ocr-score',
-              tag: `평균 안전점수 ${avgScore}점`,
+              tag: scoreText,
               summary: `누적 ${records.length}건 분석 기준 · 재확인 대상 ${ocrAttention.length}건 포함`,
             },
         {
@@ -251,8 +255,8 @@ export const buildConnectedPageDecisionBrief = (params: {
           label: '누적 분석 기록',
           numericValue: records.length,
           unitSuffix: '건',
-          deltaNote: `평균 ${avgScore}점`,
-          deltaBadge: records.length > 0 ? `평균 ${avgScore}점` : '첫 등록 대기',
+          deltaNote: scoreText,
+          deltaBadge: records.length > 0 ? scoreText : '첫 등록 대기',
           trendPct: records.length > 0 ? avgScore : 24,
           trendTone: avgScore >= 80 ? 'positive' : records.length === 0 ? 'neutral' : 'warning',
         }),
@@ -270,6 +274,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm3',
           label: '현장 조치 종결률',
           numericValue: closureRatePct,
+          unavailable: params.pipelineCases.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `미결 ${openCases.length}건`,
           deltaBadge: openCases.length > 0 ? `미결 ${openCases.length}건` : '전건 종결',
@@ -317,6 +322,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm1',
           label: '기계사진 적합률',
           numericValue: eqPassPct,
+          unavailable: params.equipmentReports.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `적합·보고 ${readyEquip.length}건`,
           deltaBadge: revisionEquip.length > 0 ? `보완 ${revisionEquip.length}건` : '적합 유지',
@@ -327,6 +333,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm2',
           label: '조치 종결률',
           numericValue: closureRatePct,
+          unavailable: params.pipelineCases.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `작업중지 ${stopWorkCases.length}건`,
           deltaBadge: stopWorkCases.length > 0 ? `중지 ${stopWorkCases.length}건 통제` : '통제 구역 0건',
@@ -358,13 +365,13 @@ export const buildConnectedPageDecisionBrief = (params: {
       soWhatHeadline =
         totalTargetWorkers > totalConfirmedWorkers
           ? `[${personaTag}] 다국어 교육 미서명 ${totalTargetWorkers - totalConfirmedWorkers}명 · 집중 보호 ${beginnerOrHighRisk.length}명 교육 전파 필요`
-          : `다국어 교육 서명률 ${trainingRatePct}% 달성 · 원페이지 교육·개인 리포트 준비 완료`;
+          : `${signature} · 대상과 서명 기록을 확인하세요`;
       soWhatSubline = '외국인 근로자 모국어 이해 확인과 자필 서명 수합으로 현장 실행 누락을 막습니다.';
       whyReasons = [
         {
           id: 'edu-camp',
           tag: `다국어 캠페인 ${params.trainingCampaigns.length}건`,
-          summary: `서명 완료 ${totalConfirmedWorkers} / 지정 대상 ${totalTargetWorkers}명 (${trainingRatePct}%)`,
+          summary: signature,
         },
         {
           id: 'edu-weak',
@@ -382,6 +389,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm1',
           label: '모국어 서명률',
           numericValue: trainingRatePct,
+          unavailable: totalTargetWorkers ? undefined : '대상 미지정',
           unitSuffix: '%',
           deltaNote: `${totalConfirmedWorkers}/${totalTargetWorkers}명`,
           deltaBadge: trainingRatePct >= 90 ? '목표 근접' : '이수 독려',
@@ -455,6 +463,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm1',
           label: '조치 종결률',
           numericValue: closureRatePct,
+          unavailable: params.pipelineCases.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `미결 ${openCases.length}건`,
           deltaBadge: openCases.length > 0 ? `남은 조치 ${openCases.length}건` : '전건 종결',
@@ -566,7 +575,7 @@ export const buildConnectedPageDecisionBrief = (params: {
       soWhatHeadline =
         beginnerOrHighRisk.length > 0 || pendingApprovals.length > 0
           ? `[${personaTag}] 취약군 ${beginnerOrHighRisk.length}명 · 사고조사 결재 ${pendingApprovals.length}건 기반 집중 관리 권고`
-          : `전사 평균 ${avgScore}점 · ${records.length}건 기반 계도·성과 분석 정상 운영`;
+          : `${scoreText} · 점수 집계 ${scored.length}건 / 전체 기록 ${records.length}건`;
       soWhatSubline = '분석 인사이트를 월별 보고·다국어 교육·안전지능 지휘 화면의 실행 항목으로 바로 전환하세요.';
       whyReasons = [
         topRiskJobEntry
@@ -577,8 +586,8 @@ export const buildConnectedPageDecisionBrief = (params: {
             }
           : {
               id: 'ana-avg',
-              tag: `평균 ${avgScore}점 (${records.length}건)`,
-              summary: `프로필 사진 미등록 ${missingPhotoWorkers.length}명 · 다국어 교육 이수 ${trainingRatePct}%`,
+              tag: `${scoreText} (${scored.length}건)`,
+              summary: `프로필 사진 미등록 ${missingPhotoWorkers.length}명 · ${signature}`,
             },
         {
           id: 'ana-ops',
@@ -596,6 +605,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm1',
           label: '전체 평균 점수',
           numericValue: avgScore,
+          unavailable: scored.length ? undefined : scoreText,
           unitSuffix: '점',
           deltaNote: `총 ${records.length}건`,
           deltaBadge: avgScore >= 80 ? '우수 수준' : records.length > 0 ? '보완 관리' : '등록 대기',
@@ -606,6 +616,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm2',
           label: '조치 종결률',
           numericValue: closureRatePct,
+          unavailable: params.pipelineCases.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `미결 ${openCases.length}건`,
           deltaBadge: openCases.length > 0 ? `미결 ${openCases.length}건` : '전건 종결',
@@ -614,11 +625,12 @@ export const buildConnectedPageDecisionBrief = (params: {
         }),
         makeMetric({
           id: 'm3',
-          label: '서명 이수율',
+          label: '교육 서명률',
           numericValue: trainingRatePct,
+          unavailable: totalTargetWorkers ? undefined : '대상 미지정',
           unitSuffix: '%',
           deltaNote: `적합 사진 ${readyEquip.length}건`,
-          deltaBadge: trainingRatePct >= 85 ? '이수 양호' : '서명 독려',
+          deltaBadge: trainingRatePct >= 85 ? '서명 현황' : '서명 독려',
           trendPct: trainingRatePct,
           trendTone: trainingRatePct >= 85 ? 'positive' : 'warning',
         }),
@@ -632,18 +644,18 @@ export const buildConnectedPageDecisionBrief = (params: {
       soWhatHeadline =
         stopWorkCases.length > 0 || pendingEquip.length + revisionEquip.length > 0
           ? `[${personaTag}] 작업중지 ${stopWorkCases.length}건 · 기계사진 처리 ${pendingEquip.length + revisionEquip.length}건 즉시 확인`
-          : `전 현장 안전 신호 안정 · 등록 기록 ${records.length}건 및 조치 종결률 ${closureRatePct}%`;
+          : `등록 기록 ${records.length}건 · ${closure}`;
       soWhatSubline = '아래 실행 버튼으로 필요한 기능 화면 또는 3D 안전지능 지휘 센터로 한 번에 이동하세요.';
       whyReasons = [
         {
           id: 'def-rec',
           tag: `평가 기록 ${records.length}건`,
-          summary: `평균 ${avgScore}점 · 초급/고체감 주의 ${beginnerOrHighRisk.length}명 · 재확인 필요 ${ocrAttention.length}건`,
+          summary: `${scoreText} · 초급/고체감 주의 ${beginnerOrHighRisk.length}명 · 재확인 필요 ${ocrAttention.length}건`,
         },
         {
           id: 'def-ops',
           tag: `본사·현장 폐루프`,
-          summary: `미결 조치 ${openCases.length}건 · 사진 대기/보완 ${pendingEquip.length + revisionEquip.length}건 · 서명 ${trainingRatePct}%`,
+          summary: `미결 조치 ${openCases.length}건 · 사진 대기/보완 ${pendingEquip.length + revisionEquip.length}건 · ${signature}`,
         },
       ];
       howActions = [
@@ -657,6 +669,7 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm1',
           label: '조치 종결률',
           numericValue: closureRatePct,
+          unavailable: params.pipelineCases.length ? undefined : '기록 없음',
           unitSuffix: '%',
           deltaNote: `작업중지 ${stopWorkCases.length}건`,
           deltaBadge: stopWorkCases.length > 0 ? `중지 ${stopWorkCases.length}건` : '전건 통제',
@@ -677,9 +690,10 @@ export const buildConnectedPageDecisionBrief = (params: {
           id: 'm3',
           label: '모국어 서명률',
           numericValue: trainingRatePct,
+          unavailable: totalTargetWorkers ? undefined : '대상 미지정',
           unitSuffix: '%',
           deltaNote: `${totalConfirmedWorkers}명 확인`,
-          deltaBadge: trainingRatePct >= 85 ? '이수 양호' : '서명 독려',
+          deltaBadge: trainingRatePct >= 85 ? '서명 현황' : '서명 독려',
           trendPct: trainingRatePct,
           trendTone: trainingRatePct >= 85 ? 'positive' : 'warning',
         }),
@@ -688,6 +702,8 @@ export const buildConnectedPageDecisionBrief = (params: {
       break;
     }
   }
+
+  if (signalLevel === 'stable' && outcomeMetrics.some(m => m.unavailable)) signalLevel = 'watch';
 
   const openSiteIssueCount = typeof window === 'undefined'
     ? 0

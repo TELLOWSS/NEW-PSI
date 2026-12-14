@@ -26,9 +26,9 @@ export type NexusEquipmentPhotoStatus =
   | 'reported_to_ceo';
 
 export const NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS: Record<NexusEquipmentPhotoStatus, string> = {
-  submitted_to_hq: '현장 전송 · 본사 검토대기',
+  submitted_to_hq: '검토 대기 · 기기 기록',
   hq_verified_for_ceo: '본사 적합 · 경영진 보고 준비',
-  revision_requested_hq: '본사 보완요청',
+  revision_requested_hq: '본사 보완 요청',
   reported_to_ceo: '대표이사·경영진 보고 완료',
 };
 
@@ -102,6 +102,7 @@ export interface NexusEquipmentPhotoSubmission {
     status: NexusEquipmentPhotoStatus;
     note: string;
     timestamp: string;
+    previousPhoto?: string;
   }[];
   ceoReportedAt?: string;
   executivePackId?: string;
@@ -229,14 +230,15 @@ export const readEquipmentPhotoSubmissions = (): NexusEquipmentPhotoSubmission[]
 export const writeEquipmentPhotoSubmissions = (
   submissions: readonly NexusEquipmentPhotoSubmission[],
 ): void => {
-  memoryEquipmentStore = [...submissions];
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(NEXUS_EQUIPMENT_PHOTO_STORAGE_KEY, JSON.stringify(submissions));
-    emitEquipmentPhotoEvent();
-  } catch {
-    // Ignore storage quota errors in constrained environments
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(NEXUS_EQUIPMENT_PHOTO_STORAGE_KEY, JSON.stringify(submissions));
+    } catch {
+      throw new Error('사진을 저장하지 못했습니다. 기기 저장 공간을 확인한 뒤 다시 시도하세요.');
+    }
   }
+  memoryEquipmentStore = [...submissions];
+  emitEquipmentPhotoEvent();
 };
 
 const resolveSiteNameFromId = (siteId: string): string =>
@@ -305,6 +307,7 @@ export const reviewEquipmentPhotoByHq = (
     decision: 'hq_verified_for_ceo' | 'revision_requested_hq';
     reviewerLabel: string;
     reviewNote?: string;
+    expectedUpdatedAt?: string;
   },
   nowIso = new Date().toISOString(),
 ): NexusEquipmentPhotoSubmission[] => {
@@ -313,6 +316,8 @@ export const reviewEquipmentPhotoByHq = (
   if (!target) {
     throw new Error('검토할 건설기계 사용전 점검 사진 건을 찾을 수 없습니다.');
   }
+  if (review.expectedUpdatedAt && (review.expectedUpdatedAt !== target.updatedAt || target.status !== 'submitted_to_hq'))
+    throw new Error('사진이 변경되었습니다. 최신 이력을 확인한 뒤 다시 검토하세요.');
   const reviewer = String(review.reviewerLabel || '').trim() || '본사 안전보건실 검토자';
   if (reviewer.toLowerCase() === target.uploadedBy.trim().toLowerCase()) {
     throw new Error('직무 분리 원칙에 따라 사진 업로드 담당자와 본사 검토 승인자는 서로 달라야 합니다.');
@@ -350,6 +355,7 @@ export const resubmitEquipmentPhotoByField = (
   patch: {
     photoName?: string;
     photoDataUrl?: string;
+    expectedUpdatedAt?: string;
     supplementNote: string;
     resubmittedBy?: string;
   },
@@ -360,6 +366,8 @@ export const resubmitEquipmentPhotoByField = (
   if (!target) {
     throw new Error('보완 재전송할 건설기계 점검 사진 건을 찾을 수 없습니다.');
   }
+  if (target.status !== 'revision_requested_hq' || (patch.expectedUpdatedAt && target.updatedAt !== patch.expectedUpdatedAt))
+    throw new Error('이미 처리되었거나 변경된 요청입니다. 최신 이력을 확인하세요.');
   const actor = String(patch.resubmittedBy || target.uploadedBy || '현장 안전관리자').trim();
   const note =
     String(patch.supplementNote || '').trim() ||
@@ -377,7 +385,8 @@ export const resubmitEquipmentPhotoByField = (
       status: 'submitted_to_hq' as const,
       revisionHistory: [
         ...history,
-        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${note}`, timestamp: nowIso },
+        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${note}`, timestamp: nowIso,
+          previousPhoto: patch.photoDataUrl && patch.photoDataUrl !== item.photoDataUrl ? item.photoDataUrl : undefined },
       ],
       updatedAt: nowIso,
     };
@@ -392,6 +401,7 @@ export const batchVerifyPendingEquipmentPhotosByHq = (
   review: {
     reviewerLabel: string;
     reviewNote?: string;
+    expectedUpdates?: ReadonlyMap<string, string>;
   },
   nowIso = new Date().toISOString(),
 ): {
@@ -413,6 +423,8 @@ export const batchVerifyPendingEquipmentPhotosByHq = (
   const updated = existing.map(item => {
     if (item.status !== 'submitted_to_hq') return item;
     if (targetSet && !targetSet.has(item.submissionId)) return item;
+    if (review.expectedUpdates && review.expectedUpdates.get(item.submissionId) !== item.updatedAt)
+      throw new Error('변경된 사진이 있습니다. 최신 이력을 다시 확인하세요.');
     if (item.uploadedBy.trim().toLowerCase() === reviewerLower) {
       skippedSelfCount++;
       return item;
@@ -450,7 +462,7 @@ export interface NexusUnifiedCeoDailyBriefing {
   pendingApprovalCount: number;
   activeVisitCount: number;
   ackedVisitCount: number;
-  trainingCompletionPct: number;
+  trainingCompletionPct: number | null;
   verifiedPhotoThumbs: readonly {
     submissionId: string;
     siteName: string;
@@ -487,14 +499,15 @@ export const buildUnifiedCeoDailyBriefing = (params: {
   const activeVisits = params.visitPlans.filter(v => v.status !== 'action_issued_closed');
   const ackedVisits = activeVisits.filter(v => Boolean(v.fieldAcknowledgedAt));
 
-  const totalTargets = params.trainingCampaigns.reduce((s, c) => s + Math.max(1, c.targetWorkers || 0), 0);
+  const totalTargets = params.trainingCampaigns.reduce((s, c) => s + Math.max(0, c.targetWorkers || 0), 0);
   const totalSignatures = params.trainingCampaigns.reduce(
     (s, c) => s + Math.max(0, c.confirmedSignatures || 0),
     0,
   );
   const activeSiteCount = readManagedNexusSites(false).length;
   const trainingCompletionPct =
-    totalTargets > 0 ? Math.min(100, Math.round((totalSignatures / totalTargets) * 100)) : 0;
+    totalTargets > 0 ? Math.min(100, Math.round((totalSignatures / totalTargets) * 100)) : null;
+  const trainingText = totalTargets ? `${trainingCompletionPct}% (${totalSignatures}/${totalTargets}명 서명)` : '대상 미지정';
 
   const lines: string[] = [
     `[대표이사 · 경영진 일일 전사 안전 통합 브리핑] ${asOfDate} (${briefingId})`,
@@ -509,7 +522,7 @@ export const buildUnifiedCeoDailyBriefing = (params: {
       ? equipReady.slice(0, 4).map(e => `   - [${e.siteName}] ${e.equipmentLabel}: ${e.workActivity}`)
       : ['   - 본사 적합 승인된 장비 점검 사진 없음']),
     `3. 🏛️ 05 사고조사 승인대기 ${pendingInvs.length}건 · 01 본사 순회점검 ${activeVisits.length}건 (현장 접수 ${ackedVisits.length}건)`,
-    `4. 🌐 04 대표이사 12개국어 안전교육 이수율: ${trainingCompletionPct}% (${totalSignatures}/${totalTargets}명 서명 완료)`,
+    `4. 🌐 04 대표이사 12개국어 안전교육 서명률 ${trainingText}`,
   ];
 
   const rows: (string | number)[][] = [
@@ -517,7 +530,7 @@ export const buildUnifiedCeoDailyBriefing = (params: {
     ['', asOfDate, '요약KPI', '전 현장', '작업중지 / 미결조치', `${stopWorkCases.length}건 / ${openCases.length}건`],
     ['', asOfDate, '요약KPI', '전 현장', '건설기계 사진 적합 / 대기', `${equipReady.length}건 / ${equipPending.length}건`],
     ['', asOfDate, '요약KPI', '전 현장', '05 사고조사 승인대기', `${pendingInvs.length}건`],
-    ['', asOfDate, '요약KPI', '전 현장', '12개국어 교육 이수율', `${trainingCompletionPct}% (${totalSignatures}/${totalTargets})`],
+    ['', asOfDate, '요약KPI', '전 현장', '12개국어 교육 서명률', trainingText],
     ...stopWorkCases.map(c => [briefingId, asOfDate, '작업중지', c.locationLabel, c.actionTitle, '⛔ 중지']),
     ...equipReady.map(e => [
       briefingId,

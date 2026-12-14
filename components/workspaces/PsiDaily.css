@@ -1,0 +1,126 @@
+/* One primary action at the top of the operator's day. */
+.psi-daily,.psi-task-sheet,.psi-review-desk{
+  --day-base:#fff;--day-sub:#48646e;--day-ink:#102f3b;--day-accent:#00665d;--day-tint:#def6ee;--day-line:#dce9e7;
+  color:var(--day-ink);letter-spacing:-.03em;word-break:keep-all;overflow-wrap:anywhere;
+}
+.dark :is(.psi-daily,.psi-task-sheet,.psi-review-desk){
+  --day-base:#0d2936;--day-sub:#b0cfd4;--day-ink:#f4fcfa;--day-accent:#87f8d7;--day-tint:#164b4e;--day-line:#335359;
+}
+.psi-daily{background:var(--day-base);padding:18px 22px;border:1px solid var(--day-line);border-radius:23px;margin:0 0 16px;box-shadow:0 6px 25px #082c3911}
+.psi-daily>header,.psi-day-receipt,.psi-task-sheet header,.psi-day-list button,.psi-day-focus button{display:flex;align-items:center;gap:10px}
+.psi-daily>header{margin-bottom:13px;font-size:16px}
+.psi-day-logo{width:28px;height:28px;color:var(--day-accent);flex:none}
+.psi-daily>header span,.psi-day-receipt{font-size:13px;color:var(--day-sub)}
+.psi-daily>header span{margin-left:auto;white-space:nowrap}
+.psi-day-grid{display:grid;grid-template-columns:1.22fr 1fr;gap:22px}
+.psi-day-grid>*{min-width:0}
+.psi-day-focus{isolation:isolate;overflow:hidden;position:relative;background:radial-gradient(ellipse at 90% 30%,#145469,#062635 74%);border-radius:18px;color:#f8fffc;padding:23px;display:flex;flex-direction:column;align-items:start;justify-content:center;min-height:220px}
+.psi-day-focus>.psi-contour-orb{position:absolute;width:clamp(190px,55%,305px);right:-9%;top:40%;transform:translateY(-50%);pointer-events:none;z-index:-1}
+.psi-day-focus>small{color:#ffce90;font-size:14px;font-weight:700}
+.psi-day-focus>h2{font-size:clamp(21px,2vw,30px);font-weight:780;letter-spacing:-.055em;line-height:1.28;color:white;margin:9px 0 6px}
+.psi-day-focus>p{margin:0 0 17px;color:#d5edf0;font-size:15px;line-height:1.48}
+.psi-day-focus>:is(h2,p){max-width:65%;text-wrap:pretty}
+.psi-day-focus button{width:min(100%,280px);min-height:48px;background:#70f5ce;color:#092f3b;font-size:16px;font-weight:750;border-radius:12px;justify-content:space-between;padding:10px 18px;margin-top:auto}
+.psi-day-focus button:hover{background:#aaffea}
+.psi-day-list{display:grid;grid-auto-rows:1fr}
+.psi-day-list button{min-height:54px;width:100%;border-bottom:1px solid var(--day-line);text-align:left;font-size:16px;padding:8px 4px}
+.psi-day-list button:last-child{border:0}
+.psi-day-list button::after{content:'›';margin-left:auto;font-size:22px;color:var(--day-accent)}
+.psi-day-list button span{background:var(--day-tint);color:var(--day-accent);padding:5px 8px;border-radius:8px;font-size:13px;font-weight:650}
+.psi-day-list button:hover,.psi-task-sheet>div>button:hover{background:var(--day-tint)}
+.psi-day-receipt{margin-top:12px;justify-content:space-between;flex-wrap:wrap}
+.psi-day-receipt a{color:var(--day-accent);text-decoration:underline;text-underline-offset:4px}
+.psi-task-sheet{width:min(460px,100%);margin:auto auto 0;max-height:90dvh;border:none;padding:0;background:var(--day-base);border-radius:24px 24px 0 0}
+.psi-task-sheet::backdrop{background:#02192580;backdrop-filter:blur(4px)}
+.psi-task-sheet>div{padding:15px 20px calc(22px + env(safe-area-inset-bottom))}
+.psi-task-sheet header{font-size:20px;justify-content:space-between}
+.psi-task-sheet header button{font-size:15px;min-height:48px;min-width:48px;color:var(--day-accent)}
+.psi-task-sheet>div>:is(button,a){display:flex;align-items:center;justify-content:space-between;min-height:58px;width:100%;font-size:16px;font-weight:650;text-align:left;border-top:1px solid var(--day-line)}
+.psi-task-sheet>div>a{color:var(--day-accent)}
+.psi-review-desk{display:grid;grid-template-columns:minmax(210px,34%) minmax(0,1fr);background:var(--day-base);border-radius:18px;border:1px solid var(--day-line);overflow:hidden;scroll-margin-top:100px}
+.psi-review-queue{max-height:620px;overflow:auto;overscroll-behavior:contain}
+.psi-review-queue button{display:grid;gap:5px;padding:16px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--day-line);border-left:4px solid transparent;color:var(--day-ink);min-height:62px;font-size:15px}
+.psi-review-queue button[aria-pressed=true]{background:var(--day-tint);border-left-color:var(--day-accent)}
+.psi-review-queue button :is(small,time){font-size:13px;color:var(--day-sub)}
+.psi-review-desk .nexus-equip-photo-grid{display:block;min-width:0;margin:0;padding:10px}
+.psi-review-desk .nexus-equip-photo-card{width:100%;max-width:none}
+.psi-review-desk .nexus-equip-thumb{object-fit:contain;max-height:42dvh}
+.psi-review-site{display:flex;align-items:center;gap:10px;font-weight:bold;flex-wrap:wrap}
+.psi-review-site select{max-width:100%;min-height:46px;border-radius:10px;color:#10353a;background:#eef8f6;padding:7px 12px}
+.psi-review-history summary{cursor:pointer;font-weight:700;min-height:44px;padding-block:10px}
+:is(.psi-daily,.psi-review-desk,.psi-task-sheet) :is(button,a):focus-visible{outline:3px solid #e48a32;outline-offset:-3px}
+@media(max-width:780px){
+  .psi-daily{padding:13px 12px 16px;border-radius:18px}
+  .psi-daily>header{font-size:14px;gap:7px}
+  .psi-day-grid,.psi-review-desk{grid-template-columns:minmax(0,1fr);gap:10px}
+  .psi-review-queue{max-height:190px}
+  .psi-day-focus{min-height:192px;padding:17px}
+  .psi-day-focus>.psi-contour-orb{width:185px;right:-51px;top:35%}
+  .psi-day-focus button{width:100%}
+  .psi-day-list button{font-size:15px}
+  .psi-day-receipt{font-size:12px;gap:6px}
+  [data-psi-hub="unified-home"]>.is-compact-home-bar{display:block!important;padding:6px!important;margin-bottom:9px!important}
+  [data-psi-hub="unified-home"]>.is-compact-home-bar .psi-glass-hub-title,
+  [data-psi-hub="unified-home"]>.is-compact-home-bar .psi-glass-pill-link{display:none!important}
+  [data-psi-hub="unified-home"] .psi-glass-tabs{width:100%!important;margin:0!important}
+  [data-psi-hub="unified-home"] .psi-glass-tab{min-height:44px;flex:1}
+}
+@media(max-height:500px) and (min-width:540px){.psi-day-grid{grid-template-columns:1fr 1fr}.psi-day-focus>.psi-contour-orb{opacity:.6}}
+@media(prefers-reduced-motion:reduce){.psi-daily *,.psi-task-sheet *{transition:none!important;animation:none!important}}
+
+/* The app rail remains reachable. Don't stack a second sticky bar over a form. */
+.safety-nexus:has(.nexus-equip-studio) .nexus-mobile-thumb-dock,
+.safety-nexus:has(.nexus-equip-studio) .nexus-sticky-breadcrumb{position:static!important}
+.safety-nexus .psi-review-desk .nexus-equip-thumb-wrap{background:#0a2631;border-radius:12px}
+.safety-nexus .psi-review-desk .nexus-equip-thumb{height:clamp(180px,28dvh,320px);object-fit:contain}
+.safety-nexus .psi-review-desk .nexus-equip-card-body{padding:16px;gap:9px}
+.safety-nexus .psi-review-desk .nexus-equip-card-body :is(p,small,input,button){font-size:15px;line-height:1.5}
+.safety-nexus .psi-review-desk :is(input,button,.nexus-photo-upload-chip){min-height:46px}
+.safety-nexus .psi-review-desk .nexus-photo-upload-chip{display:flex;align-items:center;justify-content:center}
+.safety-nexus .psi-review-desk .psi-supplement-preview{max-height:180px;object-fit:contain;width:100%}
+.safety-nexus .psi-review-desk .nexus-equip-field-resubmit{display:grid;gap:10px}
+.safety-nexus .psi-review-desk .nexus-equip-field-resubmit .nexus-3axis-submit{background:#00695f;color:white;border:none;border-radius:12px}
+@media(max-width:780px){
+  .safety-nexus .psi-review-queue{display:flex;overflow:auto;scroll-snap-type:x proximity}
+  .safety-nexus .psi-review-queue button{flex:1 0 82%;scroll-snap-align:start;min-height:0;padding:10px}
+  .safety-nexus .psi-review-queue time{display:none}
+  .safety-nexus .psi-review-desk .nexus-equip-card-body{padding:10px}
+  .safety-nexus .psi-review-desk .nexus-equip-thumb{height:150px}
+  .safety-nexus .psi-review-desk .nexus-case-evidence-row{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .safety-nexus .psi-review-desk .nexus-case-evidence-row input[type=text]{width:100%;font-size:16px}
+}
+.safety-nexus .psi-hq-open{min-height:44px;background:#00695f;color:white;padding:10px 16px;border-radius:12px;font-weight:700}
+.safety-nexus .psi-review-desk :is(input,button,label){scroll-margin-block:110px}
+
+/* Keep the first action above the dock on short phones. */
+@media (max-width:369px) {
+  .psi-app-shell:has(.psi-daily) .psi-topbar h2.psi-card-title{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .psi-daily>header{margin-bottom:9px}
+  .psi-day-focus{padding:13px;min-height:170px}
+  .psi-day-focus h2{margin:5px 0}
+  .psi-day-focus p{margin-bottom:11px;max-width:72%}
+  .psi-day-focus>.psi-contour-orb{right:-72px}
+}
+@media (min-width:540px) and (max-width:1023px) and (max-height:500px) {
+  #psi-main-content:has(.psi-daily){padding:4px 10px 80px!important}
+  .psi-app-shell:has(.psi-daily) .psi-mobile-nav{padding:3px 6px!important;bottom:calc(3px + env(safe-area-inset-bottom))!important}
+  .psi-app-shell:has(.psi-daily) .psi-mobile-nav>.grid>button{min-height:44px!important;flex-direction:row!important;gap:5px;padding:2px!important}
+  .psi-app-shell:has(.psi-daily) .psi-mobile-nav>.grid>button>span{margin:0!important}
+  [data-psi-hub="unified-home"]:has(.psi-daily){position:relative}
+  [data-psi-hub="unified-home"]:has(.psi-daily)>.is-compact-home-bar{position:absolute!important;top:6px!important;right:10px!important;left:auto!important;width:auto!important;display:block!important;padding:0!important;box-shadow:none!important;z-index:2}
+  [data-psi-hub="unified-home"]:has(.psi-daily) :is(.psi-glass-hub-title,.psi-glass-pill-link){display:none!important}
+  [data-psi-hub="unified-home"]:has(.psi-daily) .psi-glass-tabs{margin:0!important;padding:2px!important}
+  [data-psi-hub="unified-home"]:has(.psi-daily) .psi-glass-tab{min-height:44px!important;padding:5px 10px!important}
+  .psi-daily{padding:6px 10px}
+  .psi-daily>header{min-height:50px;font-size:14px;margin:0 245px 5px 0}
+  .psi-daily>header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .psi-day-grid{grid-template-columns:1.3fr 1fr;gap:10px;align-items:start}
+  .psi-day-focus{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;min-height:0;padding:10px 14px}
+  .psi-day-focus :is(button,p){grid-column:1/-1}
+  .psi-day-focus h2{font-size:18px;margin:0;max-width:100%}
+  .psi-day-focus p{margin:0 0 4px;max-width:100%;font-size:14px}
+  .psi-day-focus>.psi-contour-orb{width:154px;right:-32px;opacity:.38}
+  .psi-day-list button{min-height:46px;font-size:14px;padding:5px 0}
+  .psi-day-list button span{font-size:12px}
+  .psi-day-focus button{width:100%;min-height:44px}
+}
