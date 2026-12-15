@@ -1595,7 +1595,7 @@ const AdminTraining: React.FC = () => {
                             [{linkedNexusCampaign.matchedCaseCode} · 구체 포인트 #{linkedNexusCampaign.structuralNodeIndex}] {linkedNexusCampaign.title}
                         </p>
                         <p className="mt-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                            12개 국어 모국어 보호 안내 초안이 자동 탑재되었습니다. 세션 생성 및 근로자 전자서명 확약 시 이수율이 황금 구체로 자동 환류됩니다.
+                            12개 언어 안내 초안을 준비했습니다. 교육을 시작하면 근로자 서명이 이수율에 반영됩니다.
                         </p>
                     </div>
                 )}

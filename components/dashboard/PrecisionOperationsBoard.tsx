@@ -519,7 +519,7 @@ export const PrecisionOperationsBoard: React.FC<PrecisionOperationsBoardProps> =
                                 onClick={() => onOpenNexus ? onOpenNexus(tradeFilter === 'all' ? '' : tradeFilter, { period: periodFilter, trend: trendPeriod }) : setCurrentPage('safety-nexus')}
                                 className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2 text-xs font-extrabold text-amber-200 transition hover:bg-amber-500/25"
                             >
-                                3D 황금 구체 &amp; 경영 브리핑 열기 ↗
+                                3D 현황·경영 브리핑 열기
                             </button>
                         </div>
                         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">

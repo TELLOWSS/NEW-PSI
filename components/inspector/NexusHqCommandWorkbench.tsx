@@ -1,3 +1,5 @@
+import { EquipmentCapture, EquipmentParts, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import { SensitiveDetails } from '../nexus/SensitiveDetails';
 import React, { useEffect, useMemo, useState } from 'react';
 import { getKoreanCalendarDay } from '../../utils/monthlyFieldFollowup';
 import {
@@ -45,7 +47,6 @@ import {
   upsertManagedNexusSite,
   type NexusManagedSite,
 } from '../../utils/nexusSiteRegistry';
-import { compressFieldPhotoForNexus } from '../../utils/nexusSyncEngine';
 import {
   KOREA_SITE_WEATHER_REGIONS,
   getSiteWeatherRegionByCode,
@@ -180,13 +181,13 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [invPreventiveEdits, setInvPreventiveEdits] = useState<Record<string, string>>({});
 
   // 건설기계 사용전 점검 사진 -> 본사 검토 -> 대표이사·경영진 보고 state
-  const [eqSiteId, setEqSiteId] = useState<string>(effectiveSiteId || 'SITE-01-SUBRC');
+  const [eqSiteId, setEqSiteId] = useState<string>(effectiveSiteId || activeManagedSites[0]?.siteId || '');
   const [eqType, setEqType] = useState<NexusEquipmentType>('concrete_pump_car');
   const [eqWorkActivity, setEqWorkActivity] = useState('');
-  const [eqChecklistNote, setEqChecklistNote] = useState('');
+  const [dirty,setDirty]=useState(false);
+  const changeTarget=()=> !dirty || window.confirm('현장 또는 장비를 바꾸면 작성 중인 점검 항목과 사진이 지워집니다. 바꾸시겠습니까?');
   const [eqUploadedBy, setEqUploadedBy] = useState('현장 안전관리자');
-  const [eqPhotoName, setEqPhotoName] = useState('');
-  const [eqPhotoUrl, setEqPhotoUrl] = useState('');
+
   const [eqReviewer, setEqReviewer] = useState('본사 안전보건실장 (CSO 보고)');
   const [eqReviewNotesById, setEqReviewNotesById] = useState<Record<string, string>>({});
   const [eqNotice, setEqNotice] = useState('');
@@ -263,10 +264,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
 
   const readPhoto = async (input: HTMLInputElement, file: File) => {
     try {
-      const url = await compressFieldPhotoForNexus(file);
-      const image = new Image();
-      image.src = url;
-      await image.decode();
+      const {url} = await prepareInspectionPhoto(file);
       if (input.isConnected && input.files?.[0] === file) return url;
     } catch {
       if (input.isConnected && input.files?.[0] === file) setEqError('사진을 읽지 못했습니다. 다른 사진을 선택해 주세요.');
@@ -274,27 +272,11 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     return '';
   };
 
-  const handleEquipPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const input = e.currentTarget;
-    setEqPhotoName('');
-    setEqPhotoUrl('');
-    setEqError('');
-    const dataUrl = await readPhoto(input, file);
-    if (dataUrl) {
-      setEqPhotoName(file.name);
-      setEqPhotoUrl(dataUrl);
-    }
-  };
-
-  const handleSubmitEquipmentPhoto = () => {
+  const handleSubmitEquipmentPhoto: React.ComponentProps<typeof EquipmentCapture>['onSave'] = evidence => {
     setEqError('');
     setEqNotice('');
-    const targetSiteMeta = isHq
-      ? activeManagedSites.find(s => s.siteId === eqSiteId) ?? activeManagedSites[0] ?? boundSiteMeta
-      : boundSiteMeta;
-    if (!eqPhotoUrl) { setEqError('현장 사진을 먼저 첨부해 주세요.'); return; }
+    const targetSiteMeta = activeManagedSites.find(s=>s.siteId===(isHq ? eqSiteId : effectiveSiteId));
+    if(!targetSiteMeta){setEqError('등록된 현장을 먼저 선택해 주세요.');return false;}
     try {
       const created = submitEquipmentPhotoReport({
         siteId: targetSiteMeta.siteId,
@@ -302,9 +284,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         equipmentType: eqType,
         workActivity:
           eqWorkActivity.trim() || `${targetSiteMeta.shortLabel} ${selectedEquipMeta.label} 사용전 안전점검`,
-        inspectionPointSummary: eqChecklistNote.trim() || selectedEquipMeta.defaultChecklist,
-        photoName: eqPhotoName || undefined,
-        photoDataUrl: eqPhotoUrl || undefined,
+        ...evidence,
         uploadedBy: eqUploadedBy.trim() || '현장 안전관리자',
       });
       enqueueNexusOfflineMutation({
@@ -319,11 +299,10 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         `${created.siteName} · ${created.equipmentLabel} 사진을 기기에 저장했습니다. 기업 계정 접수는 증빙 업무함에서 확인하세요.`,
       );
       setEqWorkActivity('');
-      setEqChecklistNote('');
-      setEqPhotoName('');
-      setEqPhotoUrl('');
+      return true;
     } catch (error) {
       setEqError(error instanceof Error ? error.message : '사진 저장에 실패했습니다.');
+      return false;
     }
   };
 
@@ -880,12 +859,14 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
             <li key={inv.investigationId} data-status={inv.status}>
               <div className="nexus-3axis-case-row-top">
                 <span>
-                  <b>[{inv.matchedReferenceCode} · 구체 #{inv.structuralNodeIndex}]</b> {inv.incidentTitle} ({inv.siteName})
+                  <b>[{inv.matchedReferenceCode} · 구체 #{inv.structuralNodeIndex}]</b> {inv.siteName}
                 </span>
                 <em className={'status-pill status-' + inv.status}>
                   {NEXUS_INVESTIGATION_STATUS_LABELS[inv.status]}
                 </em>
               </div>
+              <SensitiveDetails key={inv.updatedAt}>
+              <strong>{inv.incidentTitle}</strong>
               <p className="nexus-3axis-case-row-meta">
                 직접원인: {inv.directCause} → 근본원인: {inv.rootCause} · 재발방지: {inv.preventiveMeasureDraft} · 작성: {inv.authorLabel}
                 {inv.approverLabel ? ` · 승인: ${inv.approverLabel} (편입코드: ${inv.promotedSeedCode})` : ''}
@@ -927,7 +908,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                   </div>
                   <div className="nexus-3axis-case-row-actions">
                     <button type="button" onClick={() => handleApproveInvestigation(inv)}>
-                      본사 최종 승인 · 02 사고사례 DB 편입 및 04 대표이사 12개국어 교육 자동 발령 ↗
+                      승인 후 사례 등록·교육 발령
                     </button>
                     <button
                       type="button"
@@ -963,6 +944,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                   </div>
                 </>
               )}
+              </SensitiveDetails>
             </li>
           ))}
         </ul>
@@ -993,8 +975,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
             <span>대상 현장 선택 (본사 대리 등록)</span>
             <select
               aria-label="건설기계 점검 현장 선택"
-              value={eqSiteId}
-              onChange={e => setEqSiteId(e.target.value)}
+              value={eqSiteId} disabled={!!effectiveSiteId}
+              onChange={e => {if(changeTarget()){setDirty(false);setEqWorkActivity('');setEqSiteId(e.target.value);}}}
             >
               {activeManagedSites.map(site => (
                 <option key={site.siteId} value={site.siteId}>{site.shortLabel}</option>
@@ -1007,7 +989,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           <select
             aria-label="건설기계 종류 선택"
             value={eqType}
-            onChange={e => setEqType(e.target.value as NexusEquipmentType)}
+            onChange={e => {if(changeTarget()){setDirty(false);setEqType(e.target.value as NexusEquipmentType);}}}
           >
             {NEXUS_EQUIPMENT_TYPE_OPTIONS.map(opt => (
               <option key={opt.id} value={opt.id}>{opt.label}</option>
@@ -1036,33 +1018,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           />
         </label>
       </div>
-      <div className="nexus-equip-upload-row">
-        <label className="nexus-equip-checklist-input">
-          <span>사용전 필수 확인사항 요약</span>
-          <input
-            type="text"
-            aria-label="건설기계 사용전 확인사항"
-            value={eqChecklistNote}
-            maxLength={220}
-            onChange={e => setEqChecklistNote(e.target.value)}
-            placeholder={selectedEquipMeta.defaultChecklist}
-          />
-        </label>
-        <label className="nexus-photo-upload-chip">
-          <span>📷 점검 사진 첨부 {eqPhotoName ? `(${eqPhotoName.slice(0, 18)})` : ''}</span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            aria-label="건설기계 사용전 점검 사진 첨부"
-            onChange={handleEquipPhotoFileChange}
-          />
-        </label>
-        {eqPhotoUrl && <img src={eqPhotoUrl} alt="사용전 점검 사진 미리보기" className="nexus-inline-thumb" />}
-        <button type="button" className="nexus-3axis-submit" onClick={handleSubmitEquipmentPhoto}>
-          점검 사진 저장 · 전송 대기
-        </button>
-      </div>
+      <EquipmentCapture key={eqSiteId+':'+eqType} meta={selectedEquipMeta} onSave={handleSubmitEquipmentPhoto} onDirty={setDirty} />
     </div>
   );
 
@@ -1207,6 +1163,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               <div className="nexus-equip-card-body">
                 <small>{item.siteName} · {item.equipmentLabel} · 구체 #{item.structuralNodeIndex}</small>
                 <h4>{item.workActivity}</h4>
+                <EquipmentParts item={item} key={item.submissionId}/>
                 {item.revisionHistory?.length ? <details className="psi-review-history">
                   <summary>요청과 보완 이력 {item.revisionHistory.length}건</summary>
                   {item.revisionHistory.map((event,i)=><p key={i}>
@@ -1285,16 +1242,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                         }
                         placeholder="보완 촬영 조치 내용 입력 (예: 샤클 풀림방지 핀 근접 재촬영 완료)"
                       />
-                      <label className="nexus-photo-upload-chip">
-                        <span>📷 보완 사진 재첨부 {eqResubmitPhotosById[item.submissionId]?.name ? `(${eqResubmitPhotosById[item.submissionId].name.slice(0, 12)})` : ''}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          aria-label={`보완 사진 재첨부 ${item.submissionId}`}
-                          onChange={e => handleResubmitPhotoFileChange(item.submissionId, e)}
-                        />
-                      </label>
+                      {(item.primaryPart || item.partPhotos?.length) ? <span>대표 사진({item.primaryPart || '전체'})만 교체됩니다.</span> : null}
+                      <PhotoSources label={'보완 사진 재첨부 '+item.submissionId} onChange={e=>void handleResubmitPhotoFileChange(item.submissionId,e)}/>
                     </div>
                     <button
                       type="button"
@@ -1751,13 +1700,13 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               <div>
                 <span className="nexus-3axis-kicker">
                   {isHq
-                    ? 'HQ EQUIPMENT VERIFICATION · 전 현장 사용전 사진 검토 → 대표이사·경영진 일일 1장 보고'
-                    : 'FIELD EQUIPMENT UPLOAD · 작업 투입 전 건설기계 안전사진 촬영·본사 전송'}
+                    ? '본사 검토 · 경영진 보고'
+                    : '현장 점검 · 사진 기록'}
                 </span>
                 <h3>
                   {isHq
-                    ? '건설기계(펌프카·크레인·고소작업대) 사용전 점검 사진 · 경영진 보고'
-                    : `${boundSiteMeta.shortLabel} 건설기계 사용전 점검 사진 본사 전송`}
+                    ? '건설기계 점검 사진 검토'
+                    : `${boundSiteMeta.shortLabel} 건설기계 사용 전 점검`}
                 </h3>
               </div>
               <span className="nexus-3axis-confidence">
@@ -1774,7 +1723,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               <>
                 {renderEquipmentGalleryAndCeoPack(true)}
                 <details className="nexus-collapsible-form">
-                  <summary>+ 현장 사용전 점검 사진 대리 등록 열기</summary>
+                  <summary>현장 점검 사진 등록</summary>
                   {renderEquipmentUploadForm(false)}
                 </details>
               </>
@@ -2042,12 +1991,12 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
               <div>
                 <span className="nexus-3axis-kicker">
                   {isHq
-                    ? '05 AI 사고조사(6하원칙·시계열·원인) · 본사 최종 승인 → 사고사례 DB 및 12개국어 교육 자동 반영'
+                    ? '본사 검토 · 승인 후 사례와 교육에 반영'
                     : `우리 현장 아차사고 상신함 · ${boundSiteMeta.shortLabel} 초안 상신 및 보완 재상신`}
                 </span>
                 <h3>
                   {isHq
-                    ? '05 AI 사고조사·원인분석 본사 승인 및 전 현장 환류 스튜디오'
+                    ? '사고조사 검토와 보완'
                     : `05 ${boundSiteMeta.shortLabel} 아차사고 초안 상신 및 본사 보완 지시 대응`}
                 </h3>
               </div>

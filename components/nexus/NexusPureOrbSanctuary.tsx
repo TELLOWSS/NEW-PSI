@@ -1,6 +1,8 @@
 import { PsiBrandMark } from '../shared/BrandPhilosophyLogo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './NexusAetherSanctuary.css';
+import { EquipmentParts } from '../inspector/EquipmentCapture';
+import { SensitiveDetails } from './SensitiveDetails';
 import { OrbSceneReport, type PhotoView } from './OrbSceneReport';
 import { buildOrbOperations, isCurrentWeather, type OrbCaseFilter } from '../../utils/aetherOperations';
 import { NEXUS_PIPELINE_STATUS_LABELS } from '../../utils/nexusQuickPipeline';
@@ -931,7 +933,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       fireShockwave('emerald');
       playAetherAudioCue('approve', audioEnabled);
       triggerAetherHaptic([14, 24, 18], !reducedMotion);
-      showToast(`"${inv.incidentTitle}" 정화 승인 · 전 현장 안전조치 전파 완료`);
+      showToast('사고조사를 승인하고 관련 현장에 반영했습니다.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '사고조사 승인 처리 중 오류가 발생했습니다.');
     }
@@ -948,7 +950,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       onInvestigationsChange([...updated]);
       setAccidentNote('');
       fireShockwave('amber');
-      showToast(`"${inv.incidentTitle}" 현장 보완 재작성 지시 전달 완료`);
+      showToast('사고조사 보완 요청을 기록했습니다.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '보완 지시 처리 중 오류가 발생했습니다.');
     }
@@ -967,7 +969,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     fireShockwave('crimson');
     playAetherAudioCue('alert', audioEnabled);
     triggerAetherHaptic([28, 30, 28], !reducedMotion);
-    showToast(`${c.locationLabel} "${c.actionTitle || c.matchedCaseTitle}" 본사 긴급 통제 지시 발령`);
+      showToast('본사 긴급 통제 지시를 기록했습니다.');
   };
 
   const handlePointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -1631,7 +1633,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                   <span className="aether-priority-copy">
                     <small>우선 확인 · {priorityIndex % priorities.length + 1} / {priorities.length}</small>
                     <strong>{priority.title}</strong>
-                    <span>{priority.detail}</span>
+                    <span>{priority.portal==='accident' ? '목록에서 상세 확인' : priority.detail}</span>
                   </span>
                   <IconChevronRight size={16} />
                 </button>
@@ -1881,6 +1883,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                       </div>
                       <h4>{currentPhoto.workActivity}</h4>
                       <p>{currentPhoto.inspectionPointSummary}</p>
+                      <EquipmentParts key={currentPhoto.submissionId} item={currentPhoto}/>
                       <small>제출: {currentPhoto.uploadedBy}</small>
 
                       {effectiveRole === 'hq' && currentPhoto.status === 'submitted_to_hq' ? (
@@ -2181,6 +2184,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                               : '본사 결재 대기'}
                         </span>
                       </div>
+                      <SensitiveDetails key={inv.updatedAt}>
                       <h4>{inv.incidentTitle}</h4>
                       <p>{inv.rootCause || inv.sixW?.how || inv.rawSummary}</p>
                       {effectiveRole === 'hq' && inv.status !== 'hq_approved_propagated' && (
@@ -2204,6 +2208,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                           </button>
                         </div>
                       )}
+                      </SensitiveDetails>
                     </article>
                   ))}
 
@@ -2213,11 +2218,14 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                         <span className={c.stopWorkFlag && c.status !== 'closed' ? 'is-red' : ''}>
                           {c.stopWorkFlag && c.status !== 'closed' ? '작업중지 발동' : NEXUS_PIPELINE_STATUS_LABELS[c.status]}
                         </span>
-                        <span>{c.locationLabel}</span>
+                        <span>기한 {c.dueDate}</span>
                         <span className="mono-num">{c.matchedCaseCode}</span>
                       </div>
+                      <SensitiveDetails key={c.updatedAt} label="조치 상세">
+                        <strong>{c.locationLabel}</strong>
                       <h4>{c.actionTitle || c.matchedCaseTitle}</h4>
                       <p>{c.observationNote}</p>
+                      </SensitiveDetails>
                       {effectiveRole === 'hq' && c.status !== 'closed' && <div className="nexus-sanctuary-btn-row">
                         <button
                           type="button"

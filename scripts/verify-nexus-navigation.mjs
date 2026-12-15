@@ -199,7 +199,7 @@ try {
       assert.match(await selectedTab(), /교육/);
       await root.locator('.nexus-mobile-thumb-dock').getByRole('button', { name: /30초 점검/ }).tap();
       await workbench.getByRole('button', { name: /#01 지하RC/ }).tap();
-      await workbench.getByRole('button', { name: /30초 조치·재점검·인계 등록 및 구체 환류/ }).tap();
+      await workbench.getByRole('button', { name: /조치·재점검 등록/ }).tap();
       await workbench.getByRole('button', { name: /05 아차사고 원인조사 상신/ }).tap();
       await assertFocusedWorkbench();
       assert.match(await selectedTab(), /아차사고 상신/);

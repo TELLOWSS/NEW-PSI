@@ -82,7 +82,7 @@ export const NexusExecutiveTrainingBridge: React.FC<Props> = ({
     });
     onCampaignsChange([created, ...campaigns.filter(c => c.campaignId !== created.campaignId)]);
     setNotice(
-      `[${created.matchedCaseCode}] 04 대표이사 안전교육 12개 국어 캠페인(${created.targetWorkers}명 대상)이 발령되어 3D 황금 구체에 연결되었습니다.`,
+      `[${created.matchedCaseCode}] 12개 언어 안전교육을 시작했습니다. 대상은 ${created.targetWorkers}명입니다.`,
     );
     if (openStudio && onOpenAdminTraining) {
       onOpenAdminTraining(created);
@@ -106,7 +106,7 @@ export const NexusExecutiveTrainingBridge: React.FC<Props> = ({
     });
     onCampaignsChange([...updated]);
     setNotice(
-      `${formatLanguageBadge(lang)} 작업팀 모국어 이해·서명 ${addCount}건이 황금 구체 이수율 시그널로 즉시 환류되었습니다.`,
+      `${formatLanguageBadge(lang)} 서명 ${addCount}건을 교육 이수율에 반영했습니다.`,
     );
   };
 

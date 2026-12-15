@@ -8,6 +8,8 @@ import { findManagedSiteById, readManagedNexusSites } from './nexusSiteRegistry'
 import type { NexusPipelineCase } from './nexusQuickPipeline';
 import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
 
+import { validateParts, type PartPhoto } from './nexusEquipmentParts';
+
 export const NEXUS_EQUIPMENT_PHOTO_STORAGE_KEY = 'psi_nexus_equipment_photo_reports_v1';
 export const NEXUS_EQUIPMENT_PHOTO_UPDATED_EVENT = 'psi-nexus-equipment-photo-updated';
 
@@ -90,6 +92,8 @@ export interface NexusEquipmentPhotoSubmission {
   inspectionPointSummary: string;
   photoName: string;
   photoDataUrl: string;
+  primaryPart?: string;
+  partPhotos?: readonly PartPhoto[];
   uploadedBy: string;
   structuralNodeIndex: string;
   hqReviewer?: string;
@@ -251,6 +255,8 @@ export const submitEquipmentPhotoReport = (
     equipmentType: NexusEquipmentType;
     workActivity: string;
     inspectionPointSummary?: string;
+    primaryPart?: string;
+    partPhotos?: readonly PartPhoto[];
     photoName?: string;
     photoDataUrl?: string;
     uploadedBy?: string;
@@ -279,7 +285,11 @@ export const submitEquipmentPhotoReport = (
       `PRE-USE #${equipMeta.structuralNodeIndex}`,
     );
 
+  const parts = validateParts(equipMeta.id,input.primaryPart,input.partPhotos);
+  if ((parts.length || input.primaryPart) && !input.photoDataUrl?.trim()) throw new Error('대표 사진을 선택해 주세요.');
   const created: NexusEquipmentPhotoSubmission = {
+    ...(input.primaryPart ? { primaryPart:input.primaryPart } : {}),
+    ...(parts.length ? { partPhotos:parts } : {}),
     submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${Date.now().toString(36).toUpperCase()}`,
     createdAt: nowIso,
     updatedAt: nowIso,

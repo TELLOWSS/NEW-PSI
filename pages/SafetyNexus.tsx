@@ -102,6 +102,7 @@ import {
   type NexusDecisionPersona,
 } from '../utils/nexusDecisionBrief';
 import { NexusDecisionFirstBrief } from '../components/shared/NexusDecisionFirstBrief';
+import { ManagementStats } from '../components/nexus/ManagementStats';
 import { NexusVoiceOrbConsole } from '../components/nexus/NexusVoiceOrbConsole';
 import type { NexusVoiceIntent, NexusVoiceSnapshot } from '../utils/nexusVoiceCommander';
 import WebGLNexusCore from './NexusWebGLCore';
@@ -543,6 +544,7 @@ const SafetyNexus: React.FC<Props> = ({
   const [cmdQuery, setCmdQuery] = useState('');
   const [cmdActiveIdx, setCmdActiveIdx] = useState(0);
   const [floatingToast, setFloatingToast] = useState('');
+  const [voiceExpanded,setVoiceExpanded]=useState(false);
   const [voiceOrbState, setVoiceOrbState] = useState<'idle' | 'listening' | 'speaking'>('idle');
   const [nexusTheme, setNexusTheme] = useState<ResolvedTheme>(() => {
     if (typeof window === 'undefined') return 'light';
@@ -1079,6 +1081,11 @@ const SafetyNexus: React.FC<Props> = ({
     ],
   );
 
+  useEffect(()=>{
+    setVoiceExpanded(false);
+    setVoiceOrbState('idle');
+  },[activeView,effectiveRole,scopedData.effectiveSiteId,pureOrbOpen]);
+
   const orbSites = useMemo(
     () => effectiveRole === 'hq' ? managedSites : managedSites.filter(s => s.siteId === scopedData.effectiveSiteId),
     [effectiveRole, managedSites, scopedData.effectiveSiteId],
@@ -1092,7 +1099,7 @@ const SafetyNexus: React.FC<Props> = ({
         filteredRecords,
         axisFilter,
         followup.asOfDate,
-        approvedCustomSeeds,
+        approvedCustomSeeds.map(seed=>({...seed,title:`본사 승인 사례 · ${seed.caseCode}`})),
       ),
     [orbitLayer, filteredRecords, axisFilter, followup.asOfDate, approvedCustomSeeds],
   );
@@ -1305,6 +1312,7 @@ const SafetyNexus: React.FC<Props> = ({
         setComplianceNotice('등록된 실제 현장이 없어 증빙 ZIP을 만들지 않았습니다.');
         return;
       }
+      if (effectiveRole !== 'hq' || !window.confirm('내부 보관용 ZIP에는 현장 사진, 자필서명, 담당자 정보가 포함될 수 있습니다. 승인된 기기에 저장하시겠습니까?')) return;
       const res = await downloadNexusComplianceZip({
         asOfDate: followup.asOfDate,
         siteScopeLabel: scopedData.activeSiteMeta?.siteName || '전사 통합 포트폴리오',
@@ -2806,11 +2814,15 @@ const SafetyNexus: React.FC<Props> = ({
             <button type="button" onClick={() => { setSelectedSeedIdx(0); lockOntoNode(safeActive + 1); }} aria-label="다음 구체 포인트">다음 ▶</button>
           </div>
         </div>
-        <NexusVoiceOrbConsole
-          snapshot={voiceSnapshot}
-          onExecuteIntent={handleExecuteVoiceIntent}
-          onVoiceStateChange={setVoiceOrbState}
-        />
+        {effectiveRole==='hq' && <div className="psi-voice-fold no-print">
+          <button type="button" aria-expanded={voiceExpanded} aria-controls="psi-voice-panel"
+            onClick={()=>{if(voiceExpanded)setVoiceOrbState('idle');setVoiceExpanded(v=>!v);}}>
+            <span>경영진·본사 음성 설정</span>{voiceExpanded?'접기 −':'열기 ＋'}
+          </button>
+          <div id="psi-voice-panel" hidden={!voiceExpanded}>{voiceExpanded&&<NexusVoiceOrbConsole
+            snapshot={voiceSnapshot} onExecuteIntent={handleExecuteVoiceIntent} onVoiceStateChange={setVoiceOrbState}
+          />}</div>
+        </div>}
       </section>
       <aside className="nexus-detail" data-active-tone={selected.tone} data-orbit-layer={orbitLayer}>
         <div className="nexus-section-title">
@@ -2998,9 +3010,8 @@ const SafetyNexus: React.FC<Props> = ({
       <aside className="nexus-aside">
         <div className="nexus-section-title"><span>01 / 통합 안전 현황 · 단면 지표</span><i /></div>
         <div className="nexus-aside-hero-copy">
-          <h2>골조 안전지능을 <em>하나의 황금 구체로.</em></h2>
-          <p>지하 RC구조물부터 상부 갱폼·동바리·타설까지, 현장 점검과 AI 분석·12개국어 교육·본사 승인을 하나의 궤도로 통합합니다.</p>
-          <div className="nexus-aside-note"><b>◈ 입체 안전 보기 안내</b><p>황금 구체를 드래그해 회전하고 5단계 순환·6대 핵심기능·10대 골조 공정 별자리를 입체적으로 확인하세요.</p></div>
+          <h2>공정별 점검 현황</h2>
+          <p>단면에서 구간을 선택하면 관련 공정과 점검 항목이 열립니다.</p>
         </div>
         <NexusStructuralElevationMap
           pipelineCases={scopedData.pipelineCases}
@@ -3034,10 +3045,11 @@ const SafetyNexus: React.FC<Props> = ({
     })()}
     {effectiveRole === 'hq' && activeView === 'hq_bi' && bentoSnapshot && (
       <div className="nexus-hq-bi-view" aria-label="본사 전사 경영 브리핑 BI 분석">
+        <ManagementStats scope={scopedData} sites={managedSites} asOf={followup.asOfDate} />
         <div className="nexus-hq-daily-bar">
           <div>
-            <strong>🏛️ 대표이사 · 경영진 일일 전사 안전 통합 보고서</strong>
-            <small>전 현장의 작업중지·건설기계 사진·사고조사 승인·다국어 교육 서명률을 1장 보고서·PPTX·증빙 ZIP으로 즉시 취합합니다.</small>
+            <strong>경영진 일일 안전 보고</strong>
+            <small>선택한 범위의 작업중지, 사진 검토, 사고조사, 교육 현황을 정리합니다.</small>
           </div>
           <div className="nexus-3axis-case-row-actions">
             <button

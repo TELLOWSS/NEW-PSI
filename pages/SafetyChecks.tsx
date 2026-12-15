@@ -1,4 +1,5 @@
 
+import { PhotoSourceButtons } from '../components/shared/PhotoSourceButtons';
 import React, { useMemo, useRef, useState } from 'react';
 import type { WorkerRecord, SafetyCheckRecord } from '../types';
 import { compressImage } from '../utils/imageCompression';
@@ -439,18 +440,12 @@ const SafetyChecks: React.FC<SafetyChecksProps> = ({ workerRecords, checkRecords
                             ref={imageInputRef}
                             type="file"
                             accept="image/*"
-                            capture="environment"
+                            aria-label="점검 사진 첨부"
                             onChange={handleImageChange}
                             className="hidden"
                         />
                         <div className="flex items-center gap-3">
-                            <button
-                                type="button"
-                                onClick={() => imageInputRef.current?.click()}
-                                className={`px-3 py-2 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-sm font-medium rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 ${BRAND_TONE.slateMuted}`}
-                            >
-                                📷 사진 첨부(카메라/갤러리)
-                            </button>
+                            <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="점검 사진 첨부" input={imageInputRef} disabled={isCompressingImage}/></span>
                             {isCompressingImage && <span className="text-xs text-slate-500 dark:text-slate-400">이미지 최적화 중...</span>}
                         </div>
                         {attachedImage && (

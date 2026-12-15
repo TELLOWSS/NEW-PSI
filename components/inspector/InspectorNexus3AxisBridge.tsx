@@ -27,7 +27,8 @@ import {
   type NexusZoneAxis,
 } from '../../utils/nexusStructuralTaxonomy';
 import { NexusBeforeAfterSlider } from '../shared/NexusBeforeAfterSlider';
-import { compressFieldPhotoForNexus } from '../../utils/nexusSyncEngine';
+import { EquipmentCapture, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import { SensitiveDetails } from '../nexus/SensitiveDetails';
 
 interface Props {
   workspaceRole?: 'hq' | 'field';
@@ -188,12 +189,17 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
 
   const seed = classification.primarySeed;
 
+  const [preparing,setPreparing]=useState(false);
   const handleBeforePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setBeforePhotoName(file.name);
-    const dataUrl = await compressFieldPhotoForNexus(file);
-    setBeforePhotoUrl(dataUrl);
+    const input=e.currentTarget;
+    setPreparing(true);
+    try{
+      const photo=await prepareInspectionPhoto(file);
+      if(input.isConnected&&input.files?.[0]===file){setBeforePhotoName(file.name);setBeforePhotoUrl(photo.url);}
+    }catch(e){setFeedbackNotice((e as Error).message+' 기존 사진은 변경되지 않았습니다.');}
+    finally{setPreparing(false);}
   };
 
   const focusRow = React.useRef<HTMLLIElement>(null);
@@ -208,20 +214,28 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
   const handleAfterPhotoChange = async (caseId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await compressFieldPhotoForNexus(file);
-    setAfterPhotoByCase(prev => ({ ...prev, [caseId]: dataUrl }));
+    const input=e.currentTarget;
+    setPreparing(true);
+    try{
+      const photo=await prepareInspectionPhoto(file);
+      if(input.isConnected&&input.files?.[0]===file) setAfterPhotoByCase(prev=>({...prev,[caseId]:photo.url}));
+    }catch(e){setFeedbackNotice((e as Error).message+' 기존 사진은 변경되지 않았습니다.');}
+    finally{setPreparing(false);}
   };
 
-  const handleSendInspectorPhotoToHqEquipment = () => {
+  const [equipmentDirty,setEquipmentDirty]=useState(false);
+  const mayReset=()=>!equipmentDirty||window.confirm('작성 중인 장비 사진과 확인 항목을 지우고 변경할까요?');
+  const handleSendInspectorPhotoToHqEquipment:React.ComponentProps<typeof EquipmentCapture>['onSave'] = evidence => {
     const targetSiteId = lockedSiteId || inspectorEqSiteId;
-    const siteMeta = managedSites.find(s => s.siteId === targetSiteId) ?? managedSites[0];
+    const siteMeta = managedSites.find(s => s.siteId === targetSiteId);
+    if(!siteMeta){setFeedbackNotice('등록 현장을 먼저 선택해 주세요.');return false;}
+    try {
     const submitted = submitEquipmentPhotoReport({
       siteId: siteMeta?.siteId || targetSiteId,
       siteName: lockedSiteName || siteMeta?.siteName,
       equipmentType: inspectorEqType,
       workActivity: effectiveNote || `사진점검 연계 · ${siteMeta?.shortLabel || '현장'} 건설기계 점검`,
-      photoName: beforePhotoName || fileName || undefined,
-      photoDataUrl: beforePhotoUrl || previewDataUrl || undefined,
+      ...evidence,
       uploadedBy: assignee.trim() || '현장 안전관리자',
     });
     enqueueNexusOfflineMutation({
@@ -230,9 +244,9 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
       recordId: submitted.submissionId,
       summary: `${submitted.siteName} · ${submitted.equipmentLabel} 사진 전송`,
     });
-    setFeedbackNotice(
-      `[건설기계 사진 본사 직송] ${submitted.siteName} · ${submitted.equipmentLabel} 사진이 안전지능 네트워크 본사 검토함으로 전송되었습니다.`,
-    );
+    setFeedbackNotice('점검 사진을 기기에 저장했습니다. 기업 계정 접수는 증빙 업무함에서 확인하세요.');
+    return true;
+    }catch(e){setFeedbackNotice((e as Error).message);return false;}
   };
 
   const handleCopyShiftHandover = async () => {
@@ -473,29 +487,21 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
             />
             <span>⛔ 임시통제·작업중지 구역 지정</span>
           </label>
-          <label className="nexus-photo-upload-chip">
-            <span>📷 조치 전 현장 사진 첨부 {beforePhotoName ? `(${beforePhotoName.slice(0, 16)})` : ''}</span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              aria-label="조치 전 현장 점검 사진 첨부"
-              onChange={handleBeforePhotoChange}
-            />
-          </label>
+          <span>조치 전 사진</span><PhotoSources disabled={preparing} label="조치 전 현장 점검 사진 첨부" onChange={handleBeforePhotoChange}/>
           {beforePhotoUrl && (
             <img src={beforePhotoUrl} alt="조치 전 현장 사진 미리보기" className="nexus-inline-thumb" />
           )}
         </div>
-        <button type="button" className="nexus-3axis-submit" onClick={handleRegisterToNexus}>
-          30초 조치·재점검·인계 등록 및 구체 환류 ↗
+        <button type="button" className="nexus-3axis-submit" disabled={preparing} onClick={handleRegisterToNexus}>
+          조치·재점검 등록
         </button>
         {source === 'safety-inspector' && (
+          <details className="psi-equipment-fold"><summary>건설기계 부위별 사진 등록</summary>
           <div className="nexus-inspector-equip-bar">
             <select
               aria-label="사진점검 연계 현장 선택"
-              value={inspectorEqSiteId}
-              onChange={e => setInspectorEqSiteId(e.target.value)}
+              value={lockedSiteId||inspectorEqSiteId} disabled={!!lockedSiteId}
+              onChange={e=>{if(mayReset()){setEquipmentDirty(false);setInspectorEqSiteId(e.target.value);}}}
             >
               {managedSites.map(s => (
                 <option key={s.siteId} value={s.siteId}>{s.shortLabel}</option>
@@ -504,20 +510,18 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
             <select
               aria-label="사진점검 연계 건설기계 선택"
               value={inspectorEqType}
-              onChange={e => setInspectorEqType(e.target.value as NexusEquipmentType)}
+              onChange={e=>{if(mayReset()){setEquipmentDirty(false);setInspectorEqType(e.target.value as NexusEquipmentType);}}}
             >
               {NEXUS_EQUIPMENT_TYPE_OPTIONS.map(opt => (
                 <option key={opt.id} value={opt.id}>{opt.label}</option>
               ))}
             </select>
-            <button
-              type="button"
-              className="nexus-ceo-studio-btn"
-              onClick={handleSendInspectorPhotoToHqEquipment}
-            >
-              🏗️ 건설기계 사용전 점검 사진으로 본사 직송 ↗
-            </button>
           </div>
+          <EquipmentCapture key={(lockedSiteId||inspectorEqSiteId)+':'+inspectorEqType}
+            meta={NEXUS_EQUIPMENT_TYPE_OPTIONS.find(o=>o.id===inspectorEqType)!}
+            initial={preparing ? undefined : beforePhotoUrl ? {name:beforePhotoName,url:beforePhotoUrl} : previewDataUrl ? {name:fileName||'점검 사진',url:previewDataUrl}:undefined}
+            onDirty={setEquipmentDirty} onSave={handleSendInspectorPhotoToHqEquipment}/>
+          </details>
         )}
       </div>
     </>
@@ -599,7 +603,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                     <div className="nexus-3axis-case-row-top">
                       <span>
                         {item.stopWorkFlag && <em className="nexus-stopwork-badge">⛔ 임시통제·작업중지</em>}{' '}
-                        <b>[{item.matchedCaseCode} · 구체 #{item.structuralNodeIndex}]</b> {item.locationLabel} · {item.observationNote}
+                        <b>[{item.matchedCaseCode} · 구체 #{item.structuralNodeIndex}]</b> 기한 {item.dueDate}
                       </span>
                       <em className={'status-pill status-' + item.status}>{NEXUS_PIPELINE_STATUS_LABELS[item.status]}</em>
                     </div>
@@ -616,6 +620,9 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                         </span>
                       ))}
                     </div>
+                {item.hqDirectiveNote && <p className="nexus-hq-directive-banner">본사 긴급 지시가 있습니다. 조치 상세를 확인하세요.</p>}
+                <SensitiveDetails label="조치 상세" key={item.updatedAt}>
+                  <p>{item.locationLabel} · {item.observationNote}</p>
                 {item.hqDirectiveNote && (
                   <p className="nexus-hq-directive-banner">
                     <b>[🏛️ 본사 긴급 지시 · {item.hqDirectiveActor || '본사 CSO'}]</b> {item.hqDirectiveNote}
@@ -676,6 +683,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                     ))}
                   </div>
                 )}
+                </SensitiveDetails>
                 {isHq && item.status !== 'closed' && (
                   <div className="nexus-case-hq-directive-row">
                     <input
@@ -709,22 +717,16 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                       }
                       placeholder="현장 조치·인계·재점검 확인 메모 입력 (예: 타이볼트 12개소 재체결 및 수직도 확인 완료)"
                     />
-                    <label className="nexus-photo-upload-chip">
-                      <span>📷 조치 후 사진 첨부</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        aria-label={`조치 후 사진 첨부 ${item.matchedCaseCode}`}
-                        onChange={e => handleAfterPhotoChange(item.caseId, e)}
-                      />
-                    </label>
+                    <span>조치 후 사진</span>
+                    <PhotoSources disabled={preparing} label={'조치 후 사진 첨부 '+item.matchedCaseCode} onChange={e=>void handleAfterPhotoChange(item.caseId,e)}/>
+                    {afterPhotoByCase[item.caseId]&&<img className="nexus-inline-thumb" alt="조치 후 사진 미리보기" src={afterPhotoByCase[item.caseId]}/>}
                   </div>
                 )}
                 <div className="nexus-3axis-case-row-actions">
                   {item.status === 'action_required' && (
                     <button
                       type="button"
+                      disabled={preparing}
                       onClick={() =>
                         onCaseUpdated?.(
                           advanceNexusPipelineCaseStatus(
@@ -744,6 +746,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                   {(item.status === 'action_required' || item.status === 'handover_pending') && (
                     <button
                       type="button"
+                      disabled={preparing}
                       onClick={() =>
                         onCaseUpdated?.(
                           advanceNexusPipelineCaseStatus(
@@ -763,6 +766,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                   {item.status !== 'closed' && (
                     <button
                       type="button"
+                      disabled={preparing}
                       onClick={() =>
                         onCaseUpdated?.(
                           advanceNexusPipelineCaseStatus(

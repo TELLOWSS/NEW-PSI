@@ -386,6 +386,7 @@ try {
 
   // HQ 05 Investigation approval
   await root.getByRole('tab', { name: /05 · 02 사고조사 승인·보완/ }).click();
+  await root.getByRole('button', { name: /사고 상세 보기/ }).first().click();
   await root.getByRole('button', { name: /본사 최종 승인 · 02 사고사례 DB 편입 및 04 대표이사 12개국어 교육 자동 발령/ }).first().click();
   recordCheck(
     'HQ approves Site 2 AI investigation and promotes to Incident DB & Training',
@@ -476,7 +477,7 @@ try {
 
   await root.getByRole('button', { name: /#01 지하RC/ }).click();
   await root.locator('.nexus-stopwork-toggle input[type="checkbox"]').check();
-  await root.getByRole('button', { name: /30초 조치·재점검·인계 등록 및 구체 환류/ }).click();
+  await root.getByRole('button', { name: /조치·재점검 등록/ }).click();
   recordCheck(
     'Field registers Stop-Work action locked to Site 1',
     (await root.locator('.nexus-stopwork-badge').count()) >= 1,
@@ -498,7 +499,10 @@ try {
   await root.getByLabel('건설기계 종류 선택').selectOption('mobile_crane');
   await root.getByLabel('건설기계 작업 내용').fill('지하 2층 자재 인양 이동식 크레인 아웃트리거 점검');
   await root.getByLabel('건설기계 사진 업로더').fill('제1현장 안전관리자 김안전');
-  await root.getByRole('button', { name: /건설기계 사용전 점검 사진 본사 전송/ }).click();
+  const syntheticPhoto={name:'fixture.png',mimeType:'image/png',buffer:await page.screenshot()};
+  await root.locator('.psi-checks button').first().click();
+  await root.locator('.psi-part input[type=file]').first().setInputFiles(syntheticPhoto);
+  await root.locator('.psi-save').click();
   recordCheck(
     'Field uploads Site 1 mobile crane photo to HQ queue',
     (await root.locator('.nexus-equip-photo-card[data-status="submitted_to_hq"]').count()) >= 1,
