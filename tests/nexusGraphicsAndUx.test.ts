@@ -73,6 +73,15 @@ describe('Role-Scoped Command Palette & Visual UX Registry', () => {
     expect(fieldCommands.some(c => c.id.startsWith('hq-'))).toBe(false);
   });
 
+  it('finds new operations by task in the appropriate workspace',()=>{
+    const managedSites=readManagedNexusSites(false);
+    const find=(workspaceRole:'hq'|'field',query:string)=>
+      buildRoleScopedCommands({workspaceRole,managedSites,query}).map(c=>c.id);
+    expect(find('hq','우위 통계')).toContain('hq-view-bi');
+    expect(find('field','우위 통계')).toEqual([]);
+    expect(find('field','부위별 사진첩')).toContain('field-tab-equip');
+  });
+
   it('keeps command palette copy free of developer jargon across HQ and Field roles', () => {
     resetManagedNexusSites();
     const sites = readManagedNexusSites(false);
