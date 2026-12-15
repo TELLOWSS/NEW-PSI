@@ -18,6 +18,7 @@ const scenarios=[
  {owner:'safety-ai',name:'safety-case-closed-loop',script:'scripts/verify-safety-case-closed-loop-ui.mjs'},
  {owner:'qa',name:'department-visibility',script:'scripts/verify-psi-company-visibility-ui.mjs'},
  {owner:'product-ux',name:'daily-field-and-review',script:'scripts/verify-psi-daily.mjs'},
+ {owner:'product-ux',name:'shift-workflow',script:'scripts/verify-psi-shift.mjs'},
  {owner:'qa',name:'field-operations',script:'scripts/verify-psi-field-operations.mjs'},
  {owner:'qa',name:'pure-orb-operations',script:'scripts/verify-pure-orb-browser.mjs'},
  {owner:'design',name:'safety-nexus-visual-pilot',script:'scripts/verify-safety-nexus-browser.mjs'}

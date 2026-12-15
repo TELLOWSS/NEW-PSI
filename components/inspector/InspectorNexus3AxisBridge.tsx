@@ -28,6 +28,7 @@ import {
 } from '../../utils/nexusStructuralTaxonomy';
 import { NexusBeforeAfterSlider } from '../shared/NexusBeforeAfterSlider';
 import { EquipmentCapture, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import {focusFirst} from '../../utils/psiShiftQueue';
 import { SensitiveDetails } from '../nexus/SensitiveDetails';
 
 interface Props {
@@ -587,7 +588,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
             </div>
           ) : (
             <ul>
-              {filteredCases.slice(0, 6).map(item => {
+              {focusFirst<NexusPipelineCase>(filteredCases,focusCaseId,row=>row.caseId).slice(0, 6).map(item => {
                 const stepIdx =
                   item.status === 'closed'
                     ? 3

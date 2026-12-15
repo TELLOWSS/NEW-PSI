@@ -1,3 +1,4 @@
+import {focusFirst} from '../../utils/psiShiftQueue';
 import { EquipmentCapture, EquipmentParts, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
 import { SensitiveDetails } from '../nexus/SensitiveDetails';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -92,6 +93,9 @@ interface Props {
   onInvestigationsChange: (next: NexusAiInvestigationRecord[]) => void;
   equipmentReports: readonly NexusEquipmentPhotoSubmission[];
   focusPhotoId?: string;
+  focusInvestigationId?:string;
+  focusVisitId?:string;
+  focusNewEquipment?:boolean;
   focusCaseId?: string;
   onEquipmentReportsChange: (next: NexusEquipmentPhotoSubmission[]) => void;
   onLockOntoStructuralNode: (structuralNodeIndex: string) => void;
@@ -118,7 +122,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   onVisitPlansChange,
   investigations,
   onInvestigationsChange,
-  equipmentReports, focusPhotoId, focusCaseId,
+  equipmentReports, focusPhotoId, focusCaseId,focusInvestigationId,focusVisitId,focusNewEquipment,
   onEquipmentReportsChange,
   onLockOntoStructuralNode,
   onExportExecutivePptx,
@@ -214,6 +218,18 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const currentPhoto = filteredEquipmentReports.find(p=>p.submissionId===selectedPhoto)
     ?? filteredEquipmentReports.find(p=>p.status===(isHq?'submitted_to_hq':'revision_requested_hq'))
     ?? filteredEquipmentReports[0];
+  const taskRow=React.useRef<HTMLLIElement>(null);
+  const newEquipment=React.useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const el=activeTab==='equipment_photo'&&focusNewEquipment?newEquipment.current:
+      (activeTab==='visit_01'&&focusVisitId)||(activeTab==='investigate_05_02'&&focusInvestigationId)?taskRow.current:null;
+    if(!el)return;
+    const frame=requestAnimationFrame(()=>{
+      el.scrollIntoView({block:'start',behavior:'instant'});
+      el.focus({preventScroll:true});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[activeTab,focusInvestigationId,focusVisitId,focusNewEquipment]);
   const feedback = React.useRef<HTMLDivElement>(null);
   useEffect(()=>{if(eqError || eqNotice) feedback.current?.scrollIntoView({block:'center'});}, [eqError,eqNotice]);
   const reviewQueue = React.useRef<HTMLDivElement>(null);
@@ -860,8 +876,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
             : `05 ${boundSiteMeta.shortLabel} 상신 및 본사 보완지시 현황 (${investigations.length}건)`}
         </strong>
         <ul>
-          {investigations.slice(0, 6).map(inv => (
-            <li key={inv.investigationId} data-status={inv.status}>
+          {focusFirst<NexusAiInvestigationRecord>(investigations,focusInvestigationId,row=>row.investigationId).slice(0, 6).map(inv => (
+            <li key={inv.investigationId} ref={focusInvestigationId===inv.investigationId?taskRow:undefined} tabIndex={focusInvestigationId===inv.investigationId?-1:undefined} data-status={inv.status}>
               <div className="nexus-3axis-case-row-top">
                 <span>
                   <b>[{inv.matchedReferenceCode} · 구체 #{inv.structuralNodeIndex}]</b> {inv.siteName}
@@ -968,7 +984,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     );
 
   const renderEquipmentUploadForm = (fieldLocked: boolean) => (
-    <div className="nexus-equip-upload-box">
+    <div className="nexus-equip-upload-box" ref={newEquipment} tabIndex={-1}>
       <div className="nexus-visit-form-grid">
         {fieldLocked ? (
           <div className="nexus-field-locked-site-pill">
@@ -1206,6 +1222,14 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                 )}
                 {showHqControls && item.status === 'submitted_to_hq' && (
                   <div className="nexus-equip-review-controls">
+                    <div className="shift-reasons" role="group" aria-label="보완 사유 문구 담기">
+                      {['위치 표지 포함','전체 모습 추가','해당 부위 근접 촬영','흔들림 없이 재촬영'].map(text=>
+                        <button key={text} type="button" onClick={()=>setEqReviewNotesById(prev=>{
+                          const old=prev[item.submissionId]?.trim()||'';
+                          if(old.includes(text))return prev;
+                          return {...prev,[item.submissionId]:[old,text].filter(Boolean).join(' · ').slice(0,160)};
+                        })}>{text}</button>)}
+                    </div>
                     <input
                       type="text"
                       aria-label={`본사 사진 검토 의견 ${item.submissionId}`}
@@ -1728,6 +1752,11 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
             <div ref={feedback}>
             {eqError && <p role="alert" className="nexus-inv-error">{eqError}</p>}
             {eqNotice && <p role="status" className="nexus-3axis-feedback">{eqNotice}</p>}
+            {isHq&&eqNotice&&filteredEquipmentReports.some(p=>p.status==='submitted_to_hq'&&p.submissionId!==selectedPhoto)&&
+              <button type="button" className="shift-return" onClick={()=>{
+                const next=filteredEquipmentReports.find(p=>p.status==='submitted_to_hq'&&p.submissionId!==selectedPhoto);
+                if(next){selectPhoto(next.submissionId);setEqNotice('');reviewQueue.current?.scrollIntoView({block:'start'});}
+              }}>다음 검토 사진 →</button>}
             </div>
 
             {isHq ? (
@@ -1898,8 +1927,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                     : `${boundSiteMeta.shortLabel} 예정·완료된 본사 순회점검 (${visitPlans.length}건)`}
                 </strong>
                 <ul>
-                  {visitPlans.slice(0, 5).map(plan => (
-                    <li key={plan.visitId} data-status={plan.status}>
+                  {focusFirst<NexusHqVisitPlan>(visitPlans,focusVisitId,row=>row.visitId).slice(0, 5).map(plan => (
+                    <li key={plan.visitId} ref={focusVisitId===plan.visitId?taskRow:undefined} tabIndex={focusVisitId===plan.visitId?-1:undefined} data-status={plan.status}>
                       <div className="nexus-3axis-case-row-top">
                         <span>
                           <b>[{plan.visitDate} · 구간 #{plan.structuralNodeIndex}]</b> {plan.siteName} ({plan.inspectorRole}) — {plan.purpose}

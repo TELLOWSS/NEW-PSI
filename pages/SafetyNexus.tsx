@@ -141,6 +141,7 @@ type Props = {
   launch?: import('../components/workspaces/PsiDaily').HomeLaunch;
   onScopeChange?: (id:string) => void;
   homeSiteId?: string;
+  onReturnTasks?:()=>void;
   workerRecords: WorkerRecord[];
   loadState?: 'loading' | 'ready' | 'error';
   initialTrade?: string;
@@ -417,7 +418,7 @@ const SafetyNexus: React.FC<Props> = ({
   lockedRole,
   lockedSiteId,
   initialRole = 'hq',
-  launch, onScopeChange, homeSiteId,
+  launch, onScopeChange, homeSiteId, onReturnTasks,
   resumeSphere = false,
   onViewChange,
   onNavigateToPage,
@@ -1488,10 +1489,15 @@ const SafetyNexus: React.FC<Props> = ({
   useEffect(() => { onScopeChange?.(scopedData.effectiveSiteId); }, [onScopeChange, scopedData.effectiveSiteId]);
   const launched = useRef(false);
   useEffect(() => {
-    if (!launch || launched.current) return;
+    if (!launch || launched.current || loadState!=='ready') return;
     launched.current = true;
-    if (launch.kind !== 'orb') openWorkbench(launch.kind === 'cases' ? 'inspect_03_06' : 'equipment_photo');
-  }, [launch]);
+    if(launch.kind==='stats'){
+      if(effectiveRole==='hq'){setActiveView('hq_bi');setHandoff({id:'shift-comparison'});}
+    } else if(launch.kind!=='orb'){
+      openWorkbench(launch.kind==='cases'?'inspect_03_06':launch.kind==='visit'?'visit_01':
+        launch.kind==='investigation'?'investigate_05_02':launch.kind==='training'?'training_04':'equipment_photo');
+    }
+  }, [launch,loadState]);
 
   const openSphereNode = (index: number) => {
     setSelectedSeedIdx(0);
@@ -3045,7 +3051,10 @@ const SafetyNexus: React.FC<Props> = ({
     })()}
     {effectiveRole === 'hq' && activeView === 'hq_bi' && bentoSnapshot && (
       <div className="nexus-hq-bi-view" aria-label="본사 전사 경영 브리핑 BI 분석">
+        <div id="shift-comparison" tabIndex={-1}>
+          {launch?.kind==='stats'&&onReturnTasks&&<button type="button" className="shift-return" onClick={onReturnTasks}>← 오늘 업무로</button>}
         <ManagementStats scope={scopedData} sites={managedSites} asOf={followup.asOfDate} />
+        </div>
         <div className="nexus-hq-daily-bar">
           <div>
             <strong>경영진 일일 안전 보고</strong>
@@ -3210,12 +3219,16 @@ const SafetyNexus: React.FC<Props> = ({
     )}
     {(activeView === 'hq_ops' || activeView === 'field_ops' || activeView === 'field_inbox') && (
       <div id="nexus-closed-loop-workbench" tabIndex={-1}>
+        {launch&&launch.kind!=='orb'&&onReturnTasks&&<button type="button" className="shift-return" onClick={onReturnTasks}>← 오늘 업무로</button>}
         <div className="flex flex-wrap gap-2">
           {workbenchTrail.length > 0 && <button type="button" className="nexus-back-sphere" onClick={returnToPreviousWork}>← 이전 업무함으로 돌아가기</button>}
           <button type="button" className="nexus-back-sphere" onClick={returnToSphere}>← 구체로 돌아가기</button>
         </div>
         <NexusHqCommandWorkbench
           key={effectiveRole + ':' + scopedData.effectiveSiteId}
+          focusInvestigationId={launch?.kind==='investigation'?launch.id:undefined}
+          focusVisitId={launch?.kind==='visit'?launch.id:undefined}
+          focusNewEquipment={effectiveRole==='field'&&launch?.kind==='photo'&&!launch.id}
           focusCaseId={launch?.kind === 'cases' ? launch.id : undefined}
           focusPhotoId={launch?.kind === 'photo' ? launch.id : undefined}
           workspaceRole={effectiveRole}
