@@ -366,6 +366,7 @@ export const resubmitEquipmentPhotoByField = (
     photoName?: string;
     photoDataUrl?: string;
     expectedUpdatedAt?: string;
+    replacePart?: string;
     supplementNote: string;
     resubmittedBy?: string;
   },
@@ -378,6 +379,13 @@ export const resubmitEquipmentPhotoByField = (
   }
   if (target.status !== 'revision_requested_hq' || (patch.expectedUpdatedAt && target.updatedAt !== patch.expectedUpdatedAt))
     throw new Error('이미 처리되었거나 변경된 요청입니다. 최신 이력을 확인하세요.');
+  const part=patch.replacePart;
+  const replacement=patch.photoDataUrl?.trim();
+  const previous=part ? target.partPhotos?.find(p=>p.part===part)?.url : target.photoDataUrl;
+  if(part) {
+    if(!previous || !replacement) throw new Error('보완할 부위와 사진을 확인해 주세요.');
+    validateParts(target.equipmentType,target.primaryPart,[{part,url:replacement}]);
+  }
   const actor = String(patch.resubmittedBy || target.uploadedBy || '현장 안전관리자').trim();
   const note =
     String(patch.supplementNote || '').trim() ||
@@ -388,15 +396,19 @@ export const resubmitEquipmentPhotoByField = (
     const history = Array.isArray(item.revisionHistory) ? item.revisionHistory : [];
     return {
       ...item,
-      photoName: String(patch.photoName || '').trim() || item.photoName,
-      photoDataUrl: String(patch.photoDataUrl || '').trim() || item.photoDataUrl,
+      ...(part && replacement ? {
+        partPhotos:item.partPhotos?.map(p=>p.part===part?{part,url:replacement}:p),
+      } : {
+        photoName: String(patch.photoName || '').trim() || item.photoName,
+        photoDataUrl: replacement || item.photoDataUrl,
+      }),
       fieldSupplementNote: note,
       resubmittedAt: nowIso,
       status: 'submitted_to_hq' as const,
       revisionHistory: [
         ...history,
-        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${note}`, timestamp: nowIso,
-          previousPhoto: patch.photoDataUrl && patch.photoDataUrl !== item.photoDataUrl ? item.photoDataUrl : undefined },
+        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${part || item.primaryPart || '대표 사진'} · ${note}`, timestamp: nowIso,
+          previousPhoto: replacement && replacement !== previous ? previous : undefined },
       ],
       updatedAt: nowIso,
     };

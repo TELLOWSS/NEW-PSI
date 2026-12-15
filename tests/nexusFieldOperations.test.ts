@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { managementStats } from '../utils/nexusManagementStats';
 import { equipmentParts, validateParts } from '../utils/nexusEquipmentParts';
-import { NEXUS_EQUIPMENT_TYPE_OPTIONS, readEquipmentPhotoSubmissions, submitEquipmentPhotoReport, writeEquipmentPhotoSubmissions } from '../utils/nexusEquipmentPhotoReport';
+import { resubmitEquipmentPhotoByField, reviewEquipmentPhotoByHq, NEXUS_EQUIPMENT_TYPE_OPTIONS, readEquipmentPhotoSubmissions, submitEquipmentPhotoReport, writeEquipmentPhotoSubmissions } from '../utils/nexusEquipmentPhotoReport';
 
 const sites=['A','B','C'].map(siteId=>({siteId,shortLabel:siteId,siteName:siteId,isDefaultSeed:false}));
 const createdAt='2026-12-15T00:00:00Z';
@@ -69,6 +69,14 @@ describe('Equipment part evidence',()=>{
     expect(report.status).toBe('submitted_to_hq');
     expect(readEquipmentPhotoSubmissions()).toEqual([report]);
     expect(report.partPhotos).toEqual(input.partPhotos);
+    reviewEquipmentPhotoByHq(report.submissionId,{decision:'revision_requested_hq',reviewerLabel:'HQ'});
+    const change={replacePart:'와이어로프',photoDataUrl:'data:image/jpeg;base64,/9j/2A==',supplementNote:'QA'};
+    expect(()=>resubmitEquipmentPhotoByField(report.submissionId,{...change,replacePart:'other'})).toThrow();
+    const [corrected]=resubmitEquipmentPhotoByField(report.submissionId,change);
+    expect(corrected.photoDataUrl).toBe(url);
+    expect(corrected.partPhotos?.[0].url).toBe(change.photoDataUrl);
+    expect(corrected.revisionHistory?.[1].previousPhoto).toBe(url);
+    expect(corrected.status).toBe('submitted_to_hq');
     writeEquipmentPhotoSubmissions([]);
   });
 });

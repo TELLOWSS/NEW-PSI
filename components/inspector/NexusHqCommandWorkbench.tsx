@@ -198,6 +198,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [selectedEquipIds, setSelectedEquipIds] = useState<string[]>([]);
   const [lightboxItem, setLightboxItem] = useState<NexusEquipmentPhotoSubmission | null>(null);
   const [eqResubmitNotesById, setEqResubmitNotesById] = useState<Record<string, string>>({});
+  const [replacementParts,setReplacementParts]=useState<Record<string,string>>({});
   const [eqResubmitPhotosById, setEqResubmitPhotosById] = useState<Record<string, { name: string; url: string }>>({});
   const [visitAckNotesById, setVisitAckNotesById] = useState<Record<string, string>>({});
 
@@ -410,6 +411,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         throw new Error('보완 사진과 변경한 내용을 모두 입력해 주세요.');
       const updated = resubmitEquipmentPhotoByField(item.submissionId, {
         expectedUpdatedAt: item.updatedAt,
+        replacePart:replacementParts[item.submissionId],
         photoName: picked?.name,
         photoDataUrl: picked?.url,
         supplementNote: eqResubmitNotesById[item.submissionId].trim(),
@@ -422,6 +424,9 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         summary: `[보완 재전송] ${item.siteName} · ${item.equipmentLabel}`,
       });
       onEquipmentReportsChange([...updated]);
+      setEqResubmitPhotosById(prev=>{const next={...prev};delete next[item.submissionId];return next;});
+      setEqResubmitNotesById(prev=>({...prev,[item.submissionId]:''}));
+      setReplacementParts(prev=>({...prev,[item.submissionId]:''}));
       setEqNotice(
         `보완 사진을 이 기기에 저장했습니다. ${item.equipmentLabel} · 기업 계정 접수 여부는 증빙 업무함에서 확인하세요.`,
       );
@@ -1242,7 +1247,13 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                         }
                         placeholder="보완 촬영 조치 내용 입력 (예: 샤클 풀림방지 핀 근접 재촬영 완료)"
                       />
-                      {(item.primaryPart || item.partPhotos?.length) ? <span>대표 사진({item.primaryPart || '전체'})만 교체됩니다.</span> : null}
+                      {item.partPhotos?.length ? <label>교체할 사진
+                        <select aria-label="교체할 사진" value={replacementParts[item.submissionId] || ''}
+                          onChange={e=>{const part=e.currentTarget.value;setReplacementParts(prev=>({...prev,[item.submissionId]:part}));}}>
+                          <option value="">대표 · {item.primaryPart || '전체'}</option>
+                          {item.partPhotos.map(p=><option key={p.part} value={p.part}>{p.part}</option>)}
+                        </select>
+                      </label> : item.primaryPart ? <span>교체할 사진 · {item.primaryPart}</span> : null}
                       <PhotoSources label={'보완 사진 재첨부 '+item.submissionId} onChange={e=>void handleResubmitPhotoFileChange(item.submissionId,e)}/>
                     </div>
                     <button
@@ -1395,8 +1406,8 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
         {
           id: 'equipment_photo',
           small: '건설기계 사용전 점검',
-          title: '건설기계 사용전 사진 본사 전송',
-          badge: `전송 ${equipmentReports.length}건`,
+          title: '건설기계 사용전 사진 등록',
+          badge: `기록 ${equipmentReports.length}건`,
         },
       ]
       : [

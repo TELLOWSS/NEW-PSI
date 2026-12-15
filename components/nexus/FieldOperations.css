@@ -22,7 +22,8 @@
   color:var(--op-ink);background:var(--op-soft);border-radius:12px;font-size:14px;cursor:pointer;
   font-weight:650;white-space:normal;word-break:keep-all;
 }
-.psi-compare select{background:var(--op-card)}
+.psi-compare .psi-compare-head select{background:var(--op-card);min-width:150px;white-space:nowrap;flex-shrink:0}
+.safety-nexus .nexus-equip-field-resubmit select{min-height:44px;max-width:100%;font-size:16px;display:block}
 .psi-compare-options button{flex:auto}
 :is(.psi-compare-options,.psi-checks,.psi-parts) button[aria-pressed=true]{
   color:var(--op-hi);background:var(--op-btn);border-color:var(--op-hi)
