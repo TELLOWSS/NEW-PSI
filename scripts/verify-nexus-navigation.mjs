@@ -203,7 +203,14 @@ try {
       await workbench.getByRole('button', { name: /05 아차사고 원인조사 상신/ }).tap();
       await assertFocusedWorkbench();
       assert.match(await selectedTab(), /아차사고 상신/);
-      await workbench.getByText(/현장 에스컬레이션/).first().waitFor();
+      const reveal = workbench.getByRole('button', { name: /사고 상세 보기/ }).first();
+      await reveal.waitFor();
+      const incident = workbench.getByText(/현장 에스컬레이션/);
+      assert.equal(await incident.count(), 0, 'incident details start outside the DOM');
+      await reveal.tap();
+      await incident.first().waitFor();
+      await workbench.getByRole('button', { name: /사고 상세 숨기기/ }).first().tap();
+      await incident.first().waitFor({ state: 'detached' });
     }
     assert.deepEqual(writes, [], 'opening screens does not write inspection data');
     assert.deepEqual(errors, []);
