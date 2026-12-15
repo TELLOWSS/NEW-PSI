@@ -666,7 +666,7 @@ export const approveAiInvestigationAndPropagate = (
 
   const promotedSeed: NexusStructuralIncidentSeed = {
     caseCode: promotedSeedCode,
-    title: `[본사승인 사례] ${target.incidentTitle}`,
+    title: `본사 승인 사례 · ${promotedSeedCode}`,
     zoneAxis: target.zoneAxis,
     processAxis: target.processAxis,
     hazardEquipmentAxis: target.hazardEquipmentAxis,
@@ -690,19 +690,19 @@ export const approveAiInvestigationAndPropagate = (
     {
       siteId: target.siteId,
       locationLabel: `${target.siteName} (${target.sixW.where})`,
-      observationNote: `[본사 사고조사 승인 대책 이행] ${target.incidentTitle}`,
+      observationNote: `재발방지대책 이행 · ${promotedSeedCode}`,
       zoneAxis: target.zoneAxis,
       processAxis: target.processAxis,
       hazardEquipmentAxis: target.hazardEquipmentAxis,
       actionTitle: finalPreventive,
-      assignee: `${target.sixW.who} 및 현장 안전담당`,
-      handoverShift: `본사 승인(${approver}) 재발방지대책 전 현장 교대 인계`,
+      assignee: '현장 안전담당',
+      handoverShift: '본사 승인 재발방지대책 교대 인계',
     },
     nowIso,
   );
 
   const promotedTrainingCampaign = stageExecutiveTrainingHandoff(promotedSeed, {
-    pipelineCase: promotedPipelineCase,
+    pipelineCase: { ...promotedPipelineCase, locationLabel: target.siteName },
     targetWorkers: approval.targetWorkers ?? 15,
     dispatchImmediately: true,
     nowIso,

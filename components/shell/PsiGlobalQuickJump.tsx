@@ -22,7 +22,7 @@ const tasks: readonly Task[] = [
   { key: 'qr', page: 'education-return', entry: 'education-qr', label: 'QR 전파교육', detail: '다국어 교육의 QR 전파 화면을 엽니다.', aliases: 'QR|TBM|교육 전파|교육 QR|다국어|작업자 교육', pinned: true },
   { key: 'signature', page: 'education-return', entry: 'education-feedback', label: '교육 서명 확인', detail: '교육 서명과 실천 환류를 확인합니다.', aliases: '서명|서명현황|환류|교육 이수|교육 결과', pinned: true },
   { key: 'workers', page: 'worker-management', label: '근로자 명부', detail: '근로자 목록과 개별 기록을 확인합니다.', aliases: '근로자|작업자|명단|이력|사원증|근로자 등록', pinned: true },
-  { key: 'globe', page: 'safety-nexus', label: '위험관리 홈 · 황금 구체', detail: '위험관리 홈의 3D 관제와 오늘 확인할 일을 엽니다.', aliases: '구체|입체|3D|넥서스|위험관리 홈' },
+  { key: 'globe', page: 'safety-nexus', label: '위험관리 홈 · 3D 현황', detail: '위험관리 홈의 3D 관제와 오늘 확인할 일을 엽니다.', aliases: '구체|입체|3D|넥서스|위험관리 홈' },
   { key: 'board', page: 'dashboard', label: '현장 운영 현황판', detail: '위험 신호와 오늘 확인할 일을 봅니다.', aliases: '대시보드|홈|관제|안전지능' },
   { key: 'governance', page: 'sapa-defense-center', label: '안전보건 이행체계', detail: '안전보건 이행 점검과 증빙을 확인합니다.', aliases: '중대재해|SAPA|안전보건|법정|이행체계' },
   { key: 'cases', page: 'accident-bigdata', label: '동종재해·증빙 리포트', detail: '재해 사례, 계도 자료와 증빙을 찾습니다.', aliases: '사고|재해|사례|증빙|ZIP' },

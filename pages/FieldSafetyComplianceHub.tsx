@@ -10,6 +10,7 @@
  * 영속성: 탭1·탭3 → localStorage, 탭2 → API(/api/admin/safety-management) + fallback
  */
 
+import { PhotoSourceButtons } from '../components/shared/PhotoSourceButtons';
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import type { WorkerRecord } from '../types';
 import { LOCAL_RECORDS_CHANGED, persistLocalRecords } from '../utils/checkedLocalPersistence';
@@ -545,11 +546,8 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
                             <p className={`${SECTION_SUBTEXT_CLASS} mt-1`}>필요 시 현장 사진을 첨부하고 점검 결과를 저장합니다.</p>
                         </div>
                         <div>
-                            <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
-                            <button onClick={() => photoRef.current?.click()}
-                                className={SOFT_BUTTON_CLASS}>
-                                📷 현장 사진 첨부 (선택)
-                            </button>
+                            <input ref={photoRef} type="file" accept="image/*" aria-label="현장 사진 첨부" onChange={handlePhoto} className="hidden" />
+                            <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="현장 사진 첨부" input={photoRef} disabled={isCompressing}/></span>
                             {isCompressing && <span className="ml-2 text-xs text-slate-400">최적화 중...</span>}
                             {photo && (
                                 <div className="mt-2 flex items-center gap-3">
@@ -996,11 +994,8 @@ const BehaviorCoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOp
                         </div>
                         <div>
                             <label className={FIELD_LABEL_CLASS}>현장 사진</label>
-                            <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
-                            <button onClick={() => photoRef.current?.click()}
-                                className={SOFT_BUTTON_CLASS}>
-                                📷 사진 첨부
-                            </button>
+                            <input ref={photoRef} type="file" accept="image/*" aria-label="현장 사진 첨부" onChange={handlePhoto} className="hidden" />
+                            <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="현장 사진 첨부" input={photoRef} disabled={isCompressing}/></span>
                             {isCompressing && <span className="ml-2 text-xs text-slate-400">최적화 중...</span>}
                             {photo && (
                                 <div className="mt-2 flex items-center gap-2">
@@ -1343,11 +1338,8 @@ const ViolationsTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerReco
                                     </div>
                                     <div>
                                         <label className={FIELD_LABEL_CLASS}>현장 사진</label>
-                                        <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
-                                        <button onClick={() => photoRef.current?.click()}
-                                            className={SOFT_BUTTON_CLASS}>
-                                            📷 사진 첨부
-                                        </button>
+                                        <input ref={photoRef} type="file" accept="image/*" aria-label="현장 사진 첨부" onChange={handlePhoto} className="hidden" />
+                                        <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="현장 사진 첨부" input={photoRef} disabled={isCompressing}/></span>
                                         {isCompressing && <span className="ml-2 text-xs text-slate-400">최적화 중...</span>}
                                         {photo && (
                                             <div className="mt-2 flex items-center gap-2">
@@ -1542,11 +1534,8 @@ const ViolationsTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerReco
 
                     <div>
                         <label className={FIELD_LABEL_CLASS}>현장 사진</label>
-                        <input ref={photoRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
-                        <button onClick={() => photoRef.current?.click()}
-                            className={SOFT_BUTTON_CLASS}>
-                            📷 사진 첨부
-                        </button>
+                        <input ref={photoRef} type="file" accept="image/*" aria-label="현장 사진 첨부" onChange={handlePhoto} className="hidden" />
+                        <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="현장 사진 첨부" input={photoRef} disabled={isCompressing}/></span>
                         {isCompressing && <span className="ml-2 text-xs text-slate-400">최적화 중...</span>}
                         {photo && (
                             <div className="mt-2 flex items-center gap-2">

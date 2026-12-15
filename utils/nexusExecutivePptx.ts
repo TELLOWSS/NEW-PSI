@@ -179,7 +179,7 @@ export const buildExecutiveBriefingDeckSpec = (
   }
   for (const inv of input.investigations.slice(0, 2)) {
     actionBullets.push(
-      `[05 사고조사] ${inv.siteName} · ${inv.incidentTitle.slice(0, 42)} (${inv.status === 'hq_approved_propagated' ? '본사 승인 · 전 현장 전파' : inv.status === 'revision_requested' ? '현장 보완 중' : '본사 승인 대기'})`,
+      `[05 사고조사] ${inv.siteName} · ${inv.matchedReferenceCode} (${inv.status === 'hq_approved_propagated' ? '본사 승인 · 전 현장 전파' : inv.status === 'revision_requested' ? '현장 보완 중' : '본사 승인 대기'})`,
     );
   }
   for (const camp of input.trainingCampaigns.slice(0, 2)) {

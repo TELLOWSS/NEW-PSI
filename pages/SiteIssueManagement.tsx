@@ -1,4 +1,5 @@
 
+import { PhotoSourceButtons } from '../components/shared/PhotoSourceButtons';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
     persistSiteIssueList,
@@ -537,7 +538,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                 ref={issueImageInputRef}
                 type="file"
                 accept="image/*"
-                capture="environment"
+                aria-label="지적사항 사진 첨부"
                 onChange={handleIssueImageChange}
                 className="hidden"
             />
@@ -1046,13 +1047,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <button
-                            type="button"
-                            onClick={() => issueImageInputRef.current?.click()}
-                            className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
-                        >
-                            📷 사진 첨부
-                        </button>
+                        <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="지적사항 사진 첨부" input={issueImageInputRef}/></span>
                         {newIssue.image && (
                             <div className="flex items-center gap-2">
                                 <img src={`data:image/jpeg;base64,${newIssue.image}`} alt="첨부 미리보기" className="w-7 h-7 object-cover rounded border border-slate-200 dark:border-slate-700" />
@@ -1157,13 +1152,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">사진 첨부</label>
-                                <button
-                                    type="button"
-                                    onClick={() => issueImageInputRef.current?.click()}
-                                    className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-md hover:bg-slate-200 dark:hover:bg-slate-700"
-                                >
-                                    📷 사진 첨부(카메라/갤러리)
-                                </button>
+                                <span className="inline-flex flex-wrap items-center gap-2"><PhotoSourceButtons label="지적사항 사진 첨부" input={issueImageInputRef}/></span>
                                 {newIssue.image && (
                                     <div className="mt-3 flex items-center gap-3">
                                         <img src={`data:image/jpeg;base64,${newIssue.image}`} alt="지적사항 첨부" className="w-20 h-20 object-cover rounded-md border border-slate-200 dark:border-slate-700" />

@@ -978,7 +978,7 @@ export const Layout: React.FC<LayoutProps> = ({
                         <button
                             type="button"
                             onClick={handleScrollToTop}
-                            className="fixed bottom-24 right-5 z-[45] flex h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-600 active:scale-95 lg:bottom-6 no-print"
+                            className={`fixed bottom-24 right-5 z-[45] ${currentPage === 'safety-nexus' ? 'hidden lg:flex' : 'flex'} h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-600 active:scale-95 lg:bottom-6 no-print`}
                             aria-label="최상단으로 이동"
                             title="최상단으로 이동"
                         >

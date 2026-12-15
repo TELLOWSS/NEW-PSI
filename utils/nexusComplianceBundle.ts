@@ -301,7 +301,7 @@ export const buildNexusComplianceBundle = async (
       name: '02_건설기계_사용전점검_보고대장.csv',
       data: encoder.encode(
         toCsv(
-          ['보고ID', '현장명', '건설기계', '작업내용', '업로더', '본사검토자', '보완메모', '상태', '보고일시'],
+          ['보고ID', '현장명', '건설기계', '작업내용', '업로더', '본사검토자', '보완메모', '상태', '보고일시', '대표 부위', '추가 사진 번호·부위', '점검 요약'],
           input.equipmentReports.map(e => [
             e.submissionId,
             e.siteName,
@@ -312,6 +312,9 @@ export const buildNexusComplianceBundle = async (
             e.fieldSupplementNote || '',
             NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS[e.status],
             e.ceoReportedAt || e.updatedAt,
+            e.primaryPart||'전체',
+            (e.partPhotos??[]).map((p,i)=>(i+1)+' '+p.part).join(' / '),
+            e.inspectionPointSummary,
           ]),
         ),
       ),
@@ -352,8 +355,8 @@ export const buildNexusComplianceBundle = async (
               '사고조사',
               inv.investigationId,
               inv.siteName,
-              inv.incidentTitle,
-              inv.approverLabel || inv.authorLabel,
+              inv.matchedReferenceCode,
+              '비공개',
               NEXUS_INVESTIGATION_STATUS_LABELS[inv.status],
               inv.updatedAt.slice(0, 10),
             ]),
@@ -372,6 +375,12 @@ export const buildNexusComplianceBundle = async (
         name: `photos/${eq.submissionId}.${decoded.ext}`,
         data: decoded.bytes,
       });
+    }
+    for(const [index,part] of (eq.partPhotos??[]).entries()){
+      const image=decodeDataUrlBytes(part.url);
+      if(!image)throw new Error('부위 사진을 읽지 못해 증빙 저장을 중단했습니다.');
+      embeddedPhotoCount++;
+      entries.push({name:`photos/${eq.submissionId}-part-${index+1}.${image.ext}`,data:image.bytes});
     }
   }
 

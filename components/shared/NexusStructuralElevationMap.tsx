@@ -274,7 +274,7 @@ export const NexusStructuralElevationMap: React.FC<Props> = ({
             );
           })}
         </svg>
-        <p className="nexus-elevation-hint">단면 층을 클릭하면 해당 골조 공정 노드가 황금 구체에 즉시 포커스됩니다.</p>
+        <p className="nexus-elevation-hint">층을 선택하면 3D 화면에서 해당 공정을 볼 수 있습니다.</p>
       </div>
     </div>
   );

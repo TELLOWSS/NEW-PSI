@@ -160,6 +160,10 @@ describe('Slice 4 · 01 HQ Pre-Visit Briefing + 05 AI Root-Cause Investigation A
     );
 
     expect(approved.updatedInvestigations[0].status).toBe('hq_approved_propagated');
+    expect(approved.updatedInvestigations[0].incidentTitle).toBe(draft.incidentTitle);
+    for (const records of [readApprovedCustomIncidentSeeds(),readExecutiveTrainingCampaigns(),readNexusPipelineCases()]) {
+      expect(JSON.stringify(records)).not.toContain(draft.incidentTitle);
+    }
     expect(approved.promotedSeed.caseCode).toMatch(/^HQ-GF-LIFT-03-/);
     expect(readApprovedCustomIncidentSeeds()).toHaveLength(1);
     expect(readExecutiveTrainingCampaigns()).toHaveLength(1);
