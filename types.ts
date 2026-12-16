@@ -286,6 +286,11 @@ export interface OcrFieldConfidences {
     handwrittenAnswers?: number;
 }
 export interface HandwrittenAnswer {
+    evidenceReview?: {
+        decision: 'request' | 'no-request' | 'checked' | 'defer';
+        binding: string;
+        timestamp: string;
+    };
     voiceReview?: {
         status: 'confirmed' | 'interpreter-requested';
         binding: string;
@@ -529,6 +534,13 @@ export type HarnessApprovalState =
     | 'REJECTED';
 
 export interface WorkerRecord {
+    /** 월별 변환본의 원본 판독값. 누락 또는 미지원 값은 집계 시 미확인으로 둔다. */
+    psiBigDataMeta?: Partial<Record<
+        'siteId' | 'projectPhase' | 'formCode' | 'languageCode' | 'pageIndex' |
+        'rosterMatchStatus' | 'submissionCompleteness' | 'reviewReasons' |
+        'mistranslatedFormFlag' | 'legacyRiskLevel' | 'specificityLevel' |
+        'isTemplateCopy' | 'hazardActionAlignment' | 'actionableVoice' |
+        'siteImprovementRequest' | 'siteCheckNeed' | 'hazardSource' | 'standardHazards', unknown>>;
     /** 명시적으로 연결한 현장 ID. 미지정 기록은 현장별 법정 증빙에 집계하지 않습니다. */
     siteId?: string;
     id: string; // Unique ID for each record
