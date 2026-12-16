@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { evidenceReviewOptions, reviewEvidence, verdicts, type Decision } from '../../utils/psiEvidence';
 import type { HandwrittenAnswer, WorkerRecord } from '../../types';
 import { getReportLanguagePolicy } from '../../utils/reportLanguagePolicy';
 import { currentVoiceReview, voiceMeaningWarnings, voiceQuestionNumber, voiceReviewBinding, type VoiceQuestion } from '../../utils/workerVoiceReview';
@@ -35,6 +36,17 @@ const Q3_SITE_CHECK_LABELS: Record<string, string> = {
 
 export const WorkerVoiceCard: React.FC<Props> = ({ record, disabled, onOriginal, onEdit, onAssign, onReview }) => {
     const rows = record.handwrittenAnswers || [];
+    const evidence = evidenceReviewOptions(record);
+    const decide = async (choice: Decision) => {
+        if (disabled || busy || !evidence.canReview) return;
+        setBusy(true);
+        try {
+            const saved = await onReview(reviewEvidence(record, choice), 'Q' + evidence.target + ' · ' + verdicts[choice]);
+            setNotice(saved ? verdicts[choice] + ' 기록을 저장했습니다.' : '저장하지 못했습니다. 다시 확인해 주세요.');
+        } catch {
+            setNotice('저장하지 못했습니다. 원문과 저장 상태를 확인해 주세요.');
+        } finally { setBusy(false); }
+    };
     const [selected, setSelected] = useState(() => Math.max(0, rows.findIndex(r => voiceQuestionNumber(r.questionNumber) === 2 && r.answerText?.trim())));
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -157,6 +169,19 @@ export const WorkerVoiceCard: React.FC<Props> = ({ record, disabled, onOriginal,
             </div>
         )}
 
+        {evidence.target && <div className="mt-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
+            <b>Q{evidence.target} · {evidence.decision ? verdicts[evidence.decision] : '원문 확인 전'}</b>
+            <p className="my-2">{evidence.target === 4
+                ? '본인이 할 일과 현장에 바라는 일을 구분해 주세요. 요청을 확인하면 4번 문항에서 현장 확인을 맡기세요.'
+                : '추락 관련 대책 표현을 찾지 못했습니다. 2번과 4·5번 원문을 대조해 주세요. 대조 완료는 조치 완료와 별개입니다.'}</p>
+            {!evidence.canReview ? <p>문항 누락·중복 또는 백지 여부를 원본에서 확인해 주세요.</p> :
+                q !== evidence.target ? <button type="button" className={button+' bg-white'} onClick={()=>{
+                    setSelected(rows.findIndex(x=>voiceQuestionNumber(x.questionNumber)===evidence.target));setNotice('');
+                }}>{evidence.target}번 원문 보기</button> :
+                <div className="flex flex-wrap gap-2">{evidence.options.map(k=>
+                    <button key={k} type="button" className={button+' bg-white'} disabled={disabled || busy || evidence.decision===k}
+                        onClick={()=>void decide(k)}>{verdicts[k]}</button>)}</div>}
+        </div>}
         <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={button} onClick={onOriginal}>원본 사진 보기</button>
             <button type="button" className={button} onClick={onEdit}>원문·번역 수정</button>
