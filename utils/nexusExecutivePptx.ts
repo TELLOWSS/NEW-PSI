@@ -1,3 +1,5 @@
+import {photoLabels} from './nexusEquipmentParts';
+import {readEquipmentImage} from './nexusEquipmentImages';
 import type { NexusEquipmentPhotoSubmission } from './nexusEquipmentPhotoReport';
 import { NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS } from './nexusEquipmentPhotoReport';
 import type { NexusExecutiveTrainingCampaign } from './nexusExecutiveTrainingPipeline';
@@ -17,6 +19,8 @@ export interface NexusExecutiveDeckPhotoCard {
   statusLabel: string;
   reviewerLabel: string;
   photoDataUrl: string;
+  imageKey?: string;
+  siteId?: string;
 }
 
 export interface NexusExecutiveDeckSlideSpec {
@@ -126,7 +130,11 @@ export const buildExecutiveBriefingDeckSpec = (
   });
 
   // Slide 3+: Equipment Photo Gallery (4 photos per slide)
-  const equipmentSource = readyEquip.length > 0 ? readyEquip : input.equipmentReports.slice(0, 4);
+  const equipmentSource = readyEquip.length > 0 ? readyEquip.flatMap(item=>{
+    const labels=photoLabels(item);
+    return [item,...(item.partPhotos||[]).map(p=>({...item,photoDataUrl:p.url,imageKey:p.imageKey}))]
+      .map((photo,i)=>({...photo,equipmentLabel:labels.length>1?item.equipmentLabel+' · '+labels[i]:item.equipmentLabel}));
+  }) : input.equipmentReports.slice(0, 4);
   if (equipmentSource.length === 0) {
     slides.push({
       slideNumber: slides.length + 1,
@@ -146,7 +154,7 @@ export const buildExecutiveBriefingDeckSpec = (
           offset === 0
             ? '건설기계 사용전 점검 사진 · 경영진 보고 갤러리'
             : `건설기계 사용전 점검 사진 갤러리 (계속 ${Math.floor(offset / 4) + 1})`,
-        subtitle: `본사 검토 완료 및 경영진 보고 편입 ${chunk.length}건 (${offset + 1}~${offset + chunk.length} / 총 ${equipmentSource.length}건)`,
+        subtitle: `${readyEquip.length?'본사 검토 완료 및 경영진 보고 편입':'검토 전 대표 사진'} ${chunk.length}장 (${offset + 1}~${offset + chunk.length} / 총 ${equipmentSource.length}장)`,
         photoCards: chunk.map(item => ({
           submissionId: item.submissionId,
           siteName: item.siteName,
@@ -155,6 +163,8 @@ export const buildExecutiveBriefingDeckSpec = (
           statusLabel: NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS[item.status],
           reviewerLabel: item.hqReviewer || reporterLabel,
           photoDataUrl: item.photoDataUrl,
+          siteId:item.siteId,
+          imageKey:'imageKey' in item && typeof item.imageKey==='string'?item.imageKey:undefined,
         })),
       });
     }
@@ -423,7 +433,7 @@ export const exportExecutiveBriefingPptx = async (
             fill: { color: '0F1D32' },
             line: { color: '2F4C6E', width: 1 },
           });
-          const pngData = await convertSvgDataUrlToPngDataUrl(card.photoDataUrl);
+          const pngData = await convertSvgDataUrlToPngDataUrl(await readEquipmentImage({url:card.photoDataUrl,imageKey:card.imageKey},card.siteId||''));
           if (pngData) {
             slide.addImage({
               data: pngData,

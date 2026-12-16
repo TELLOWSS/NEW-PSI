@@ -518,7 +518,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
               ))}
             </select>
           </div>
-          <EquipmentCapture key={(lockedSiteId||inspectorEqSiteId)+':'+inspectorEqType}
+          <EquipmentCapture siteId={lockedSiteId||inspectorEqSiteId} key={(lockedSiteId||inspectorEqSiteId)+':'+inspectorEqType}
             meta={NEXUS_EQUIPMENT_TYPE_OPTIONS.find(o=>o.id===inspectorEqType)!}
             initial={preparing ? undefined : beforePhotoUrl ? {name:beforePhotoName,url:beforePhotoUrl} : previewDataUrl ? {name:fileName||'점검 사진',url:previewDataUrl}:undefined}
             onDirty={setEquipmentDirty} onSave={handleSendInspectorPhotoToHqEquipment}/>

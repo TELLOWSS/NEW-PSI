@@ -1,5 +1,6 @@
 import {focusFirst} from '../../utils/psiShiftQueue';
-import { EquipmentCapture, EquipmentParts, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import {photoLabels,type PartPhoto} from '../../utils/nexusEquipmentParts';
+import { EquipmentCapture, EquipmentParts, PhotoBatch, FullEquipmentImage, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
 import { SensitiveDetails } from '../nexus/SensitiveDetails';
 import React, { useEffect, useMemo, useState } from 'react';
 import { getKoreanCalendarDay } from '../../utils/monthlyFieldFollowup';
@@ -202,6 +203,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
   const [selectedEquipIds, setSelectedEquipIds] = useState<string[]>([]);
   const [lightboxItem, setLightboxItem] = useState<NexusEquipmentPhotoSubmission | null>(null);
   const [eqResubmitNotesById, setEqResubmitNotesById] = useState<Record<string, string>>({});
+  const [addingTo,setAddingTo]=useState<Record<string,boolean>>({});
   const [replacementParts,setReplacementParts]=useState<Record<string,string>>({});
   const [eqResubmitPhotosById, setEqResubmitPhotosById] = useState<Record<string, { name: string; url: string }>>({});
   const [visitAckNotesById, setVisitAckNotesById] = useState<Record<string, string>>({});
@@ -369,7 +371,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       setSelectedEquipIds([]);
       onEquipmentReportsChange([...pack.submissions]);
       setEqNotice(
-        `[대표이사·경영진 보고 완료] ${pack.packId} (${pack.siteCoverageCount}개 현장 · ${pack.totalPhotos}건 사진 보고서) 발행 완료!`,
+        `[대표이사·경영진 보고 완료] ${pack.packId} (${pack.siteCoverageCount}개 현장 · ${pack.totalPhotos}장 사진 보고서) 발행 완료!`,
       );
     } catch (err) {
       setEqError(err instanceof Error ? err.message : '경영진 보고서 발행 중 확인이 필요합니다.');
@@ -418,18 +420,19 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
     setEqResubmitPhotosById(prev => ({ ...prev, [submissionId]: { name: file.name, url } }));
   };
 
-  const handleResubmitEquipmentPhoto = (item: NexusEquipmentPhotoSubmission) => {
+  const handleResubmitEquipmentPhoto = (item: NexusEquipmentPhotoSubmission, appendPhotos?:PartPhoto[]) => {
     setEqError('');
     setEqNotice('');
     try {
       const picked = eqResubmitPhotosById[item.submissionId];
-      if (!picked?.url || !eqResubmitNotesById[item.submissionId]?.trim())
+      if ((!appendPhotos?.length&&!picked?.url) || !eqResubmitNotesById[item.submissionId]?.trim())
         throw new Error('보완 사진과 변경한 내용을 모두 입력해 주세요.');
       const updated = resubmitEquipmentPhotoByField(item.submissionId, {
         expectedUpdatedAt: item.updatedAt,
-        replacePart:replacementParts[item.submissionId],
-        photoName: picked?.name,
-        photoDataUrl: picked?.url,
+        ...(appendPhotos?{appendPhotos}:{
+          replaceIndex:Number(replacementParts[item.submissionId]||0),
+          photoName:picked.name,photoDataUrl:picked.url,
+        }),
         supplementNote: eqResubmitNotesById[item.submissionId].trim(),
         resubmittedBy: `${boundSiteMeta.shortLabel} 안전관리자`,
       });
@@ -446,8 +449,11 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
       setEqNotice(
         `보완 사진을 이 기기에 저장했습니다. ${item.equipmentLabel} · 기업 계정 접수 여부는 증빙 업무함에서 확인하세요.`,
       );
+      setAddingTo(prev=>({...prev,[item.submissionId]:false}));
+      return true;
     } catch (err) {
       setEqError(err instanceof Error ? err.message : '보완 사진 재전송 중 확인이 필요합니다.');
+      return false;
     }
   };
 
@@ -1039,7 +1045,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
           />
         </label>
       </div>
-      <EquipmentCapture key={eqSiteId+':'+eqType} meta={selectedEquipMeta} onSave={handleSubmitEquipmentPhoto} onDirty={setDirty} />
+      <EquipmentCapture siteId={isHq?eqSiteId:effectiveSiteId} key={(isHq?eqSiteId:effectiveSiteId)+':'+eqType} meta={selectedEquipMeta} onSave={handleSubmitEquipmentPhoto} onDirty={setDirty} />
     </div>
   );
 
@@ -1083,7 +1089,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
             <div className="nexus-ceo-briefing-sheet" aria-label="대표이사·경영진 일일 안전보고 패키지">
               <div className="nexus-3axis-matched-title">
                 <strong>
-                  🏛️ [{latestExecutivePack.packId}] {latestExecutivePack.ceoAudienceLabel} 발행 완료 ({latestExecutivePack.siteCoverageCount}개 현장 · {latestExecutivePack.totalPhotos}건)
+                  🏛️ [{latestExecutivePack.packId}] {latestExecutivePack.ceoAudienceLabel} 발행 완료 ({latestExecutivePack.siteCoverageCount}개 현장 · {latestExecutivePack.totalPhotos}장)
                 </strong>
                 <div className="nexus-3axis-case-row-actions">
                   <button type="button" onClick={handleCopyExecutiveBriefingText}>📋 보고 요약 복사</button>
@@ -1189,7 +1195,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                   <summary>요청과 보완 이력 {item.revisionHistory.length}건</summary>
                   {item.revisionHistory.map((event,i)=><p key={i}>
                     <strong>{new Date(event.timestamp).toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})}　{event.actor}</strong><br/>{event.note}
-                    {event.previousPhoto && <img className="psi-supplement-preview" alt="보완 전 사진" src={event.previousPhoto} />}
+                    {event.previousPhoto && <FullEquipmentImage className="psi-supplement-preview" alt="보완 전 사진" siteId={item.siteId} url={event.previousPhoto} imageKey={event.previousImageKey} />}
                   </p>)}
                 </details> : null}
                 <p>{item.inspectionPointSummary}</p>
@@ -1259,7 +1265,7 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                 )}
                 {!showHqControls && item.status === 'revision_requested_hq' && (
                   <div className="nexus-equip-field-resubmit">
-                    {eqResubmitPhotosById[item.submissionId]?.url && <img alt="보완 사진 미리보기" className="psi-supplement-preview" src={eqResubmitPhotosById[item.submissionId].url} />}
+                    {!addingTo[item.submissionId] && eqResubmitPhotosById[item.submissionId]?.url && <img alt="보완 사진 미리보기" className="psi-supplement-preview" src={eqResubmitPhotosById[item.submissionId].url} />}
                     <div className="nexus-case-evidence-row">
                       <input
                         type="text"
@@ -1271,22 +1277,31 @@ export const NexusHqCommandWorkbench: React.FC<Props> = ({
                         }
                         placeholder="보완 촬영 조치 내용 입력 (예: 샤클 풀림방지 핀 근접 재촬영 완료)"
                       />
-                      {item.partPhotos?.length ? <label>교체할 사진
-                        <select aria-label="교체할 사진" value={replacementParts[item.submissionId] || ''}
-                          onChange={e=>{const part=e.currentTarget.value;setReplacementParts(prev=>({...prev,[item.submissionId]:part}));}}>
-                          <option value="">대표 · {item.primaryPart || '전체'}</option>
-                          {item.partPhotos.map(p=><option key={p.part} value={p.part}>{p.part}</option>)}
-                        </select>
-                      </label> : item.primaryPart ? <span>교체할 사진 · {item.primaryPart}</span> : null}
-                      <PhotoSources label={'보완 사진 재첨부 '+item.submissionId} onChange={e=>void handleResubmitPhotoFileChange(item.submissionId,e)}/>
                     </div>
-                    <button
-                      type="button"
-                      className="nexus-3axis-submit"
-                      onClick={() => handleResubmitEquipmentPhoto(item)}
-                    >
-                      보완 사진 저장 · 전송 대기
-                    </button>
+                    <div className="psi-sources">
+                      <button type="button" aria-pressed={!addingTo[item.submissionId]}
+                        onClick={()=>setAddingTo(prev=>({...prev,[item.submissionId]:false}))}>기존 사진 교체</button>
+                      <button type="button" aria-pressed={!!addingTo[item.submissionId]}
+                        onClick={()=>setAddingTo(prev=>({...prev,[item.submissionId]:true}))}>사진 추가</button>
+                    </div>
+                    {addingTo[item.submissionId]!==undefined&&<div hidden={!addingTo[item.submissionId]}>
+                      <div className="psi-evidence">
+                        <PhotoBatch append siteId={item.siteId} type={item.equipmentType}
+                          onSave={photos=>handleResubmitEquipmentPhoto(item,photos)}/>
+                      </div>
+                    </div>}
+                    {!addingTo[item.submissionId]&&<>
+                      {item.partPhotos?.length ? <label>교체할 사진
+                        <select aria-label="교체할 사진" value={replacementParts[item.submissionId] || '0'}
+                          onChange={e=>{const value=e.currentTarget.value;setReplacementParts(prev=>({...prev,[item.submissionId]:value}));}}>
+                          {photoLabels(item).map((name,i)=><option key={i} value={String(i)}>{name}</option>)}
+                        </select>
+                      </label> : item.primaryPart ? <span>교체할 사진 · {photoLabels(item)[0]}</span> : null}
+                      <PhotoSources label={'보완 사진 재첨부 '+item.submissionId} onChange={e=>void handleResubmitPhotoFileChange(item.submissionId,e)}/>
+                      <button type="button" className="nexus-3axis-submit" onClick={()=>handleResubmitEquipmentPhoto(item)}>
+                        보완 사진 저장 · 전송 대기
+                      </button>
+                    </>}
                   </div>
                 )}
               </div>

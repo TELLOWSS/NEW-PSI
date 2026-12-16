@@ -7,6 +7,7 @@ export const PSI_REGISTERED_INDEXED_DBS = [
     'psi-offline-queue',
     'psi-inspector-local-records',
     'psi-field-camera',
+    'psi-equipment-images',
 ] as const;
 
 export const PSI_OPERATIONAL_LOCAL_STORAGE_KEYS = [

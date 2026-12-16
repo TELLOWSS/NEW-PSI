@@ -8,7 +8,8 @@ import { findManagedSiteById, readManagedNexusSites } from './nexusSiteRegistry'
 import type { NexusPipelineCase } from './nexusQuickPipeline';
 import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
 
-import { validateParts, type PartPhoto } from './nexusEquipmentParts';
+import {removeEquipmentImages} from './nexusEquipmentImages';
+import { validateParts, photoLabels, type PartPhoto, type Position } from './nexusEquipmentParts';
 
 export const NEXUS_EQUIPMENT_PHOTO_STORAGE_KEY = 'psi_nexus_equipment_photo_reports_v1';
 export const NEXUS_EQUIPMENT_PHOTO_UPDATED_EVENT = 'psi-nexus-equipment-photo-updated';
@@ -93,6 +94,7 @@ export interface NexusEquipmentPhotoSubmission {
   photoName: string;
   photoDataUrl: string;
   primaryPart?: string;
+  primaryPosition?: Position;
   partPhotos?: readonly PartPhoto[];
   uploadedBy: string;
   structuralNodeIndex: string;
@@ -107,6 +109,7 @@ export interface NexusEquipmentPhotoSubmission {
     note: string;
     timestamp: string;
     previousPhoto?: string;
+    previousImageKey?: string;
   }[];
   ceoReportedAt?: string;
   executivePackId?: string;
@@ -256,6 +259,7 @@ export const submitEquipmentPhotoReport = (
     workActivity: string;
     inspectionPointSummary?: string;
     primaryPart?: string;
+    primaryPosition?: Position;
     partPhotos?: readonly PartPhoto[];
     photoName?: string;
     photoDataUrl?: string;
@@ -285,10 +289,11 @@ export const submitEquipmentPhotoReport = (
       `PRE-USE #${equipMeta.structuralNodeIndex}`,
     );
 
-  const parts = validateParts(equipMeta.id,input.primaryPart,input.partPhotos);
+  const parts = validateParts(equipMeta.id,input.primaryPart,input.partPhotos,input.primaryPosition);
   if ((parts.length || input.primaryPart) && !input.photoDataUrl?.trim()) throw new Error('대표 사진을 선택해 주세요.');
   const created: NexusEquipmentPhotoSubmission = {
     ...(input.primaryPart ? { primaryPart:input.primaryPart } : {}),
+    ...(input.primaryPosition ? {primaryPosition:input.primaryPosition} : {}),
     ...(parts.length ? { partPhotos:parts } : {}),
     submissionId: `EQUIP-PHOTO-${equipMeta.structuralNodeIndex}-${Date.now().toString(36).toUpperCase()}`,
     createdAt: nowIso,
@@ -308,6 +313,11 @@ export const submitEquipmentPhotoReport = (
 
   const existing = readEquipmentPhotoSubmissions();
   writeEquipmentPhotoSubmissions([created, ...existing].slice(0, 60));
+  const expired=existing.slice(59).flatMap(row=>[
+    ...(row.partPhotos||[]).map(p=>p.imageKey),
+    ...(row.revisionHistory||[]).map(h=>h.previousImageKey)
+  ]).filter((key):key is string=>!!key);
+  if(expired.length)void removeEquipmentImages(expired).catch(()=>{});
   return created;
 };
 
@@ -367,6 +377,8 @@ export const resubmitEquipmentPhotoByField = (
     photoDataUrl?: string;
     expectedUpdatedAt?: string;
     replacePart?: string;
+    replaceIndex?: number; // 0 is the primary, 1..n are additional photos
+    appendPhotos?: readonly PartPhoto[];
     supplementNote: string;
     resubmittedBy?: string;
   },
@@ -379,13 +391,23 @@ export const resubmitEquipmentPhotoByField = (
   }
   if (target.status !== 'revision_requested_hq' || (patch.expectedUpdatedAt && target.updatedAt !== patch.expectedUpdatedAt))
     throw new Error('이미 처리되었거나 변경된 요청입니다. 최신 이력을 확인하세요.');
-  const part=patch.replacePart;
+  const extras=target.partPhotos||[];
+  const appended=validateParts(target.equipmentType,undefined,patch.appendPhotos);
   const replacement=patch.photoDataUrl?.trim();
-  const previous=part ? target.partPhotos?.find(p=>p.part===part)?.url : target.photoDataUrl;
-  if(part) {
-    if(!previous || !replacement) throw new Error('보완할 부위와 사진을 확인해 주세요.');
-    validateParts(target.equipmentType,target.primaryPart,[{part,url:replacement}]);
+  let index=patch.replaceIndex??0;
+  if(patch.replacePart){
+    const matches=extras.map((p,i)=>p.part===patch.replacePart?i+1:0).filter(Boolean);
+    if(matches.length!==1 || target.primaryPart===patch.replacePart || patch.replaceIndex!==undefined)
+      throw new Error('교체할 사진 번호를 확인해 주세요.');
+    index=matches[0];
   }
+  if(!Number.isInteger(index)||index<0||index>extras.length||(index>0&&!replacement))
+    throw new Error('교체할 사진 번호를 확인해 주세요.');
+  const selected=extras[index-1];
+  if(selected&&replacement)validateParts(target.equipmentType,undefined,[{part:selected.part,url:replacement,position:selected.position}]);
+  const previous=selected?.url??target.photoDataUrl;
+  const label=replacement?photoLabels(target)[index]+' 교체':'';
+  const change=[label,appended.length?'사진 '+appended.length+'장 추가':''].filter(Boolean).join(' · ');
   const actor = String(patch.resubmittedBy || target.uploadedBy || '현장 안전관리자').trim();
   const note =
     String(patch.supplementNote || '').trim() ||
@@ -396,19 +418,22 @@ export const resubmitEquipmentPhotoByField = (
     const history = Array.isArray(item.revisionHistory) ? item.revisionHistory : [];
     return {
       ...item,
-      ...(part && replacement ? {
-        partPhotos:item.partPhotos?.map(p=>p.part===part?{part,url:replacement}:p),
-      } : {
+      ...(index===0 && replacement ? {
         photoName: String(patch.photoName || '').trim() || item.photoName,
-        photoDataUrl: replacement || item.photoDataUrl,
-      }),
+        photoDataUrl:replacement,
+      } : {}),
+      ...(appended.length||selected ? {partPhotos:[
+        ...extras.map((p,i)=>i+1===index&&replacement?{part:p.part,position:p.position,url:replacement}:p),
+        ...appended,
+      ]}:{}),
       fieldSupplementNote: note,
       resubmittedAt: nowIso,
       status: 'submitted_to_hq' as const,
       revisionHistory: [
         ...history,
-        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${part || item.primaryPart || '대표 사진'} · ${note}`, timestamp: nowIso,
-          previousPhoto: replacement && replacement !== previous ? previous : undefined },
+        { actor, status: 'submitted_to_hq' as const, note: `[현장 보완 재전송] ${change} · ${note}`, timestamp: nowIso,
+          previousPhoto: replacement && (selected?.imageKey||replacement!==previous) ? previous : undefined,
+          previousImageKey:replacement?selected?.imageKey:undefined },
       ],
       updatedAt: nowIso,
     };
@@ -634,6 +659,7 @@ export const compileExecutivePhotoBriefingPack = (
   writeEquipmentPhotoSubmissions(updated);
 
   const selectedSubmissions = updated.filter(item => targetSet.has(item.submissionId));
+  const totalPhotos=selectedSubmissions.reduce((sum,item)=>sum+1+(item.partPhotos?.length||0),0);
   const uniqueSites = new Set(selectedSubmissions.map(s => s.siteId));
   const verifiedCount = selectedSubmissions.filter(
     s => s.status === 'reported_to_ceo' || s.status === 'hq_verified_for_ceo',
@@ -642,7 +668,7 @@ export const compileExecutivePhotoBriefingPack = (
   const lines: string[] = [
     `[${ceoAudienceLabel}] 건설기계 사용전 점검 사진 본사 취합 보고서`,
     `- 보고 ID: ${packId} · 보고일: ${today} · 보고 책임: ${reporterLabel}`,
-    `- 보고 범위: ${uniqueSites.size}개 현장 · 총 ${selectedSubmissions.length}건 (본사 검토 적합 ${verifiedCount}건)`,
+    `- 보고 범위: ${uniqueSites.size}개 현장 · 총 ${selectedSubmissions.length}건 · 사진 ${totalPhotos}장 (본사 검토 적합 ${verifiedCount}건)`,
     '',
     ...selectedSubmissions.map(
       (s, idx) =>
@@ -651,7 +677,7 @@ export const compileExecutivePhotoBriefingPack = (
   ];
 
   const csvRows = [
-    ['보고ID', '현장명', '건설기계', '작업내용', '점검핵심', '현장업로더', '본사검토자', '상태', '보고시각'],
+    ['보고ID', '현장명', '건설기계', '작업내용', '점검핵심', '현장업로더', '본사검토자', '상태', '보고시각', '사진 번호·부위'],
     ...selectedSubmissions.map(s => [
       packId,
       s.siteName,
@@ -662,6 +688,7 @@ export const compileExecutivePhotoBriefingPack = (
       s.hqReviewer || reporterLabel,
       NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS[s.status],
       s.ceoReportedAt || nowIso,
+      photoLabels(s).join(' / '),
     ]),
   ];
   const csvContent =
@@ -673,7 +700,7 @@ export const compileExecutivePhotoBriefingPack = (
     generatedAt: nowIso,
     reporterLabel,
     ceoAudienceLabel,
-    totalPhotos: selectedSubmissions.length,
+    totalPhotos,
     verifiedCount,
     siteCoverageCount: uniqueSites.size,
     submissions: selectedSubmissions,

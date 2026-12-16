@@ -1,3 +1,4 @@
+import { EquipmentParts } from '../inspector/EquipmentCapture';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Page } from '../../types';
 import { postAdminJson } from '../../utils/adminApiClient';
@@ -477,6 +478,7 @@ export const PsiUniversalInspectorDrawer: React.FC<PsiUniversalInspectorDrawerPr
                     <p>{photo.workActivity} · {photo.inspectionPointSummary}</p>
                   </div>
                 </div>
+                <EquipmentParts item={photo}/>
                 <div className="psi-universal-drawer-actions">
                   <button
                     type="button"
