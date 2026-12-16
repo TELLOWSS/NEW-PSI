@@ -28,6 +28,7 @@ import {
 } from '../../utils/nexusStructuralTaxonomy';
 import { NexusBeforeAfterSlider } from '../shared/NexusBeforeAfterSlider';
 import { EquipmentCapture, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import {focusFirst} from '../../utils/psiShiftQueue';
 import { SensitiveDetails } from '../nexus/SensitiveDetails';
 
 interface Props {
@@ -517,7 +518,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
               ))}
             </select>
           </div>
-          <EquipmentCapture key={(lockedSiteId||inspectorEqSiteId)+':'+inspectorEqType}
+          <EquipmentCapture siteId={lockedSiteId||inspectorEqSiteId} key={(lockedSiteId||inspectorEqSiteId)+':'+inspectorEqType}
             meta={NEXUS_EQUIPMENT_TYPE_OPTIONS.find(o=>o.id===inspectorEqType)!}
             initial={preparing ? undefined : beforePhotoUrl ? {name:beforePhotoName,url:beforePhotoUrl} : previewDataUrl ? {name:fileName||'점검 사진',url:previewDataUrl}:undefined}
             onDirty={setEquipmentDirty} onSave={handleSendInspectorPhotoToHqEquipment}/>
@@ -587,7 +588,7 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
             </div>
           ) : (
             <ul>
-              {filteredCases.slice(0, 6).map(item => {
+              {focusFirst<NexusPipelineCase>(filteredCases,focusCaseId,row=>row.caseId).slice(0, 6).map(item => {
                 const stepIdx =
                   item.status === 'closed'
                     ? 3

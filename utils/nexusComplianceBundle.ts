@@ -1,3 +1,5 @@
+import {photoLabels} from './nexusEquipmentParts';
+import {readEquipmentImage} from './nexusEquipmentImages';
 import { getKoreanCalendarDay } from './monthlyFieldFollowup';
 import type { NexusEquipmentPhotoSubmission } from './nexusEquipmentPhotoReport';
 import { NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS } from './nexusEquipmentPhotoReport';
@@ -312,8 +314,8 @@ export const buildNexusComplianceBundle = async (
             e.fieldSupplementNote || '',
             NEXUS_EQUIPMENT_PHOTO_STATUS_LABELS[e.status],
             e.ceoReportedAt || e.updatedAt,
-            e.primaryPart||'전체',
-            (e.partPhotos??[]).map((p,i)=>(i+1)+' '+p.part).join(' / '),
+            photoLabels(e)[0],
+            photoLabels(e).slice(1).map((label,i)=>'part-'+(i+1)+' = '+label).join(' / '),
             e.inspectionPointSummary,
           ]),
         ),
@@ -377,7 +379,7 @@ export const buildNexusComplianceBundle = async (
       });
     }
     for(const [index,part] of (eq.partPhotos??[]).entries()){
-      const image=decodeDataUrlBytes(part.url);
+      const image=decodeDataUrlBytes(await readEquipmentImage(part,eq.siteId));
       if(!image)throw new Error('부위 사진을 읽지 못해 증빙 저장을 중단했습니다.');
       embeddedPhotoCount++;
       entries.push({name:`photos/${eq.submissionId}-part-${index+1}.${image.ext}`,data:image.bytes});

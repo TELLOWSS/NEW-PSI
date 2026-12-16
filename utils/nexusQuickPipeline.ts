@@ -291,6 +291,26 @@ export const classifyStructuralPhotoContext = (input: {
 
 let memoryPipelineStore: NexusPipelineCase[] = [];
 
+// The mobile receipt must mean a persistent write. Never replace unreadable history with an empty list.
+export function saveFieldObservation(input:NexusPipelineCreateInput, nowIso=new Date().toISOString()) {
+  if(!input.siteId || !input.locationLabel?.trim() || !input.observationNote.trim()) throw new Error('현장과 위치, 관찰 내용을 확인하세요.');
+  const record=buildPipelineCase(input,nowIso);
+  const raw=window.localStorage.getItem(NEXUS_PIPELINE_STORAGE_KEY);
+  let rows:NexusPipelineCase[];
+  try {
+    rows=raw===null?[]:JSON.parse(raw);
+    if(!Array.isArray(rows)||rows.some(r=>!r?.caseId))throw new Error();
+  } catch { throw new Error('기존 기록을 읽을 수 없어 저장을 중단했습니다.'); }
+  if(rows.length>=100)throw new Error('기기 기록 한도에 도달했습니다. 기존 기록을 보관한 후 공간을 확인하세요.');
+  if(rows.some(r=>r.caseId===record.caseId))throw new Error('다른 기록과 시간이 겹쳤습니다. 다시 시도하세요.');
+  const next=[record,...rows];
+  try {window.localStorage.setItem(NEXUS_PIPELINE_STORAGE_KEY,JSON.stringify(next));}
+  catch {throw new Error('저장 공간을 확인해 주세요. 입력 내용은 유지됩니다.');}
+  memoryPipelineStore=next;
+  window.dispatchEvent(new Event(NEXUS_PIPELINE_UPDATED_EVENT));
+  return record;
+}
+
 export const readNexusPipelineCases = (): NexusPipelineCase[] => {
   if (typeof window === 'undefined' || !window.localStorage) return [...memoryPipelineStore];
   try {
@@ -318,7 +338,7 @@ export const writeNexusPipelineCases = (cases: readonly NexusPipelineCase[]): vo
   }
 };
 
-export const createNexusPipelineCase = (
+const buildPipelineCase = (
   input: NexusPipelineCreateInput,
   nowIso = new Date().toISOString(),
 ): NexusPipelineCase => {
@@ -370,6 +390,11 @@ export const createNexusPipelineCase = (
     source: input.source || 'safety-nexus-quick',
   };
 
+  return record;
+};
+
+export const createNexusPipelineCase = (input:NexusPipelineCreateInput,nowIso=new Date().toISOString()) => {
+  const record=buildPipelineCase(input,nowIso);
   const existing = readNexusPipelineCases();
   writeNexusPipelineCases([record, ...existing].slice(0, 100));
   return record;

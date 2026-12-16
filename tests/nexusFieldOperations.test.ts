@@ -50,15 +50,39 @@ describe('Management comparison',()=>{
 });
 describe('Equipment part evidence',()=>{
   const url='data:image/jpeg;base64,/9j/2Q==';
-  it('rejects duplicate, invalid, external and oversized part images',()=>{
+  it('accepts repeated parts and rejects invalid positions, external and oversized part images',()=>{
     for(const {id} of NEXUS_EQUIPMENT_TYPE_OPTIONS){
       const [part]=equipmentParts[id];
       expect(equipmentParts[id]).toHaveLength(3);
-      expect(()=>validateParts(id,part,[{part,url}])).toThrow();
+      expect(validateParts(id,part,[{part,url},{part,url}])).toHaveLength(2);
+      expect(()=>validateParts(id,'전체',[{part:'전체',url,position:'앞 왼쪽'}])).toThrow();
+      expect(()=>validateParts(id,part,[{part,url,position:'other' as never}])).toThrow();
       expect(()=>validateParts(id,'other')).toThrow();
       for(const invalid of ['https://invalid.test/',url+'0'.repeat(600001)])
         expect(()=>validateParts(id,undefined,[{part,url:invalid}])).toThrow();
     }
+  });
+  it('appends supporting views and replaces only a numbered image of a repeated part',()=>{
+    writeEquipmentPhotoSubmissions([]);
+    const part='아웃트리거·받침';
+    const report=submitEquipmentPhotoReport({equipmentType:'concrete_pump_car',siteId:'SITE-01-SUBRC',
+      workActivity:'QA',photoDataUrl:url,primaryPart:part,primaryPosition:'앞 왼쪽',
+      partPhotos:[{part,url,position:'앞 오른쪽'}]});
+    const revise=()=>reviewEquipmentPhotoByHq(report.submissionId,{decision:'revision_requested_hq',reviewerLabel:'HQ'});
+    revise();
+    const [more]=resubmitEquipmentPhotoByField(report.submissionId,{supplementNote:'QA',
+      appendPhotos:[{part,url,position:'뒤 왼쪽'},{part,url,position:'뒤 오른쪽'},{part,url,position:'뒤 오른쪽'}]});
+    expect(more.partPhotos).toHaveLength(4);
+    expect(more.primaryPosition).toBe('앞 왼쪽');
+    revise();
+    const change={photoDataUrl:'data:image/jpeg;base64,/9j/2A==',supplementNote:'QA'};
+    expect(()=>resubmitEquipmentPhotoByField(report.submissionId,{...change,replacePart:part})).toThrow();
+    const [final]=resubmitEquipmentPhotoByField(report.submissionId,{...change,replaceIndex:4});
+    expect(final.partPhotos?.slice(0,3)).toEqual(more.partPhotos?.slice(0,3));
+    expect(final.partPhotos?.[3]).toEqual({part,url:change.photoDataUrl,position:'뒤 오른쪽'});
+    expect(final.revisionHistory?.at(-1)?.previousPhoto).toBe(url);
+    expect(final.revisionHistory?.at(-1)?.note).toContain('05 · 아웃트리거·받침 · 뒤 오른쪽');
+    writeEquipmentPhotoSubmissions([]);
   });
   it('persists a single pending report with primary and secondary labels and no automatic approval',()=>{
     writeEquipmentPhotoSubmissions([]);

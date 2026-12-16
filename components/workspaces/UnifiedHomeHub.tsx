@@ -1,4 +1,4 @@
-import {PsiDaily, type HomeLaunch} from './PsiDaily';
+import {PsiDaily, ReviewBadge, type HomeLaunch} from './PsiDaily';
 import type { DashboardPosition, ReportWorkspacePosition } from '../../config/psiNavigationTrail';
 import type { FieldFlowNavigate } from '../../config/psiFieldFlow';
 import { nextNexusEntryView } from '../../utils/nexusEntryView';
@@ -67,6 +67,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
 }) => {
     const [authority, setAuthority] = useState<'hq' | 'field'>(() => readAuthority());
     const [siteId, setSiteId] = useState<string | undefined>(() => initialView?.workspaceRole===authority ? initialView.siteScope : undefined);
+    const [quick,setQuick]=useState(entry==='home-quick'&&authority==='field');
     const [launch, setLaunch] = useState<HomeLaunch | undefined>(entry==='home-review' ? {kind:'photo'} : undefined);
     const [activeTab, setActiveTab] = useState<UnifiedHomeTab>(() =>
         restoreTab ?? (entry ? entry === 'home-review' ? 'nexus' : 'ops' : readAuthority() === 'field' && !resumeSphere && initialView?.priority !== 'recheck-all' ? 'ops' : 'nexus'),
@@ -143,6 +144,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
             scrollByTab.current = {};
             operationsSelection.current = null;
             dashboardPosition.current = undefined;
+            setQuick(false);
             setAuthority(next);
             setSiteId(undefined);
             setLaunch(undefined);
@@ -189,7 +191,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             className={`psi-glass-tab ${activeTab === 'ops' ? 'is-active' : ''}`}
                             onClick={() => switchTab('ops')}
                         >
-                            오늘 확인할 일
+                            오늘 확인할 일{authority==='hq'&&activeTab==='nexus'&&<ReviewBadge siteId={siteId}/>}
                         </button>
                     </div>
                     <button
@@ -206,7 +208,7 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'nexus' ? (
                         <SafetyNexus key={authority}
-                            launch={launch} onScopeChange={setSiteId} homeSiteId={siteId}
+                            launch={launch} onReturnTasks={()=>switchTab('ops')} onScopeChange={setSiteId} homeSiteId={siteId}
                             workerRecords={workerRecords}
                             loadState={loadState}
                             initialTrade={initialTrade}
@@ -224,8 +226,8 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                         />
                     ) : (
                         <>
-                        <PsiDaily key={authority+':'+siteId} role={authority} siteId={siteId} navigate={onNavigateToPage}
-                            open={target=>{setLaunch(target);switchTab('nexus');}}/>
+                        <PsiDaily quick={quick} onQuickOpen={()=>setQuick(false)} key={authority+':'+siteId} role={authority} siteId={siteId} selectSite={setSiteId} navigate={onNavigateToPage}
+                            open={target=>{scrollByTab.current.nexus=0;setLaunch(target);switchTab('nexus');}}/>
                         <Dashboard
                             workerRecords={workerRecords}
                             safetyCheckRecords={safetyCheckRecords}

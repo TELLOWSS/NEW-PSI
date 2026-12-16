@@ -928,6 +928,10 @@ export const Layout: React.FC<LayoutProps> = ({
                         <div>
                             <header><strong id="psi-task-heading">{taskType === 'record' ? '무엇을 기록할까요?' : field ? '내 업무' : '검토함'}</strong>
                                 <button type="button" onClick={()=>taskSheet.current?.close()}>닫기</button></header>
+                            {field && taskType==='record' && isMobilePageVisible('safety-nexus') &&
+                              <button type="button" onClick={()=>{taskSheet.current?.close();handlePageChange('safety-nexus','home-quick');}}>현장 빠른 기록<span aria-hidden="true">→</span></button>}
+                            {!field && taskType==='work' && isMobilePageVisible('safety-nexus') &&
+                              <button type="button" onClick={()=>{taskSheet.current?.close();handlePageChange('safety-nexus','home-work');}}>본사 검토함 전체<span aria-hidden="true">→</span></button>}
                             {choices.filter(c=>isMobilePageVisible(c.page)).map(c=><button key={c.page} type="button"
                                 onClick={()=>{ taskSheet.current?.close(); handlePageChange(c.page,c.entry); }}>{c.label}<span aria-hidden="true">→</span></button>)}
                             {taskType==='work' && <a href="/saas/access?workspace=handoff" target="_blank" rel="noopener noreferrer">기업 계정 증빙 업무함 ↗</a>}
