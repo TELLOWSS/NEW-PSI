@@ -105,7 +105,20 @@ function Analysis({records,onOpen}: Props) {
         </button>;
     const third = rows.filter(r=>r.third).length;
     const legacy = rows.filter(r=>r.legacy).length;
+    const listRef = React.useRef<HTMLHeadingElement>(null);
+    const priority = (offline ? [5,8,9] : [6,1,0,2,3,4,5,7,8,9]).map(i=>choices[i]).find(c=>c.items.length);
+    const selectedFilters = axisKeys.filter(k=>filters[k]).map(k=>axes[k]+' '+filters[k]).join(' · ');
+    const jump = (i:number)=>{
+        select(i);
+        requestAnimationFrame(()=>listRef.current?.scrollIntoView({block:'start'}));
+    };
     return <div className="space-y-4 p-3 text-sm leading-relaxed sm:p-5">
+        {priority && <button type="button" aria-label={'우선 검토 목록 열기 · '+priority.label+' · '+priority.items.length+'건'} onClick={()=>jump(priority.i)}
+            className="flex min-h-14 w-full items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-left text-teal-950">
+            <span><span className="block text-xs font-semibold text-teal-800">먼저 살펴볼 기록</span>
+            <strong className="text-base">{priority.label}　{priority.items.length}건</strong></span>
+            <span aria-hidden="true" className="text-xl">↓</span>
+        </button>}
         <div className="flex flex-wrap items-center justify-between gap-2">
             <b>{offline?'월별 파일 · 읽기 전용':'PSI에 불러온 기록'}　{scope.rows.length.toLocaleString()}건</b>
             <div className="flex flex-wrap gap-2">
@@ -117,22 +130,31 @@ function Analysis({records,onOpen}: Props) {
                 </label>
             </div>
         </div>
-        <p className="text-xs text-slate-600">월별 최종본 psi_import_ready.json을 한 번에 선택하세요. 이 기기에서만 분석하며 접으면 파일 분석이 해제됩니다.
-            전체에서 미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>
+        <p className="text-xs text-slate-600">월별 최종본 psi_import_ready.json을 한 번에 선택하세요. 이 기기에서만 분석하며 접으면 파일 분석이 해제됩니다.</p>
+        {(scope.absent>0 || scope.held>0) && <p className="text-xs font-bold text-amber-900">전체에서 미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
         {busy && <p role="status">{busy}</p>}{error && <p role="alert" className="text-rose-800">{error}</p>}
+        <details className="rounded-xl border border-slate-300 bg-white px-3">
+        <summary className="min-h-11 cursor-pointer break-words py-3 font-bold">분석 조건　{selectedFilters || '전체'}</summary>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
             {axisKeys.map(k=><label className="min-w-0 text-xs font-bold text-slate-700" key={k}>{axes[k]}
                 <select className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
-                    value={filters[k]||''} onChange={e=>{setFilters({...filters,[k]:e.target.value});setLimit(8);}}>
+                    value={filters[k]||''} onChange={e=>{
+                        const value = e.target.value;
+                        setFilters({...filters,[k]:value});setLimit(8);
+                        if (k==='form' && value) {
+                            const old = value==='FORM-1' || value==='PSI-RA-01';
+                            setKey(old?'fall':value==='PSI-RA-02'?'request':'blank');
+                            select(old?5:value==='PSI-RA-02'?0:9);
+                        }
+                    }}>
                     <option value="">전체</option>
                     {[...new Set(scope.rows.flatMap(x=>k==='hazard'?x.hazards:[x[k]]))].sort().map(v=><option value={v} key={v}>{v}</option>)}
                 </select></label>)}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-            <b>제출 {rows.length}건　·　1·2세대 {legacy}　·　3세대 {third}　·　기타 {rows.length-legacy-third}</b>
-            <button type="button" className={btn+plain} onClick={()=>setFilters({})}>필터 초기화</button>
-        </div>
-        <p className="text-xs text-slate-600">위험 항목은 양식과 공통 코드가 일치하는 분류만 표시합니다. 3세대 선택이 비었거나 충돌하면 원문 확인 대상으로 남깁니다.</p>
+        <p className="my-2 text-xs text-slate-600">위험 항목은 양식과 공통 코드가 일치하는 분류만 표시합니다. 3세대 선택이 비었거나 충돌하면 원문 확인 대상으로 남깁니다.</p>
+        <button type="button" className={btn+plain+' mb-3'} onClick={()=>setFilters({})}>필터 초기화</button>
+        </details>
+        <p className="font-bold">제출 {rows.length}건　·　1·2세대 {legacy}　·　3세대 {third}　·　기타 {rows.length-legacy-third}</p>
         <h3 className="text-base font-black">3세대　개선요청과 결과</h3>
         {!third ? <p className="rounded-xl bg-slate-100 p-3">3세대 자료가 없어 요청률을 산출할 수 없습니다. 1·2세대에는 전용 요청란이 없습니다.</p> :
             <><div className="grid grid-cols-2 gap-2 md:grid-cols-4">{reports.slice(0,offline?3:8).map(card)}</div>
@@ -168,7 +190,7 @@ function Analysis({records,onOpen}: Props) {
             </details>
             <button type="button" className={btn+plain} disabled={!rows.length} onClick={()=>download(rows,offline,filters)}>월별 지표와 산식 CSV 저장</button>
         </div>
-        <h3 className="text-base font-black">확인할 기록</h3>
+        <h3 className="scroll-mt-24 text-base font-black" ref={listRef}>확인할 기록</h3>
         <div className="flex flex-wrap gap-2">
             {choices.filter(c=>!offline || ![1,2,3,4].includes(c.i)).map(({label,i,items:list})=>
                 <button key={i} type="button" className={btn+(queue===i?active:plain)} aria-pressed={queue===i} onClick={()=>select(i)}>{label} {list.length}</button>)}

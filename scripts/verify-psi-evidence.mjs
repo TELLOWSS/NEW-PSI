@@ -88,6 +88,8 @@ try {
         const panel = page.getByRole('region',{name:'참여 근거 분석'});
         const button = (root,name)=>root.getByRole('button',{name});
         await button(panel,/기록에서 현장 조치까지/).click();
+        assert.equal(await panel.locator('select').first().isVisible(),false);
+        await button(panel,/우선 검토 목록 열기/).click();
         await button(panel,/기록 열기/).click();
         const card = page.locator('[data-worker-voice-card]');
         await button(card,/4번 원문 보기/).click();
@@ -104,7 +106,9 @@ try {
                 handwrittenAnswers:[{questionNumber:'2',answerText:'example',koreanTranslation:'추락'},{questionNumber:'4',answerText:'example',koreanTranslation:'대책'}]}]}))});
         await panel.locator('input[type=file]').setInputFiles([month('a'),month('b')]);
         await panel.getByText(/읽기 전용/).waitFor();
-        assert.match(await button(panel,/추락 원문 대조/).innerText(),/2/);
+        await panel.locator('summary').filter({hasText:'분석 조건'}).click();
+        await panel.getByLabel('양식',{exact:false}).filter({visible:true}).first().selectOption('FORM-1');
+        assert.match(await button(panel,/^추락 원문 대조/).innerText(),/2/);
         assert.equal(await button(panel,/기록 열기/).count(),0);
         assert.ok(!(await panel.innerText()).includes(record.name));
         const download = page.waitForEvent('download');
