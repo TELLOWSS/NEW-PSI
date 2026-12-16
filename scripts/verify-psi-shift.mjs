@@ -64,8 +64,14 @@ try {
         await sheet.getByPlaceholder('동·층·구간 입력').fill('A동 2층');
         await button(sheet,'개구부 확인').click();
         await shot('capture');
-        await sheet.locator('input[type=file]').setInputFiles({name:'qa.png',mimeType:'image/png',buffer:await page.screenshot()});
+        const [chooser]=await Promise.all([page.waitForEvent('filechooser'),sheet.getByRole('button',{name:/사진첩/}).click()]);
+        assert.equal(chooser.isMultiple(),true);
+        const fixture=await page.screenshot();
+        await chooser.setFiles([1,2,3].map(i=>({name:'qa-'+i+'.png',mimeType:'image/png',buffer:fixture})));
         await sheet.getByAltText('첨부 사진 미리보기').waitFor();
+        await sheet.getByRole('button',{name:'2번 사진 삭제'}).click();
+        assert.equal(await sheet.locator('.shift-film img').count(),2);
+        await shot('capture-multi');
         await button(sheet,'임시저장').click();
         await page.reload({waitUntil:'domcontentloaded'});
         await button(daily,'이어서 작성').waitFor();
@@ -74,6 +80,7 @@ try {
         await button(nav,'현장 빠른 기록').click();
         assert.equal(await sheet.getByPlaceholder('동·층·구간 입력').inputValue(),'A동 2층');
         await sheet.getByAltText('첨부 사진 미리보기').waitFor();
+        assert.equal(await sheet.locator('.shift-film img').count(),2);
         await page.context().setOffline(true);
         await button(sheet,'미결 조치 등록').click();
         await daily.locator('.shift-receipt').waitFor();
@@ -82,6 +89,8 @@ try {
         assert.equal(records[0].siteId,'SITE-01-SUBRC');
         assert.equal(records[0].status,'action_required');
         assert.match(records[0].beforePhotoDataUrl,/^data:image\/jpeg/);
+        assert.equal(records[0].observationPhotos.length,1);
+        assert.match(records[0].observationPhotos[0].imageKey,/^eq-/);
         assert.equal(await page.evaluate(()=>sessionStorage.getItem('psi_observation_draft_v1:SITE-01-SUBRC')),null);
         await button(daily,'교대 인계').click();
         const summary=page.getByRole('dialog',{name:'업무 요약'});
@@ -95,7 +104,16 @@ try {
         await button(root,'← 오늘 업무로').click();
         await button(daily,'미결 조치 열기').click();
         await root.locator('li[tabindex="-1"][data-status="action_required"]').first().waitFor();
-        assert.doesNotMatch(await root.locator('li[tabindex="-1"][data-status="action_required"]').first().innerHTML(),/A동/);
+        const task=root.locator('li[tabindex="-1"][data-status="action_required"]').first();
+        assert.doesNotMatch(await task.innerHTML(),/A동|data:image/);
+        await task.getByRole('button',{name:/조치 상세 보기/}).click();
+        await task.getByText('추가 사진 2번',{exact:true}).click();
+        const detail=task.getByAltText('조치 전 사진 2번');
+        await detail.waitFor();
+        assert.equal(await detail.getAttribute('src'),records[0].beforePhotoDataUrl);
+        await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+        await task.locator('.psi-private-body').waitFor({state:'detached'});
+        assert.doesNotMatch(await task.innerHTML(),/A동|data:image/);
       }else{
         await shot('hq');
         assert.doesNotMatch(await daily.innerHTML(),/PRIVATE/);

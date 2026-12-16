@@ -67,7 +67,7 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
   const field=role==='field';
   const first=tasks[0];
   const count=(l:ShiftLane)=>tasks.filter(t=>t.lane===l).length;
-  const list=filter==='all'?tasks:tasks.filter(t=>t.lane===filter);
+  const list=filter==='all'?tasks.slice(1):tasks.filter(t=>t.lane===filter);
   const go=(task:ShiftTask)=>open({kind:task.kind,id:task.id});
   const report=handoverText(day,site?.shortLabel||scopeName,tasks,pending,field);
   const summary=first?first.context:training?'미서명 '+training+'명':field?'필요한 점검을 바로 시작하세요.':'현재 기기에 연결된 업무 기준';
@@ -123,12 +123,12 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
           {list.slice(0,limit).map(t=><button type="button" className="shift-row" data-lane={t.lane} key={t.kind+t.id} onClick={()=>go(t)}>
             <i aria-hidden="true"/><span><strong>{t.title}</strong><small>{field?'':t.site+' · '}{t.context}</small></span><b aria-hidden="true">›</b>
           </button>)}
-          {!list.length&&<p>{tasks.length?'해당 업무가 없습니다.':'새로 확인할 조치·사진·조사·순회가 없습니다.'}</p>}
+          {!list.length&&<p>{!tasks.length?'새로 확인할 조치·사진·조사·순회가 없습니다.':filter==='all'?'우선 업무 외에 남은 일이 없습니다.':'해당 업무가 없습니다.'}</p>}
         </div>
         {list.length>limit&&<button type="button" className="shift-more" onClick={()=>show(n=>n+8)}>남은 업무 {list.length-limit}건 더 보기</button>}
         <div className="psi-day-list">
           {training>0&&<button type="button" onClick={()=>open({kind:'training'})}><span>미서명 {training}명</span><strong>교육 현황</strong></button>}
-          {answer&&<button type="button" onClick={()=>open({kind:'photo',id:answer.submissionId})}><span>{field?'검토 결과':'보완 도착'}</span><strong>{answer.equipmentLabel}</strong></button>}
+          {answer&&answer.submissionId!==first?.id&&<button type="button" onClick={()=>open({kind:'photo',id:answer.submissionId})}><span>{field?'검토 결과':'보완 도착'}</span><strong>{answer.equipmentLabel}</strong></button>}
           <button type="button" onClick={()=>open({kind:'cases'})}><span>조치 이력</span><strong>조치와 재확인</strong></button>
           <button type="button" onClick={()=>open({kind:'photo',id:photos[0]?.submissionId})}><span>{photos.length}건</span><strong>점검 사진 전체</strong></button>
           <button type="button" onClick={()=>open({kind:'orb'})}><span>현장 보기</span><strong>퓨어오브 열기</strong></button>

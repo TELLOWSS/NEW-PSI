@@ -1,5 +1,5 @@
 import { ORB_FLOW } from './orbFlowShader';
-import { appendOrbLines } from '../shared/PsiOrb';
+import { appendOrbLines, ORB_BODY, orbContours } from '../shared/PsiOrb';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AetherGpuPhysics } from '../../utils/aetherSafetyMath';
 import type { NexusOrbitLayer } from '../../utils/nexusSphereProjection';
@@ -468,13 +468,14 @@ void main() {
   }
   else if (kind > 16.5) {
     // The proposal's contour surface rotates with the same camera as the live data.
-    vec3 n = rotYP(p, u_yaw + t * 0.09, u_pitch + 0.24);
-    vec2 uv = mat2(.954,.30,-.30,.954) * n.xy;
-    vec2 sc = uv * radius * 0.965 + centerPx;
+    vec3 n = rotYP(p, .24*sin(u_yaw+t*.36), .22*sin(u_pitch+t*.29));
+    float turn=u_yaw*.48+t*.19;
+    vec2 uv = mat2(cos(turn),sin(turn),-sin(turn),cos(turn)) * n.xy;
+    vec2 sc = uv * radius + centerPx;
     gl_Position = vec4(sc.x * 2.0/u_size.x, -sc.y * 2.0/u_size.y, 0.0, 1.0);
-    float light = smoothstep(-.95,.86,uv.x + uv.y*.38);
-    col = mix(vec3(.34,1.,.81),vec3(.09,.55,1.),light);
-    alpha = (.31 + .51*smoothstep(-.32,.6,n.z))*w0*(1.0-vortex);
+    float gold = 1.-smoothstep(.03,.72,abs(uv.x+.27*uv.y));
+    col = mix(vec3(.27,.97,.8),vec3(1.,.79,.39),gold);
+    alpha = (.28 + .43*smoothstep(-.55,.63,n.z))*w0*(1.0-vortex)*(.9+.1*cos(t*1.2+uv.x*5.));
     v_planet = -1.0;
   }
   // Kind 15..15.9: Deep Space Starfield
@@ -810,6 +811,7 @@ uniform vec4 u_shell;
 uniform float u_time;
 varying vec2 v_uv;
 ${ORB_FLOW}
+${ORB_BODY}
 
 void main() {
   vec4 sc = texture2D(u_scene, v_uv);
@@ -825,11 +827,12 @@ void main() {
   combined += (1.-w) * glow;
   combined /= 1. + combined * .38;
   if (w > .001 && r < 1.48) {
-    vec3 light = aurora(q);
-    combined = mix(combined, light + combined * (1. - .78 * (1.-smoothstep(.91,1.05,r))), w);
+    float surface = 1.-smoothstep(.99,1.012,r);
+    vec3 light = psiBody(q,u_time)*surface + aurora(q)*vec3(.25,.19,.12);
+    combined = mix(combined, light + combined * (1. - .81 * surface), w);
   }
   float peak = max(max(combined.r, combined.g), combined.b);
-  float alpha = clamp(max(sc.a * 0.90, peak * 2.2 + w * 0.82 * (1.0 - smoothstep(0.98, 1.08, r))), 0.0, 1.0);
+  float alpha = clamp(max(sc.a * 0.90, peak * 2.2 + w * (1.0 - smoothstep(.995, 1.012, r))), 0.0, 1.0);
   gl_FragColor = vec4(combined, alpha);
 }`;
 
@@ -881,7 +884,14 @@ const SHOCK_RGB: Record<NexusAetherWebGLCoreProps['shockwaveTone'], [number, num
 function RibbonField({ yaw, pitch, act, values }: {
   yaw: number; pitch: number; act: number; values: readonly number[];
 }) {
-  const paths = useMemo(() => Array.from({ length: 82 }, (_, i) => {
+  const paths = useMemo(() => act===0 ? orbContours().map(band=>{
+    const angle=yaw*.48,c=Math.cos(angle),s=Math.sin(angle);
+    return 'M'+band.map(([x,y,z])=>{
+      const u=x*Math.cos(.24*Math.sin(yaw))+z*Math.sin(.24*Math.sin(yaw));
+      const v=y*Math.cos(.22*Math.sin(pitch))-z*Math.sin(.22*Math.sin(pitch));
+      return ((u*c-v*s)*290).toFixed(1)+','+((u*s+v*c)*290).toFixed(1);
+    }).join('L')+'Z';
+  }) : Array.from({ length: 82 }, (_, i) => {
     const lat = (i / 81 - .5) * Math.PI;
     const points = Array.from({ length: 129 }, (_, j) => {
       const a = j * Math.PI / 64;
@@ -905,7 +915,7 @@ function RibbonField({ yaw, pitch, act, values }: {
   }), [yaw, pitch, act, values]);
   return <g fill="none" stroke="url(#orb-ribbon)">
     {paths.map((d,i) => <path key={i} d={d} strokeWidth={i%11 ? 1.5 : 3.2}
-      opacity={i%11 ? .34 : .97} pathLength={100} className={i%5 === 0 ? 'orb-tracer' : undefined}
+      opacity={act === 0 ? .67 : i%11 ? .34 : .97} pathLength={100} className={i%5 === 0 ? 'orb-tracer' : undefined}
       style={{animationDelay: -i*.27 + 's'}} />)}
   </g>;
 }
@@ -927,11 +937,11 @@ const AetherSvgFallback: React.FC<{
       viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <defs>
         <linearGradient id="orb-ribbon" gradientUnits="userSpaceOnUse" x1="-142" y1="-248" x2="171" y2="245">
-          <stop stopColor="#66fff2"/><stop offset=".5" stopColor="#70cfff"/>
-          <stop offset="1" stopColor={act===4 ? '#6bffdb' : '#9480ff'}/>
+          <stop stopColor="#66fff2"/><stop offset=".5" stopColor={act?"#70cfff":"#ffce82"}/>
+          <stop offset="1" stopColor={!act||act===4 ? '#6bffdb' : '#9480ff'}/>
         </linearGradient>
         <radialGradient id="orb-shell">
-          <stop stopColor="#040b20"/><stop offset=".68" stopColor="#09204c"/>
+          <stop stopColor="#ffd38b"/><stop offset=".18" stopColor="#473d2c"/><stop offset=".68" stopColor="#062c30"/>
           <stop offset=".94" stopColor="#005276"/><stop offset=".995" stopColor="#4cedff"/>
         </radialGradient>
         <radialGradient id="orb-heat">
@@ -944,6 +954,7 @@ const AetherSvgFallback: React.FC<{
         {!act && <circle r="290" fill="url(#orb-shell)" className="orb-rim" />}
         <RibbonField yaw={yaw} pitch={pitch} act={act} values={liveMetrics} />
         {!act && <>
+          <circle r="10" fill="#fff1be"/>
           {[-32,38].map((angle, i) => <g key={angle} transform={`rotate(${angle + pitch * 38})`}>
             <ellipse rx="362" ry="132" fill="none" stroke="#97e5ff" strokeOpacity=".38" />
             {satellites.map((s, k) => k%2 === i && <circle key={s.id}
@@ -1703,7 +1714,7 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
         gl.uniform1f(uBloom, 0);
         gl.drawArrays(gl.POINTS, 0, totalVerts);
 
-        if (!useFboBloom && w0 > 0.001) gl.drawArrays(gl.LINES, contours.start, contours.count);
+        // Draw the cover geometry at native resolution after the bloom pass.
 
         // Pass 2 & 3: 4-Stage Multi-Pass FBO Gaussian Bloom & Solar Corona Composite
         if (useFboBloom && blurProgram && compProgram && sceneTex && pingTex && pongTex && pingFbo && pongFbo) {
@@ -1760,11 +1771,17 @@ export const NexusAetherWebGLCore: React.FC<NexusAetherWebGLCoreProps> = ({
           const confirmation = !isStatic && a.absorbStarted > 0
             ? Math.max(0, 1 - (now - a.absorbStarted) / 2400) : 0;
           gl.uniform3f(flowLoc, st.workSignal, confirmation, 1 - confirmation);
-          gl.uniform1f(compGainLoc, (isCrown ? 0.95 : 1.15) - w0 * 0.32);
+          gl.uniform1f(compGainLoc, (isCrown ? 0.95 : 1.15) - w0 * 0.62);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
           gl.activeTexture(gl.TEXTURE0);
           gl.enable(gl.BLEND);
+        }
+        if (w0 > .001) {
+          gl.useProgram(program);
+          bindSceneAttribs();
+          gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+          gl.drawArrays(gl.LINES,contours.start,contours.count);
         }
       };
 

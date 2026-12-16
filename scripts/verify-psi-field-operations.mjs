@@ -146,6 +146,11 @@ try {
   await legs.getByText('4 / 4곳 · 5장',{exact:true}).waitFor();
   await legs.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
   await shot('outriggers');
+  const footer=await legs.locator('.psi-part-actions').boundingBox();
+  const film=await legs.locator('.psi-film').boundingBox();
+  assert.ok(footer&&film&&footer.y>=film.y+film.height-1,'Camera controls must not cover a photo');
+  await legs.getByRole('button',{name:/5번 확대/}).click();
+  await viewer.getByRole('button',{name:'닫기'}).click();
   await fits(capture);
   await capture.locator('.psi-save').click();
   await capture.locator('[role=alert]').waitFor();

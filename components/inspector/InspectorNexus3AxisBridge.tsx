@@ -27,7 +27,7 @@ import {
   type NexusZoneAxis,
 } from '../../utils/nexusStructuralTaxonomy';
 import { NexusBeforeAfterSlider } from '../shared/NexusBeforeAfterSlider';
-import { EquipmentCapture, PhotoSources, prepareInspectionPhoto } from './EquipmentCapture';
+import { EquipmentCapture, PhotoSources, prepareInspectionPhoto, FullEquipmentImage } from './EquipmentCapture';
 import {focusFirst} from '../../utils/psiShiftQueue';
 import { SensitiveDetails } from '../nexus/SensitiveDetails';
 
@@ -671,6 +671,13 @@ export const InspectorNexus3AxisBridge: React.FC<Props> = ({
                     )}
                   </div>
                 )}
+                {!!item.observationPhotos?.length && <div className="psi-observation-gallery">
+                  <b>조치 전 사진 · 총 {item.observationPhotos.length+1}장</b>
+                  {item.observationPhotos.map((photo,index)=><details key={photo.imageKey||index}>
+                    <summary><img src={photo.url} alt=""/>추가 사진 {index+2}번</summary>
+                    <FullEquipmentImage {...photo} siteId={item.siteId||''} alt={'조치 전 사진 '+(index+2)+'번'} className="psi-observation-photo"/>
+                  </details>)}
+                </div>}
                 <p className="nexus-3axis-case-row-meta">
                   조치: {item.actionTitle} · 담당: {item.assignee} · 기한: {item.dueDate} · 인계: {item.handoverShift}
                   {item.recheckNote ? ` · 최근 확인: ${item.recheckNote}` : ''}

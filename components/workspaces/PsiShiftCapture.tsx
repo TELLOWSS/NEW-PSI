@@ -1,11 +1,12 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {PhotoSources, prepareInspectionPhoto} from '../inspector/EquipmentCapture';
+import {stageEquipmentImages} from '../../utils/nexusEquipmentImages';
+import {PhotoSources, prepareInspectionPhoto, type Photo} from '../inspector/EquipmentCapture';
 import {saveFieldObservation} from '../../utils/nexusQuickPipeline';
 import {readManagedNexusSites, type NexusManagedSite} from '../../utils/nexusSiteRegistry';
 import {enqueueNexusOfflineMutation, NEXUS_OFFLINE_QUEUE_STORAGE_KEY} from '../../utils/nexusOfflineQueue';
 import {shiftDay} from '../../utils/psiShiftQueue';
 
-type Draft={where:string; issue:string; note:string; due:string; owner:string; photo?:{url:string;name:string}};
+type Draft={where:string; issue:string; note:string; due:string; owner:string; photos?:Photo[]};
 const blank=():Draft=>({where:'',issue:'',note:'',due:shiftDay(),owner:'현장 안전담당'});
 const issues=['통로 정리','개구부 확인','가설물 확인','장비 점검','보호구 확인','표지 확인'];
 const draftKey=(id:string)=>'psi_observation_draft_v1:'+id;
@@ -17,7 +18,11 @@ function draftFor(id:string):Draft|null{
     const {draft,expiry}=JSON.parse(raw);
     if(expiry>Date.now() && typeof draft?.where==='string' && typeof draft.note==='string' &&
       typeof draft.owner==='string' && typeof draft.issue==='string' && typeof draft.due==='string' &&
-      (!draft.photo||/^data:image\/jpeg;base64,/.test(draft.photo.url)))return draft;
+      (draft.photos===undefined||Array.isArray(draft.photos))){
+      const photos:Photo[]=draft.photos??(draft.photo?[draft.photo]:[]);
+      if(photos.every(p=>typeof p?.url==='string'&&/^data:image\/jpeg;base64,/.test(p.url)))
+        return {...draft,photo:undefined,photos};
+    }
     sessionStorage.removeItem(key);
   }catch{/* No automatic storage is required to open a form. */}
   return null;
@@ -62,14 +67,24 @@ export function PsiShiftCapture({site,saved,quick,onQuickOpen}:{site:NexusManage
     }catch{warn('임시저장 공간이 부족합니다. 입력한 내용은 그대로 두었습니다.');}
   };
   async function attach(input:HTMLInputElement){
-    const file=input.files?.[0];
-    if(!file||busy)return;
+    const files=Array.from(input.files||[]);
+    if(!files.length||busy)return;
     working(true);warn('');
-    try{const photo=await prepareInspectionPhoto(file);if(input.isConnected)patch({photo});}
-    catch(e){warn((e as Error).message);}
-    finally{working(false);}
+    const added:Photo[]=[];
+    let problem='';
+    for(const file of files){
+      if(!input.isConnected)return;
+      try{
+        const photo=await prepareInspectionPhoto(file,true);
+        added.push({...photo,name:'점검사진.jpg'});
+      }catch(e){problem=(e as Error).message;}
+    }
+    if(!input.isConnected)return;
+    if(added.length)patch({photos:[...(draft?.photos||[]),...added]});
+    if(problem)warn((files.length-added.length)+'장 제외 · '+problem);
+    working(false);
   }
-  const submit=(e:React.FormEvent)=>{
+  const submit=async(e:React.FormEvent)=>{
     e.preventDefault();
     if(!draft||busy||submitting.current)return;
     const observation=[draft.issue,draft.note.trim()].filter(Boolean).join(' · ');
@@ -79,15 +94,26 @@ export function PsiShiftCapture({site,saved,quick,onQuickOpen}:{site:NexusManage
     if(!readManagedNexusSites(false).some(s=>s.siteId===site.siteId)){
       warn('현장이 변경됐습니다. 소속 현장을 확인하세요.');return;
     }
-    submitting.current=true;
+    submitting.current=true;working(true);
     let record;
+    let staged:Awaited<ReturnType<typeof stageEquipmentImages>>|undefined;
+    const [first,...extras]=draft.photos||[];
     try{
+      staged=await stageEquipmentImages(site.siteId,extras.map(({url,thumbnail})=>({part:'전체',url,thumbnail})));
+      if(!sheet.current?.isConnected||!readManagedNexusSites(false).some(s=>s.siteId===site.siteId))
+        throw new Error('현장을 다시 확인해 주세요.');
       record=saveFieldObservation({siteId:site.siteId,locationLabel:site.shortLabel+' · '+draft.where.trim(),
         observationNote:observation,assignee:draft.owner.trim(),dueDate:draft.due,
-        beforePhotoDataUrl:draft.photo?.url,photoName:draft.photo?'점검사진.jpg':undefined,
+        beforePhotoDataUrl:first?.url,photoName:first?'점검사진.jpg':undefined,
+        observationPhotos:staged.photos.map(({url,imageKey})=>({url,imageKey})),
         actionTitle:'현장 확인 필요 · '+observation,handoverNote:'담당자가 기록을 검토하고 조치 내용을 정해 주세요.',
         source:'safety-nexus-quick'});
-    }catch(e){submitting.current=false;warn(e instanceof Error?e.message:'저장되지 않았습니다.');return;}
+    }catch(e){
+      await staged?.rollback();
+      submitting.current=false;working(false);
+      warn(e instanceof Error?e.message:'저장되지 않았습니다.');return;
+    }
+    working(false);
     let queued=false;
     try{
       const {entry}=enqueueNexusOfflineMutation({kind:'pipeline_case',siteId:site.siteId,recordId:record.caseId,summary:'현장 확인 · '+record.matchedCaseCode});
@@ -107,8 +133,15 @@ export function PsiShiftCapture({site,saved,quick,onQuickOpen}:{site:NexusManage
           <button disabled={busy} type="button" onClick={close}>{resume||changed?'버리기':'닫기'}</button></header>
         <div className="shift-fields">
           <div className="shift-camera">
-            {draft.photo && <><img alt="첨부 사진 미리보기" src={draft.photo.url}/><button type="button" disabled={busy} onClick={()=>patch({photo:undefined})}>사진 삭제</button></>}
-            <PhotoSources label="빠른 기록 사진" disabled={busy} onChange={e=>void attach(e.currentTarget)}/>
+            <strong aria-live="polite">현장 사진 · {draft.photos?.length||0}장</strong>
+            <PhotoSources multiple label="빠른 기록 사진" disabled={busy} onChange={e=>void attach(e.currentTarget)}/>
+            {!!draft.photos?.length&&<div className="shift-film">
+              {draft.photos.map((photo,i)=><div key={i}>
+                <img alt={i?'추가 사진 '+(i+1)+' 미리보기':'첨부 사진 미리보기'} src={photo.url}/>
+                <button type="button" disabled={busy} aria-label={(i+1)+'번 사진 삭제'}
+                  onClick={()=>patch({photos:draft.photos?.filter((_,j)=>i!==j)})}>{i+1} · 삭제</button>
+              </div>)}
+            </div>}
           </div>
           <label>어디에서 보셨나요?<input required maxLength={70} placeholder="동·층·구간 입력" value={draft.where} onChange={e=>patch({where:e.target.value})}/></label>
           <fieldset><legend>관찰 항목 선택 또는 메모</legend>

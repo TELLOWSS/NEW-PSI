@@ -164,17 +164,30 @@ export function PhotoBatch({siteId,type,initial,onDirty,validate,error,onSave,ap
         <span>{part}</span><b aria-live="polite">{locate&&locationCount+' / 4곳 · '}{photos.length}장</b>
         {locate&&<div className="psi-axles">
           <strong>↑ 차량 앞쪽</strong>
+          <svg viewBox="0 0 60 128" className="psi-truck" aria-hidden="true">
+            <rect x="12" y="6" width="36" height="116" rx="9" fill="currentColor" opacity=".14"/>
+            <g fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="12" y="6" width="36" height="116" rx="9"/>
+              <path d="M12 35H48M20 47H40V106H20Z"/>
+            </g>
+            <path d="M16 24L19 15H41L44 24Z" fill="currentColor"/>
+            {positions.map((pos,j)=><path key={pos} d={['M20 53L3 35','M40 53L57 35','M20 92L3 110','M40 92L57 110'][j]}
+              strokeLinecap="round" strokeWidth="5" stroke={target===pos?'#ed9a23':'currentColor'}/>)}
+          </svg>
           {positions.map(pos=>{
             const n=photos.filter(p=>p.position===pos).length;
             return <button key={pos} type="button" disabled={!!busy} aria-pressed={target===pos}
               onClick={()=>setTarget(target===pos?undefined:pos)}>{pos} <b>{n}장</b></button>;
           })}
-          <small>{target?target+'에 추가 · 다시 누르면 해제':'위치를 먼저 누르거나 사진마다 지정하세요.'}</small>
+          <small aria-live="polite">{target?target+'에 추가 · 다시 누르면 해제':!photos.length?'위치를 누르거나 사진마다 지정하세요.':locationCount===4?'네 위치에 사진이 있습니다.':'미기록 · '+positions.filter(pos=>!photos.some(p=>p.position===pos)).join(' / ')}</small>
         </div>}
-        <PhotoSources multiple label={i?part+' 사진 첨부':'건설기계 사용전 점검 사진 첨부'} disabled={!!busy}
-          onChange={e=>void selectFiles(part,e.currentTarget)}/>
+        <div className="psi-part-actions">
+          <PhotoSources multiple label={i?part+' 사진 첨부':'건설기계 사용전 점검 사진 첨부'} disabled={!!busy}
+            onChange={e=>void selectFiles(part,e.currentTarget)}/>
+        </div>
         {busy.startsWith(part+' · ')&&<small role="status">{busy}</small>}
-        {photos.length>0&&<div className="psi-film">
+        {photos.length>2&&<small className="psi-film-hint">옆으로 밀어 {photos.length}장 보기 →</small>}
+        {photos.length>0&&<div className="psi-film" role="group" aria-label={part+' 사진 목록'}>
           {photos.map((photo,index)=>{
             const name=part+' '+(index+1)+'번';
             return <div key={index}>
