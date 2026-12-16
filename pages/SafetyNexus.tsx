@@ -176,7 +176,7 @@ const CoreArt: React.FC<{ active: number; paused: boolean; reduced: boolean; seq
     let raf = 0;
     let last = 0;
     let phase = 0;
-    const contours = orbContours(38, 72);
+    const contours = orbContours(44, 80);
     const sceneStarted = performance.now();
     let smoothedFocus = focusRef.current;
     let smoothedYaw = yawRef.current;
@@ -217,19 +217,25 @@ const CoreArt: React.FC<{ active: number; paused: boolean; reduced: boolean; seq
       ctx.fillStyle = halo; ctx.fillRect(cx - R * 2.3, cy - R * 2.3, R * 4.6, R * 4.6);
       const project = (x: number, y: number, z: number) => { const d = 3 / (3 - z * .45); return { x: cx + x * R * d, y: cy + y * R * d, d }; };
       const thread = ctx.createLinearGradient(cx-R, cy-R*.4, cx+R, cy+R*.4);
-      thread.addColorStop(0, '#78ffe1bd'); thread.addColorStop(1, '#3eb2ff9c');
+      thread.addColorStop(0, '#69ffd5'); thread.addColorStop(.5, '#ffcf80');thread.addColorStop(1, '#4ee6c5');
+      const body = ctx.createRadialGradient(cx,cy,0,cx,cy,R);
+      body.addColorStop(0,'#ffd78a');body.addColorStop(.18,'#4a3825');body.addColorStop(.87,'#06292a');body.addColorStop(1,'#115146');
+      ctx.fillStyle=body;ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle = thread;
-      ctx.lineWidth = .75;
-      ctx.beginPath();
+      ctx.lineWidth = 1;
+      const turn=smoothedYaw*.48+t*.19;
       for (const band of contours) {
+        ctx.beginPath();
         band.forEach(([x,y,z],i) => {
-          const p = rotate(x,y,z,smoothedYaw+t*.09,smoothedPitch+.24);
-          const point = project(.954*p.x-.3*p.y,.3*p.x+.954*p.y,p.z);
+          const p = rotate(x,y,z,.22*Math.sin(smoothedYaw+t*.39),.2*Math.sin(smoothedPitch+t*.31));
+          const point = project(Math.cos(turn)*p.x-Math.sin(turn)*p.y,Math.sin(turn)*p.x+Math.cos(turn)*p.y,0);
           if (i) ctx.lineTo(point.x, point.y); else ctx.moveTo(point.x,point.y);
         });
         ctx.closePath();
+        ctx.globalAlpha=.52;ctx.stroke();
       }
-      ctx.stroke();
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#ffefbd';ctx.beginPath();ctx.arc(cx,cy,R*.04,0,Math.PI*2);ctx.fill();
       for (let ring = 0; ring < 3; ring++) {
         const incline = [.43, -.84, 1.06][ring] + smoothedPitch * 0.3, spin = t * [.43, -.29, .17][ring] + ring * .8 + smoothedYaw * 0.4;
         ctx.lineWidth = .7;
@@ -261,7 +267,7 @@ const CoreArt: React.FC<{ active: number; paused: boolean; reduced: boolean; seq
       });
       ctx.restore();
       sorted.forEach(p => {
-        const alpha = (p.z > 0 ? .48 : .22) + Math.max(0, p.z) * .36;
+        const alpha = (p.z > 0 ? .18 : .07) + Math.max(0, p.z) * .12;
         ctx.fillStyle = p.color ? 'rgba(119,236,236,' + alpha + ')' : 'rgba(255,189,106,' + alpha + ')';
         ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill();
       });
@@ -2427,7 +2433,6 @@ const SafetyNexus: React.FC<Props> = ({
                   aria-hidden="true"
                 />
               )}
-          {!flat && <div className="nexus-nucleus" aria-hidden="true" />}
           {!flat && <svg className="nexus-hud-orbits" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             <defs>
               <linearGradient id="nexusGoldRing" x1="0%" y1="0%" x2="100%" y2="100%">

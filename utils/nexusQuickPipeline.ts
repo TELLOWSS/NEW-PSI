@@ -160,6 +160,7 @@ export interface NexusPipelineCase {
   hqDirectiveActor?: string;
   hqDirectiveAt?: string;
   beforePhotoDataUrl?: string;
+  observationPhotos?: readonly {url:string;imageKey?:string}[];
   afterPhotoDataUrl?: string;
   auditTrail?: readonly NexusPipelineAuditEntry[];
   status: NexusPipelineStatus;
@@ -181,6 +182,7 @@ export interface NexusPipelineCreateInput {
   handoverNote?: string;
   stopWorkFlag?: boolean;
   beforePhotoDataUrl?: string;
+  observationPhotos?: NexusPipelineCase['observationPhotos'];
   source?: 'safety-inspector' | 'safety-nexus-quick';
 }
 
@@ -378,6 +380,7 @@ const buildPipelineCase = (
     handoverNote: String(input.handoverNote || '').trim() || classification.recommendedHandoverNote,
     stopWorkFlag: Boolean(input.stopWorkFlag),
     beforePhotoDataUrl: input.beforePhotoDataUrl || undefined,
+    ...(input.observationPhotos?.length?{observationPhotos:input.observationPhotos}:{}),
     auditTrail: [
       {
         status: 'action_required',

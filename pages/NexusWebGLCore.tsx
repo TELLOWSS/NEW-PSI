@@ -1,4 +1,4 @@
-import { appendOrbLines } from '../components/shared/PsiOrb';
+import { appendOrbLines, ORB_BODY } from '../components/shared/PsiOrb';
 import React, { useEffect, useRef, useState } from 'react';
 
 type Props = {
@@ -89,9 +89,12 @@ void main() {
   float shockAngle = acos(clamp(normalize(a_data.xyz).z, -0.999, 0.999));
   float shockBand = shockVal * exp(-pow(shockAngle - shockTravel, 2.0) * 14.0);
   if(isContour) {
-    p = yawPitch(p, u_yaw+t*.09, u_pitch+.24);
-    p.xy = mat2(.954,.30,-.30,.954)*p.xy;
-    p *= .86;
+    if(kind < 17.5) {
+      p = yawPitch(p, .135*sin(u_yaw+t*.39), .125*sin(u_pitch+t*.31));
+      float turn=u_yaw*.48+t*.19;
+      p.xy=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*p.xy;
+    }
+    p *= .91;
   } else if(kind < 0.5 || isGeodesic || isSurfaceNode || isDataArc || isPhoton || isConstEdge || isConstStar || isConstDust) {
     float depthYaw = u_yaw + t*(0.24 + kinetic * 0.28) + u_focus*0.04;
     float depthPitch = u_pitch + sin(t*(0.35 + kinetic * 0.22))*(0.08 + kinetic * 0.05);
@@ -121,7 +124,7 @@ void main() {
     p=yawPitch(p,t*speed+ring*.82+u_yaw*.45+u_focus*.043,azimuth+u_pitch*.35);
     reveal=u_story < 0.0 ? 1.0 : mix(.22,1.0,smoothstep(1.3+ring*.44,5.4+ring*.32,u_story));
   }
-  float lens = 2.95/(2.95-p.z*.43);
+  float lens = isContour ? 1. : 2.95/(2.95-p.z*.43);
   float breathing = 1.0 + (.034 + kinetic * .022)*sin(t*(.22 + kinetic * .38)) + .016*sin(t*.45);
   float baseRadius = u_sanctuary > 0.5
     ? (u_size.x < u_size.y ? min(u_size.x * .37, u_size.y * .235) : min(u_size.x * .315, u_size.y * .335))
@@ -144,9 +147,14 @@ void main() {
   vec3 cyanBase = vec3(0.36, 0.90, 0.96);
   vec3 violetBase = vec3(0.80, 0.66, 0.99);
   vec3 layerAccent = u_tone > 1.5 ? violetBase : u_tone > 0.5 ? cyanBase : goldBase;
-  if(isContour) {
-    v_color = mix(vec3(.32,1.,.82),vec3(.08,.56,1.),smoothstep(-.8,.9,p.x+.35*p.y));
-    v_alpha = .35+.55*smoothstep(-.32,.6,p.z);
+  if(kind > 17.5) {
+    v_color = vec3(a_data.xy,0.);
+    v_alpha = 1.;
+    gl_PointSize = 1.;
+  } else if(isContour) {
+    float gold = 1. - smoothstep(.04,.68,abs(p.x+.27*p.y));
+    v_color = mix(vec3(.22,.94,.77),vec3(1.,.75,.36),gold);
+    v_alpha = (.28+.44*smoothstep(-.55,.63,p.z))*(.86+.14*cos(t*1.2+5.*p.x));
     gl_PointSize = 1.;
   } else if(kind < .5) {
     float near = clamp((p.z+1.)*.5,0.,1.);
@@ -259,6 +267,7 @@ void main() {
 }`;
 const FRAGMENT = `
 precision mediump float;
+${ORB_BODY}
 uniform float u_bloom;
 uniform float u_line;
 uniform float u_intensity;
@@ -267,6 +276,12 @@ varying vec3 v_color;
 varying float v_alpha;
 varying float v_kind;
 void main() {
+  if(v_kind > 17.5) {
+    float r=length(v_color.xy);
+    if(r>1.01) discard;
+    gl_FragColor=vec4(psiBody(v_color.xy,0.),1.-smoothstep(.995,1.01,r));
+    return;
+  }
   if(u_line > .5) {
     float boost = v_kind >= 11.5 ? 1.85 : 1.0;
     gl_FragColor=vec4(v_color*(v_kind >= 11.5 ? .92 : .76), min(.96, v_alpha*.46*boost));
@@ -453,7 +468,7 @@ const WebGLNexusCore: React.FC<Props> = ({
         antialias: true,
         depth: false,
         stencil: false,
-        premultipliedAlpha: false,
+        premultipliedAlpha: true,
         preserveDrawingBuffer: false,
         powerPreference: 'high-performance',
       });
@@ -695,6 +710,8 @@ const WebGLNexusCore: React.FC<Props> = ({
       }
 
       const contours = appendOrbLines(raw, 5, lowBudget);
+      const disc = raw.length/5;
+      for (const y of [-1.02,1.02]) for (const x of [-1.02,1.02]) raw.push(x,y,0,0,18);
       const data = new Float32Array(raw);
       buffer = gl.createBuffer();
       if (!buffer) throw new Error('GPU buffer unavailable');
@@ -749,7 +766,8 @@ const WebGLNexusCore: React.FC<Props> = ({
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        // Colour accumulates additively, coverage uses source-over (not alpha squared).
+        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         focusValue =
           paused || reduced ? focus.current : focusValue + (focus.current - focusValue) * 0.08;
         currentYaw =
@@ -801,6 +819,9 @@ const WebGLNexusCore: React.FC<Props> = ({
         const widthFactor = Math.max(0.43, Math.pow(Math.min(1, displayWidth / 720), 0.72));
         const sanctuaryGain = mobile ? (sanctuaryMode ? 1.24 : 1.38) : (sanctuaryMode ? 1.08 : 1);
         gl.uniform1f(locIntensity, Math.min(1, widthFactor * sanctuaryGain));
+        gl.drawArrays(gl.TRIANGLE_STRIP,disc,4);
+        // Outside the globe the particles emit light without darkening the background.
+        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ZERO,gl.ONE);
         gl.uniform1f(locLine, 0);
         gl.uniform1f(locBloom, 1);
         gl.drawArrays(gl.POINTS, 0, contours.start);
@@ -808,7 +829,9 @@ const WebGLNexusCore: React.FC<Props> = ({
         gl.drawArrays(gl.POINTS, 0, contours.start);
 
         gl.uniform1f(locLine, 1);
+        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         gl.drawArrays(gl.LINES, contours.start, contours.count);
+        gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ZERO,gl.ONE);
         const orbitStart = shellCount + interiorCount;
         for (let ring = 0; ring < 3; ring++) {
           gl.drawArrays(gl.LINE_LOOP, orbitStart + ring * (ringCount + 2), ringCount);

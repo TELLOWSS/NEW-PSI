@@ -2713,8 +2713,8 @@
 }
 
 .nexus-core-shield-ring {
-  fill: url(#nexusCrownHalo);
-  stroke: rgba(252, 211, 150, .32);
+  fill: none;
+  stroke: transparent;
   stroke-width: 1;
   stroke-dasharray: 4 6
 }
@@ -11601,6 +11601,14 @@ html[data-psi-motion-paused="true"] .safety-nexus .nexus-voice-wave.is-speaking 
 }
 
 /* Printed-light typography, not floating buttons: keep the gold crystal unobstructed. */
+.safety-nexus[data-nexus-theme] .nexus-stage:not(.is-flat) {
+  background:radial-gradient(ellipse at 50% 47%,#103b39 0%,#072424 53%,#06181b 87%);
+  border-color:#42847a;
+  box-shadow:inset 0 0 42px #00191980;
+}
+.safety-nexus .nexus-stage:not(.is-flat) .nexus-orbit-name {
+  text-shadow:0 1px 3px #001415,0 0 4px #001415,0 0 6px #001415;
+}
 .safety-nexus .nexus-stage:not(.is-flat) .nexus-node {
   --beacon: var(--node-color, #eac285);
   box-sizing: border-box;

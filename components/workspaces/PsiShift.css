@@ -65,6 +65,12 @@
 .shift-camera .psi-sources,.shift-pair label{flex:1}
 .shift-camera img{width:88px;height:68px;border-radius:12px;object-fit:cover}
 .shift-camera .psi-sources{flex-basis:100%}
+.shift-film{display:grid;grid-template-columns:repeat(auto-fill,minmax(85px,1fr));width:100%;gap:8px}
+.shift-film>div{display:grid;gap:4px;min-width:0}
+.shift-film>div img{width:100%;object-fit:contain;background:#102c30}
+.shift-film>div button{min-height:48px;padding:4px;font-size:14px}
+.shift-camera .psi-sources>button{padding-inline:6px}
+.shift-camera .psi-sources>button:last-of-type{flex-grow:1.5}
 .shift-camera .psi-sources button{font-size:16px;background:var(--day-tint);color:var(--day-accent);min-height:52px}
 .shift-camera .psi-sources button:first-of-type{background:var(--day-ink);color:var(--day-base)}
 .shift-pair label:last-child{flex:1.25}
