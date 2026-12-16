@@ -66,7 +66,7 @@ async function selectedRecord(page) {
 record.handwrittenAnswers.push({questionNumber:'4',answerText:'synthetic q4',koreanTranslation:'합성 개선 요청',nativeTranslation:''});
 const browser = await chromium.launch();
 try {
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
         const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
         const page = await context.newPage();
         const errors = [];
@@ -101,21 +101,46 @@ try {
         await button(panel,/기록에서 현장 조치까지/).click();
         assert.match(await button(panel,/현장 개선요청률/).innerText(),/100.0%/);
         await button(panel,/조치 연결 전 1/).click();
-        const month = (id)=>({name:'psi_import_ready.json',mimeType:'application/json',
-            buffer:Buffer.from(JSON.stringify({records:[{...record,id,psiBigDataMeta:{...record.psiBigDataMeta,formCode:'FORM-1'},
-                handwrittenAnswers:[{questionNumber:'2',answerText:'example',koreanTranslation:'추락'},{questionNumber:'4',answerText:'example',koreanTranslation:'대책'}]}]}))});
-        await panel.locator('input[type=file]').setInputFiles([month('a'),month('b')]);
+        const month = (id,date,answer)=>({name:'psi_import_ready.json',mimeType:'application/json',
+            buffer:Buffer.from(JSON.stringify({records:[{...record,id,date,psiBigDataMeta:{...record.psiBigDataMeta,formCode:'FORM-1'},
+                handwrittenAnswers:[{questionNumber:'2',answerText:'example',koreanTranslation:'추락'},{questionNumber:'4',answerText:'example',koreanTranslation:answer}]}]}))});
+        const upload = panel.locator('input[type=file]');
+        await upload.setInputFiles([month('a','2026-01-08','대책'),month('b','2026-02-08','대책')]);
         await panel.getByText(/읽기 전용/).waitFor();
+        assert.match(await panel.locator('.pe-measure').innerText(),/0.0%/);
+        await button(panel,/대조할 기록/).click();
         await panel.locator('summary').filter({hasText:'분석 조건'}).click();
         await panel.getByLabel('양식',{exact:false}).filter({visible:true}).first().selectOption('FORM-1');
-        assert.match(await button(panel,/^추락 원문 대조/).innerText(),/2/);
+        await button(panel,/우선 검토 목록 열기 · 추락 원문 대조 · 2건/).click();
+        assert.equal(await panel.locator('.pe-records li').count(),2);
+        assert.match(await panel.locator('.pe-records h4').innerText(),/추락 원문 대조/);
         assert.equal(await button(panel,/기록 열기/).count(),0);
         assert.ok(!(await panel.innerText()).includes(record.name));
+        await button(panel,/월별 분석/).click();
         const download = page.waitForEvent('download');
         await button(panel,/CSV 저장/).click();
         const csv = await (await import('node:fs/promises')).readFile(await (await download).path(),'utf8');
         assert.ok(csv.includes('추락·대책 동시 언급') && !csv.includes('synthetic q4') && !csv.includes(record.name));
         assert.ok(await panel.evaluate(root=>root.scrollWidth <= root.clientWidth+1));
+        await button(panel,/월별 분석/).click();
+        await upload.setInputFiles([month('a','2026-01-08','대책'),month('b','2026-02-08','안전고리')]);
+        await panel.locator('.pe-measure').getByText('50.0%').waitFor();
+        if (width<640) {
+            await panel.locator('.pe-trend').scrollIntoViewIfNeeded();
+            await page.locator('[data-psi-floating-top]').waitFor({state:'hidden'});
+            assert.ok(await button(panel,/맨 위로/).isVisible());
+        }
+        await button(panel,/2026-02/).click();
+        assert.match(await panel.locator('.pe-measure').innerText(),/100.0%/);
+        await button(panel,/분자/).click();
+        assert.match(await panel.locator('.pe-records').innerText(),/2026-02-08/);
+        assert.doesNotMatch(await panel.locator('.pe-records').innerText(),/2026-01-08/);
+        await button(panel,/전체 기간/).click();
+        await panel.locator('.pe-statbar select').selectOption('request');
+        assert.match(await panel.locator('.pe-measure').innerText(),/산출 보류/);
+        await page.evaluate(()=>document.documentElement.classList.add('dark'));
+        assert.ok(await panel.evaluate(root=>root.scrollWidth <= root.clientWidth+1));
+        await page.evaluate(()=>document.documentElement.classList.remove('dark'));
         await button(panel,/PSI 기록으로 복귀/).click();
         assert.match(await button(panel,/현장 개선요청률/).innerText(),/100.0%/);
         assert.deepEqual(errors,[]);

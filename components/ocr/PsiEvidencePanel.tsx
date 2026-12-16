@@ -1,15 +1,13 @@
 import React, { useMemo, useState } from 'react';
+import './PsiEvidencePanel.css';
 import type { WorkerRecord } from '../../types';
-import { compute, exclusion, formOf, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
+import { compute, exclusion, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
 import { escapeSpreadsheetCsvCell } from '../../utils/spreadsheetCsv';
 
 type Props = {records: WorkerRecord[]; onOpen: (record: WorkerRecord)=>void};
 const axes = {site:'현장', month:'작성월', form:'양식', phase:'공정 단계', trade:'공종', language:'작성 언어',provenance:'위험 분류 출처',hazard:'위험 항목'};
 type Axis = keyof typeof axes;
 const axisKeys = Object.keys(axes) as Axis[];
-const btn = 'min-h-11 rounded-xl border px-3 py-2 text-sm font-bold disabled:opacity-50';
-const active = ' border-teal-900 bg-teal-900 text-white';
-const plain = ' border-slate-300 bg-white text-slate-800';
 const queues: [string,(x:Evidence)=>boolean][] = [
     ['요청 판정 전', x=>x.third && !x.blank && x.request === undefined],
     ['조치 연결 전',x=>x.request && x.tracked===false],
@@ -48,43 +46,127 @@ function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,
     setTimeout(()=>URL.revokeObjectURL(link.href),10000);
 }
 
-export function PsiEvidencePanel(props: Props) {
+
+const paths = {
+    expand:'M6 9l6 6 6-6', right:'M9 6l6 6-6 6', back:'M20 12H4m7-7-7 7 7 7',
+    filter:'M3 7h10m4 0h4M3 17h4m4 0h10 M13 5h4v4h-4zM7 15h4v4H7z',
+    upload:'M12 15V3m-5 5 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5',
+    save:'M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3',
+    task:'M9 5H5v16h14V5h-4M9 3h6v4H9zM9 14l2 2 4-5',
+    graph:'M4 19V9m8 10V4m8 15v-7', close:'M6 6l12 12M6 18L18 6',
+    sheets:'M6 3h13v15H6zM3 6v15h13M10 8h5m-5 4h3', arrow:'M4 12h16M14 6l6 6-6 6',
+    check:'M4 12l5 5L20 6',
+};
+function Icon({name}:{name:keyof typeof paths}) {
+    return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
+}
+
+function Signal() {
+    return <svg viewBox="0 0 370 110" preserveAspectRatio="none" className="pe-signal" aria-hidden="true">
+        {Array.from({length:22},(_,i)=><path key={i} fill="none" stroke={i===8?'#f4c773':'#6df4d7'}
+            strokeOpacity={i===8?1:0.18+i*.014} strokeWidth={i===8?1.5:.8}
+            d={'M0 '+(48+i*4)+' C100 '+(110-i*5)+' 124 '+(2+i*6)+' 200 '+(18+i*3)+' S300 '+(140-i*7)+' 370 '+(40+i*2)}/>)}
+        <circle cx="200" cy="42" r="10" fill="#f5c777" opacity=".19"/><circle cx="200" cy="42" r="4" fill="#ffe198"/>
+    </svg>;
+}
+
+export function PsiEvidencePanel(props:Props) {
     const [open,setOpen] = useState(false);
-    return <section aria-label="참여 근거 분석" className="my-4 min-w-0 overflow-hidden rounded-2xl border border-teal-900/20 bg-white text-left text-slate-900 shadow-sm">
-        <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}
-            className="flex w-full items-center justify-between gap-3 bg-gradient-to-r from-slate-950 to-teal-900 p-4 text-left text-white sm:p-5">
-            <span><span className="block text-xs font-bold tracking-widest text-teal-200">PSI　/　참여 근거 분석</span>
-            <strong className="mt-1 block text-lg leading-tight sm:text-xl">기록에서 현장 조치까지</strong>
-            <span className="mt-1 block text-sm text-slate-200">월별 기록 비교 · 개선요청 추적</span></span>
-            <span className="shrink-0 rounded-full border border-teal-200/50 px-3 py-2 text-sm font-bold">{open?'접기 −':'열기 ＋'}</span>
+    const header = React.useRef<HTMLButtonElement>(null);
+    const id = React.useId();
+    return <section className="psi-evidence" aria-label="참여 근거 분석">
+        <button type="button" ref={header} className="pe-banner" aria-expanded={open} aria-controls={id} onClick={()=>{
+            setOpen(!open);
+            if (!open) requestAnimationFrame(()=>header.current?.scrollIntoView({block:'start'}));
+        }}>
+            <Signal/>
+            <span><small>PSI　/　참여 근거 분석</small><strong>기록에서 현장 조치까지</strong>
+            {!open && <span>검토할 기록 찾기 · 월별 변화와 근거 보기</span>}</span>
+            <b>{open?'접기':'열기'} <Icon name="expand"/></b>
         </button>
-        {open && <Analysis {...props}/>}
+        <div id={id}>{open && <Analysis {...props}/>}</div>
     </section>;
 }
 
-function Analysis({records,onOpen}: Props) {
+const priorityOrder = [6,1,0,2,3,4,5,7,8,9];
+const hints = [
+    '4번 원문에서 개인 약속과 현장 요청을 구분하세요.',
+    '4번 문항에서 현장 확인을 맡기세요.',
+    '연결한 조치의 확인자와 완료 증빙을 확인하세요.',
+    '근로자가 결과를 확인했는지 기록하세요.',
+    '완료 후 재점검 결과와 증빙을 확인하세요.',
+    '2번 위험 표현과 4·5번의 대책을 대조하세요.',
+    '3번 문항에 현장 확인이 필요하다고 표시했습니다.',
+    '2번 문항이 비었거나 선택이 충돌하는지 확인하세요.',
+    '원문과 번역을 함께 확인하세요.',
+    '양식 코드와 문항 구성을 확인하세요.',
+];
+const rateGroups = [
+    {name:'3세대 · 요청과 확인',keys:['request','review','check']},
+    {name:'3세대 · 조치 결과',keys:['tracked','done','heard','rechecked','loop']},
+    {name:'1·2세대 · 기록 표현',keys:['fall','loc','cause','action']},
+    {name:'제출과 판독',keys:['blank','av','cp','al','sp','high']},
+];
+const segments = ['분모','분자','제외'] as const;
+type Segment = typeof segments[number];
+type Filters = Partial<Record<Axis,string>>;
+
+function Analysis({records,onOpen}:Props) {
     const [archive,setArchive] = useState<Awaited<ReturnType<typeof readEvidence>>>();
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
-    const [filters,setFilters] = useState<Partial<Record<Axis,string>>>({});
-    const [key,setKey] = useState(()=>records.some(r=>formOf(r)==='PSI-RA-02')?'request':'fall');
-    const [queue,setQueue] = useState(key==='fall'?5:0);
+    const [filters,setFilters] = useState<Filters>({});
+    const [key,setKey] = useState('');
+    const [queue,setQueue] = useState<number>();
     const [limit,setLimit] = useState(8);
+    const [mode,setMode] = useState<'work'|'stats'>('work');
+    const [month,setMonth] = useState('');
+    const [segment,setSegment] = useState<Segment>();
     const offline = !!archive;
     const scope = useMemo(()=>archive || liveEvidence(records),[archive,records]);
     const byId = useMemo(()=>new Map(records.map(r=>[r.id,r])),[records]);
     const rows = useMemo(()=>scope.rows.filter(r=>axisKeys.every(k=>!filters[k] || (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope]);
-    const reports = useMemo(()=>metrics.map(m=>({...compute(rows,m),m})),[rows]);
-    const current = reports.find(v=>v.m.key===key)!;
-    const choices = useMemo(()=>queues.map(([label,test],i)=>({label,i,items:rows.filter(test)})),[rows]);
-    const items = queue>=0 ? choices[queue].items : rows.filter(x=>{
-        const excluded = exclusion(x,current.m);
-        return queue===-3 ? !!excluded : !excluded && (queue===-1 || current.m.value(x));
+    const third = rows.filter(r=>r.third).length;
+    const legacy = rows.filter(r=>r.legacy).length;
+    const fallback = third?'request':legacy?'fall':'blank';
+    const groups = rateGroups.filter(g=>!offline || !g.keys.includes('loop'));
+    const metric = (code:string)=>metrics.find(m=>m.key===code)!;
+    const activeMetric = metric(key || fallback);
+    const series = useMemo(()=>monthly(rows).map(([label,group])=>({label,group,v:compute(group,activeMetric)})),[rows,activeMetric]);
+    const selected = series.find(p=>p.label===month);
+    const sample = selected?.group || rows;
+    const result = selected?.v || compute(rows,activeMetric);
+    const queueList = useMemo(()=>priorityOrder.filter(i=>!offline || [5,8,9].includes(i)).map(i=>({
+        i,label:queues[i][0],items:rows.filter(queues[i][1]),
+    })).filter(c=>c.items.length),[rows,offline]);
+    const priority = queueList[0];
+    const choice = queueList.find(c=>c.i===queue) || priority;
+    const items = mode==='work' ? choice?.items || [] : segment ? sample.filter(x=>{
+        const excluded = exclusion(x,activeMetric);
+        return segment==='제외' ? !!excluded : !excluded && (segment==='분모' || activeMetric.value(x));
+    }) : [];
+    const listRef=React.useRef<HTMLHeadingElement>(null);
+    const navRef=React.useRef<HTMLDivElement>(null);
+    const statsRef=React.useRef<HTMLDivElement>(null);
+    const bodyRef=React.useRef<HTMLDivElement>(null);
+    React.useEffect(()=>{
+        const body=bodyRef.current;
+        if (!body || typeof IntersectionObserver==='undefined') return;
+        const observer=new IntersectionObserver(([entry])=>{
+            body.toggleAttribute('data-review-visible',entry.isIntersecting);
+        },{root:body.closest('main'),rootMargin:'0px 0px -80px 0px'});
+        observer.observe(body);
+        return ()=>observer.disconnect();
+    },[]);
+    const moveTo = (ref:React.RefObject<HTMLElement|null>)=>requestAnimationFrame(()=>{
+        ref.current?.focus({preventScroll:true});
+        ref.current?.scrollIntoView({block:'start'});
     });
-    const reset = (file?: typeof archive) => {
-        setArchive(file); setFilters({});setLimit(8);setError('');
-        const old = (file || liveEvidence(records)).rows.every(x=>!x.third);
-        setKey(old?'fall':'request');setQueue(old?5:0);
+    const clearDetail = ()=>{setSegment(undefined);setMonth('');setLimit(8);};
+    const filter = (next:Filters)=>{setFilters(next);setQueue(undefined);setKey('');clearDetail();};
+    const reset = (file?:typeof archive)=>{
+        setArchive(file);filter({});setError('');setMode(file?'stats':'work');
     };
     const load = async (files:File[]) => {
         if (!files.length || busy) return;
@@ -94,123 +176,168 @@ function Analysis({records,onOpen}: Props) {
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
     };
-    const select = (i:number)=>{setQueue(i);setLimit(8);};
-    const choose = (k:string)=>{setKey(k);select(-1);};
-    const card = ({m,total,yes,rate,missing}:typeof current) =>
-        <button key={m.key} type="button" aria-pressed={key===m.key} onClick={()=>choose(m.key)}
-            className={'min-w-0 rounded-xl border p-3 text-left '+(key===m.key?active:plain)}>
-            <span className="block text-sm font-bold">{m.label}</span>
-            <strong className="my-1 block text-lg tabular-nums">{rate}</strong>
-            <span className="block text-xs">{total ? yes+' / '+total+'건' : '분모 없음'}{missing>0 && total>0?' · 일부':''}</span>
-        </button>;
-    const third = rows.filter(r=>r.third).length;
-    const legacy = rows.filter(r=>r.legacy).length;
-    const listRef = React.useRef<HTMLHeadingElement>(null);
-    const priority = (offline ? [5,8,9] : [6,1,0,2,3,4,5,7,8,9]).map(i=>choices[i]).find(c=>c.items.length);
-    const selectedFilters = axisKeys.filter(k=>filters[k]).map(k=>axes[k]+' '+filters[k]).join(' · ');
-    const jump = (i:number)=>{
-        select(i);
-        requestAnimationFrame(()=>listRef.current?.scrollIntoView({block:'start'}));
+    const selectQueue = (i:number)=>{
+        setMode('work');setQueue(i);setLimit(8);moveTo(listRef);
     };
-    return <div className="space-y-4 p-3 text-sm leading-relaxed sm:p-5">
-        {priority && <button type="button" aria-label={'우선 검토 목록 열기 · '+priority.label+' · '+priority.items.length+'건'} onClick={()=>jump(priority.i)}
-            className="flex min-h-14 w-full items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-left text-teal-950">
-            <span><span className="block text-xs font-semibold text-teal-800">먼저 살펴볼 기록</span>
-            <strong className="text-base">{priority.label}　{priority.items.length}건</strong></span>
-            <span aria-hidden="true" className="text-xl">↓</span>
-        </button>}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-            <b>{offline?'월별 파일 · 읽기 전용':'PSI에 불러온 기록'}　{scope.rows.length.toLocaleString()}건</b>
-            <div className="flex flex-wrap gap-2">
-                {offline && <button type="button" disabled={!!busy} className={btn+plain} onClick={()=>reset()}>PSI 기록으로 복귀</button>}
-                <label className={btn+active+' relative cursor-pointer focus-within:ring-2 focus-within:ring-teal-600'}>
-                    월별 JSON 선택
-                    <input type="file" className="absolute inset-0 w-full cursor-pointer opacity-0" multiple accept="application/json,.json" disabled={!!busy}
+    const choose = (k:string)=>{
+        setKey(k);clearDetail();setMode('stats');moveTo(statsRef);
+    };
+    const selectedFilters = axisKeys.filter(k=>filters[k]);
+    const share = result.total?result.yes/result.total:0;
+    const summaryCodes = third ? ['request',offline || !rows.some(x=>x.request)?'review':'loop'] : legacy?['fall','action']:['blank'];
+    const dataEmpty = !scope.rows.length;
+    const recordList = <div className="pe-records">
+        <h4 ref={listRef} tabIndex={-1}>{mode==='work'?choice?.label:
+            (selected?selected.label+' · ':'')+activeMetric.label+' · '+segment}
+            <span aria-live="polite">{items.length.toLocaleString()}건</span></h4>
+        {offline ? <p>선택한 파일 순서와 첫 기록을 1로 표시합니다. 판정은 PSI에 등록한 원본에서 저장하세요.</p> :
+            mode==='work' && choice && <p>{hints[choice.i]}</p>}
+        {!items.length && <p>해당하는 기록이 없습니다.</p>}
+        <ol>{items.slice(0,limit).map((x,i)=><li key={x.id}>
+            <div className="pe-line">
+                <span className="pe-index">{String(i+1).padStart(2,'0')}</span>
+                <div><strong>{x.trade} · {x.language}</strong>
+                    <small>{x.day}　{ x.form }</small>
+                    {offline && <small>{x.source}{x.page && ' · 페이지 인덱스 '+x.page}</small>}
+                    {x.deferred && <em>판정 보류</em>}
+                    {x.requestHint && x.third && <em>요청란에 내용 있음</em>}
+                    {mode==='stats' && segment==='제외' && <em>{exclusion(x,activeMetric)}</em>}
+                </div>
+                {!offline && <button className="pe-open" type="button" onClick={()=>onOpen(byId.get(x.id)!)}>
+                    기록 열기<Icon name="right"/></button>}
+            </div>
+            {!offline && [...new Set(x.owners)].map((id,j)=><button type="button" key={id} className="pe-tool"
+                onClick={()=>onOpen(byId.get(id)!)}>연결 조치 {j+1}<Icon name="right"/></button>)}
+        </li>)}</ol>
+        {items.length>limit && <button type="button" className="pe-tool pe-more" onClick={()=>setLimit(limit+20)}>기록 더 보기 · {items.length-limit}건 남음</button>}
+    </div>;
+    return <div className="pe-body" ref={bodyRef}>
+        <div className="pe-toolbar">
+            <strong><Icon name="sheets"/>{offline?'월별 파일 · 읽기 전용':'PSI 기록'} <span>{scope.rows.length.toLocaleString()}건</span></strong>
+            <div>
+                {offline && <button type="button" className="pe-tool" disabled={!!busy} onClick={()=>reset()}><Icon name="back"/> PSI 기록으로 복귀</button>}
+                <label className="pe-tool pe-file"><Icon name="upload"/>월별 JSON 선택
+                    <input type="file" multiple accept="application/json,.json" disabled={!!busy}
                         onChange={(e:React.ChangeEvent<HTMLInputElement>)=>{const files = Array.from<File>(e.target.files || []);e.target.value='';void load(files);}}/>
                 </label>
             </div>
         </div>
-        <p className="text-xs text-slate-600">월별 최종본 psi_import_ready.json을 한 번에 선택하세요. 이 기기에서만 분석하며 접으면 파일 분석이 해제됩니다.</p>
-        {(scope.absent>0 || scope.held>0) && <p className="text-xs font-bold text-amber-900">전체에서 미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
-        {busy && <p role="status">{busy}</p>}{error && <p role="alert" className="text-rose-800">{error}</p>}
-        <details className="rounded-xl border border-slate-300 bg-white px-3">
-        <summary className="min-h-11 cursor-pointer break-words py-3 font-bold">분석 조건　{selectedFilters || '전체'}</summary>
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8">
-            {axisKeys.map(k=><label className="min-w-0 text-xs font-bold text-slate-700" key={k}>{axes[k]}
-                <select className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm"
-                    value={filters[k]||''} onChange={e=>{
-                        const value = e.target.value;
-                        setFilters({...filters,[k]:value});setLimit(8);
-                        if (k==='form' && value) {
-                            const old = value==='FORM-1' || value==='PSI-RA-01';
-                            setKey(old?'fall':value==='PSI-RA-02'?'request':'blank');
-                            select(old?5:value==='PSI-RA-02'?0:9);
-                        }
-                    }}>
+        {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
+        {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
+        {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 화면을 접거나 PSI 기록으로 복귀하면 파일 분석이 해제됩니다.</p>}
+        <details className="pe-filter">
+            <summary><Icon name="filter"/>분석 조건 <span>{selectedFilters.length?selectedFilters.length+'개 적용':'전체'}</span><Icon name="expand"/></summary>
+            <div className="pe-fields">{axisKeys.map(k=><label key={k}>{axes[k]}
+                <select value={filters[k]||''} onChange={e=>filter({...filters,[k]:e.target.value})}>
                     <option value="">전체</option>
                     {[...new Set(scope.rows.flatMap(x=>k==='hazard'?x.hazards:[x[k]]))].sort().map(v=><option value={v} key={v}>{v}</option>)}
-                </select></label>)}
-        </div>
-        <p className="my-2 text-xs text-slate-600">위험 항목은 양식과 공통 코드가 일치하는 분류만 표시합니다. 3세대 선택이 비었거나 충돌하면 원문 확인 대상으로 남깁니다.</p>
-        <button type="button" className={btn+plain+' mb-3'} onClick={()=>setFilters({})}>필터 초기화</button>
+                </select></label>)}</div>
+            <p>공통 코드에 맞는 위험 항목만 표시합니다. 3세대 선택이 비거나 충돌하면 원문 검토 대상으로 남깁니다.</p>
+            <button type="button" className="pe-tool" onClick={()=>filter({})}>필터 초기화</button>
         </details>
-        <p className="font-bold">제출 {rows.length}건　·　1·2세대 {legacy}　·　3세대 {third}　·　기타 {rows.length-legacy-third}</p>
-        <h3 className="text-base font-black">3세대　개선요청과 결과</h3>
-        {!third ? <p className="rounded-xl bg-slate-100 p-3">3세대 자료가 없어 요청률을 산출할 수 없습니다. 1·2세대에는 전용 요청란이 없습니다.</p> :
-            <><div className="grid grid-cols-2 gap-2 md:grid-cols-4">{reports.slice(0,offline?3:8).map(card)}</div>
-            <p className="text-xs text-slate-600">요청률은 판정분 기준입니다. 판정률과 함께 보세요. {offline?'조치 이력은 PSI 기록에서만 확인합니다.':'조치는 현재 불러온 범위에서 확인한 요청 기록 한 장을 한 건으로 셉니다. 여러 조치가 있으면 모두 확인해야 합니다.'}</p></>}
-        <h3 className="text-base font-black">1·2세대　기록에 나타난 표현</h3>
-        {legacy ? <><div className="grid grid-cols-2 gap-2 md:grid-cols-4">{reports.slice(8,12).map(card)}</div>
-            <p className="text-xs text-slate-600">한국어 원문과 다른 언어의 한국어 번역문에서 표현을 찾습니다. 오역 의심도 포함합니다. 표현 유무로 개인의 역량이나 조치 효과를 판단할 수 없습니다.</p></> :
-            <p>선택한 범위에 1·2세대가 없습니다.</p>}
-        <details><summary className="cursor-pointer py-2 font-bold">제출 상태와 변환본 판독 지표 보기</summary>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">{reports.slice(12).map(card)}</div>
+        {selectedFilters.length>0 && <div className="pe-tags">{selectedFilters.map(k=>
+            <button key={k} type="button" aria-label={axes[k]+' '+filters[k]+' 해제'} onClick={()=>filter({...filters,[k]:''})}>
+                {axes[k]} · {filters[k]}<Icon name="close"/></button>)}</div>}
+        {!rows.length ? <div className="pe-empty"><Icon name={dataEmpty?'sheets':'filter'}/>
+            <h3>{dataEmpty?'분석할 기록을 불러오세요':'선택한 조건에 맞는 기록이 없습니다'}</h3>
+            {dataEmpty?<p>월별 JSON 선택에서 최종본 psi_import_ready.json을 여러 개 선택할 수 있습니다. 기기에서만 분석하며 PSI 기록에는 저장하지 않습니다.</p> :
+            <button type="button" className="pe-tool" onClick={()=>filter({})}>전체 기록 보기</button>}
+        </div>:<>
+        <div className="pe-overview">
+            <div className="pe-count"><small>분석 대상</small><strong>{rows.length.toLocaleString()}<span>건</span></strong></div>
+            {summaryCodes.map(code=>{
+                const m=metric(code),v=compute(rows,m);
+                return <button type="button" key={code} onClick={()=>choose(code)}><small>{m.label}<Icon name="right"/></small>
+                    <strong>{v.total?v.rate:'—'}</strong>
+                    <small>{v.total? v.yes+' / '+v.total+'건'+(v.missing?' · 일부':''):v.missing?'판정 대기':'산출 보류'}</small></button>;
+            })}
+        </div>
+        <div className="pe-generations">
+            <span>1·2세대 <b>{legacy}</b></span><span>3세대 <b>{third}</b></span>
+            {rows.length-legacy-third>0 && <span>기타 <b>{rows.length-legacy-third}</b></span>}
+        </div>
+        <div className="pe-nav" ref={navRef} role="group" aria-label="분석 화면" tabIndex={-1}>
+            <button type="button" aria-pressed={mode==='work'} onClick={()=>{setMode('work');setLimit(8);}}>
+                <Icon name="task"/>{offline?'대조할 기록':'현장 검토'}</button>
+            <button type="button" aria-pressed={mode==='stats'} onClick={()=>{setMode('stats');setLimit(8);}}>
+                <Icon name="graph"/>월별 분석</button>
+        </div>
+        {mode==='work' ? priority ? <>
+            <button className="pe-next" type="button" aria-label={'우선 검토 목록 열기 · '+priority.label+' · '+priority.items.length+'건'}
+                onClick={()=>selectQueue(priority.i)}>
+                <span><small>먼저 살펴볼 기록</small><strong>{priority.label} <b>{priority.items.length}건</b></strong></span>
+                <Icon name="arrow"/>
+            </button>
+            <div className="pe-work">
+                <div className="pe-queues">
+                    <h4>검토 항목</h4>
+                    {queueList.map(c=><button type="button" key={c.i} aria-pressed={choice===c} onClick={()=>selectQueue(c.i)}>
+                        {c.label} <span>{c.items.length}</span></button>)}
+                    <p>한 기록이 여러 항목에 포함될 수 있습니다.</p>
+                </div>
+                {recordList}
+            </div>
+        </> : <div className="pe-empty"><Icon name="check"/><h3>지금 표시할 검토 항목이 없습니다</h3>
+            <p>{offline?'판정과 조치 이력은 PSI 기록에서 확인하세요.':'선택한 범위와 현재 판독값을 기준으로 표시합니다.'}</p>
+            <button type="button" className="pe-tool" onClick={()=>choose(fallback)}>월별 분석 보기<Icon name="arrow"/></button>
+        </div> :
+        <div ref={statsRef} className="pe-stats" tabIndex={-1}>
+            <div className="pe-statbar">
+                <label>비교 지표<select value={activeMetric.key} onChange={e=>{setKey(e.target.value);clearDetail();}}>
+                    {groups.map(g=><optgroup key={g.name} label={g.name}>
+                        {g.keys.map(k=><option key={k} value={k}>{metric(k).label}</option>)}
+                    </optgroup>)}
+                </select></label>
+                <button type="button" className="pe-tool" onClick={()=>download(rows,offline,filters)}><Icon name="save"/>월별 CSV 저장</button>
+            </div>
+            <div className="pe-grid">
+                <div className="pe-summary">
+                    <div className="pe-kicker">{selected?.label || '선택 범위 전체'}　·　{RULE}</div>
+                    <div className="pe-measure">
+                        <svg viewBox="0 0 100 100" aria-hidden="true">
+                            <circle cx="50" cy="50" r="43"/>
+                            {result.total>0 && <circle cx="50" cy="50" r="43" pathLength="100" strokeDasharray={(share*100)+' 100'} transform="rotate(-90 50 50)"/>}
+                        </svg>
+                        <div><h4>{activeMetric.label}</h4><strong>{result.rate}</strong>
+                            {result.total>0 && <small>{result.yes} / {result.total}건{result.missing?' · 판독·판정분 한정':''}</small>}</div>
+                    </div>
+                    <p>{activeMetric.definition}</p>
+                    {!third && ['third','confirmed'].includes(activeMetric.base) && <p>3세대 자료가 없어 산출할 수 없습니다.</p>}
+                    {activeMetric.key==='request' && <p>요청 여부 판정률 {compute(sample,metric('review')).rate} · 미판정 {result.missing}건</p>}
+                    <div className="pe-segments">{segments.map((s,i)=><button type="button" key={s} aria-pressed={segment===s}
+                        onClick={()=>{setSegment(s);setLimit(8);moveTo(listRef);}}>
+                        {s}<b>{[result.total,result.yes,sample.length-result.total][i]}건</b></button>)}</div>
+                    <p>{result.reasons || '제외 기록 없음'}</p>
+                </div>
+                <div className="pe-trend">
+                    <h4>작성월별 비교
+                        {selected && <button type="button" className="pe-tool" onClick={clearDetail}>전체 기간<Icon name="close"/></button>}</h4>
+                    <p>월을 선택하면 해당 월의 산식과 기록을 확인할 수 있습니다.</p>
+                    <div className="pe-bars">
+                        {series.map(({label,v})=><button type="button" key={label} aria-pressed={selected?.label===label}
+                            onClick={()=>{setMonth(selected?.label===label?'':label);setLimit(8);setSegment(undefined);moveTo(statsRef);}}>
+                            <b>{label}</b>
+                            <span><i style={{width:v.total?v.rate:'0%'}}/></span>
+                            <strong>{v.total?v.rate:'산출 보류'}{v.total>0 && <small>{v.yes}/{v.total}건{v.missing?' · 일부':''}</small>}</strong>
+                        </button>)}
+                    </div>
+                    <p>양식과 참여자 구성이 달라질 수 있어 월별 차이만으로 개인의 변화를 판단할 수 없습니다.</p>
+                </div>
+            </div>
+            {segment && recordList}
+        </div>}
+        </>}
+        <div className="pe-footer">
+            <button type="button" className="pe-tool pe-inline-top"
+                onClick={()=>bodyRef.current?.closest('main')?.scrollTo({top:0,behavior:'instant'})}>맨 위로</button>
+            {segment && mode==='stats' && <button className="pe-tool" type="button" onClick={()=>moveTo(statsRef)}><Icon name="back"/>산식으로</button>}
+            {!!rows.length && <button type="button" className="pe-tool" onClick={()=>moveTo(navRef)}><Icon name="back"/>화면 선택</button>}
+        </div>
+        <details className="pe-guide"><summary>파일과 집계 기준　{RULE}</summary>
+            <p>월별 최종본 psi_import_ready.json을 한 번에 선택하세요. 선택 파일은 이 기기에서만 분석하며 새 파일을 선택하면 이전 분석을 대체합니다.</p>
+            <p>1·2세대는 한국어 원문과 다른 언어의 한국어 번역에서 표현을 찾습니다. 표현 지표에는 오역 의심도 포함합니다. 원문을 대조해 주세요.</p>
+            <p>3세대 요청률은 판정분 기준입니다. 후속 지표는 확인된 요청 기록 한 장을 한 건으로 셉니다. 연결된 조치가 여러 건이면 모두 확인해야 합니다.</p>
+            <p>CSV에는 현재 분석 조건의 모든 월과 지표를 저장합니다. 소수 집단을 포함할 수 있으므로 내부 검토에 사용하세요.</p>
         </details>
-        <div className="space-y-3 rounded-xl bg-slate-100 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <b className="text-base">{current.m.label}　{current.rate}</b><small>{RULE} · 검토용 기준</small>
-            </div>
-            <p>{current.m.definition}{current.missing>0?' · 미판정·값 누락을 제외한 결과입니다.':''}</p>
-            <p className="text-xs text-slate-700">{current.reasons || (rows.length ? '제외 기록 없음' : '선택한 범위에 기록이 없습니다.')}</p>
-            <div className="flex flex-wrap gap-2">
-                {['분모 '+current.total,'분자 '+current.yes,'제외 '+(rows.length-current.total)].map((label,i)=>
-                    <button key={i} type="button" onClick={()=>select(-1-i)} className={btn+(queue===-1-i?active:plain)}>{label}건</button>)}
-            </div>
-            <details>
-                <summary className="cursor-pointer py-1 font-bold">작성월별 비교</summary>
-                {monthly(rows).map(([month,group])=>{
-                    const v = compute(group,current.m);
-                    return <div key={month} className="my-2 flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                        <b>{month}</b><span className="min-w-12 flex-1 overflow-hidden rounded-full bg-slate-200">
-                            <span className="block h-2 rounded-full bg-teal-700" style={{width:v.total?v.rate:'0%'}}/></span>
-                        <span>{v.rate} {v.total ? '('+v.yes+'/'+v.total+')':''}{v.missing?' · 일부':''}</span>
-                    </div>;
-                })}
-                <p className="text-xs">작성월별 참여자 구성과 양식이 달라질 수 있습니다. 월별 차이를 개인의 변화로 해석하지 마세요.</p>
-            </details>
-            <button type="button" className={btn+plain} disabled={!rows.length} onClick={()=>download(rows,offline,filters)}>월별 지표와 산식 CSV 저장</button>
-        </div>
-        <h3 className="scroll-mt-24 text-base font-black" ref={listRef}>확인할 기록</h3>
-        <div className="flex flex-wrap gap-2">
-            {choices.filter(c=>!offline || ![1,2,3,4].includes(c.i)).map(({label,i,items:list})=>
-                <button key={i} type="button" className={btn+(queue===i?active:plain)} aria-pressed={queue===i} onClick={()=>select(i)}>{label} {list.length}</button>)}
-        </div>
-        <p aria-live="polite" className="font-bold text-teal-900">{queue>=0 ? choices[queue].label :
-            current.m.label+' · '+['분모','분자','제외'][-queue-1]}　{items.length}건</p>
-        {offline && <p className="text-xs">선택 순서와 records 배열의 첫 행을 1로 표시합니다. 원본 대조와 판정 저장은 PSI에 등록한 기록에서 진행하세요.</p>}
-        <ul className="divide-y divide-slate-200">
-            {items.slice(0,limit).map(x=><li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div className="min-w-0 break-words"><b>{x.day} · {x.form} · {x.language}</b>
-                    <p className="text-xs text-slate-600">{x.source} {x.page && ' · pageIndex '+x.page}
-                        {x.deferred && ' · 판정 보류'}{x.requestHint && x.third && ' · 요청란 텍스트 있음'}
-                        {queue===-3 && ' · '+exclusion(x,current.m)}</p></div>
-                {!offline && <div className="flex flex-wrap gap-1">
-                    <button type="button" className={btn+plain} onClick={()=>onOpen(byId.get(x.id)!)}>기록 열기</button>
-                    {[...new Set(x.owners)].map((id,i)=><button type="button" key={id} className={btn+plain}
-                        onClick={()=>onOpen(byId.get(id)!)}>연결 조치 {i+1}</button>)}
-                </div>}
-            </li>)}
-        </ul>
-        {items.length>limit && <button type="button" className={btn+plain+' w-full'} onClick={()=>setLimit(limit+20)}>기록 더 보기</button>}
     </div>;
 }
