@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium } from 'playwright';
 
 const base = new URL(process.env.PSI_UI_URL || 'http://127.0.0.1:4182/');
@@ -104,7 +107,7 @@ try {
         const month = (id,date,answer)=>({name:'psi_import_ready.json',mimeType:'application/json',
             buffer:Buffer.from(JSON.stringify({records:[{...record,id,date,psiBigDataMeta:{...record.psiBigDataMeta,formCode:'FORM-1'},
                 handwrittenAnswers:[{questionNumber:'2',answerText:'example',koreanTranslation:'추락'},{questionNumber:'4',answerText:'example',koreanTranslation:answer}]}]}))});
-        const upload = panel.locator('input[type=file]');
+        const upload = panel.locator('[data-paper-input=json]');
         await upload.setInputFiles([month('a','2026-01-08','대책'),month('b','2026-02-08','대책')]);
         await panel.getByText(/읽기 전용/).waitFor();
         assert.match(await panel.locator('.pe-measure').innerText(),/0.0%/);
@@ -143,6 +146,64 @@ try {
         await page.evaluate(()=>document.documentElement.classList.remove('dark'));
         await button(panel,/PSI 기록으로 복귀/).click();
         assert.match(await button(panel,/현장 개선요청률/).innerText(),/100.0%/);
+        await button(panel,/자료 가져오기/).click();
+        const finalDir=await fs.mkdtemp(path.join(os.tmpdir(),'psi-synthetic-'));
+        const image=await page.evaluate(()=>{
+            const c=document.createElement('canvas');c.width=600;c.height=800;
+            const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,600,800);
+            ctx.fillStyle='#144854';ctx.font='bold 28px sans-serif';ctx.fillText('PSI    근로자 위험성평가',36,68);
+            ctx.font='20px sans-serif';ctx.fillText('검증용 예시      ·      01',36,120);
+            for(const [i,text] of ['2.   단부 추락','4.   안전고리 체결'].entries()){
+                ctx.strokeStyle='#aac4c9';ctx.strokeRect(34,155+i*180,532,170);
+                ctx.fillText(text,52,220+i*180);
+            }
+            return c.toDataURL('image/jpeg');
+        });
+        const paper={...record,originalImage:image,psiBigDataMeta:{...record.psiBigDataMeta,formCode:'FORM-1',pageIndex:1,languageCode:'KO'},
+            handwrittenAnswers:[{questionNumber:'2',answerText:'단부 추락',koreanTranslation:'단부 추락'},{questionNumber:'4',answerText:'안전고리 체결',koreanTranslation:'안전고리 체결'}]};
+        for(const dir of ['stage2_test_roster_final','stage2_partial']){
+            const location=path.join(finalDir,dir);
+            await fs.mkdir(location);
+            await fs.writeFile(path.join(location,'psi_import_ready.json'),JSON.stringify({records:[paper,{...paper,id:'missing',originalImage:''}]}));
+        }
+        const folder=panel.locator('[data-paper-input=folder]');
+        await folder.setInputFiles(finalDir);
+        await panel.locator('.pw-progress').getByText('0 / 2건').waitFor();
+        await button(panel,/대조 시작/).click();
+        const desk=page.getByRole('dialog',{name:'수기 원본 검증'});
+        await desk.locator('img').waitFor();
+        await button(desk,/화면 가리기/).click();
+        assert.equal(await desk.locator('img').count(),0);
+        await button(desk,/다시 보기/).click();
+        await button(desk,/확대/).click();
+        await button(desk,/한 장/).click();
+        assert.ok(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await button(desk,/대조 일치/).click();
+        await desk.getByText(/이미지가 없어/).waitFor();
+        assert.ok(await button(desk,/대조 일치/).isDisabled());
+        await button(desk,/보류/).click();
+        await button(desk,/직전 취소/).click();
+        await button(desk,/수정 필요/).click();
+        const saved=page.waitForEvent('download');
+        await button(desk,/판정 저장/).click();
+        const savedPath=await (await saved).path();
+        const body=await fs.readFile(savedPath,'utf8');
+        assert.equal(JSON.parse(body).decisions.length,2);
+        assert.ok(!body.includes(record.name)&&!body.includes('단부 추락')&&!body.includes('data:image'));
+        await button(desk,/닫기/).click();
+        await button(panel,/자료 가져오기/).click();
+        await folder.setInputFiles(finalDir);
+        await panel.locator('.pw-progress').getByText('0 / 2건').waitFor();
+        await panel.locator('[data-paper-input=decisions]').setInputFiles(savedPath);
+        await panel.locator('.pw-progress').getByText('2 / 2건').waitFor();
+        await button(panel,/성과 보고/).click();
+        await panel.getByLabel('대조 일치 기록만 집계').check();
+        assert.match(await panel.locator('.pw-report-head').innerText(),/제출 1건/);
+        const reportReady=page.waitForEvent('download');
+        await button(panel,/보고서 저장/).click();
+        const report=await fs.readFile(await (await reportReady).path(),'utf8');
+        assert.ok(report.includes('대조 일치분')&&!report.includes(record.name)&&!report.includes('data:image'));
+        await button(panel,/PSI 기록으로 복귀/).click();
         assert.deepEqual(errors,[]);
         console.log('PASS PSI evidence',width);
         await context.close();

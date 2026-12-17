@@ -1,0 +1,85 @@
+import React from 'react';
+import {compute,metrics,RULE,type Evidence} from '../../utils/psiEvidence';
+import {downloadText,type Decisions} from '../../utils/psiPaperReview';
+
+type Props={rows:Evidence[];offline:boolean;decisions:Decisions;filterText:string;onlyOk:boolean;exportCsv:()=>void};
+
+export function PaperReport({rows,offline,decisions,filterText,onlyOk,exportCsv}:Props){
+    const months=[...new Set(rows.map(r=>r.month))].sort();
+    const third=rows.filter(r=>r.third).length;
+    const old=rows.filter(r=>r.legacy).length;
+    const reviewed=rows.filter(r=>r.paper && decisions.has(r.paper.key)).length;
+    const matches=rows.filter(r=>r.paper && decisions.get(r.paper.key)==='ok').length;
+    const period=months.length===1?months[0]:months[0]+' ~ '+months.at(-1);
+    const basis=offline?(onlyOk?'월별 파일 · 대조 일치분':'월별 파일 · 판정 전 포함'):'PSI 저장 기록';
+    const groups=[
+        {name:'제출과 작성',keys:['blank','av','sp','al']},
+        ...(old?[{name:'1·2세대 위험 표현',keys:['loc','cause','action','fall']}]:[]),
+        ...(third?[{name:'3세대 요청',keys:['review','request','check']}]:[]),
+        ...(third&&!offline?[{name:'현장 조치 결과',keys:['tracked','done','heard','rechecked','loop']}]:[]),
+    ];
+    const blocks=groups.map(g=>({name:g.name,stats:g.keys.map(k=>{
+        const m=metrics.find(x=>x.key===k)!;
+        return {label:m.label,definition:m.definition,...compute(rows,m)};
+    })}));
+    const summary='제출 '+rows.length+'건 · 1·2세대 '+old+'건 · 3세대 '+third+'건 · 기타 '+(rows.length-third-old)+'건';
+    const validation=offline?'판정 '+reviewed+'건 · 대조 일치 '+matches+'건 · 대조 전 '+(rows.length-reviewed)+'건':'조회 시점의 기록과 후속 조치 기준';
+    const note='기록 한 장을 한 건으로 집계합니다. 판독 표현은 실제 행동이나 재해 감소를 증명하지 않습니다.';
+    function save(){
+        // Build the offline report exclusively from aggregate text nodes.
+        const root=document.createElement('main');
+        const add=(parent:HTMLElement,tag:string,text:string)=>{
+            const node=document.createElement(tag);
+            node.textContent=text;parent.append(node);return node;
+        };
+        const head=add(root,'header','');
+        add(head,'small','PSI　 /　 참여 근거 보고　 ·　 '+RULE);
+        add(head,'h1','참여와 현장 개선');
+        add(head,'div',period+'　·　'+basis);
+        add(head,'div',filterText||'전체 조건');
+        add(root,'h2',summary);
+        add(root,'p',validation);
+        for(const block of blocks){
+            const section=add(root,'section','');
+            add(section,'h2',block.name);
+            for(const s of block.stats){
+                const item=add(section,'article','');
+                const title=add(item,'div','');
+                add(title,'b',s.label);
+                add(title,'strong',s.rate+(s.total?'　('+s.yes+' / '+s.total+'건)':''));
+                add(item,'p',s.definition);
+                if(s.reasons)add(item,'small','제외 내역　'+s.reasons);
+            }
+        }
+        add(root,'footer',note+'　선택 조건이 포함된 내부 검토용 자료입니다.');
+        const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'">
+<title>PSI · 참여와 현장 개선</title><style>
+body{margin:0;background:#edf3f5;color:#112e43;font:15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+main{margin:auto;max-width:840px;padding:4vw;background:white}
+header{padding:28px;background:linear-gradient(125deg,#0e2339,#075e5e);color:white;border-radius:16px}
+h1{font-size:28px;margin:8px 0}h2{font-size:18px;margin:25px 0 8px;break-after:avoid}
+section{border-top:2px solid #067569;margin-top:24px}article{padding:12px 0;border-top:1px solid #d9e1e8;break-inside:avoid}
+article div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{color:#006d5c}
+p,article small,footer{font-size:13px;color:#465d70;margin:2px 0}footer{background:#eef8f6;padding:14px;margin-top:20px}
+@page{size:A4;margin:15mm}@media print{body{background:white}main{padding:0}header{border:1px solid #0e4342;color:#0e4342;background:white;padding:12px}article{padding:6px 0}}
+</style></head><body>`+root.outerHTML+'</body></html>';
+        downloadText(html,'PSI-report-'+Date.now()+'.html','text/html');
+    }
+    return <div className="pw-report">
+        <div className="pw-report-head">
+            <small>05　/　성과 보고　·　{RULE}</small><h3>참여와 현장 개선</h3>
+            <div>{period}　·　{basis}</div>
+            <p>{filterText||'전체 조건'}</p><strong>{summary}</strong><p>{validation}</p>
+        </div>
+        <div className="pw-blocks">{blocks.map(block=><section key={block.name}>
+            <h4>{block.name}</h4>
+            {block.stats.map(s=><details key={s.label}><summary><span>{s.label}</span>
+                <b>{s.rate}</b><small>{s.total?s.yes+'/'+s.total+'건':'분모 없음'}</small></summary>
+                <p>{s.definition} · {s.reasons||'제외 없음'}</p></details>)}
+        </section>)}</div>
+        <p>{note} 지표 이름을 누르면 산식과 제외 사유를 볼 수 있습니다.</p>
+        <div className="pw-transfers"><button type="button" className="pw-primary" onClick={save}>보고서 저장 · 인쇄용</button>
+            <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장</button></div>
+    </div>;
+}
