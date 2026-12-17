@@ -537,7 +537,7 @@ export interface WorkerRecord {
     /** 월별 변환본의 원본 판독값. 누락 또는 미지원 값은 집계 시 미확인으로 둔다. */
     psiBigDataMeta?: Partial<Record<
         'siteId' | 'projectPhase' | 'formCode' | 'languageCode' | 'pageIndex' |
-        'rosterMatchStatus' | 'submissionCompleteness' | 'reviewReasons' |
+        'rosterMatchStatus' | 'submissionCompleteness' | 'reviewReasons' | 'needsHumanReview' |
         'mistranslatedFormFlag' | 'legacyRiskLevel' | 'specificityLevel' |
         'isTemplateCopy' | 'hazardActionAlignment' | 'actionableVoice' |
         'siteImprovementRequest' | 'siteCheckNeed' | 'hazardSource' | 'standardHazards', unknown>>;
