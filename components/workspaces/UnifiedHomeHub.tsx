@@ -179,7 +179,15 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             aria-selected={activeTab === 'nexus'}
                             data-testid="psi-home-nexus-tab"
                             className={`psi-glass-tab ${activeTab === 'nexus' ? 'is-active' : ''}`}
-                            onClick={() => {setLaunch(undefined);switchTab('nexus');}}
+                            onClick={() => {
+                                if (activeTab === 'nexus') return;
+                                setLaunch(undefined);
+                                scrollByTab.current.nexus=0;
+                                if (initialView?.workspaceRole===authority) {
+                                    onViewChange({...initialView,workspaceView:authority==='field'?'field_sphere':'hq_command',workbenchTrail:[]});
+                                }
+                                switchTab('nexus');
+                            }}
                         >
                             3D 위험 관제
                         </button>

@@ -217,7 +217,8 @@ export const Layout: React.FC<LayoutProps> = ({
     const [taskType, setTaskType] = useState<'record' | 'work'>('record');
     const choices: {label:string; page:Page; entry?:FieldFlowEntry}[] = taskType === 'record'
         ? [{label:'점검 사진 찍기',page:'safety-compliance-hub',entry:'inspection-photo'},
-           {label:'위험성평가 기록지 촬영',page:'ocr-analysis',entry:'ocr-capture'}]
+           {label:'위험성평가 기록지 촬영',page:'ocr-analysis',entry:'ocr-capture'},
+           {label:'월간 위험성평가 · 원본 검증',page:'ocr-analysis'}]
         : [{label:field ? '오늘의 조치와 보완 요청' : '현장별 사진 검토',page:'safety-nexus',entry:field ? 'home-work' : 'home-review'},
            {label:'점검 이력과 미결 조치',page:'safety-compliance-hub',entry:'inspection-ledger'},
            {label: '교육자료',page:'education-return',entry:'education-feedback'},
@@ -932,7 +933,7 @@ export const Layout: React.FC<LayoutProps> = ({
                               <button type="button" onClick={()=>{taskSheet.current?.close();handlePageChange('safety-nexus','home-quick');}}>현장 빠른 기록<span aria-hidden="true">→</span></button>}
                             {!field && taskType==='work' && isMobilePageVisible('safety-nexus') &&
                               <button type="button" onClick={()=>{taskSheet.current?.close();handlePageChange('safety-nexus','home-work');}}>본사 검토함 전체<span aria-hidden="true">→</span></button>}
-                            {choices.filter(c=>isMobilePageVisible(c.page)).map(c=><button key={c.page} type="button"
+                            {choices.filter(c=>isMobilePageVisible(c.page)).map(c=><button key={c.label} type="button"
                                 onClick={()=>{ taskSheet.current?.close(); handlePageChange(c.page,c.entry); }}>{c.label}<span aria-hidden="true">→</span></button>)}
                             {taskType==='work' && <a href="/saas/access?workspace=handoff" target="_blank" rel="noopener noreferrer">기업 계정 증빙 업무함 ↗</a>}
                         </div>
