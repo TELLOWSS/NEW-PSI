@@ -121,6 +121,9 @@ import {
   type ResolvedTheme,
 } from '../utils/themeUtils';
 import './SafetyNexus.css';
+import {useSiteFocus} from '../components/nexus/SiteFocus';
+import {buildFocusTasks} from '../utils/siteFocus';
+import {shiftDay,type ShiftTask} from '../utils/psiShiftQueue';
 
 const NEXUS_THEME_OVERRIDE_KEY = 'psi_nexus_theme_override_v1';
 
@@ -525,6 +528,7 @@ const SafetyNexus: React.FC<Props> = ({
     background.forEach(element => { element.inert = true; });
     immersiveToggleRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (document.querySelector('.sf-dialog[open]')) return;
       if (event.key === 'Escape') { setImmersive(false); return; }
       if (event.key !== 'Tab') return;
       const surface = document.querySelector<HTMLElement>('.safety-nexus.is-immersive');
@@ -1526,7 +1530,33 @@ const SafetyNexus: React.FC<Props> = ({
     setHandoff({ id: 'nexus-closed-loop-workbench' });
   };
 
+  const [focusTarget,setFocusTarget]=useState<{row:ShiftTask;pure:boolean}>();
+  const [browseLayers,setBrowseLayers]=useState(false);
+  const [day,setDay]=useState(()=>shiftDay());
+  useEffect(()=>{
+    const t=window.setInterval(()=>setDay(shiftDay()),30000);
+    return ()=>window.clearInterval(t);
+  },[]);
+  useEffect(()=>{setFocusTarget(undefined);setBrowseLayers(false);},[effectiveRole,scopedData.effectiveSiteId]);
+  const focusTasks=useMemo(()=>buildFocusTasks(scopedData,orbSites,effectiveRole==='field',day),
+    [scopedData,orbSites,effectiveRole,day]);
+  const focus=useSiteFocus({
+    siteId:scopedData.effectiveSiteId,field:effectiveRole==='field',sites:orbSites,rows:focusTasks,
+    select:id=>{if(effectiveRole==='hq')setHqSelectedSiteId(id);},
+    records:()=>{setPureOrbOpen(false);onNavigateToPage('ocr-analysis');},
+    go:row=>{
+      setFocusTarget({row,pure:pureOrbOpen});
+      setPureOrbOpen(false);
+      openWorkbench(row.kind==='cases'?'inspect_03_06':row.kind==='visit'?'visit_01':
+        row.kind==='investigation'?'investigate_05_02':'equipment_photo');
+    }
+  });
+  const isSphere=activeView==='hq_command'||activeView==='field_sphere';
+  const showFocus=!!focus.pins&&!browseLayers&&isSphere;
+  const target=focusTarget?.row??launch;
   const returnToSphere = () => {
+    if(focusTarget?.pure)setPureOrbOpen(true);
+    setFocusTarget(undefined);
     setWorkbenchTrail([]);
     setActiveView(effectiveRole === 'hq' ? 'hq_command' : 'field_sphere');
     setHandoff({ id: 'nexus-sphere-view' });
@@ -1710,6 +1740,7 @@ const SafetyNexus: React.FC<Props> = ({
       createPortal(
         <NexusPureOrbSanctuary
           open={pureOrbOpen}
+          focus={focus}
           onClose={() => setPureOrbOpen(false)}
           defaultLaunchEnabled={pureOrbDefault}
           onToggleDefaultLaunch={handleTogglePureOrbDefault}
@@ -1812,7 +1843,13 @@ const SafetyNexus: React.FC<Props> = ({
         <button ref={immersiveToggleRef} type="button" className="nexus-immersive-toggle" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}>{immersive ? '몰입 종료 ↙' : '몰입 ⤢'}</button>
         <button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>관제센터 ↗</button></div>
     </header>
-    <section className="nexus-priority-summary" aria-label="우선 확인할 후속조치">
+    {!pureOrbOpen&&focus.panel}
+    {isSphere&&<section className="sf-command" aria-label="현장 집중관리">
+      {focus.tools}
+      {focus.pins&&<button type="button" className="sf-mode" onClick={()=>setBrowseLayers(!browseLayers)}>
+        {browseLayers?'집중항목 보기':'전체 분류 보기'}</button>}
+    </section>}
+    {!showFocus&&<section className="nexus-priority-summary" aria-label="우선 확인할 후속조치">
       <div className="nexus-priority-ribbon-head">
         <strong>지금 확인할 조치와 재확인</strong>
         {effectiveRole==='hq' && hqEquipPendingCount>0 &&
@@ -1844,7 +1881,7 @@ const SafetyNexus: React.FC<Props> = ({
           return <li key={recordId + '-' + item.caseId}>Q{item.opened.questionNumber} · {FOLLOWUP_STATUS_LABELS[item.latest.status] || '상태 확인 필요'} · 기한 {dueDate || '미지정'} {record && onOpenRecord && <button type="button" onClick={() => onOpenRecord(record)}>관련 기록 열기</button>}</li>;
         })}</ul>}
       </div>}
-    </section>
+    </section>}
     {(() => {
       const opsDeck = (
         <div id="nexus-ops-deck" className="nexus-ops-deck">
@@ -2274,7 +2311,7 @@ const SafetyNexus: React.FC<Props> = ({
       return (
         <>
           {activeView !== 'hq_command' && activeView !== 'field_sphere' && opsDeck}
-          {(activeView === 'hq_command' || activeView === 'field_sphere') && <div className="nexus-main">
+          {(activeView === 'hq_command' || activeView === 'field_sphere') && <div className="nexus-main" data-focus-mode={showFocus}>
             <section id="nexus-sphere-view" tabIndex={-1} className="nexus-visual" aria-label="5단계 위험성평가 네트워크 탐색">
         <div className="nexus-visual-head"><span><i /> 입체 안전 관제 · {currentLayerMeta.code}</span><div>
           <button type="button" disabled={!nexusFeatureFlags.threeDEnabled} aria-pressed={flat} onClick={() => { setCinematicPlaying(false); setFlat(v => !v) }}>{!nexusFeatureFlags.threeDEnabled ? '간결한 보기 · 입체 기능 꺼짐' : flat ? '입체 보기' : '간결한 보기'}</button>
@@ -2712,7 +2749,7 @@ const SafetyNexus: React.FC<Props> = ({
               <span>{voiceOrbState === 'listening' ? '🎙️ 구체 음성 지휘 대기 중' : '🔊 안전 브리핑 안내 중'}</span>
             </div>
           )}
-          {layerNodes.map((topic, i) => {
+          {showFocus?focus.pins:layerNodes.map((topic, i) => {
             const proj = projectedNodes[i];
             const nodeSig = layerLiveSignals[i];
             const nodePipe = pipelineNodeSummaries[i];
@@ -2778,6 +2815,7 @@ const SafetyNexus: React.FC<Props> = ({
             kineticEnergy: voiceOrbState !== 'idle' ? 0.58 : 0.16,
           });
         })()}
+        {showFocus&&<div className="sf-base">{focus.summary}{focus.actions}</div>}
         <div className="nexus-sphere-help">
           <span>{flat ? '목록에서 업무를 바로 열 수 있습니다.' : '이름을 눌러 업무 열기 · 드래그하여 회전'}</span>
           {!flat && <small>그래픽 시연 / 실시간 위험 경보 아님</small>}
@@ -3231,11 +3269,11 @@ const SafetyNexus: React.FC<Props> = ({
         </div>
         <NexusHqCommandWorkbench
           key={effectiveRole + ':' + scopedData.effectiveSiteId}
-          focusInvestigationId={launch?.kind==='investigation'?launch.id:undefined}
-          focusVisitId={launch?.kind==='visit'?launch.id:undefined}
-          focusNewEquipment={effectiveRole==='field'&&launch?.kind==='photo'&&!launch.id}
-          focusCaseId={launch?.kind === 'cases' ? launch.id : undefined}
-          focusPhotoId={launch?.kind === 'photo' ? launch.id : undefined}
+          focusInvestigationId={target?.kind==='investigation'?target.id:undefined}
+          focusVisitId={target?.kind==='visit'?target.id:undefined}
+          focusNewEquipment={effectiveRole==='field'&&target?.kind==='photo'&&!target.id}
+          focusCaseId={target?.kind === 'cases' ? target.id : undefined}
+          focusPhotoId={target?.kind === 'photo' ? target.id : undefined}
           workspaceRole={effectiveRole}
           fieldSection={activeView === 'field_inbox' ? 'inbox' : 'execute'}
           effectiveSiteId={scopedData.effectiveSiteId}

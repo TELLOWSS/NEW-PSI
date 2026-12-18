@@ -104,6 +104,7 @@ export type SanctuaryPortalId = 'photo' | 'weather' | 'sites' | 'accident' | 'vo
 export type OrbShockwaveTone = 'emerald' | 'amber' | 'crimson' | 'cyan';
 
 export interface NexusPureOrbSanctuaryProps {
+  focus: import('./SiteFocus').SiteFocusControls;
   open: boolean;
   onClose: () => void;
   defaultLaunchEnabled: boolean;
@@ -186,6 +187,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   onShockwave,
   onFocusLayerNode,
   onFocusStructuralNode,
+  focus,
 }) => {
   const [activePortal, setActivePortal] = useState<SanctuaryPortalId>(null);
   const [weatherRecords, setWeatherRecords] = useState<Record<string, SiteWeatherSnapshot>>(() => {
@@ -375,6 +377,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (document.querySelector('.sf-dialog[open]')) return;
       if (ev.key === 'Tab' && dialogRef.current) {
         const targets = Array.from<HTMLElement>(dialogRef.current.querySelectorAll<HTMLElement>(
           'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]',
@@ -1208,6 +1211,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
   const currentLayerMeta = LAYER_PILLS.find(p => p.id === orbitLayer) ?? LAYER_PILLS[0];
   const currentActMeta = AETHER_ACTS[activeAct];
   const showPanels = !wallMode && !briefingActive;
+  const siteFocused=!!focus.pins&&activeAct===0&&simMode==='live';
   const currentMathReadout = report && activeAct === 2 ? {
     summary: `미결 전체 ${accidentAlertCount}건`,
     formulaDetail: `작업중지 ${stopped.length}건 · 사고조사 ${reviews.length}건 · 후속 조치 ${actions.length}건`,
@@ -1244,6 +1248,9 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
       onPointerLeave={() => setPointerNdc(prev => (prev.active ? { ...prev, active: false } : prev))}
     >
       <div className="orb-sky" aria-hidden="true" />
+      {focus.panel}
+      {activeAct===0&&showPanels&&!activePortal&&!menu&&!telemetryOpen&&simMode==='live'&&
+        <div className="sf-pure" data-configured={!!focus.pins}>{focus.tools}{focus.pins}</div>}
 
       {/* Full-Viewport 5-Act Morphing FBO-Bloom GPU WebGL Stage */}
       <div className="nexus-sanctuary-stage-wrap aether-stage-wrap">
@@ -1533,7 +1540,8 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                 <OrbGlyph name={spatial || transitioning ? 'bars' : 'sphere'} size={16} />{spatial || transitioning ? '수치 보기' : '3D 보기'}
               </button>
             )}
-            {isMobile && showPanels && !report && !telemetryOpen && (
+            {isMobile && showPanels && !report && !telemetryOpen && (siteFocused?
+              <aside className="sf-pure-summary">{focus.summary}</aside>:
               <aside className="scene-mobile-summary" aria-label="현장 빠른 확인">
                 <button type="button" onClick={() => chooseScene(1)}>
                   <span>사진 대기</span><strong>{pendingPhotoCount}<small>건</small></strong>
@@ -1578,12 +1586,13 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
                     })}
                     {managedSites.length === 0 && <p>연결된 현장이 없습니다.</p>}
                   </div>
+                  {siteFocused?<div className="sf-pure-choice">{focus.summary}{focus.actions}</div>:
                   <button type="button" className="orb-node-summary" onClick={e => toggleMenu('layers', e.currentTarget)}
                     data-orb-popup="layers" aria-expanded={menu === 'layers'}>
                     <small>{currentLayerMeta.label} · {selectedNode.index}</small>
                     <strong>{selectedNode.title}</strong>
                     <span>{selectedNode.checkpoints[0] || selectedNode.detail}</span>
-                  </button>
+                  </button>}
                 </aside>
                 <aside className="orb-metrics" aria-label="선택 범위 요약">
                   <button type="button" className="orb-index" data-aether-math-hud="true"

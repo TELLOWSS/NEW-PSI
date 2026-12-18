@@ -4,6 +4,8 @@ import {PsiOrb} from '../shared/PsiOrb';
 import {PsiShiftCapture} from './PsiShiftCapture';
 import {shiftQueue,shiftDay,handoverText,lanes,type ShiftLane,type ShiftTask,type Destination} from '../../utils/psiShiftQueue';
 import './PsiShift.css';
+import {buildFocusTasks} from '../../utils/siteFocus';
+import {useSiteFocus} from '../nexus/SiteFocus';
 import {scopeNexusWorkspaceData,readAiInvestigations,readHqVisitPlans,NEXUS_HQ_LOOP_UPDATED_EVENT} from '../../utils/nexusHqCommandLoop';
 import {readNexusPipelineCases, NEXUS_PIPELINE_UPDATED_EVENT} from '../../utils/nexusQuickPipeline';
 import {readEquipmentPhotoSubmissions, NEXUS_EQUIPMENT_PHOTO_UPDATED_EVENT} from '../../utils/nexusEquipmentPhotoReport';
@@ -27,6 +29,7 @@ function snapshot(role:Props['role'], siteId?:string) {
     trainingCampaigns:readExecutiveTrainingCampaigns(),visitPlans:readHqVisitPlans(),investigations:readAiInvestigations()});
   const day=shiftDay();
   const tasks=shiftQueue(data,active,field,day);
+  const focusRows=buildFocusTasks(data,active,field,day);
   const matches=(row:{siteId?:string})=>!!row.siteId&&(!scope||scope===row.siteId)&&active.some(s=>s.siteId===row.siteId);
   const photos=data.equipmentReports.filter(matches).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));
   const answer=photos.find(p=>field ? p.status==='hq_verified_for_ceo'||p.status==='reported_to_ceo' : !!p.resubmittedAt&&p.status==='submitted_to_hq');
@@ -35,7 +38,7 @@ function snapshot(role:Props['role'], siteId?:string) {
   const training=data.trainingCampaigns.filter(c=>c.sourcePipelineCaseId&&caseIds.has(c.sourcePipelineCaseId))
     .reduce((sum,c)=>sum+Math.max(0,c.targetWorkers-c.confirmedSignatures),0);
   const site=active.find(s=>s.siteId===scope);
-  return {active,site,day,tasks,training,photos,answer,pending,online:navigator.onLine,
+  return {active,site,day,tasks,focusRows,training,photos,answer,pending,online:navigator.onLine,
     scopeName:site?.siteName||'전체 현장',time:new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false})};
 }
 
@@ -56,6 +59,9 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
   const [receipt,setReceipt]=useState<{id:string;queued:boolean}|null>(null);
   const [message,notify]=useState('');
   const handover=React.useRef<HTMLDialogElement>(null);
+  const go=(task:ShiftTask)=>open({kind:task.kind,id:task.id});
+  const focus=useSiteFocus({siteId:data?.site?.siteId||'',field:role==='field',sites:data?.active||[],
+    rows:data?.focusRows||[],select:selectSite,go,records:()=>navigate('ocr-analysis')});
   useEffect(()=>{
     const read=()=>setData(snapshot(role,siteId));
     const timer=window.setInterval(read,60000);
@@ -67,8 +73,7 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
   const field=role==='field';
   const first=tasks[0];
   const count=(l:ShiftLane)=>tasks.filter(t=>t.lane===l).length;
-  const list=filter==='all'?tasks.slice(1):tasks.filter(t=>t.lane===filter);
-  const go=(task:ShiftTask)=>open({kind:task.kind,id:task.id});
+  const list=filter==='all'?(focus.pins?tasks:tasks.slice(1)):tasks.filter(t=>t.lane===filter);
   const report=handoverText(day,site?.shortLabel||scopeName,tasks,pending,field);
   const summary=first?first.context:training?'미서명 '+training+'명':field?'필요한 점검을 바로 시작하세요.':'현재 기기에 연결된 업무 기준';
   const choose=(lane:ShiftLane|'all')=>{pick(lane);show(4);};
@@ -86,6 +91,9 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
     </header>
     <div className="psi-day-grid">
       <div className="shift-main">
+        {focus.panel}
+        {focus.pins?focus.hero:<>
+        {!!focus.alerts.length&&focus.dailyTools}
         <div className="psi-day-focus" data-priority={first?.lane}>
           <PsiOrb/>
           <small>{first ? lanes[first.lane]+' · '+count(first.lane)+'건':field?'현장 업무':'본사 검토'}</small>
@@ -93,7 +101,7 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
           <p>{!field&&first?first.site+' · ':''}{summary}</p>
           <button type="button" onClick={()=>first?go(first):training?open({kind:'training'}):field?navigate('safety-compliance-hub','inspection-photo'):open({kind:'stats'})}>
             {first?.action||(training?'교육 현황 열기':field?'사진점검 시작':'현장별 통계 열기')}<span aria-hidden="true">→</span></button>
-        </div>
+        </div></>}
         <div className="shift-tools">
           {field&&site?<PsiShiftCapture key={site.siteId} site={site} quick={quick} onQuickOpen={onQuickOpen} saved={(id,queued)=>{setReceipt({id,queued});choose('all');}}/>:
             <button type="button" onClick={()=>open({kind:'stats'})}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 15v-4m6 4V4m6 11V8"/></svg>현장 비교</button>}
@@ -104,6 +112,10 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
         </div>
         {receipt&&<div className="shift-receipt" role="status"><span>{receipt.queued?'기기에 저장 · 접수 확인 필요':'기기에만 저장 · 대기열 등록 실패'}</span>
           <button type="button" onClick={()=>open({kind:'cases',id:receipt.id})}>기록 열기</button></div>}
+        {!focus.pins&&<div className="sf-intro">
+          {!focus.alerts.length&&focus.dailyTools}
+          {focus.actions}
+        </div>}
         {!field&&!site&&<div className="shift-sites">
           <h3>현장별 확인 순서</h3>
           {bySite.slice(0,5).map(s=><button type="button" key={s.siteId} onClick={()=>selectSite(s.siteId)}>
