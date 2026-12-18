@@ -59,11 +59,19 @@ try {
   const layers = orb.getByRole('button', { name: '업무 분류 선택' });
   const scene = id => orb.locator('[data-act-btn="' + id + '"]');
   const checkDock = async () => {
-    // Chromium may update the dynamic viewport height one frame after the resize event.
-    await page.waitForFunction(({ width, height }) =>
-      innerWidth === width && innerHeight === height &&
-      document.querySelector('.orb-dock')?.getBoundingClientRect().bottom === height,
-      page.viewportSize());
+    // After a desktop-to-phone resize the dock can be aligned a frame before
+    // Chromium has updated hit testing. Require all five button centres to be
+    // actionable, then independently check every edge and centre below.
+    await page.waitForFunction(({ width, height }) => {
+      const dock = document.querySelector('.orb-dock');
+      const buttons = dock?.querySelectorAll('[data-pure-orb-btn]');
+      return innerWidth === width && innerHeight === height &&
+        dock?.getBoundingClientRect().bottom === height && buttons?.length === 5 &&
+        Array.from(buttons).every(button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+        });
+    }, page.viewportSize(), {timeout: 4000});
     const rects = await orb.locator('[data-pure-orb-btn]').evaluateAll(buttons => buttons.map(b => {
       const { x, y, width, height } = b.getBoundingClientRect();
       return x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight &&
