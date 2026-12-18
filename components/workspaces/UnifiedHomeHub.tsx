@@ -182,8 +182,10 @@ export const UnifiedHomeHub: React.FC<UnifiedHomeHubProps> = ({
                             onClick={() => {
                                 if (activeTab === 'nexus') return;
                                 setLaunch(undefined);
-                                scrollByTab.current.nexus=0;
-                                if (initialView?.workspaceRole===authority) {
+                                // Leave role switches and ordinary tab restoration alone.
+                                // An explicit return from a daily task should reopen the sphere.
+                                if (launch && launch.kind!=='orb' && initialView?.workspaceRole===authority) {
+                                    scrollByTab.current.nexus=0;
                                     onViewChange({...initialView,workspaceView:authority==='field'?'field_sphere':'hq_command',workbenchTrail:[]});
                                 }
                                 switchTab('nexus');
