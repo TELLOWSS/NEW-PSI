@@ -1,5 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import './PsiEvidencePanel.css';
+import './PaperWorkflow.css';
+import {PaperDesk} from './PaperDesk';
+import {PaperReport} from './PaperReport';
+import {downloadText, encodeDecisions, finalExports, mergeDecisions, verdictLabels, type Decisions} from '../../utils/psiPaperReview';
 import type { WorkerRecord } from '../../types';
 import { compute, exclusion, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
 import { escapeSpreadsheetCsvCell } from '../../utils/spreadsheetCsv';
@@ -19,6 +23,7 @@ const queues: [string,(x:Evidence)=>boolean][] = [
     ['위험 선택 검토',x=>x.q2Conflict && !x.blank],
     ['오역 의심',x=>x.suspect],
     ['양식 확인',x=>!x.third && !x.legacy],
+    ['현장 요청란 대조',x=>x.third && !x.blank && x.requestHint],
 ];
 function monthly(rows: Evidence[]) {
     const groups = new Map<string,Evidence[]>();
@@ -28,13 +33,13 @@ function monthly(rows: Evidence[]) {
     }
     return [...groups].sort(([a],[b])=>b.localeCompare(a));
 }
-function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,string>>) {
+function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,string>>,onlyOk=false) {
     const lines: unknown[][] = [['규칙','분석 대상','작성월','현장','양식','공정 단계','공종','작성 언어','위험 분류 출처','위험 항목','제출','지표','정의','분자','분모','비율','범위','제외 사유']];
     for (const [month, group] of monthly(rows)) {
         for (const metric of metrics) {
             if (offline && metric.base==='confirmed') continue;
             const v = compute(group,metric);
-            lines.push([RULE,offline?'파일':'불러온 기록',month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
+            lines.push([RULE,offline?(onlyOk?'파일 · 대조 일치만':'파일 · 전체'):'불러온 기록',month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
                 group.length, metric.label,metric.definition,v.total?v.yes:'',v.total,v.rate,v.missing?'판독·판정분 한정':'대상 내',v.reasons]);
         }
     }
@@ -71,25 +76,48 @@ function Signal() {
     </svg>;
 }
 
+export const steps=[
+    ['import','자료 가져오기','가져오기','M12 16V3m-5 5 5-5 5 5M3 14v5q0 2 2 2h14q2 0 2-2v-5'],
+    ['check','원본 검증','원본 검증','M13 21H5V3h10l4 4v5M9 9h6m-6 4h3m3 5 2 2 5-6'],
+    ['stats','위험인지 분석','인지 분석','M3 4v17h18M7 15l5-6 4 3 5-7'],
+    ['work','현장 개선','현장 개선','M12 2 3 6v5q0 7 9 11 9-4 9-11V6ZM8 12l3 3 5-6'],
+    ['report','성과 보고','성과 보고','M3 3h18v14H3zM12 17v4m-5 0h10M7 13v-3m5 3V6m5 7V8'],
+] as const;
+export type Step=typeof steps[number][0];
+function StepBar({mode,go,offline}:{mode?:Step;go:(step:Step)=>void;offline?:boolean}){
+    return <nav className="pw-steps" aria-label="위험성평가 다섯 단계">
+        {steps.map(([step,label,short,path],i)=><button type="button" key={step} aria-pressed={mode===step}
+            aria-label={label+(step==='stats'?' · 월별 분석':step==='work'&&offline?' · 대조할 기록':'')} onClick={()=>go(step)}>
+            <span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></span>
+            <div><small>0{i+1}</small><b>{label}</b><strong>{short}</strong></div>
+        </button>)}
+    </nav>;
+}
+
 export function PsiEvidencePanel(props:Props) {
-    const [open,setOpen] = useState(false);
+    const [step,setStep] = useState<Step>();
+    const [dirty,setDirty]=useState(false);
     const header = React.useRef<HTMLButtonElement>(null);
     const id = React.useId();
+    function toggle(){
+        if(step && dirty && !window.confirm('내려받지 않은 판정이 있습니다. 저장하지 않고 자료를 닫을까요?'))return;
+        setDirty(false);
+        setStep(step?undefined:props.records.length?'work':'import');
+    }
     return <section className="psi-evidence" aria-label="참여 근거 분석">
-        <button type="button" ref={header} className="pe-banner" aria-expanded={open} aria-controls={id} onClick={()=>{
-            setOpen(!open);
-            if (!open) requestAnimationFrame(()=>header.current?.scrollIntoView({block:'start'}));
-        }}>
+        <button type="button" ref={header} className="pe-banner" aria-expanded={!!step} aria-controls={id} onClick={toggle}>
             <Signal/>
-            <span><small>PSI　/　참여 근거 분석</small><strong>기록에서 현장 조치까지</strong>
-            {!open && <span>검토할 기록 찾기 · 월별 변화와 근거 보기</span>}</span>
-            <b>{open?'접기':'열기'} <Icon name="expand"/></b>
+            <span><small>PSI　/　근로자 참여형 위험성평가</small><strong>기록에서 현장 조치까지</strong>
+            {!step && <span>수기 원본을 보고, 현장의 변화를 확인하세요.</span>}</span>
+            <b>{step?'접기':'열기'} <Icon name="expand"/></b>
         </button>
-        <div id={id}>{open && <Analysis {...props}/>}</div>
+        <div id={id}>{step?<Analysis {...props} mode={step} setMode={setStep} dirty={dirty} setDirty={setDirty}/>:
+            <StepBar go={setStep}/>}</div>
     </section>;
 }
 
-const priorityOrder = [6,1,0,2,3,4,5,7,8,9];
+const priorityOrder = [6,1,0,2,3,4,5,7,8,9,10];
 const hints = [
     '4번 원문에서 개인 약속과 현장 요청을 구분하세요.',
     '4번 문항에서 현장 확인을 맡기세요.',
@@ -101,6 +129,7 @@ const hints = [
     '2번 문항이 비었거나 선택이 충돌하는지 확인하세요.',
     '원문과 번역을 함께 확인하세요.',
     '양식 코드와 문항 구성을 확인하세요.',
+    '원본의 요청란을 대조한 후 담당자에게 전달하세요.',
 ];
 const rateGroups = [
     {name:'3세대 · 요청과 확인',keys:['request','review','check']},
@@ -112,7 +141,41 @@ const segments = ['분모','분자','제외'] as const;
 type Segment = typeof segments[number];
 type Filters = Partial<Record<Axis,string>>;
 
-function Analysis({records,onOpen}:Props) {
+function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
+    mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
+}) {
+    const [files,setFiles]=useState<File[]>([]);
+    const [decisions,setDecisions]=useState<Decisions>(new Map());
+    const [desk,setDesk]=useState<{rows:Evidence[];start:number}>();
+    const [reviewFilter,setReviewFilter]=useState('all');
+    const [onlyOk,setOnlyOk]=useState(false);
+    const [notice,setNotice]=useState('');
+    const [restoring,setRestoring]=useState(false);
+    const safeToReplace=()=>!dirty||window.confirm('내려받지 않은 판정이 있습니다. 지금 선택한 자료와 판정을 지울까요?');
+    React.useEffect(()=>{
+        if(!dirty)return;
+        const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
+        window.addEventListener('beforeunload',warn);
+        return ()=>window.removeEventListener('beforeunload',warn);
+    },[dirty]);
+    const change=(d:Decisions)=>{setDecisions(d);setDirty(true);setNotice('');};
+    function save(){
+        downloadText(encodeDecisions(decisions),'PSI-review-'+Date.now()+'.json','application/json');
+        setDirty(false);setNotice('판정 파일을 내려받았습니다. 다음에 이어서 볼 때 이 파일을 불러오세요.');
+    }
+    async function restore(file?:File){
+        if(!file||restoring)return;
+        setRestoring(true);setError('');setNotice('');
+        try{
+            if(file.size>10*1024*1024)throw Error();
+            const valid=new Set<string>(scope.rows.flatMap(x=>x.paper?[x.paper.key]:[]));
+            const {next,skipped,conflicts}=mergeDecisions(await file.text(),decisions,valid);
+            setDecisions(next);
+            setNotice('판정 '+(next.size-decisions.size)+'건 추가 · 원본 불일치 또는 다른 자료 '+skipped+'건 제외 · 기존 판정과 다른 '+conflicts+'건은 기존 선택 유지');
+        }catch{setError('PSI에서 저장한 판정 파일을 선택해 주세요.');}
+        finally{setRestoring(false);}
+    }
+
     const [archive,setArchive] = useState<Awaited<ReturnType<typeof readEvidence>>>();
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
@@ -120,13 +183,13 @@ function Analysis({records,onOpen}:Props) {
     const [key,setKey] = useState('');
     const [queue,setQueue] = useState<number>();
     const [limit,setLimit] = useState(8);
-    const [mode,setMode] = useState<'work'|'stats'>('work');
+
     const [month,setMonth] = useState('');
     const [segment,setSegment] = useState<Segment>();
     const offline = !!archive;
     const scope = useMemo(()=>archive || liveEvidence(records),[archive,records]);
     const byId = useMemo(()=>new Map(records.map(r=>[r.id,r])),[records]);
-    const rows = useMemo(()=>scope.rows.filter(r=>axisKeys.every(k=>!filters[k] || (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope]);
+    const rows = useMemo(()=>scope.rows.filter(r=>(!offline||!onlyOk||!['stats','report'].includes(mode)||decisions.get(r.paper!.key)==='ok')&&axisKeys.every(k=>!filters[k] || (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope,onlyOk,offline,mode,decisions]);
     const third = rows.filter(r=>r.third).length;
     const legacy = rows.filter(r=>r.legacy).length;
     const fallback = third?'request':legacy?'fall':'blank';
@@ -137,15 +200,11 @@ function Analysis({records,onOpen}:Props) {
     const selected = series.find(p=>p.label===month);
     const sample = selected?.group || rows;
     const result = selected?.v || compute(rows,activeMetric);
-    const queueList = useMemo(()=>priorityOrder.filter(i=>!offline || [5,8,9].includes(i)).map(i=>({
+    const queueList = useMemo(()=>priorityOrder.filter(i=>offline?[5,6,7,8,9,10].includes(i):i!==10).map(i=>({
         i,label:queues[i][0],items:rows.filter(queues[i][1]),
     })).filter(c=>c.items.length),[rows,offline]);
-    const priority = queueList[0];
+    const priority = offline ? queueList.find(c=>c.i===6) || queueList.find(c=>c.i===10) || queueList[0] : queueList[0];
     const choice = queueList.find(c=>c.i===queue) || priority;
-    const items = mode==='work' ? choice?.items || [] : segment ? sample.filter(x=>{
-        const excluded = exclusion(x,activeMetric);
-        return segment==='제외' ? !!excluded : !excluded && (segment==='분모' || activeMetric.value(x));
-    }) : [];
     const listRef=React.useRef<HTMLHeadingElement>(null);
     const navRef=React.useRef<HTMLDivElement>(null);
     const statsRef=React.useRef<HTMLDivElement>(null);
@@ -165,17 +224,45 @@ function Analysis({records,onOpen}:Props) {
     });
     const clearDetail = ()=>{setSegment(undefined);setMonth('');setLimit(8);};
     const filter = (next:Filters)=>{setFilters(next);setQueue(undefined);setKey('');clearDetail();};
-    const reset = (file?:typeof archive)=>{
-        setArchive(file);filter({});setError('');setMode(file?'stats':'work');
+    const reset = (file?:typeof archive,source:File[]=[],next:Step='work')=>{
+        setFiles(source);setDecisions(new Map());setDirty(false);setNotice('');setOnlyOk(false);
+        setReviewFilter('all');setArchive(file);filter({});setError('');setMode(next);
     };
-    const load = async (files:File[]) => {
-        if (!files.length || busy) return;
+    const load = async (input:File[],folder=false) => {
+        if (!input.length || busy || restoring) return;
+        const source=folder?finalExports(input):input;
+        if(!source.length){setError('월별 최종본을 찾지 못했습니다. psi_converted_output 폴더 또는 월별 JSON을 선택하세요.');return;}
+        if(!safeToReplace())return;
         setError('');
         try {
-            reset(await readEvidence(files,n=>setBusy(n+' / '+files.length+' 파일 분석 중')));
+            const parsed=await readEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'),true);
+            reset(parsed,source,folder||mode==='import'||mode==='check'?'check':'stats');
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
     };
+    React.useEffect(()=>{moveTo(navRef);},[mode]);
+    const go=(step:Step)=>{setMode(step);setSegment(undefined);setLimit(8);};
+    const picker=(folder:boolean)=><label className={'pe-tool pe-file'+(folder?' pw-folder':'')}>
+        <Icon name="upload"/>{folder?'분석 폴더 열기':'월별 JSON 선택'}
+        <input type="file" multiple {...(folder?{webkitdirectory:''}:{accept:'application/json,.json'})}
+            data-paper-input={folder?'folder':'json'} disabled={!!busy||restoring} onChange={e=>{
+                const batch=Array.from<File>(e.currentTarget.files||[]);e.currentTarget.value='';void load(batch,folder);
+            }}/>
+    </label>;
+    const reviewed=rows.filter(x=>x.paper&&decisions.has(x.paper.key)).length;
+    const matched=rows.filter(x=>x.paper&&decisions.get(x.paper.key)==='ok').length;
+    const reviewRows=rows.filter(r=>reviewFilter==='all'||(r.paper&&(
+        reviewFilter==='pending'?!decisions.has(r.paper.key):reviewFilter==='human'?r.paper.review:
+        decisions.get(r.paper.key)===reviewFilter)));
+    const reviewControls=offline&&<div className="pw-transfers">
+        <label className="pe-tool pe-file">판정 불러오기<input type="file" accept=".json" data-paper-input="decisions" disabled={!!busy||restoring}
+            onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';void restore(f);}}/></label>
+        <button type="button" className="pe-tool" disabled={!decisions.size||restoring} onClick={save}>판정 저장 {decisions.size}건</button>
+    </div>;
+    const items = mode==='check'?reviewRows:mode==='work' ? choice?.items || [] : segment ? sample.filter(x=>{
+        const excluded = exclusion(x,activeMetric);
+        return segment==='제외' ? !!excluded : !excluded && (segment==='분모' || activeMetric.value(x));
+    }) : [];
     const selectQueue = (i:number)=>{
         setMode('work');setQueue(i);setLimit(8);moveTo(listRef);
     };
@@ -187,10 +274,10 @@ function Analysis({records,onOpen}:Props) {
     const summaryCodes = third ? ['request',offline || !rows.some(x=>x.request)?'review':'loop'] : legacy?['fall','action']:['blank'];
     const dataEmpty = !scope.rows.length;
     const recordList = <div className="pe-records">
-        <h4 ref={listRef} tabIndex={-1}>{mode==='work'?choice?.label:
+        <h4 ref={listRef} tabIndex={-1}>{mode==='check'?'검토할 기록':mode==='work'?choice?.label:
             (selected?selected.label+' · ':'')+activeMetric.label+' · '+segment}
             <span aria-live="polite">{items.length.toLocaleString()}건</span></h4>
-        {offline ? <p>선택한 파일 순서와 첫 기록을 1로 표시합니다. 판정은 PSI에 등록한 원본에서 저장하세요.</p> :
+        {offline ? <p>선택한 파일 순서와 첫 기록을 1로 표시합니다. 쪽 번호가 같으면 파일과 행 번호를 함께 보세요.</p> :
             mode==='work' && choice && <p>{hints[choice.i]}</p>}
         {!items.length && <p>해당하는 기록이 없습니다.</p>}
         <ol>{items.slice(0,limit).map((x,i)=><li key={x.id}>
@@ -203,6 +290,8 @@ function Analysis({records,onOpen}:Props) {
                     {x.requestHint && x.third && <em>요청란에 내용 있음</em>}
                     {mode==='stats' && segment==='제외' && <em>{exclusion(x,activeMetric)}</em>}
                 </div>
+                {offline && x.paper && <button type="button" className="pe-open" disabled={!!busy||restoring}
+                    onClick={()=>setDesk({rows:items,start:i})}>{verdictLabels[decisions.get(x.paper.key)!]||'원본 대조'}<Icon name="right"/></button>}
                 {!offline && <button className="pe-open" type="button" onClick={()=>onOpen(byId.get(x.id)!)}>
                     기록 열기<Icon name="right"/></button>}
             </div>
@@ -212,19 +301,38 @@ function Analysis({records,onOpen}:Props) {
         {items.length>limit && <button type="button" className="pe-tool pe-more" onClick={()=>setLimit(limit+20)}>기록 더 보기 · {items.length-limit}건 남음</button>}
     </div>;
     return <div className="pe-body" ref={bodyRef}>
-        <div className="pe-toolbar">
+        <div ref={navRef} tabIndex={-1} className="pw-nav"><StepBar mode={mode} go={go} offline={offline}/></div>
+        {mode==='import'?<div className="pw-import">
+            <div className="pw-art" aria-hidden="true">
+                <div className="pw-paper"><strong>PSI</strong><span/><i/><i/><i/><svg viewBox="0 0 150 38" fill="none" stroke="#257b81" strokeWidth="2">
+                    <path d="M2 26Q25 12 28 5T18 29Q26 20 33 21T40 25Q60 4 51 23Q79 19 84 15T81 26Q90 18 110 21T145 24"/></svg>
+                <b><Icon name="check"/></b></div>
+            </div>
+            <div><small>01　/　자료 가져오기</small><h3>어떤 기록을 확인할까요?</h3>
+                <p>여러 달을 한 번에 보려면 <b>psi_converted_output</b> 폴더를 선택하세요. 월별 최종본만 골라 읽습니다.</p>
+                <div className="pw-transfers">{picker(true)}{picker(false)}</div>
+                <p>한 달만 볼 때는 psi_import_ready.json을 선택하세요. 선택한 파일은 이 기기에서만 열립니다.</p>
+                <button type="button" className="pw-link" onClick={()=>{if(!offline||safeToReplace())reset(undefined,[],'check');}}
+                    disabled={!!busy||restoring}>PSI에 저장된 기록 보기 · {records.length}건 <Icon name="arrow"/></button>
+            </div>
+        </div>:<div className="pe-toolbar">
             <strong><Icon name="sheets"/>{offline?'월별 파일 · 읽기 전용':'PSI 기록'} <span>{scope.rows.length.toLocaleString()}건</span></strong>
             <div>
-                {offline && <button type="button" className="pe-tool" disabled={!!busy} onClick={()=>reset()}><Icon name="back"/> PSI 기록으로 복귀</button>}
-                <label className="pe-tool pe-file"><Icon name="upload"/>월별 JSON 선택
-                    <input type="file" multiple accept="application/json,.json" disabled={!!busy}
-                        onChange={(e:React.ChangeEvent<HTMLInputElement>)=>{const files = Array.from<File>(e.target.files || []);e.target.value='';void load(files);}}/>
-                </label>
+                {offline && <button type="button" className="pe-tool" disabled={!!busy||restoring} onClick={()=>{if(safeToReplace())reset();}}><Icon name="back"/> PSI 기록으로 복귀</button>}
+                {picker(false)}
             </div>
-        </div>
+        </div>}
+        {notice && <p role="status">{notice}</p>}
+        {dirty && <div className="pw-dirty"><p>이 화면을 떠나기 전에 판정 파일을 저장하세요.</p>
+            <button type="button" className="pe-tool" onClick={save}>지금 저장</button></div>}
+        {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
-        {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 화면을 접거나 PSI 기록으로 복귀하면 파일 분석이 해제됩니다.</p>}
+        {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정은 원본을 바꾸지 않습니다. 접으면 자료가 닫힙니다.</p>}
+        {mode!=='import'&&<>
+        {offline && ['stats','report'].includes(mode)&&<label className="pw-verified">
+            <input type="checkbox" checked={onlyOk} onChange={e=>{setOnlyOk(e.target.checked);clearDetail();}}/>대조 일치 기록만 집계
+        </label>}
         <details className="pe-filter">
             <summary><Icon name="filter"/>분석 조건 <span>{selectedFilters.length?selectedFilters.length+'개 적용':'전체'}</span><Icon name="expand"/></summary>
             <div className="pe-fields">{axisKeys.map(k=><label key={k}>{axes[k]}
@@ -241,8 +349,32 @@ function Analysis({records,onOpen}:Props) {
         {!rows.length ? <div className="pe-empty"><Icon name={dataEmpty?'sheets':'filter'}/>
             <h3>{dataEmpty?'분석할 기록을 불러오세요':'선택한 조건에 맞는 기록이 없습니다'}</h3>
             {dataEmpty?<p>월별 JSON 선택에서 최종본 psi_import_ready.json을 여러 개 선택할 수 있습니다. 기기에서만 분석하며 PSI 기록에는 저장하지 않습니다.</p> :
-            <button type="button" className="pe-tool" onClick={()=>filter({})}>전체 기록 보기</button>}
+            <button type="button" className="pe-tool" onClick={()=>{setOnlyOk(false);filter({});}}>전체 기록 보기</button>}
         </div>:<>
+        {mode==='check' && <div className="pw-verification">
+            <div className="pw-section"><div><small>02　/　원본 검증</small><h3>{offline?'글씨와 판독문을 한 장씩 맞춰 보세요':'저장한 기록에서 원문을 확인하세요'}</h3></div>
+                {reviewControls}</div>
+            {offline && <>
+                <p>이름과 서명이 보일 수 있습니다. 개인 화면에서 확인하세요. 판정 파일에는 대조용 식별값과 선택만 담깁니다.</p>
+                <div className="pw-progress">
+                    <div><strong>{reviewed.toLocaleString()} / {rows.length.toLocaleString()}건</strong><span>일치 {matched} · 수정 필요 {rows.filter(r=>decisions.get(r.paper!.key)==='flag').length} · 보류 {rows.filter(r=>decisions.get(r.paper!.key)==='hold').length}</span></div>
+                    <progress max={rows.length} value={reviewed} aria-label="판정 진행률"/>
+                </div>
+                <div className="pw-section"><select aria-label="원본 검토 상태" value={reviewFilter} onChange={e=>{setReviewFilter(e.target.value);setLimit(8);}}>
+                    <option value="all">전체 제출</option><option value="pending">대조 전</option><option value="human">판독기 검토 표시</option>
+                    <option value="flag">수정 필요</option><option value="hold">보류</option><option value="ok">대조 일치</option>
+                </select>
+                <button type="button" className="pw-primary" disabled={!reviewRows.length||!!busy||restoring}
+                    onClick={()=>setDesk({rows:reviewRows,start:Math.max(0,reviewRows.findIndex(r=>!decisions.has(r.paper!.key)))})}>
+                    {reviewed?'이어서 대조':'대조 시작'}<Icon name="arrow"/></button></div>
+            </>}
+            {recordList}
+            <button type="button" className="pw-primary" onClick={()=>go('stats')}>위험인지 분석 보기 <Icon name="arrow"/></button>
+        </div>}
+        {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} onlyOk={onlyOk}
+            filterText={selectedFilters.map(k=>axes[k]+' '+filters[k]).join(' · ')}
+            exportCsv={()=>download(rows,offline,filters,onlyOk)}/>}
+        {(mode==='work'||mode==='stats')&&<>
         <div className="pe-overview">
             <div className="pe-count"><small>분석 대상</small><strong>{rows.length.toLocaleString()}<span>건</span></strong></div>
             {summaryCodes.map(code=>{
@@ -256,12 +388,7 @@ function Analysis({records,onOpen}:Props) {
             <span>1·2세대 <b>{legacy}</b></span><span>3세대 <b>{third}</b></span>
             {rows.length-legacy-third>0 && <span>기타 <b>{rows.length-legacy-third}</b></span>}
         </div>
-        <div className="pe-nav" ref={navRef} role="group" aria-label="분석 화면" tabIndex={-1}>
-            <button type="button" aria-pressed={mode==='work'} onClick={()=>{setMode('work');setLimit(8);}}>
-                <Icon name="task"/>{offline?'대조할 기록':'현장 검토'}</button>
-            <button type="button" aria-pressed={mode==='stats'} onClick={()=>{setMode('stats');setLimit(8);}}>
-                <Icon name="graph"/>월별 분석</button>
-        </div>
+        {mode==='work' && offline && <p className="pe-note">파일에서는 원본을 대조할 수 있습니다. 담당자 배정과 조치 결과는 PSI 기록으로 복귀한 후 해당 기록에서 관리하세요.</p>}
         {mode==='work' ? priority ? <>
             <button className="pe-next" type="button" aria-label={'우선 검토 목록 열기 · '+priority.label+' · '+priority.items.length+'건'}
                 onClick={()=>selectQueue(priority.i)}>
@@ -288,7 +415,7 @@ function Analysis({records,onOpen}:Props) {
                         {g.keys.map(k=><option key={k} value={k}>{metric(k).label}</option>)}
                     </optgroup>)}
                 </select></label>
-                <button type="button" className="pe-tool" onClick={()=>download(rows,offline,filters)}><Icon name="save"/>월별 CSV 저장</button>
+                <button type="button" className="pe-tool" onClick={()=>download(rows,offline,filters,onlyOk)}><Icon name="save"/>월별 CSV 저장</button>
             </div>
             <div className="pe-grid">
                 <div className="pe-summary">
@@ -327,11 +454,12 @@ function Analysis({records,onOpen}:Props) {
             {segment && recordList}
         </div>}
         </>}
+        </>}</>}
         <div className="pe-footer">
             <button type="button" className="pe-tool pe-inline-top"
                 onClick={()=>bodyRef.current?.closest('main')?.scrollTo({top:0,behavior:'instant'})}>맨 위로</button>
             {segment && mode==='stats' && <button className="pe-tool" type="button" onClick={()=>moveTo(statsRef)}><Icon name="back"/>산식으로</button>}
-            {!!rows.length && <button type="button" className="pe-tool" onClick={()=>moveTo(navRef)}><Icon name="back"/>화면 선택</button>}
+            {mode!=='import' && <button type="button" className="pe-tool" onClick={()=>moveTo(navRef)}><Icon name="back"/>화면 선택</button>}
         </div>
         <details className="pe-guide"><summary>파일과 집계 기준　{RULE}</summary>
             <p>월별 최종본 psi_import_ready.json을 한 번에 선택하세요. 선택 파일은 이 기기에서만 분석하며 새 파일을 선택하면 이전 분석을 대체합니다.</p>

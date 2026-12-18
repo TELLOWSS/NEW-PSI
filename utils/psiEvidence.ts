@@ -1,3 +1,4 @@
+import {paperContent, type Paper} from './psiPaperReview';
 import type { HandwrittenAnswer, WorkerRecord } from '../types';
 import { voiceQuestionNumber, voiceReviewBinding } from './workerVoiceReview';
 import { collectWorkerRiskFollowupCases } from './workerRiskFollowup';
@@ -122,7 +123,7 @@ const bool = (value: unknown) => typeof value === 'boolean' ? value : undefined;
 const classified = (value: unknown, yes: unknown, ...others: unknown[]) =>
     value === yes ? true : others.includes(value) ? false : undefined;
 
-function snapshot(r: WorkerRecord, source: string, actions?: Progress[]) {
+function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:Paper) {
     const m = r.psiBigDataMeta || {};
     const a = r.ra02Metadata;
     const d = describe(r);
@@ -142,7 +143,7 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[]) {
         new Date(date).toISOString().slice(0,10) === date ? date : '미확인';
     const tracked = actions && actions.length > 0;
     return {
-        id: r.id, source, page, hazards, provenance, form, legacy, third, language, absent, blank, suspect, pair, mentions, matched,
+        id: r.id, source, paper, page, hazards, provenance, form, legacy, third, language, absent, blank, suspect, pair, mentions, matched,
         site: siteOf(r) || '미지정', month: day.slice(0,7), phase: str(m.projectPhase) || '미확인',
         trade: str(r.jobField) || '미확인', day,
         av: bool(m.actionableVoice), cp: bool(m.isTemplateCopy), sp: classified(m.specificityLevel,3,1,2),
@@ -173,22 +174,29 @@ export function liveEvidence(records: WorkerRecord[]) {
 }
 
 // Read one monthly converter export at a time. Never retain images, names, free text or event history.
-function readMonth(json: string, fileIndex: number) {
+async function readMonth(json: string, fileIndex: number, indexPapers:boolean) {
     const data = JSON.parse(json.replace(/^\uFEFF/,''));
     if (!Array.isArray(data?.records) || !data.records.length) throw Error();
-    return data.records.map((r: WorkerRecord,i:number) => {
+    const rows:Evidence[]=[];
+    for (const [i,r] of (data.records as WorkerRecord[]).entries()) {
         if (!str(r?.id) || !r.psiBigDataMeta || !Array.isArray(r.handwrittenAnswers) ||
             !r.handwrittenAnswers.every(x => x && typeof x === 'object')) throw Error();
-        return snapshot(r, fileIndex + '번 파일 · ' + (i+1) + '행');
-    }) as Evidence[];
+        let paper:Paper|undefined;
+        if(indexPapers){
+            const {key,image}=await paperContent(r);
+            paper={key,file:fileIndex-1,row:i,review:r.psiBigDataMeta.needsHumanReview===true,hasImage:!!image};
+        }
+        rows.push(snapshot(r, fileIndex + '번 파일 · ' + (i+1) + '행',undefined,paper));
+    }
+    return rows;
 }
-export async function readEvidence(files: File[], progress: (i:number) => void) {
+export async function readEvidence(files: File[], progress: (i:number) => void,indexPapers=false) {
     const rows: Evidence[] = [];
     for (const [i,file] of files.entries()) {
         progress(i+1);
         if (file.size > 96 * 1024 * 1024) throw Error((i+1)+'번 파일이 96MB를 넘습니다. 월별로 분할해 주세요.');
         try {
-            for (const item of readMonth(await file.text(), i+1)) rows.push(item);
+            for (const item of await readMonth(await file.text(), i+1,indexPapers)) rows.push(item);
         } catch {
             throw Error((i+1)+'번 파일을 읽을 수 없습니다. psi_import_ready.json 형식을 확인해 주세요. 이번 선택은 반영하지 않았습니다.');
         }
