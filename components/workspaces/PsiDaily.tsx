@@ -81,13 +81,13 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
     stopped:tasks.filter(t=>t.siteId===s.siteId&&t.lane==='stopped').length,
     late:tasks.filter(t=>t.siteId===s.siteId&&t.lane==='late').length}))
     .sort((a,b)=>b.stopped-a.stopped||b.late-a.late||b.total-a.total);
-  return <section className="psi-daily no-print" aria-label="오늘의 우선 업무" data-role={role}>
+  return <section className="psi-daily no-print" data-focused={!!focus.pins} aria-label="오늘의 우선 업무" data-role={role}>
     <header><PsiBrandMark decorative variant="monochrome" className="psi-day-logo"/>
       {field?<strong>{site?.shortLabel}</strong>:<select aria-label="업무 현장 선택" value={site?.siteId||''} onChange={e=>selectSite(e.currentTarget.value)}>
         <option value="">본사 · 전체 현장</option>
         {active.map(s=><option key={s.siteId} value={s.siteId}>{s.shortLabel}</option>)}
       </select>}
-      <span>{online?'기기 조회 '+time:'오프라인'}</span>
+      <span className="sf-updated" data-online={online}>{online?'기기 조회 '+time:'오프라인'}</span>
     </header>
     <div className="psi-day-grid">
       <div className="shift-main">
@@ -112,6 +112,7 @@ export const PsiDaily: React.FC<Props> = ({role,siteId,open,navigate,selectSite,
         </div>
         {receipt&&<div className="shift-receipt" role="status"><span>{receipt.queued?'기기에 저장 · 접수 확인 필요':'기기에만 저장 · 대기열 등록 실패'}</span>
           <button type="button" onClick={()=>open({kind:'cases',id:receipt.id})}>기록 열기</button></div>}
+        {focus.pins&&<button type="button" className="sf-monthly" onClick={()=>navigate('ocr-analysis')}>월간 평가 기록 ↗</button>}
         {!focus.pins&&<div className="sf-intro">
           {!focus.alerts.length&&focus.dailyTools}
           {focus.actions}

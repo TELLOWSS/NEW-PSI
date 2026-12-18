@@ -40,6 +40,10 @@ try{
   const items=sheet.locator('.sf-edit button');
   for (const i of [0,1,2]) await items.nth(i).click();
   assert(await items.nth(3).isDisabled());
+  const order=sheet.locator('.sf-order button');
+  await order.nth(1).click();
+  assert.match(await order.first().innerText(),/개구부/);
+  await order.nth(1).click();
   await shot('settings');
   await sheet.locator('footer button').click();
   await daily.locator('.sf-pins').waitFor();
@@ -47,7 +51,17 @@ try{
   await daily.locator('.sf-pins').waitFor();
   assert(!/OUTSIDE|합성 담당자/.test(await daily.innerHTML()));
   assert.match(await daily.locator('.sf-warn').innerText(),/작업중지 1 · 기한 초과 1/);
-  await shot('today');
+  for (const [width,height] of [[320,568],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await shot(width===390?'today':'today-small');
+    const tools=daily.locator('.shift-tools > button');
+    assert.equal(await tools.count(),3);
+    assert(await tools.evaluateAll(buttons=>buttons.every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.left>=0&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })),width+' quick actions covered');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
   await daily.locator('[data-topic=opening]').click();
   assert.equal(await sheet.locator('.sf-row').count(),1);
   assert.match(await sheet.innerText(),/점검 02/);
@@ -82,6 +96,12 @@ try{
   }
   await pure.locator('[data-topic=gangform]').click();
   assert.equal(await sheet.locator('.sf-row').count(),2);
+  await shot('jobs');
+  for(const index of [1,2]){
+    await sheet.locator('.sf-filter button').nth(index).click();
+    assert.equal(await sheet.locator('.sf-row').count(),1);
+    assert.match(await sheet.locator('.sf-row').innerText(),/점검 01/);
+  }
   await page.keyboard.press('Escape');
   await sheet.waitFor({state:'detached'});
   await pure.locator('[data-topic=gangform][aria-current=true]').waitFor();
@@ -95,6 +115,16 @@ try{
   await page.locator('.sf-command').getByText('현장 비교 ›').click();
   await shot('hq');
   assert.match(await sheet.innerText(),/갱폼 작업 · 개구부·단부 · 장비 점검/);
+  await sheet.locator('[data-filter=unset]').click();
+  assert.equal(await sheet.locator('.sf-row').count(),2);
+  await sheet.locator('[data-filter=alert]').click();
+  assert.equal(await sheet.locator('.sf-row').count(),2);
+  await sheet.getByRole('searchbox').fill('갱폼 작업');
+  assert.equal(await sheet.locator('.sf-row').count(),1);
+  await page.setViewportSize({width:390,height:844});
+  await shot('hq-mobile');
+  assert.equal(await sheet.getByRole('searchbox').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await sheet.locator('.sf-row').first().click();
   await page.locator('.nexus-stage .sf-pins').waitFor();
   assert.equal(await button(page,'집중항목 설정').count(),0);
