@@ -1541,7 +1541,7 @@ export const NexusPureOrbSanctuary: React.FC<NexusPureOrbSanctuaryProps> = ({
               </button>
             )}
             {isMobile && showPanels && !report && !telemetryOpen && (siteFocused?
-              <aside className="sf-pure-summary">{focus.summary}</aside>:
+              <aside className="sf-pure-summary">{focus.quick}</aside>:
               <aside className="scene-mobile-summary" aria-label="현장 빠른 확인">
                 <button type="button" onClick={() => chooseScene(1)}>
                   <span>사진 대기</span><strong>{pendingPhotoCount}<small>건</small></strong>
