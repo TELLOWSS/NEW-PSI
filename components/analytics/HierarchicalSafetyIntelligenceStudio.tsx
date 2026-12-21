@@ -1,0 +1,905 @@
+import React, { useMemo, useState } from 'react';
+import type { WorkerRecord } from '../../types';
+import {
+    buildHierarchicalSafetyAnalysis,
+    type MonthlyProgressionPoint,
+    type SiteVerdictTier,
+    type TradeAnalyticsSummary,
+    type TradeVerdictTier,
+    type WorkerCohort,
+    type WorkerTrajectorySummary,
+} from '../../utils/hierarchicalSafetyAnalytics';
+
+type StudioTab = 'site' | 'trade' | 'worker' | 'all';
+type WorkerSortMode = 'priority' | 'recent' | 'growth';
+
+export interface HierarchicalSafetyIntelligenceStudioProps {
+    records: readonly WorkerRecord[];
+    allRecordsCount?: number;
+    onOpenRecord?: (record: WorkerRecord) => void;
+    compact?: boolean;
+}
+
+const SITE_TIER_STYLE: Record<SiteVerdictTier, { badge: string; ring: string; border: string; bar: string }> = {
+    stable: {
+        badge: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200',
+        ring: '#10b981',
+        border: 'border-emerald-200/80 dark:border-emerald-500/30',
+        bar: 'bg-emerald-500',
+    },
+    watch: {
+        badge: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200',
+        ring: '#f59e0b',
+        border: 'border-amber-200/80 dark:border-amber-500/30',
+        bar: 'bg-amber-500',
+    },
+    intervene: {
+        badge: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200',
+        ring: '#f43f5e',
+        border: 'border-rose-200/80 dark:border-rose-500/30',
+        bar: 'bg-rose-500',
+    },
+};
+
+const TRADE_TIER_STYLE: Record<TradeVerdictTier, { badge: string; fill: string; stroke: string; text: string }> = {
+    leveled_up: {
+        badge: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200',
+        fill: '#10b981',
+        stroke: '#047857',
+        text: 'text-emerald-700 dark:text-emerald-300',
+    },
+    gap_warning: {
+        badge: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200',
+        fill: '#f59e0b',
+        stroke: '#b45309',
+        text: 'text-amber-700 dark:text-amber-300',
+    },
+    declining: {
+        badge: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/40 dark:bg-orange-950/50 dark:text-orange-200',
+        fill: '#f97316',
+        stroke: '#c2410c',
+        text: 'text-orange-700 dark:text-orange-300',
+    },
+    urgent_tbm: {
+        badge: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200',
+        fill: '#f43f5e',
+        stroke: '#be123c',
+        text: 'text-rose-700 dark:text-rose-300',
+    },
+};
+
+const COHORT_META: Record<WorkerCohort, { label: string; color: string; pill: string; bar: string }> = {
+    immediate_care: {
+        label: '즉시 보호·면담',
+        color: '#f43f5e',
+        pill: 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200',
+        bar: 'bg-rose-500',
+    },
+    drop_alert: {
+        label: '급락 주의',
+        color: '#f97316',
+        pill: 'border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-500/40 dark:bg-orange-950/50 dark:text-orange-200',
+        bar: 'bg-orange-500',
+    },
+    coaching_unsubmitted: {
+        label: '미제출 계도',
+        color: '#eab308',
+        pill: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200',
+        bar: 'bg-amber-400',
+    },
+    rising_growth: {
+        label: '성장 상승형',
+        color: '#10b981',
+        pill: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200',
+        bar: 'bg-emerald-500',
+    },
+    steady_stable: {
+        label: '안정 정착',
+        color: '#6366f1',
+        pill: 'border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200',
+        bar: 'bg-indigo-500',
+    },
+};
+
+const UliRingGauge: React.FC<{ value: number; tier: SiteVerdictTier }> = ({ value, tier }) => {
+    const size = 112;
+    const stroke = 10;
+    const radius = (size - stroke) / 2;
+    const circumference = 2 * Math.PI * radius;
+    const clamped = Math.min(100, Math.max(0, value));
+    const offset = circumference - (clamped / 100) * circumference;
+    const color = SITE_TIER_STYLE[tier].ring;
+
+    return (
+        <div className="relative flex h-[112px] w-[112px] shrink-0 items-center justify-center">
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+                <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="currentColor" strokeWidth={stroke} className="text-slate-200 dark:text-slate-700" />
+                <circle
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={stroke}
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={offset}
+                    style={{ transition: 'stroke-dashoffset 450ms ease' }}
+                />
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">평준화 지수</span>
+                <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">{clamped.toFixed(1)}</span>
+            </div>
+        </div>
+    );
+};
+
+const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }> = ({ series }) => {
+    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+    if (series.length === 0) {
+        return <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">시계열 추이를 표시할 월별 기록이 없습니다.</div>;
+    }
+
+    const width = 760;
+    const upperHeight = 190;
+    const lowerHeight = 68;
+    const padL = 44;
+    const padR = 24;
+    const padT = 18;
+    const padB = 22;
+    const plotW = width - padL - padR;
+    const upperPlotH = upperHeight - padT - padB;
+    const xAt = (idx: number) => series.length === 1 ? padL + plotW / 2 : padL + (idx / (series.length - 1)) * plotW;
+    const yScore = (score: number) => padT + upperPlotH - (Math.min(100, Math.max(0, score)) / 100) * upperPlotH;
+
+    const meanPts = series.map((p, i) => ({ x: xAt(i), y: yScore(p.mean), p }));
+    const subPts = series.map((p, i) => ({ x: xAt(i), y: yScore(p.submittedMean), p }));
+    const ribbonTop = series.map((p, i) => `${xAt(i)},${yScore(p.mean + p.stdDev * 0.5)}`);
+    const ribbonBottom = [...series].reverse().map((p, i) => `${xAt(series.length - 1 - i)},${yScore(p.mean - p.stdDev * 0.5)}`);
+    const meanLine = meanPts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+    const subLine = subPts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
+    const areaPath = meanPts.length > 1
+        ? `${meanLine} L ${meanPts[meanPts.length - 1].x.toFixed(1)} ${(padT + upperPlotH).toFixed(1)} L ${meanPts[0].x.toFixed(1)} ${(padT + upperPlotH).toFixed(1)} Z`
+        : '';
+
+    const active = hoverIndex !== null ? series[hoverIndex] : series[series.length - 1];
+    const barW = Math.min(34, Math.max(10, (plotW / Math.max(1, series.length)) * 0.48));
+
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3 font-bold text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-indigo-600" />전체 평균</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-emerald-500" />제출자 평균</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded bg-indigo-500/20" />편차 범위 (±0.5σ)</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500/75" />우선지원 비중</span>
+                </div>
+                {active && (
+                    <div className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-bold text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200 tabular-nums">
+                        {active.month} · 평균 {active.mean}점 (제출 {active.submittedMean}점) · σ={active.stdDev} · 참여율 {active.participationRate}% · 우선지원 {active.highRiskRate}%
+                    </div>
+                )}
+            </div>
+
+            <div className="overflow-x-auto">
+                <svg viewBox={`0 0 ${width} ${upperHeight + lowerHeight}`} className="w-full min-w-[540px]" role="img" aria-label="월별 상향 평준화 추이 및 참여율 그래프">
+                    <defs>
+                        <linearGradient id="psi-uli-area" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.28" />
+                            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.02" />
+                        </linearGradient>
+                    </defs>
+
+                    {[0, 25, 50, 75, 100].map((tick) => {
+                        const y = yScore(tick);
+                        return (
+                            <g key={tick}>
+                                <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="currentColor" strokeOpacity="0.1" className="text-slate-400" />
+                                <text x={padL - 8} y={y + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-bold">{tick}</text>
+                            </g>
+                        );
+                    })}
+
+                    {series.length > 1 && (
+                        <>
+                            <polygon points={[...ribbonTop, ...ribbonBottom].join(' ')} fill="#6366f1" fillOpacity="0.12" />
+                            <path d={areaPath} fill="url(#psi-uli-area)" />
+                            <path d={subLine} fill="none" stroke="#10b981" strokeWidth={2} strokeDasharray="5 4" />
+                            <path d={meanLine} fill="none" stroke="#4f46e5" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
+                        </>
+                    )}
+
+                    {meanPts.map((pt, idx) => {
+                        const isHovered = hoverIndex === idx;
+                        return (
+                            <g
+                                key={pt.p.month}
+                                onMouseEnter={() => setHoverIndex(idx)}
+                                onMouseLeave={() => setHoverIndex(null)}
+                                className="cursor-pointer"
+                            >
+                                <rect x={pt.x - Math.max(18, barW)} y={padT} width={Math.max(36, barW * 2)} height={upperHeight + lowerHeight - padT} fill="transparent" />
+                                {isHovered && (
+                                    <line x1={pt.x} y1={padT} x2={pt.x} y2={upperHeight + lowerHeight - 18} stroke="#6366f1" strokeOpacity="0.3" strokeDasharray="3 3" />
+                                )}
+                                <circle cx={pt.x} cy={subPts[idx].y} r={isHovered ? 4.5 : 3} fill="#10b981" />
+                                <circle cx={pt.x} cy={pt.y} r={isHovered ? 6 : 4.2} fill="#4f46e5" stroke="#fff" strokeWidth={1.8} />
+
+                                {/* Lower synchronized bar: participation (bg) & high-risk ratio (overlay) */}
+                                <rect
+                                    x={pt.x - barW / 2}
+                                    y={upperHeight + 4 + (38 * (1 - pt.p.participationRate / 100))}
+                                    width={barW}
+                                    height={Math.max(2, (38 * pt.p.participationRate) / 100)}
+                                    rx={3}
+                                    fill="#38bdf8"
+                                    fillOpacity={isHovered ? 0.9 : 0.45}
+                                />
+                                <rect
+                                    x={pt.x - barW / 2}
+                                    y={upperHeight + 4 + (38 * (1 - pt.p.highRiskRate / 100))}
+                                    width={barW * 0.42}
+                                    height={Math.max(1, (38 * pt.p.highRiskRate) / 100)}
+                                    rx={2}
+                                    fill="#f43f5e"
+                                    fillOpacity={0.85}
+                                />
+                                <text x={pt.x} y={upperHeight + 56} textAnchor="middle" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-bold">
+                                    {pt.p.month.slice(2)}
+                                </text>
+                            </g>
+                        );
+                    })}
+                </svg>
+            </div>
+        </div>
+    );
+};
+
+const TradeQuadrantBubbleChart: React.FC<{
+    trades: TradeAnalyticsSummary[];
+    activeTradeFilter: string;
+    onSelectTrade: (trade: string) => void;
+    intermediateMin: number;
+}> = ({ trades, activeTradeFilter, onSelectTrade, intermediateMin }) => {
+    const [hovered, setHovered] = useState<TradeAnalyticsSummary | null>(null);
+    if (trades.length === 0) {
+        return <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">표시할 공종 데이터가 없습니다.</div>;
+    }
+
+    const width = 640;
+    const height = 340;
+    const padL = 48;
+    const padR = 28;
+    const padT = 30;
+    const padB = 42;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const maxWorkers = Math.max(1, ...trades.map((t) => t.workerCount));
+    const xAt = (mean: number) => padL + (Math.min(100, Math.max(0, mean)) / 100) * plotW;
+    const yAt = (stab: number) => padT + plotH - (Math.min(100, Math.max(0, stab)) / 100) * plotH;
+    const midX = xAt(Math.max(55, intermediateMin));
+    const midY = yAt(52);
+
+    return (
+        <div className="space-y-2">
+            <div className="overflow-x-auto">
+                <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[460px]" role="img" aria-label="공종별 평균 및 편차 안정성 4분면 버블 차트">
+                    {/* 4 Quadrant Soft Zones */}
+                    <rect x={midX} y={padT} width={width - padR - midX} height={midY - padT} fill="#10b981" fillOpacity="0.06" />
+                    <rect x={midX} y={midY} width={width - padR - midX} height={padT + plotH - midY} fill="#f59e0b" fillOpacity="0.07" />
+                    <rect x={padL} y={padT} width={midX - padL} height={midY - padT} fill="#3b82f6" fillOpacity="0.05" />
+                    <rect x={padL} y={midY} width={midX - padL} height={padT + plotH - midY} fill="#f43f5e" fillOpacity="0.07" />
+
+                    {/* Quadrant Dividers */}
+                    <line x1={midX} y1={padT} x2={midX} y2={padT + plotH} stroke="#94a3b8" strokeDasharray="4 4" />
+                    <line x1={padL} y1={midY} x2={width - padR} y2={midY} stroke="#94a3b8" strokeDasharray="4 4" />
+
+                    {/* Zone Labels positioned cleanly outside bubble range */}
+                    <text x={width - padR - 4} y={padT - 10} textAnchor="end" className="fill-emerald-700 dark:fill-emerald-300 text-[10px] font-black">상향 평준화 모범</text>
+                    <text x={width - padR - 4} y={padT + plotH - 8} textAnchor="end" className="fill-amber-700 dark:fill-amber-300 text-[10px] font-black">격차 해소 필요</text>
+                    <text x={padL + 4} y={padT - 10} textAnchor="start" className="fill-sky-700 dark:fill-sky-300 text-[10px] font-black">역량 보강 필요</text>
+                    <text x={padL + 4} y={padT + plotH - 8} textAnchor="start" className="fill-rose-700 dark:fill-rose-300 text-[10px] font-black">즉시 TBM 개입</text>
+
+                    {/* Axes */}
+                    {[0, 25, 50, 75, 100].map((v) => (
+                        <g key={v}>
+                            <text x={xAt(v)} y={height - 20} textAnchor="middle" className="fill-slate-400 text-[10px] font-bold">{v}</text>
+                            <text x={padL - 8} y={yAt(v) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-bold">{v}</text>
+                        </g>
+                    ))}
+                    <text x={padL + plotW / 2} y={height - 4} textAnchor="middle" className="fill-slate-500 text-[11px] font-black">평균 위험인식 신호 (점 →)</text>
+                    <text x={14} y={padT + plotH / 2} textAnchor="middle" transform={`rotate(-90 14 ${padT + plotH / 2})`} className="fill-slate-500 text-[11px] font-black">편차 안정성 (높을수록 균일 ↑)</text>
+
+                    {trades.map((trade) => {
+                        const cx = xAt(trade.mean);
+                        const cy = yAt(trade.stabilityIndex);
+                        const r = 8 + Math.sqrt(trade.workerCount / maxWorkers) * 18;
+                        const style = TRADE_TIER_STYLE[trade.verdictTier];
+                        const isSelected = activeTradeFilter === trade.trade;
+                        const isHovered = hovered?.trade === trade.trade;
+
+                        return (
+                            <g
+                                key={trade.trade}
+                                onClick={() => onSelectTrade(trade.trade)}
+                                onMouseEnter={() => setHovered(trade)}
+                                onMouseLeave={() => setHovered(null)}
+                                className="cursor-pointer"
+                            >
+                                <circle
+                                    cx={cx}
+                                    cy={cy}
+                                    r={isSelected || isHovered ? r + 3 : r}
+                                    fill={style.fill}
+                                    fillOpacity={isSelected ? 0.92 : isHovered ? 0.85 : 0.65}
+                                    stroke={isSelected ? '#0f172a' : style.stroke}
+                                    strokeWidth={isSelected ? 2.6 : 1.4}
+                                    style={{ transition: 'all 180ms ease' }}
+                                />
+                                <text x={cx} y={cy + 3.5} textAnchor="middle" className="pointer-events-none fill-white text-[10px] font-black">
+                                    {trade.trade.slice(0, 4)}
+                                </text>
+                            </g>
+                        );
+                    })}
+                </svg>
+            </div>
+            <div className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                {hovered ? (
+                    <span>
+                        <strong className="text-slate-900 dark:text-white">{hovered.trade}</strong> ({hovered.verdictLabel}) · 근로자 {hovered.workerCount}명 · 평균 {hovered.mean}점 · 편차 σ={hovered.stdDev} · 우선지원 {hovered.highRiskRate}% — {hovered.diagnosis}
+                    </span>
+                ) : (
+                    <span>버블에 마우스를 올리면 자동 진단이 표시되며, 버블을 클릭하면 해당 공종의 근로자 궤적으로 바로 이동합니다.</span>
+                )}
+            </div>
+        </div>
+    );
+};
+
+const MiniSparkline: React.FC<{ values: number[]; color: string }> = ({ values, color }) => {
+    const width = 92;
+    const height = 28;
+    if (values.length === 0) return <span className="text-[10px] text-slate-400">-</span>;
+    if (values.length === 1) {
+        return (
+            <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+                <circle cx={width / 2} cy={height - 4 - (Math.min(100, Math.max(0, values[0])) / 100) * (height - 8)} r={3.5} fill={color} />
+            </svg>
+        );
+    }
+    const pts = values.map((v, i) => ({
+        x: 6 + (i / (values.length - 1)) * (width - 12),
+        y: height - 5 - (Math.min(100, Math.max(0, v)) / 100) * (height - 10),
+    }));
+    const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    return (
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+            <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={pts[0].x} cy={pts[0].y} r={2.2} fill={color} fillOpacity={0.55} />
+            <circle cx={pts[pts.length - 1].x} cy={pts[pts.length - 1].y} r={3.2} fill={color} />
+        </svg>
+    );
+};
+
+const BoxWhiskerBar: React.FC<{ trade: TradeAnalyticsSummary }> = ({ trade }) => {
+    const width = 220;
+    const height = 28;
+    const pad = 8;
+    const xAt = (v: number) => pad + (Math.min(100, Math.max(0, v)) / 100) * (width - pad * 2);
+    const fill = TRADE_TIER_STYLE[trade.verdictTier].fill;
+    return (
+        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} className="max-w-[260px]" aria-label={`${trade.trade} 점수 분포 ${trade.min}~${trade.max}`}>
+            <line x1={pad} y1={14} x2={width - pad} y2={14} stroke="currentColor" strokeOpacity="0.16" strokeWidth={2} className="text-slate-400" />
+            <line x1={xAt(trade.min)} y1={14} x2={xAt(trade.max)} y2={14} stroke={fill} strokeWidth={2} />
+            <line x1={xAt(trade.min)} y1={9} x2={xAt(trade.min)} y2={19} stroke={fill} strokeWidth={2} />
+            <line x1={xAt(trade.max)} y1={9} x2={xAt(trade.max)} y2={19} stroke={fill} strokeWidth={2} />
+            <rect x={xAt(trade.p25)} y={7} width={Math.max(3, xAt(trade.p75) - xAt(trade.p25))} height={14} rx={3} fill={fill} fillOpacity={0.35} stroke={fill} strokeWidth={1.5} />
+            <line x1={xAt(trade.median)} y1={6} x2={xAt(trade.median)} y2={22} stroke="#0f172a" strokeWidth={2} />
+            <polygon points={`${xAt(trade.mean)},5 ${xAt(trade.mean) + 4},14 ${xAt(trade.mean)},23 ${xAt(trade.mean) - 4},14`} fill={fill} stroke="#fff" strokeWidth={0.8} />
+        </svg>
+    );
+};
+
+export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIntelligenceStudioProps> = ({
+    records,
+    allRecordsCount,
+    onOpenRecord,
+    compact = false,
+}) => {
+    const [activeTab, setActiveTab] = useState<StudioTab>('all');
+    const [siteFilter, setSiteFilter] = useState<string>('all');
+    const [tradeFilter, setTradeFilter] = useState<string>('all');
+    const [cohortFilter, setCohortFilter] = useState<WorkerCohort | 'all'>('all');
+    const [workerSearch, setWorkerSearch] = useState('');
+    const [workerSort, setWorkerSort] = useState<WorkerSortMode>('priority');
+    const [workerLimit, setWorkerLimit] = useState(24);
+
+    const analysis = useMemo(
+        () => buildHierarchicalSafetyAnalysis(records, { siteFilter, tradeFilter }),
+        [records, siteFilter, tradeFilter],
+    );
+
+    const visibleWorkers = useMemo(() => {
+        const query = workerSearch.trim().toLowerCase();
+        const filtered = analysis.workers.filter((worker) => {
+            if (cohortFilter !== 'all' && worker.cohort !== cohortFilter) return false;
+            if (!query) return true;
+            return `${worker.name} ${worker.jobField} ${worker.siteName} ${worker.nationality}`.toLowerCase().includes(query);
+        });
+        if (workerSort === 'recent') {
+            return [...filtered].sort((a, b) => b.latestDate.localeCompare(a.latestDate) || a.latestScore - b.latestScore);
+        }
+        if (workerSort === 'growth') {
+            return [...filtered].sort((a, b) => b.deltaScore - a.deltaScore || b.assessmentCount - a.assessmentCount);
+        }
+        return filtered;
+    }, [analysis.workers, cohortFilter, workerSearch, workerSort]);
+
+    const { executiveVerdict: ev } = analysis;
+    const overallStyle = SITE_TIER_STYLE[ev.overallTier];
+    const hasActiveFilter = siteFilter !== 'all' || tradeFilter !== 'all' || cohortFilter !== 'all';
+
+    const handlePriorityAction = (action: typeof ev.priorityActions[number]) => {
+        if (action.targetSite) {
+            setSiteFilter(action.targetSite);
+            setActiveTab('site');
+        } else if (action.targetTrade) {
+            setTradeFilter(action.targetTrade);
+            setActiveTab('trade');
+        } else if (action.targetCohort) {
+            setCohortFilter(action.targetCohort);
+            setActiveTab('worker');
+        }
+    };
+
+    const tabs: Array<{ id: StudioTab; label: string }> = [
+        { id: 'all', label: '전체 통합 보기' },
+        { id: 'site', label: `현장별 종합 (${analysis.sites.length})` },
+        { id: 'trade', label: `공종별 편차 (${analysis.trades.length})` },
+        { id: 'worker', label: `근로자별 궤적 (${analysis.workers.length})` },
+    ];
+
+    const showSite = activeTab === 'all' || activeTab === 'site';
+    const showTrade = activeTab === 'all' || activeTab === 'trade';
+    const showWorker = activeTab === 'all' || activeTab === 'worker';
+
+    return (
+        <section
+            data-psi-intelligence-studio="true"
+            className="space-y-5 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        >
+            {/* Autonomous Executive Verdict Header */}
+            <div className={`rounded-2xl border p-4 sm:p-6 ${overallStyle.border} bg-gradient-to-br from-slate-50 to-white dark:from-slate-800/80 dark:to-slate-900`}>
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center min-w-0">
+                        <UliRingGauge value={ev.upwardLevelingIndex} tier={ev.overallTier} />
+                        <div className="min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-black ${overallStyle.badge}`}>
+                                    자율 판단 · {ev.overallLabel}
+                                </span>
+                                <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    표본 신뢰도: {ev.sampleConfidence} ({analysis.totalRecords.toLocaleString()}건 / {analysis.totalWorkers.toLocaleString()}명)
+                                </span>
+                                {typeof allRecordsCount === 'number' && allRecordsCount > analysis.totalRecords && (
+                                    <span className="text-[11px] font-bold text-slate-400">
+                                        전체 보유 {allRecordsCount.toLocaleString()}건 중 기간 필터 적용
+                                    </span>
+                                )}
+                            </div>
+                            <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
+                                {ev.headline}
+                            </h3>
+                            <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-5">
+                                {ev.subheadline}
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Key Metrics Mini Strip */}
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 shrink-0">
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-center dark:border-slate-700 dark:bg-slate-800/80">
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">평균 / 제출자</p>
+                            <p className="mt-0.5 text-sm font-black text-slate-900 dark:text-white tabular-nums">{ev.averageScore} / {ev.submittedAverageScore}</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-center dark:border-slate-700 dark:bg-slate-800/80">
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">편차 (σ)</p>
+                            <p className="mt-0.5 text-sm font-black text-indigo-700 dark:text-indigo-300 tabular-nums">{ev.stdDev}</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-center dark:border-slate-700 dark:bg-slate-800/80">
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">참여율</p>
+                            <p className="mt-0.5 text-sm font-black text-emerald-700 dark:text-emerald-300 tabular-nums">{ev.participationRate}%</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-center dark:border-slate-700 dark:bg-slate-800/80">
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">우선지원 비중</p>
+                            <p className="mt-0.5 text-sm font-black text-rose-600 dark:text-rose-300 tabular-nums">{ev.highRiskRate}%</p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Key Findings */}
+                {!compact && ev.keyFindings.length > 0 && (
+                    <ul className="mt-4 flex flex-wrap gap-2">
+                        {ev.keyFindings.map((finding, idx) => (
+                            <li key={idx} className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                                {finding}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                {/* Priority Action Cards */}
+                {ev.priorityActions.length > 0 && (
+                    <div className="mt-4 grid gap-2.5 md:grid-cols-3">
+                        {ev.priorityActions.map((action) => {
+                            const toneClass = action.tone === 'rose'
+                                ? 'border-rose-200 bg-rose-50/80 text-rose-900 hover:bg-rose-100/80 dark:border-rose-500/40 dark:bg-rose-950/35 dark:text-rose-100'
+                                : action.tone === 'amber'
+                                    ? 'border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-100/80 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
+                                    : 'border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/80 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-100';
+                            return (
+                                <button
+                                    key={action.id}
+                                    type="button"
+                                    onClick={() => handlePriorityAction(action)}
+                                    className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${toneClass}`}
+                                >
+                                    <p className="text-xs font-black">{action.title} →</p>
+                                    <p className="mt-0.5 text-[11px] font-semibold opacity-90 leading-4">{action.detail}</p>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            {/* Scope Filter Bar + Tabs */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div role="tablist" aria-label="통계 분석 축 선택" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1 sm:inline-flex dark:border-slate-700 dark:bg-slate-800">
+                    {tabs.map((tab) => (
+                        <button
+                            key={tab.id}
+                            role="tab"
+                            type="button"
+                            aria-selected={activeTab === tab.id}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`rounded-xl px-3 py-2 text-xs font-black transition-all whitespace-nowrap ${activeTab === tab.id
+                                ? 'bg-white text-indigo-700 shadow-sm dark:bg-slate-950 dark:text-indigo-300'
+                                : 'text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-slate-900/50'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <select
+                        aria-label="현장 필터"
+                        value={siteFilter}
+                        onChange={(e) => setSiteFilter(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                        <option value="all">전체 현장 ({analysis.availableSites.length})</option>
+                        {analysis.availableSites.map((site) => (
+                            <option key={site} value={site}>{site}</option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="공종 필터"
+                        value={tradeFilter}
+                        onChange={(e) => setTradeFilter(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                        <option value="all">전체 공종 ({analysis.availableTrades.length})</option>
+                        {analysis.availableTrades.map((trade) => (
+                            <option key={trade} value={trade}>{trade}</option>
+                        ))}
+                    </select>
+                    {hasActiveFilter && (
+                        <button
+                            type="button"
+                            onClick={() => { setSiteFilter('all'); setTradeFilter('all'); setCohortFilter('all'); }}
+                            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                            필터 초기화
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* 1. SITE PANEL */}
+            {showSite && (
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div>
+                        <h4 className="text-base font-black text-slate-900 dark:text-white">1. 현장별 자율 진단 · 장기 추이</h4>
+                        <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            전체 평균과 제출자 평균, 편차 범위, 참여율과 우선지원 비중을 한 화면에서 겹쳐서 판단합니다.
+                        </p>
+                    </div>
+
+                    {analysis.sites.length > 0 && (
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                            {analysis.sites.map((site) => {
+                                const style = SITE_TIER_STYLE[site.verdictTier];
+                                const selected = siteFilter === site.siteName;
+                                return (
+                                    <button
+                                        key={site.siteName}
+                                        type="button"
+                                        onClick={() => setSiteFilter(selected ? 'all' : site.siteName)}
+                                        className={`rounded-2xl border bg-white p-4 text-left transition-all hover:shadow-md dark:bg-slate-900 ${selected ? 'ring-2 ring-indigo-500 border-indigo-400' : style.border}`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-black text-slate-900 dark:text-white">{site.siteName}</p>
+                                                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                    {site.recordCount.toLocaleString()}건 · {site.workerCount.toLocaleString()}명 · {site.monthCount}개월 · {site.tradeCount}개 공종
+                                                </p>
+                                            </div>
+                                            <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black ${style.badge}`}>
+                                                {site.verdictLabel}
+                                            </span>
+                                        </div>
+                                        <div className="mt-3">
+                                            <div className="flex items-center justify-between text-[11px] font-bold">
+                                                <span className="text-slate-500 dark:text-slate-400">상향 평준화 지수</span>
+                                                <span className="text-slate-900 dark:text-white tabular-nums">{site.upwardLevelingIndex}점</span>
+                                            </div>
+                                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                                <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${Math.min(100, Math.max(2, site.upwardLevelingIndex))}%` }} />
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+                                            <div className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800">
+                                                <span className="block text-[10px] text-slate-400">평균</span>
+                                                <span className="text-slate-800 dark:text-slate-100 tabular-nums">{site.averageScore}</span>
+                                            </div>
+                                            <div className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800">
+                                                <span className="block text-[10px] text-slate-400">참여율</span>
+                                                <span className="text-emerald-700 dark:text-emerald-300 tabular-nums">{site.participationRate}%</span>
+                                            </div>
+                                            <div className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800">
+                                                <span className="block text-[10px] text-slate-400">우선지원</span>
+                                                <span className="text-rose-600 dark:text-rose-300 tabular-nums">{site.highRiskRate}%</span>
+                                            </div>
+                                        </div>
+                                        <p className="mt-2.5 text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">{site.rationale}</p>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                        <DualLayerProgressionChart series={analysis.monthlyOverview} />
+                    </div>
+                </div>
+            )}
+
+            {/* 2. TRADE PANEL */}
+            {showTrade && (
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div>
+                        <h4 className="text-base font-black text-slate-900 dark:text-white">2. 공종별 4분면 매트릭스 · 편차 분포</h4>
+                        <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                            평균이 높아도 편차(σ)가 크면 사고 위험이 남습니다. 버블 차트와 사분위 분포 막대로 공종별 숙련 격차를 진단합니다.
+                        </p>
+                    </div>
+
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+                        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                            <TradeQuadrantBubbleChart
+                                trades={analysis.trades}
+                                activeTradeFilter={tradeFilter}
+                                intermediateMin={analysis.thresholds.intermediateMin}
+                                onSelectTrade={(trade) => {
+                                    setTradeFilter(trade);
+                                    setActiveTab('worker');
+                                }}
+                            />
+                        </div>
+
+                        <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
+                            {analysis.trades.map((trade) => {
+                                const style = TRADE_TIER_STYLE[trade.verdictTier];
+                                return (
+                                    <div key={trade.trade} className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-900">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setTradeFilter(trade.trade); setActiveTab('worker'); }}
+                                                    className="truncate text-sm font-black text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
+                                                >
+                                                    {trade.trade}
+                                                </button>
+                                                <span className="text-[11px] font-bold text-slate-400">{trade.workerCount}명 · {trade.recordCount}건</span>
+                                            </div>
+                                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${style.badge}`}>
+                                                {trade.verdictLabel}
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                            <div className="flex-1">
+                                                <BoxWhiskerBar trade={trade} />
+                                                <p className="mt-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                                                    평균 {trade.mean} · 중앙 {trade.median} · 사분위 {trade.p25}~{trade.p75} · σ={trade.stdDev}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <MiniSparkline values={trade.monthlySeries.map((m) => m.mean)} color={style.fill} />
+                                                <span className={`text-xs font-black tabular-nums ${style.text}`}>
+                                                    {trade.recentDelta !== null ? `${trade.recentDelta >= 0 ? '+' : ''}${trade.recentDelta}` : `지 ${trade.upwardLevelingIndex}`}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <p className="mt-1.5 text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">{trade.recommendedAction}</p>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 3. WORKER PANEL */}
+            {showWorker && (
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white">3. 근로자별 궤적 · 보호 코호트</h4>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                징계성 서열화가 아닌 지원·보호·성장 관점으로 분류하여 필요한 인원에게 맞춤 면담과 계도 교육을 연결합니다.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <input
+                                type="search"
+                                value={workerSearch}
+                                onChange={(e) => { setWorkerSearch(e.target.value); setWorkerLimit(24); }}
+                                placeholder="이름·공종·국적 검색"
+                                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                            <select
+                                aria-label="근로자 정렬 기준"
+                                value={workerSort}
+                                onChange={(e) => setWorkerSort(e.target.value as WorkerSortMode)}
+                                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            >
+                                <option value="priority">보호 우선순</option>
+                                <option value="recent">최근 평가순</option>
+                                <option value="growth">성장폭순</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* 5-Cohort Stacked Bar */}
+                    <div className="space-y-2.5">
+                        <div className="flex h-3.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                            {(Object.keys(COHORT_META) as WorkerCohort[]).map((key) => {
+                                const count = analysis.cohortCounts[key];
+                                if (!count || !analysis.totalWorkers) return null;
+                                const pct = (count / analysis.totalWorkers) * 100;
+                                return (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        title={`${COHORT_META[key].label} ${count}명 (${pct.toFixed(1)}%)`}
+                                        onClick={() => setCohortFilter(cohortFilter === key ? 'all' : key)}
+                                        className={`h-full transition-opacity hover:opacity-85 ${COHORT_META[key].bar}`}
+                                        style={{ width: `${pct}%` }}
+                                    />
+                                );
+                            })}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => setCohortFilter('all')}
+                                className={`rounded-full border px-2.5 py-1 text-[11px] font-black ${cohortFilter === 'all' ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
+                            >
+                                전체 {analysis.totalWorkers}명
+                            </button>
+                            {(Object.keys(COHORT_META) as WorkerCohort[]).map((key) => {
+                                const meta = COHORT_META[key];
+                                const selected = cohortFilter === key;
+                                return (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        onClick={() => setCohortFilter(selected ? 'all' : key)}
+                                        className={`rounded-full border px-2.5 py-1 text-[11px] font-black transition-all ${selected ? `${meta.pill} ring-2 ring-offset-1 ring-indigo-400` : `${meta.pill} opacity-80 hover:opacity-100`}`}
+                                    >
+                                        {meta.label} {analysis.cohortCounts[key]}명
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {visibleWorkers.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-10 text-center text-xs font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-900">
+                            조건에 맞는 근로자 기록이 없습니다.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                                {visibleWorkers.slice(0, workerLimit).map((worker: WorkerTrajectorySummary) => {
+                                    const meta = COHORT_META[worker.cohort];
+                                    return (
+                                        <div
+                                            key={worker.workerKey}
+                                            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 transition-shadow hover:shadow-md dark:border-slate-700 dark:bg-slate-900"
+                                        >
+                                            <div>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="truncate text-sm font-black text-slate-900 dark:text-white">{worker.name}</p>
+                                                        <p className="truncate text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                            {worker.jobField} · {worker.nationality} · {worker.assessmentCount}회
+                                                        </p>
+                                                    </div>
+                                                    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black ${meta.pill}`}>
+                                                        {meta.label}
+                                                    </span>
+                                                </div>
+
+                                                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/70">
+                                                    <div>
+                                                        <p className="text-[10px] font-bold text-slate-400">초기 → 최신</p>
+                                                        <p className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
+                                                            {worker.initialScore} → {worker.latestScore}
+                                                            {worker.assessmentCount >= 2 && (
+                                                                <span className={`ml-1.5 text-xs ${worker.deltaScore > 0 ? 'text-emerald-600 dark:text-emerald-300' : worker.deltaScore < 0 ? 'text-rose-600 dark:text-rose-300' : 'text-slate-400'}`}>
+                                                                    ({worker.deltaScore > 0 ? `+${worker.deltaScore}` : worker.deltaScore})
+                                                                </span>
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                    <MiniSparkline values={worker.points.map((p) => p.score)} color={meta.color} />
+                                                </div>
+
+                                                <p className="mt-2 text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">{worker.diagnosis}</p>
+                                            </div>
+
+                                            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                                                <span className="truncate text-[10px] font-bold text-slate-400">최근 {worker.latestDate || '-'}</span>
+                                                {onOpenRecord && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onOpenRecord(worker.latestRecord)}
+                                                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-black text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200"
+                                                    >
+                                                        상세 보기
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            {visibleWorkers.length > workerLimit && (
+                                <div className="text-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setWorkerLimit((prev) => prev + 24)}
+                                        className="rounded-xl border border-slate-300 bg-white px-5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                                    >
+                                        더 보기 ({visibleWorkers.length - workerLimit}명 남음)
+                                    </button>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            )}
+        </section>
+    );
+};
+
+export default HierarchicalSafetyIntelligenceStudio;

@@ -41,7 +41,11 @@ describe('deep audit integration and UI/UX hardening', () => {
     const app = readRepoFile('App.tsx');
     expect(app).toContain("onOpenReport={(r) => { setModalState({type:null}); setReportReturnPage(currentPage);");
     expect(app).toContain('<SafetyInspector onUnsavedChange={(dirty) => { inspectorDirtyRef.current = dirty; }} />');
-    expect(app).toContain('<Settings workerRecords={workerRecords} onResetAllData={handleDeleteAll} />');
+    expect(app).toContain('<Settings');
+    expect(app).toContain('workerRecords={workerRecords}');
+    expect(app).toContain('onResetAllData={handleDeleteAll}');
+    expect(app).toContain('onImport={handleImport}');
+    expect(app).toContain('onRestoreSafetyChecks={handleRestoreSafetyChecks}');
     expect(app).toContain('선택된 근로자 리포트가 없습니다.');
   });
 

@@ -282,8 +282,38 @@ const saveRecordToDB = async (record: WorkerRecord): Promise<void> => {
     });
 };
 
+const SAVE_RECORDS_CHUNK_SIZE = 50;
+
+const isQuotaExceededDbError = (error: unknown): boolean => {
+    if (!error) return false;
+    const name = error instanceof DOMException
+        ? error.name
+        : String((error as { name?: unknown })?.name || '');
+    const message = error instanceof Error
+        ? error.message
+        : String((error as { message?: unknown })?.message || '');
+    return name === 'QuotaExceededError' || /quota|storage.*full/i.test(message);
+};
+
+const formatDbWriteError = (error: unknown, fallback: string): Error => {
+    if (isQuotaExceededDbError(error)) {
+        return new Error('브라우저 저장 공간이 부족해 백업을 모두 저장하지 못했습니다. 기존 데이터는 삭제하지 말고 PC 암호화 보관함을 이용해 주세요.');
+    }
+    return error instanceof Error ? error : new Error(fallback);
+};
+
 const saveRecordsToDB = async (records: WorkerRecord[], expected?: readonly WorkerRecord[]): Promise<void> => {
     if (records.length === 0) return;
+    if (!expected && records.length > SAVE_RECORDS_CHUNK_SIZE) {
+        for (let offset = 0; offset < records.length; offset += SAVE_RECORDS_CHUNK_SIZE) {
+            const chunk = records.slice(offset, offset + SAVE_RECORDS_CHUNK_SIZE);
+            await saveRecordsToDB(chunk);
+            if (offset + SAVE_RECORDS_CHUNK_SIZE < records.length) {
+                await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+            }
+        }
+        return;
+    }
     const db = await initDB();
     await new Promise<void>((resolve, reject) => {
         const tx = db.transaction([WORKER_STORE], 'readwrite');
@@ -312,8 +342,8 @@ const saveRecordsToDB = async (records: WorkerRecord[], expected?: readonly Work
             };
         }
         tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); reject(tx.error || new Error('백업 일괄 저장 실패')); };
-        tx.onabort = () => { db.close(); reject(conflict || tx.error || new Error('백업 일괄 저장이 중단되었습니다.')); };
+        tx.onerror = () => { db.close(); reject(formatDbWriteError(tx.error, '백업 일괄 저장 실패')); };
+        tx.onabort = () => { db.close(); reject(conflict || formatDbWriteError(tx.error, '백업 일괄 저장이 중단되었습니다.')); };
     });
 };
 
@@ -1453,14 +1483,57 @@ const App: React.FC = () => {
         }
         await saveRecordsToDB(importedRecords);
         const allData = await loadWorkerRecordsFromDB();
-        const mergedImportedData = [...importedRecords, ...allData]
-            .filter((record, index, array) => array.findIndex((item) => item.id === record.id) === index);
+        const mergedById = new Map<string, WorkerRecord>();
+        for (const record of importedRecords) {
+            mergedById.set(record.id, record);
+        }
+        for (const record of allData) {
+            if (!mergedById.has(record.id)) {
+                mergedById.set(record.id, record);
+            }
+        }
+        const mergedImportedData = Array.from(mergedById.values());
         const reconciled = reconcileWorkerProfiles(sanitizeRecords(mergedImportedData));
         workerRecordsRef.current = reconciled.records;
         setWorkerRecords(reconciled.records);
         await saveRecordsToDB(reconciled.records.filter((item) => reconciled.changedIds.includes(item.id)));
         const reviewRecords = reconciled.records.filter((item) => importedIds.has(item.id));
         return reviewRecords.length > 0 ? reviewRecords : importedRecords;
+    }, []);
+
+    const handleRestoreSafetyChecks = useCallback(async (incomingChecks: SafetyCheckRecord[]): Promise<number> => {
+        if (!Array.isArray(incomingChecks) || incomingChecks.length === 0) return 0;
+        const validIncoming = incomingChecks.filter((item): item is SafetyCheckRecord => Boolean(item && typeof item === 'object' && item.id));
+        if (validIncoming.length === 0) return 0;
+
+        const mergedById = new Map<string, SafetyCheckRecord>();
+        for (const existing of safetyCheckRecordsRef.current) {
+            mergedById.set(existing.id, existing);
+        }
+        const toSave: SafetyCheckRecord[] = [];
+        for (const incoming of validIncoming) {
+            const current = mergedById.get(incoming.id);
+            if (!current) {
+                mergedById.set(incoming.id, incoming);
+                toSave.push(incoming);
+                continue;
+            }
+            const currentTime = Date.parse(String(current.date || '')) || 0;
+            const incomingTime = Date.parse(String(incoming.date || '')) || 0;
+            if (incomingTime > currentTime) {
+                mergedById.set(incoming.id, incoming);
+                toSave.push(incoming);
+            }
+        }
+        if (toSave.length === 0) return 0;
+
+        await saveSafetyChecksToDB(toSave);
+        const nextChecks = Array.from(mergedById.values()).sort(
+            (a, b) => (Date.parse(String(b.date || '')) || 0) - (Date.parse(String(a.date || '')) || 0),
+        );
+        safetyCheckRecordsRef.current = nextChecks;
+        setSafetyCheckRecords(nextChecks);
+        return toSave.length;
     }, []);
 
     const addWorkerRecords = useCallback(async (newRecords: WorkerRecord[]) => {
@@ -1674,6 +1747,7 @@ const App: React.FC = () => {
                                 forecastData={forecastData}
                                 setForecastData={setForecastData}
                                 onNavigateToPage={navigateToPage}
+                                onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                             />
                         )}
                         {currentPage === 'ocr-analysis' && (
@@ -1734,7 +1808,12 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'survey-intelligence' && <SurveyIntelligence workerRecords={workerRecords} />}
                         {currentPage === 'predictive-analysis' && <PredictiveAnalysis workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
-                        {currentPage === 'performance-analysis' && <PerformanceAnalysis workerRecords={workerRecords} />}
+                        {currentPage === 'performance-analysis' && (
+                            <PerformanceAnalysis
+                                workerRecords={workerRecords}
+                                onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
+                            />
+                        )}
                         {currentPage === 'safety-checks' && <SafetyChecks workerRecords={workerRecords} checkRecords={safetyCheckRecords} onAddCheck={handleAddSafetyCheck} />}
                         {currentPage === 'site-issue-management' && <SiteIssueManagement workerRecords={workerRecords} onOpenInspector={() => navigateToPage('safety-inspector')} />}
                         {currentPage === 'reports' && <Reports workerRecords={workerRecords} briefingData={briefingData} setBriefingData={setBriefingData} forecastData={forecastData} setForecastData={setForecastData} onNavigateToPage={navigateToPage} />}
@@ -1756,7 +1835,16 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'feedback' && <Feedback />}
                         {currentPage === 'introduction' && <Introduction workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
-                        {currentPage === 'settings' && <Settings workerRecords={workerRecords} onResetAllData={handleDeleteAll} />}
+                        {currentPage === 'settings' && (
+                            <Settings
+                                workerRecords={workerRecords}
+                                safetyCheckRecords={safetyCheckRecords}
+                                onResetAllData={handleDeleteAll}
+                                onImport={handleImport}
+                                onRestoreSafetyChecks={handleRestoreSafetyChecks}
+                                onNavigateToPage={navigateToPage}
+                            />
+                        )}
                         {currentPage === 'field-context-input' && <FieldContextInput />}
                         {currentPage === 'intervention-coaching' && <InterventionCoaching workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'judgment-tagging-input' && <JudgmentTaggingInput />}

@@ -37,7 +37,7 @@ export type WorkspacePosition =
   | OcrPosition
   | { hub: 'home'; tab: 'nexus' | 'ops' }
   | { hub: 'education'; tab: 'a4' | 'qr' | 'return' }
-  | { hub: 'evidence'; tab: 'bigdata' | 'guidance' | 'reports' }
+  | { hub: 'evidence'; tab: 'bigdata' | 'guidance' | 'reports' | 'analytics' }
   | { hub: 'inspection'; tab: 'inspector' | 'issues' | 'compliance'; register: 'site-ledger' | 'hq-sla'; target?: ExternalActionTarget | null };
 
 export type ReportWorkspacePosition<P extends WorkspacePosition> =

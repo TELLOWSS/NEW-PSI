@@ -1,7 +1,7 @@
 import { escapeSpreadsheetCsvCell } from '../utils/spreadsheetCsv';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import type { AppSettings, WorkerRecord } from '../types';
+import type { AppSettings, Page, SafetyCheckRecord, WorkerRecord } from '../types';
 import { API_MODE_WARNING_MESSAGE, getIsPaidApiMode, setIsPaidApiMode } from '../utils/apiModeUtils';
 import { PSI_APP_VERSION, PSI_SYSTEM_NAME } from '../lib/appInfo';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
@@ -61,6 +61,7 @@ import { PsiCompanyAuditPanel } from '../components/management/PsiCompanyAuditPa
 import { FreeTierCapacityPlanner } from '../components/management/FreeTierCapacityPlanner';
 import {OperatorReleaseProof} from '../components/management/OperatorReleaseProof';
 import { BackdropSkinStudio } from '../components/settings/BackdropSkinStudio';
+import { BackupRestoreCenter } from '../components/backup/BackupRestoreCenter';
 
 const TRAINING_LANGUAGE_OPTIONS = SHARED_TRAINING_LANGUAGE_OPTIONS.map(({ code, label }) => ({
     code,
@@ -93,6 +94,7 @@ const GUIDE_COPY_MIN_GAP = 2;
 const SETTINGS_SECTION_LINKS = [
     { id: 'settings-display', label: '화면' },
     { id: 'settings-core', label: '분석·현장' },
+    { id: 'settings-backup', label: '백업·복구' },
     { id: 'settings-policy', label: '승인·점수' },
     { id: 'settings-operations', label: '배치·연동' },
     { id: 'settings-languages', label: '교육 언어' },
@@ -100,10 +102,11 @@ const SETTINGS_SECTION_LINKS = [
 const SETTINGS_NAV_SCROLL_OFFSET_PX = 148;
 
 type SettingsSectionId = (typeof SETTINGS_SECTION_LINKS)[number]['id'];
-type SettingsTabId = 'site' | 'display' | 'policy' | 'ops' | 'all';
+type SettingsTabId = 'site' | 'backup' | 'display' | 'policy' | 'ops' | 'all';
 
 const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
     { id: 'site', label: '현장 · 주기 · 언어' },
+    { id: 'backup', label: '백업 · 복구' },
     { id: 'display', label: '화면 · 테마 · 스킨' },
     { id: 'policy', label: '승인 · 점수 기준' },
     { id: 'ops', label: 'AI · ERP · 운영' },
@@ -113,6 +116,7 @@ const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
 const SETTINGS_SECTION_TAB_MAP: Record<SettingsSectionId, SettingsTabId> = {
     'settings-display': 'display',
     'settings-core': 'site',
+    'settings-backup': 'backup',
     'settings-policy': 'policy',
     'settings-operations': 'ops',
     'settings-languages': 'site',
@@ -281,7 +285,11 @@ const downloadTextFile = (fileName: string, content: string, mimeType: string) =
 
 interface SettingsProps {
     workerRecords?: WorkerRecord[];
+    safetyCheckRecords?: SafetyCheckRecord[];
     onResetAllData?: () => Promise<void> | void;
+    onImport?: (records: WorkerRecord[]) => Promise<WorkerRecord[]>;
+    onRestoreSafetyChecks?: (records: SafetyCheckRecord[]) => Promise<number>;
+    onNavigateToPage?: (page: Page) => void;
 }
 
 const SettingsGuide: React.FC<{ onClose: () => void; isDeveloperExperience: boolean }> = ({ onClose, isDeveloperExperience }) => {
@@ -345,7 +353,14 @@ const SettingsGuide: React.FC<{ onClose: () => void; isDeveloperExperience: bool
     );
 };
 
-const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData }) => {
+const Settings: React.FC<SettingsProps> = ({
+    workerRecords = [],
+    safetyCheckRecords = [],
+    onResetAllData,
+    onImport,
+    onRestoreSafetyChecks,
+    onNavigateToPage,
+}) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const isDeveloperExperience = isDevMode && operationalMode === 'developer';
@@ -2905,6 +2920,16 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
                     </p>
                 </div>
 
+                <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('backup')} id="settings-backup" className="scroll-mt-24 lg:col-span-2">
+                    <BackupRestoreCenter
+                        workerRecords={workerRecords}
+                        safetyCheckRecords={safetyCheckRecords}
+                        onImport={onImport}
+                        onRestoreSafetyChecks={onRestoreSafetyChecks}
+                        onNavigateToPage={onNavigateToPage}
+                    />
+                </div>
+
                 {isDeveloperExperience && (
                 <div data-psi-settings-panel="true" hidden={isSettingsPanelHidden('policy')} className="bg-white p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-200 lg:col-span-2">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
@@ -2932,9 +2957,20 @@ const Settings: React.FC<SettingsProps> = ({ workerRecords = [], onResetAllData 
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-3 sm:gap-4 mt-6 sm:mt-8 pt-6 sm:pt-8 border-t border-slate-200">
-                {isDeveloperExperience ? (
-                    <button onClick={handleResetData} className="w-full sm:w-auto px-6 py-3 text-red-600 font-bold bg-red-50 hover:bg-red-100 rounded-xl transition-colors">데이터 초기화 (Factory Reset)</button>
-                ) : <span />}
+                <div className="flex flex-wrap items-center gap-2">
+                    {isDeveloperExperience && (
+                        <button onClick={handleResetData} className="w-full sm:w-auto px-6 py-3 text-red-600 font-bold bg-red-50 hover:bg-red-100 rounded-xl transition-colors">데이터 초기화 (Factory Reset)</button>
+                    )}
+                    {activeSettingsTab !== 'backup' && (
+                        <button
+                            type="button"
+                            onClick={() => setActiveSettingsTab('backup')}
+                            className="w-full sm:w-auto rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs sm:text-sm font-black text-indigo-700 transition-colors hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-950/40 dark:text-indigo-200"
+                        >
+                            백업 · 복구 센터 열기
+                        </button>
+                    )}
+                </div>
                 <button onClick={handleSave} className="w-full sm:w-auto px-10 py-4 bg-indigo-600 text-white font-black rounded-2xl shadow-xl hover:bg-indigo-700 transition-all">설정 저장 및 적용</button>
             </div>
 

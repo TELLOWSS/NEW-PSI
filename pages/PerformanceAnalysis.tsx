@@ -20,15 +20,18 @@ import {
 import {getValidPerformanceScores,getBestPerformanceTrade,getReliablePerformanceTeamSignals,calculateValidScoreDeviation} from '../utils/performanceScoreSignals';
 import { SAFETY_SIGNAL_COPY } from '../utils/safetyLevelUtils';
 import { groupRecordsByAssessmentPeriod } from '../utils/assessmentCycle';
+import { HierarchicalSafetyIntelligenceStudio } from '../components/analytics/HierarchicalSafetyIntelligenceStudio';
 
 interface PerformanceAnalysisProps {
     workerRecords: WorkerRecord[];
+    onOpenRecord?: (record: WorkerRecord) => void;
+    embeddedInHub?: boolean;
 }
 
 type PerformanceViewMode = 'full' | 'balanced' | 'essential';
-export type PerformanceTimeRange = '최근 3개월' | '최근 6개월' | '최근 1년';
+export type PerformanceTimeRange = '최근 3개월' | '최근 6개월' | '최근 1년' | '전체 기간';
 
-const PERFORMANCE_TIME_RANGE_MONTHS: Record<PerformanceTimeRange, number> = {
+const PERFORMANCE_TIME_RANGE_MONTHS: Partial<Record<PerformanceTimeRange, number>> = {
     '최근 3개월': 3,
     '최근 6개월': 6,
     '최근 1년': 12,
@@ -59,7 +62,10 @@ export const filterPerformanceRecordsByTimeRange = (
     timeRange: PerformanceTimeRange,
     now: Date = new Date(),
 ): WorkerRecord[] => {
-    const monthCount = PERFORMANCE_TIME_RANGE_MONTHS[timeRange];
+    if (timeRange === '전체 기간') {
+        return records.filter((record) => Boolean(getRecordDateKey(record.date)));
+    }
+    const monthCount = PERFORMANCE_TIME_RANGE_MONTHS[timeRange] ?? 6;
     const startDate = new Date(now.getFullYear(), now.getMonth() - (monthCount - 1), 1);
     const startKey = toLocalDateKey(startDate);
     const endKey = toLocalDateKey(now);
@@ -191,7 +197,7 @@ const summarizeHarnessRecords = (records: WorkerRecord[]) => {
     });
 };
 
-const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords }) => {
+const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords, onOpenRecord, embeddedInHub = false }) => {
     const uiAudienceMode = useUiAudienceMode();
     const { cycle: assessmentCycle, copy: assessmentCycleCopy } = useAssessmentCycle();
     const [timeRange, setTimeRange] = useState<PerformanceTimeRange>('최근 6개월');
@@ -511,8 +517,8 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords
                             </p>
                         )}
                     </div>
-                    <div className="flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
-                        {(['최근 3개월', '최근 6개월', '최근 1년'] as PerformanceTimeRange[]).map(range => (
+                    <div className="flex flex-wrap items-center bg-slate-50 dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+                        {(['최근 3개월', '최근 6개월', '최근 1년', '전체 기간'] as PerformanceTimeRange[]).map(range => (
                             <button 
                                 key={range}
                                 onClick={() => handleTimeRangeChange(range)}
@@ -555,6 +561,15 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords
                     </div>
                 )}
             </div>
+
+            {uiAudienceMode !== 'worker' && (
+                <HierarchicalSafetyIntelligenceStudio
+                    records={filteredBaseRecords}
+                    allRecordsCount={workerRecords.length}
+                    onOpenRecord={onOpenRecord}
+                    compact={isEssentialMode || embeddedInHub}
+                />
+            )}
 
             {uiAudienceMode !== 'worker' && !isEssentialMode && (
                 <InterpretationCardGrid

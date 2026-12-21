@@ -1,6 +1,7 @@
 import type { WorkerRecord } from '../types';
 import { isMonthlyArchiveManifest, type MonthlyArchiveManifest } from './monthlyArchive';
 import { analyzeWorkerEvidenceReadiness, getWorkerIdentityKey } from './workerIdentity';
+import { isWorkspaceSnapshot, type PsiWorkspaceSnapshot } from './workspaceBackupSnapshot';
 
 export const PSI_BACKUP_SCHEMA_VERSION = 'psi-backup/v2';
 export const BACKUP_LARGE_FILE_WARNING_BYTES = 50 * 1024 * 1024;
@@ -15,6 +16,7 @@ export interface ResolvedBackupPayload {
     schemaVersion: string;
     exportedAt: string;
     monthlyArchive?: MonthlyArchiveManifest;
+    workspaceSnapshot?: PsiWorkspaceSnapshot;
 }
 
 export interface BackupImportAnalysis {
@@ -81,6 +83,7 @@ export interface PsiBackupEnvelope {
         warnings: string[];
     };
     monthlyArchive?: MonthlyArchiveManifest;
+    workspaceSnapshot?: PsiWorkspaceSnapshot;
     records: WorkerRecord[];
 }
 
@@ -187,6 +190,9 @@ export const resolveBackupPayload = (payload: unknown): ResolvedBackupPayload =>
         exportedAt: normalizeText(obj.exportedAt),
         monthlyArchive: isMonthlyArchiveManifest(obj.monthlyArchive)
             ? obj.monthlyArchive
+            : undefined,
+        workspaceSnapshot: isWorkspaceSnapshot(obj.workspaceSnapshot)
+            ? obj.workspaceSnapshot
             : undefined,
     };
 };
@@ -395,7 +401,7 @@ export const analyzeBackupImport = (
 export const createBackupEnvelope = (
     records: WorkerRecord[],
     now: Date = new Date(),
-    options: { monthlyArchive?: MonthlyArchiveManifest } = {},
+    options: { monthlyArchive?: MonthlyArchiveManifest; workspaceSnapshot?: PsiWorkspaceSnapshot } = {},
 ): PsiBackupEnvelope => {
     const readiness = analyzeWorkerEvidenceReadiness(records, now, getWorkerIdentityKey);
     const dateStats = getDateStats(records, now);
@@ -430,6 +436,7 @@ export const createBackupEnvelope = (
             warnings,
         },
         ...(options.monthlyArchive ? { monthlyArchive: options.monthlyArchive } : {}),
+        ...(options.workspaceSnapshot && !options.monthlyArchive ? { workspaceSnapshot: options.workspaceSnapshot } : {}),
         records,
     };
 };

@@ -7,8 +7,9 @@ import { Spinner } from '../Spinner';
 const AccidentBigDataHub = lazy(() => import('../../pages/AccidentBigDataHub'));
 const MonthlyGuidanceReport = lazy(() => import('../../pages/MonthlyGuidanceReport'));
 const Reports = lazy(() => import('../../pages/Reports'));
+const PerformanceAnalysis = lazy(() => import('../../pages/PerformanceAnalysis'));
 
-export type UnifiedEvidenceTab = 'bigdata' | 'guidance' | 'reports';
+export type UnifiedEvidenceTab = 'bigdata' | 'guidance' | 'reports' | 'analytics';
 
 interface UnifiedEvidenceReportHubProps {
     workerRecords: WorkerRecord[];
@@ -17,6 +18,7 @@ interface UnifiedEvidenceReportHubProps {
     forecastData: RiskForecastData | null;
     setForecastData: React.Dispatch<React.SetStateAction<RiskForecastData | null>>;
     onNavigateToPage: FieldFlowNavigate;
+    onOpenRecord?: (record: WorkerRecord) => void;
     initialTab?: UnifiedEvidenceTab;
     onPositionChange?: ReportWorkspacePosition<{ hub: 'evidence'; tab: UnifiedEvidenceTab }>;
 }
@@ -28,6 +30,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
     forecastData,
     setForecastData,
     onNavigateToPage,
+    onOpenRecord,
     onPositionChange,
     initialTab = 'bigdata',
 }) => {
@@ -47,6 +50,10 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
         }
         if (page === 'reports') {
             selectTab('reports');
+            return;
+        }
+        if (page === 'performance-analysis') {
+            selectTab('analytics');
             return;
         }
         onNavigateToPage(page, entry);
@@ -89,6 +96,15 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                         >
                             📦 제출용 증빙 · 분석 리포트
                         </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'analytics'}
+                            className={`psi-glass-tab ${activeTab === 'analytics' ? 'is-active' : ''}`}
+                            onClick={() => selectTab('analytics')}
+                        >
+                            📈 현장·공종·근로자 통계
+                        </button>
                     </div>
                     <button
                         type="button"
@@ -124,6 +140,13 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                             forecastData={forecastData}
                             setForecastData={setForecastData}
                             onNavigateToPage={handleHubNavigation}
+                            embeddedInHub={true}
+                        />
+                    )}
+                    {activeTab === 'analytics' && (
+                        <PerformanceAnalysis
+                            workerRecords={workerRecords}
+                            onOpenRecord={onOpenRecord}
                             embeddedInHub={true}
                         />
                     )}

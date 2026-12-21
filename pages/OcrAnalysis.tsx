@@ -85,6 +85,8 @@ import {
 } from '../utils/backupDataQuality';
 import { recoverBackupRecordsWithoutImages } from '../utils/streamingBackupRecovery';
 import LocalBackupArchivePanel from '../components/LocalBackupArchivePanel';
+import { BackupRestoreCenter, type BackupCenterTab } from '../components/backup/BackupRestoreCenter';
+import { emitPsiToast } from '../utils/psiToast';
 import { prepareArchiveWorkRecord, normalizeArchiveWorkDate } from '../utils/archiveWorkResume';
 import { assessOcrRoutingQuality, getOcrQualityReviewMessage } from '../utils/ocrRoutingQuality';
 import {
@@ -119,6 +121,7 @@ type ExportFeedback = {
     message: string;
     detail?: string;
     fileName?: string;
+    percent?: number;
 } | null;
 
 type BackupWritableTarget = {
@@ -1758,6 +1761,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [viewportWidth, setViewportWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
     const [isPaidApiMode, setIsPaidApiMode] = useState<boolean>(() => getIsPaidApiMode());
     const [exportFeedback, setExportFeedback] = useState<ExportFeedback>(null);
+    const [isExportingBackup, setIsExportingBackup] = useState(false);
+    const exportBusyRef = useRef(false);
+    const [backupCenterModal, setBackupCenterModal] = useState<{ open: boolean; tab: BackupCenterTab }>({ open: false, tab: 'restore' });
     const [monthlyArchiveRegistry, setMonthlyArchiveRegistry] = useState(loadMonthlyArchiveRegistry);
     const [isMonthlyArchiveExporting, setIsMonthlyArchiveExporting] = useState(false);
     const monthlyArchiveExportInProgressRef = useRef(false);
@@ -5578,6 +5584,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     };
 
     const handleExport = async () => {
+        if (exportBusyRef.current) return;
         if (existingRecords.length === 0) {
             setExportFeedback({
                 tone: 'warning',
@@ -5597,12 +5604,15 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             return;
         }
 
+        exportBusyRef.current = true;
+        setIsExportingBackup(true);
         const fileName = `PSI_Backup_${new Date().toISOString().slice(0, 10)}.json`;
         setExportFeedback({
             tone: 'info',
             message: '전체 백업 파일을 준비 중입니다.',
             detail: `기록 ${existingRecords.length}건과 원본 이미지 데이터를 JSON으로 묶고 있습니다. 큰 파일은 잠시 멈춘 것처럼 보일 수 있습니다.`,
             fileName,
+            percent: 5,
         });
 
         try {
@@ -5626,6 +5636,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         message: '전체 백업 파일을 저장 중입니다.',
                         detail: `대용량 안전 저장 방식으로 ${existingRecords.length}건을 순차 기록하고 있습니다. 저장이 끝날 때까지 창을 닫지 마세요.`,
                         fileName,
+                        percent: 10,
                     });
 
                     await writeBackupJsonChunks(
@@ -5637,6 +5648,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                 message: '전체 백업 파일을 저장 중입니다.',
                                 detail: `${writtenRecords}/${totalRecords}건 기록 중입니다. 원본 이미지가 많은 백업은 시간이 걸릴 수 있습니다.`,
                                 fileName,
+                                percent: Math.min(99, Math.round((writtenRecords / Math.max(1, totalRecords)) * 90) + 10),
                             });
                         },
                     );
@@ -5647,8 +5659,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         message: '전체 백업 저장이 완료되었습니다.',
                         detail: `${fileName} 파일을 선택한 위치에 저장했습니다. 이 파일은 원본 이미지와 전체 수기문장을 포함한 정밀 검증용 백업입니다.`,
                         fileName,
+                        percent: 100,
                     });
-                    alert(`전체 백업 저장이 완료되었습니다.\n\n파일명: ${fileName}\n\n이 파일은 원본 이미지와 전체 수기문장을 포함한 정밀 검증용 백업입니다.`);
+                    emitPsiToast({ title: '전체 백업 저장 완료', detail: fileName, tone: 'success' });
                     return;
                 } catch (pickerError) {
                     if (writable?.abort) {
@@ -5678,6 +5691,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 message: '전체 백업 다운로드 파일을 조립 중입니다.',
                 detail: `브라우저 다운로드 방식으로 ${existingRecords.length}건을 레코드별로 묶고 있습니다.`,
                 fileName,
+                percent: 10,
             });
             await yieldToBrowser();
 
@@ -5693,6 +5707,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         message: '전체 백업 다운로드 파일을 조립 중입니다.',
                         detail: `${writtenRecords}/${totalRecords}건 처리 중입니다. 완료 후 다운로드 폴더에 저장됩니다.`,
                         fileName,
+                        percent: Math.min(99, Math.round((writtenRecords / Math.max(1, totalRecords)) * 90) + 10),
                     });
                 },
             );
@@ -5704,8 +5719,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 message: '전체 백업 저장 요청이 완료되었습니다.',
                 detail: `다운로드 폴더에서 ${fileName} 파일을 확인하세요. 예상 용량: ${formatExportFileSize(blob.size)}.`,
                 fileName,
+                percent: 100,
             });
-            alert(`전체 백업 저장 요청이 완료되었습니다.\n\n파일명: ${fileName}\n예상 용량: ${formatExportFileSize(blob.size)}\n\n브라우저 다운로드 폴더에서 파일을 확인하세요.`);
+            emitPsiToast({ title: '전체 백업 다운로드 요청 완료', detail: `${fileName} (${formatExportFileSize(blob.size)})`, tone: 'success' });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error || '알 수 없는 오류');
             setExportFeedback({
@@ -5714,7 +5730,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 detail: message,
                 fileName,
             });
-            alert(`전체 백업 내보내기에 실패했습니다.\n\n${message}`);
+            emitPsiToast({ title: '전체 백업 내보내기 실패', detail: message, tone: 'danger' });
+        } finally {
+            exportBusyRef.current = false;
+            setIsExportingBackup(false);
         }
     };
 
@@ -6449,14 +6468,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             if (importInputRef.current) importInputRef.current.value = '';
             return;
         }
-        if (file.size >= BACKUP_LARGE_FILE_WARNING_BYTES) {
-            alert('저메모리 보호: 50MiB 이상 백업은 운영 목록에 한꺼번에 복원하지 않습니다.\n[PC 저메모리 보관함 · 원본 보존]에서 보관함을 만들고 원문을 1건씩 확인하세요.\n이미지를 제외하거나 기존 기록을 삭제하지 않습니다.');
-            if (importInputRef.current) importInputRef.current.value = '';
-            return;
-        }
         if (
             file.size >= BACKUP_LARGE_FILE_WARNING_BYTES
-            && !confirm(`대용량 백업 ${(file.size / (1024 * 1024)).toFixed(1)}MB입니다.\n복원 중 브라우저 메모리를 많이 사용할 수 있습니다. 계속하시겠습니까?`)
+            && file.size < BACKUP_STREAMING_RECOVERY_THRESHOLD_BYTES
+            && !confirm(`대용량 백업 ${(file.size / (1024 * 1024)).toFixed(1)}MB입니다.\n안전 분할 저장으로 전체 기록과 이미지를 복원합니다. 계속하시겠습니까? (저사양 PC는 PC 저메모리 보관함 권장)`)
         ) {
             if (importInputRef.current) importInputRef.current.value = '';
             return;
@@ -6489,7 +6504,12 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 monthlyArchive = recovered.monthlyArchive;
                 streamedContentRootHash = recovered.contentRootHash || '';
             } else {
-                const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+                let data: unknown;
+                try {
+                    data = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+                } catch {
+                    throw new Error('선택한 파일이 올바른 백업 JSON 형식이 아니거나 손상되었습니다. 파일을 다시 확인해 주세요.');
+                }
                 const resolved = resolveBackupPayload(data);
                 records = resolved.records;
                 schemaVersion = resolved.schemaVersion;
@@ -7173,6 +7193,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-sm font-bold">가지고 있는 백업 형식을 선택하세요. (큰 JSON은 보관함에서 필요한 기록만 가져옵니다)</p>
                             <div className="flex flex-wrap gap-2">
+                                <button type="button" onClick={() => setBackupCenterModal({ open: true, tab: 'restore' })} className="min-h-[40px] rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-emerald-700">백업·복구 센터 열기</button>
                                 <button type="button" disabled={isAnalyzing} onClick={() => importInputRef.current?.click()} className="min-h-[40px] rounded-xl bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-bold text-white disabled:opacity-50">JSON 파일 불러오기 · 50MiB 미만</button>
                                 <button type="button" onClick={() => openWorkflowDestination('archive')} className="min-h-[40px] rounded-xl border border-indigo-300 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-indigo-900">큰 JSON·PC 보관함 열기</button>
                             </div>
@@ -7534,6 +7555,13 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                         </div>
                                         <button
                                             type="button"
+                                            onClick={() => setBackupCenterModal({ open: true, tab: 'export' })}
+                                            className="w-full rounded-2xl border border-indigo-400/50 bg-indigo-600 px-5 py-3 text-sm font-black text-white shadow-xl transition-all hover:bg-indigo-700"
+                                        >
+                                            백업·복구 센터 열기
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={() => { void handleMonthlyArchiveExport(); }}
                                             disabled={isMonthlyArchiveExporting}
                                             className="w-full rounded-2xl border border-sky-400/50 bg-sky-700 px-5 py-3 text-sm font-black text-white shadow-xl transition-all hover:bg-sky-800 disabled:cursor-wait disabled:opacity-60"
@@ -7564,6 +7592,11 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                                 <p className="font-black">{exportFeedback.message}</p>
                                                 {exportFeedback.fileName && <p className="mt-1">파일명: {exportFeedback.fileName}</p>}
                                                 {exportFeedback.detail && <p className="mt-1">{exportFeedback.detail}</p>}
+                                                {typeof exportFeedback.percent === 'number' && exportFeedback.percent < 100 && (
+                                                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+                                                        <div className="h-full rounded-full bg-indigo-600 transition-all duration-200" style={{ width: `${Math.max(3, exportFeedback.percent)}%` }} />
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
 
@@ -7581,7 +7614,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                                 <button onClick={handleExportReanalysisSummary} className="w-full px-5 py-3 bg-cyan-600 hover:bg-cyan-700 rounded-2xl font-black text-sm shadow-xl transition-all">재분석 요약 내보내기</button>
                                                 <button onClick={handleNormalizeCurrentOcrMetadata} className="w-full px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-2xl font-black text-sm shadow-xl transition-all">날짜·공종 표준화</button>
                                                 <button onClick={handleExportOcrVerificationPackage} className="w-full px-5 py-3 bg-emerald-600 hover:bg-emerald-700 rounded-2xl font-black text-sm shadow-xl transition-all">OCR 검증 패키지 저장</button>
-                                                <button onClick={() => { void handleExport(); }} className="w-full px-5 py-3 bg-indigo-600 hover:bg-indigo-700 rounded-2xl font-black text-sm shadow-xl transition-all">전체 백업 내보내기</button>
+                                                <button disabled={isExportingBackup} onClick={() => { void handleExport(); }} className="w-full px-5 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-2xl font-black text-sm shadow-xl transition-all">{isExportingBackup ? '전체 백업 저장 중…' : '전체 백업 내보내기'}</button>
                                                 <button onClick={onDeleteAll} className="w-full px-5 py-3 bg-rose-600 hover:bg-rose-700 rounded-2xl font-black text-sm shadow-xl transition-all">전체 삭제</button>
                                             </>
                                         )}
@@ -10598,6 +10631,49 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     >
                         닫기
                     </button>
+                </div>
+            )}
+            {backupCenterModal.open && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="데이터 백업 및 복구 센터"
+                    className="fixed inset-0 z-[220] flex items-start justify-center overflow-y-auto bg-slate-950/70 p-3 sm:p-6 backdrop-blur-sm"
+                >
+                    <div className="relative my-4 w-full max-w-5xl rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+                        <div className="mb-3 flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setBackupCenterModal((current) => ({ ...current, open: false }))}
+                                className="min-h-[38px] rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                            >
+                                백업 센터 닫기
+                            </button>
+                        </div>
+                        <BackupRestoreCenter
+                            compact
+                            defaultTab={backupCenterModal.tab}
+                            workerRecords={existingRecords}
+                            onImport={async (records) => Promise.resolve(onImport(records))}
+                            onAfterRestore={(firstRecord) => {
+                                resetWorkerSearchFiltersForImport();
+                                if (firstRecord) onViewDetails(firstRecord);
+                            }}
+                            onResumeArchiveRecord={async (source) => {
+                                const prepared = await prepareArchiveWorkRecord(source);
+                                const current = existingRecords.find((record) => record.id === prepared.id);
+                                if (current) {
+                                    onViewDetails(current);
+                                    return { id: current.id, message: '같은 ID의 현재 작업본을 열었습니다. 보관 자료로 덮어쓰지 않았습니다.' };
+                                }
+                                const file = new File([JSON.stringify({ schemaVersion: 'psi-backup/v2', records: [prepared] })], 'PSI_작업재개_1건.json', { type: 'application/json' });
+                                const imported = await handleImportFile(file);
+                                return imported
+                                    ? { id: imported.id, message: '1건을 작업 목록에 저장하고 상세 화면을 열었습니다. 수정 후 저장하고 새 작업본 백업을 만드세요.' }
+                                    : { message: '작업 목록 반영이 완료되지 않았습니다. 취소 또는 사전검사 안내를 확인해 주세요. 원본은 유지됩니다.' };
+                            }}
+                        />
+                    </div>
                 </div>
             )}
         </div>
