@@ -8,9 +8,7 @@ import { Layout } from './components/Layout';
 import { AdminLockScreen } from './components/AdminLockScreen';
 import { Spinner } from './components/Spinner';
 import type { WorkerRecord, SafetyCheckRecord, Page, ModalState, BriefingData, RiskForecastData, HarnessApprovalState, HarnessRiskDecision, HarnessWorkflowState } from './types';
-import { WorkerHistoryModal } from './components/modals/WorkerHistoryModal';
 import { isWorkerVoiceHistoryPreserved } from './utils/workerVoiceFollowup';
-import { RecordDetailModal } from './components/modals/RecordDetailModal';
 import { restoreRecordFromUrl } from './utils/qrUtils';
 import { extractMessage } from './utils/errorUtils';
 import { appendAuditTrail, appendCorrectionHistory, attachEvidenceHash, deriveCompetencyProfile, deriveIntegrityScore, deriveImportedRecordMetrics, enforceSafetyLevel } from './utils/evidenceUtils';
@@ -139,6 +137,8 @@ const SurveyIntelligence = lazyWithRecovery('SurveyIntelligence', () => import('
 const FieldContextInput = lazyWithRecovery('FieldContextInput', () => import('./pages/FieldContextInput'));
 const InterventionCoaching = lazyWithRecovery('InterventionCoaching', () => import('./pages/InterventionCoaching'));
 const JudgmentTaggingInput = lazyWithRecovery('JudgmentTaggingInput', () => import('./pages/JudgmentTaggingInput'));
+const WorkerHistoryModal = lazyWithRecovery('WorkerHistoryModal', () => import('./components/modals/WorkerHistoryModal').then((m) => ({ default: m.WorkerHistoryModal })));
+const RecordDetailModal = lazyWithRecovery('RecordDetailModal', () => import('./components/modals/RecordDetailModal').then((m) => ({ default: m.RecordDetailModal })));
 
 const IDB_NAME = 'PSI_Enterprise_V4';
 const IDB_VERSION = 2;
@@ -1867,6 +1867,7 @@ const App: React.FC = () => {
                     </div>
                 </div>
             )}
+            <Suspense fallback={null}>
             {modalState.type === 'workerHistory' && modalState.record && <WorkerHistoryModal workerName={modalState.workerName!} allRecords={workerRecords} initialSelectedRecord={modalState.record} onClose={() => setModalState({type:null})} onViewDetails={(r) => setModalState({type:'recordDetail', record:r})} onUpdateRecord={handleUpdateRecord} onDeleteRecord={handleDeleteRecord} />}
             {modalState.type === 'recordDetail' && modalState.record && (() => {
                 const latestRecord = workerRecords.find((item) => item.id === modalState.record!.id) || modalState.record!;
@@ -1903,6 +1904,7 @@ const App: React.FC = () => {
                 />
                 );
             })()}
+            </Suspense>
 
             {/* Undo Delete Toast */}
             {showUndoToast && (

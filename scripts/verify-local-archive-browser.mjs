@@ -29,7 +29,7 @@ try {
     });
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('http://127.0.0.1:5177', { waitUntil: 'networkidle' });
-    await page.locator('.psi-sidebar nav button').filter({ hasText: '위험성평가 분석' }).first().click();
+    await page.locator('.psi-sidebar nav button').filter({ hasText: /위험성평가/ }).first().click();
     const panel = page.locator('#ocr-archive-workspace > details');
     await page.locator('#ocr-operation-tools > summary').click();
     await page.getByRole('button', { name: '백업에서 이어하기', exact: true }).click();
@@ -125,7 +125,7 @@ try {
         const restoredPage = await fresh.newPage();
         restoredPage.on('dialog', dialog => /^(백업 사전검증이 완료|백업 복구 완료)/.test(dialog.message()) ? dialog.accept() : dialog.dismiss());
         await restoredPage.goto('http://127.0.0.1:5177', { waitUntil: 'networkidle' });
-        await restoredPage.locator('.psi-sidebar nav button').filter({ hasText: '위험성평가 분석' }).first().click();
+        await restoredPage.locator('.psi-sidebar nav button').filter({ hasText: /위험성평가/ }).first().click();
         await restoredPage.locator('input[type=file][accept=".json"]').first().setInputFiles({ name: 'saved-work.json', mimeType: 'application/json', buffer: Buffer.concat(buffers) });
         await restoredPage.getByRole('button', { name: '상세창 닫기', exact: true }).waitFor();
         const stored = await restoredPage.evaluate(async () => {

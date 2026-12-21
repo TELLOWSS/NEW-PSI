@@ -1030,7 +1030,7 @@ const getFailureCodeDisplayLabel = (code: OcrFailureCode): string => {
         case 'QUOTA':
             return 'API 한도 초과';
         case 'KEY':
-            return 'API 키/권한 문제';
+            return '분석 서비스 연결키(API 키)/권한 문제';
         case 'NETWORK':
             return '네트워크/서버 연결 문제';
         case 'FORMAT':
@@ -1055,7 +1055,7 @@ const getRecordFailureHeadline = (record: WorkerRecord): string => {
     if (isOcrReviewOnlyRecord(record)) return '분석 결과가 저장되었습니다. 필드·번역 검토가 필요합니다.';
     const failureCode = resolveFailureCodeFromRecord(record);
     if (failureCode === 'QUOTA') return 'API 한도 초과로 대기 중입니다.';
-    if (failureCode === 'KEY') return 'API 키 또는 권한 확인이 필요합니다.';
+    if (failureCode === 'KEY') return '분석 서비스 연결키(API 키) 또는 권한 확인이 필요합니다.';
     if (failureCode === 'NETWORK') return '서버 또는 네트워크 연결 확인이 필요합니다.';
     if (failureCode === 'PARSE') return '양식 판독 결과 검증이 필요합니다.';
     if (failureCode === 'FORMAT' || failureCode === 'PAYLOAD') return '이미지 파일 형식 또는 데이터 확인이 필요합니다.';

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { WorkerRecord } from '../types';
 import { filterPerformanceRecordsByTimeRange } from '../pages/PerformanceAnalysis';
 import {
+    buildExecutiveAnalyticsMarkdown,
+    buildHierarchicalAnalyticsCsv,
     buildHierarchicalSafetyAnalysis,
     computeLinearSlope,
     computeQuartiles,
@@ -163,5 +165,49 @@ describe('buildHierarchicalSafetyAnalysis autonomous verdicts', () => {
         expect(result.sites[0]?.nonSubmittedCount).toBe(1);
         expect(result.sites[0]?.participationRate).toBe(50);
         expect(result.cohortCounts.coaching_unsubmitted).toBe(1);
+    });
+
+    it('links legacy multi-month workers under candidate_name_nationality while keeping confirmed mode strict', () => {
+        const records = [
+            makeRecord('raw-oct-1', { worker_uuid: undefined, name: '양창수', nationality: '대한민국', safetyScore: 60, date: '2025-09-29' }),
+            makeRecord('raw-nov-1', { worker_uuid: undefined, name: '양창수', nationality: '대한민국', safetyScore: 76, date: '2025-10-27' }),
+            makeRecord('raw-oct-2', { worker_uuid: undefined, name: '응우옌', nationality: '베트남', safetyScore: 55, date: '2025-09-29' }),
+            makeRecord('raw-nov-2', { worker_uuid: undefined, name: '응우옌', nationality: '베트남', safetyScore: 50, date: '2025-10-27' }),
+        ];
+
+        const confirmed = buildHierarchicalSafetyAnalysis(records, { thresholds, identityLinkMode: 'confirmed' });
+        expect(confirmed.totalWorkers).toBe(4);
+        expect(confirmed.linkageDiagnostics.hasUnlinkedMultiMonthPotential).toBe(true);
+        expect(confirmed.linkageDiagnostics.candidateMultiMonthWorkerCount).toBe(2);
+
+        const candidate = buildHierarchicalSafetyAnalysis(records, { thresholds, identityLinkMode: 'candidate_name_nationality' });
+        expect(candidate.totalWorkers).toBe(2);
+        const yang = candidate.workers.find((w) => w.name === '양창수');
+        expect(yang?.assessmentCount).toBe(2);
+        expect(yang?.deltaScore).toBe(16);
+        expect(yang?.cohort).toBe('rising_growth');
+    });
+
+    it('computes domestic vs foreign nationality gap and exports CSV / Markdown summaries', () => {
+        const records = [
+            makeRecord('kr-1', { name: '김철수', nationality: '대한민국', safetyScore: 80, date: '2026-05-10' }),
+            makeRecord('vi-1', { name: '반안', nationality: '베트남', safetyScore: 68, date: '2026-05-10' }),
+            makeRecord('id-1', { name: '아구스', nationality: '인도네시아', safetyScore: 72, date: '2026-05-10' }),
+        ];
+
+        const analysis = buildHierarchicalSafetyAnalysis(records, { thresholds });
+        expect(analysis.domesticVsForeignSummary.domesticMean).toBe(80);
+        expect(analysis.domesticVsForeignSummary.foreignMean).toBe(70);
+        expect(analysis.domesticVsForeignSummary.gap).toBe(-10);
+        expect(analysis.nationalities.map((n) => n.nationality)).toEqual(['대한민국', '베트남', '인도네시아']);
+
+        const csv = buildHierarchicalAnalyticsCsv(analysis);
+        expect(csv.startsWith('\uFEFF')).toBe(true);
+        expect(csv).toContain('[국적별]');
+        expect(csv).toContain('베트남');
+
+        const md = buildExecutiveAnalyticsMarkdown(analysis);
+        expect(md).toContain('내·외국인 격차');
+        expect(md).toContain('-10점');
     });
 });

@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import type { WorkerRecord } from '../../types';
 import {
+    buildExecutiveAnalyticsMarkdown,
+    buildHierarchicalAnalyticsCsv,
     buildHierarchicalSafetyAnalysis,
+    type IdentityLinkMode,
     type MonthlyProgressionPoint,
     type SiteVerdictTier,
     type TradeAnalyticsSummary,
@@ -9,8 +12,9 @@ import {
     type WorkerCohort,
     type WorkerTrajectorySummary,
 } from '../../utils/hierarchicalSafetyAnalytics';
+import { emitPsiToast } from '../../utils/psiToast';
 
-type StudioTab = 'site' | 'trade' | 'worker' | 'all';
+type StudioTab = 'site' | 'trade' | 'nationality' | 'worker' | 'all';
 type WorkerSortMode = 'priority' | 'recent' | 'growth';
 
 export interface HierarchicalSafetyIntelligenceStudioProps {
@@ -413,14 +417,43 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
     const [siteFilter, setSiteFilter] = useState<string>('all');
     const [tradeFilter, setTradeFilter] = useState<string>('all');
     const [cohortFilter, setCohortFilter] = useState<WorkerCohort | 'all'>('all');
+    const [identityLinkMode, setIdentityLinkMode] = useState<IdentityLinkMode>('confirmed');
     const [workerSearch, setWorkerSearch] = useState('');
     const [workerSort, setWorkerSort] = useState<WorkerSortMode>('priority');
     const [workerLimit, setWorkerLimit] = useState(24);
 
     const analysis = useMemo(
-        () => buildHierarchicalSafetyAnalysis(records, { siteFilter, tradeFilter }),
-        [records, siteFilter, tradeFilter],
+        () => buildHierarchicalSafetyAnalysis(records, { siteFilter, tradeFilter, identityLinkMode }),
+        [records, siteFilter, tradeFilter, identityLinkMode],
     );
+
+    const handleDownloadCsv = () => {
+        const csv = buildHierarchicalAnalyticsCsv(analysis);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `PSI_자율판단통계_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        emitPsiToast({ title: '통계 CSV를 저장했습니다', detail: link.download, tone: 'success' });
+    };
+
+    const handleCopyExecutiveSummary = async () => {
+        const text = buildExecutiveAnalyticsMarkdown(analysis);
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                emitPsiToast({ title: '경영진 요약 보고문을 복사했습니다', detail: '회의자료나 보고서에 바로 붙여 넣을 수 있습니다.', tone: 'success' });
+                return;
+            }
+            emitPsiToast({ title: '클립보드 복사를 지원하지 않는 환경입니다', tone: 'warning' });
+        } catch {
+            emitPsiToast({ title: '복사 권한을 확인해 주세요', tone: 'warning' });
+        }
+    };
 
     const visibleWorkers = useMemo(() => {
         const query = workerSearch.trim().toLowerCase();
@@ -459,12 +492,15 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
         { id: 'all', label: '전체 통합 보기' },
         { id: 'site', label: `현장별 종합 (${analysis.sites.length})` },
         { id: 'trade', label: `공종별 편차 (${analysis.trades.length})` },
+        { id: 'nationality', label: `국적별 격차 (${analysis.nationalities.length})` },
         { id: 'worker', label: `근로자별 궤적 (${analysis.workers.length})` },
     ];
 
     const showSite = activeTab === 'all' || activeTab === 'site';
     const showTrade = activeTab === 'all' || activeTab === 'trade';
+    const showNationality = activeTab === 'all' || activeTab === 'nationality';
     const showWorker = activeTab === 'all' || activeTab === 'worker';
+    const { linkageDiagnostics: ld, domesticVsForeignSummary: df } = analysis;
 
     return (
         <section
@@ -489,6 +525,20 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                         전체 보유 {allRecordsCount.toLocaleString()}건 중 기간 필터 적용
                                     </span>
                                 )}
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadCsv}
+                                    className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-black text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                                >
+                                    통계 CSV 저장
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => void handleCopyExecutiveSummary()}
+                                    className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-black text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200"
+                                >
+                                    경영진 요약 복사
+                                </button>
                             </div>
                             <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
                                 {ev.headline}
@@ -555,6 +605,32 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                     </div>
                 )}
             </div>
+
+            {/* Candidate Multi-Month Linkage Banner */}
+            {(ld.hasUnlinkedMultiMonthPotential || ld.mode === 'candidate_name_nationality') && (
+                <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+                    ld.mode === 'candidate_name_nationality'
+                        ? 'border-indigo-300 bg-indigo-50/85 text-indigo-950 dark:border-indigo-500/40 dark:bg-indigo-950/35 dark:text-indigo-100'
+                        : 'border-amber-300 bg-amber-50/85 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100'
+                }`}>
+                    <p className="font-bold leading-5">
+                        {ld.mode === 'candidate_name_nationality'
+                            ? `다월 추적 후보 연결 켜짐: 이름·국적 기준 ${ld.candidateMultiMonthWorkerCount}명의 연속 궤적을 연결했습니다. (동명이인 가능성이 있어 확정 신원은 관리자 확인이 필요합니다.)`
+                            : `구형 기록지(확정 ID 미부여)에서 다월 추적 후보 ${ld.candidateMultiMonthWorkerCount}명이 감지되었습니다.`}
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => setIdentityLinkMode((prev) => (prev === 'confirmed' ? 'candidate_name_nationality' : 'confirmed'))}
+                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-black transition-colors ${
+                            ld.mode === 'candidate_name_nationality'
+                                ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                : 'bg-amber-600 text-white hover:bg-amber-700'
+                        }`}
+                    >
+                        {ld.mode === 'candidate_name_nationality' ? '확정 ID 기준으로 돌아가기' : '다월 추적 후보 연결 켜기 (이름·국적)'}
+                    </button>
+                </div>
+            )}
 
             {/* Scope Filter Bar + Tabs */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -747,7 +823,70 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                 </div>
             )}
 
-            {/* 3. WORKER PANEL */}
+            {/* 3. NATIONALITY GAP PANEL */}
+            {showNationality && (
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white">국적별 상향 평준화 격차 분석</h4>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                {df.verdict}
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs font-black tabular-nums">
+                            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                내국인 {df.domesticMean}점 ({df.domesticWorkers}명)
+                            </span>
+                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200">
+                                외국인 {df.foreignMean}점 ({df.foreignWorkers}명 · {df.foreignShareRate}%)
+                            </span>
+                            <span className={`rounded-full border px-3 py-1 ${df.gap < -5 ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200' : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200'}`}>
+                                격차 {df.gap >= 0 ? `+${df.gap}` : df.gap}점
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                        {analysis.nationalities.length === 0 ? (
+                            <p className="py-6 text-center text-xs font-bold text-slate-400">표시할 국적 데이터가 없습니다.</p>
+                        ) : (
+                            analysis.nationalities.map((nat) => {
+                                const barColor = nat.isDomestic ? 'bg-slate-700 dark:bg-slate-300' : nat.gapVsDomestic !== null && nat.gapVsDomestic < -5 ? 'bg-rose-500' : nat.gapVsDomestic !== null && nat.gapVsDomestic >= 0 ? 'bg-emerald-500' : 'bg-indigo-500';
+                                return (
+                                    <div key={nat.nationality} className="space-y-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-black text-slate-900 dark:text-white">{nat.nationality}</span>
+                                                <span className="text-[11px] text-slate-500 dark:text-slate-400">{nat.workerCount}명 · 참여 {nat.participationRate}% · σ={nat.stdDev}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2 tabular-nums">
+                                                <span className="font-black text-slate-900 dark:text-white">{nat.mean}점</span>
+                                                {!nat.isDomestic && nat.gapVsDomestic !== null && (
+                                                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${nat.gapVsDomestic < -5 ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-200' : nat.gapVsDomestic >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+                                                        {nat.gapVsDomestic >= 0 ? `+${nat.gapVsDomestic}` : nat.gapVsDomestic}점
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="relative h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                            <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${Math.min(100, Math.max(2, nat.mean))}%` }} />
+                                            {df.domesticWorkers > 0 && (
+                                                <div
+                                                    className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-slate-900/70 dark:bg-white/80"
+                                                    style={{ left: `${Math.min(99, Math.max(1, df.domesticMean))}%` }}
+                                                    title={`내국인 기준선 ${df.domesticMean}점`}
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* 4. WORKER PANEL */}
             {showWorker && (
                 <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

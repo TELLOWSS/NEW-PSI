@@ -9,6 +9,10 @@ import { readManagedNexusSites } from './nexusSiteRegistry';
 import { calculateValidScoreDeviation } from './performanceScoreSignals';
 import { getSafetyLevelThresholds } from './safetyLevelUtils';
 import { PSI_APP_SETTINGS_STORAGE_KEY } from './assessmentCycle';
+import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
+import { getWorkerTrackingCandidateIdentityKey, normalizeNationality } from './workerIdentity';
+
+export type IdentityLinkMode = 'confirmed' | 'candidate_name_nationality';
 
 export type SiteVerdictTier = 'stable' | 'watch' | 'intervene';
 export type TradeVerdictTier = 'leveled_up' | 'gap_warning' | 'declining' | 'urgent_tbm';
@@ -157,6 +161,42 @@ export interface ExecutiveVerdict {
     priorityActions: PriorityActionItem[];
 }
 
+export interface NationalityAnalyticsSummary {
+    nationality: string;
+    isDomestic: boolean;
+    recordCount: number;
+    workerCount: number;
+    submittedCount: number;
+    nonSubmittedCount: number;
+    participationRate: number;
+    mean: number;
+    submittedMean: number;
+    stdDev: number;
+    highRiskRate: number;
+    upwardLevelingIndex: number;
+    gapVsDomestic: number | null;
+    slopePerMonth: number;
+}
+
+export interface DomesticVsForeignSummary {
+    domesticMean: number;
+    foreignMean: number;
+    gap: number;
+    domesticWorkers: number;
+    foreignWorkers: number;
+    foreignShareRate: number;
+    verdict: string;
+}
+
+export interface LinkageDiagnostics {
+    mode: IdentityLinkMode;
+    confirmedWorkerCount: number;
+    candidateWorkerCount: number;
+    confirmedMultiMonthWorkerCount: number;
+    candidateMultiMonthWorkerCount: number;
+    hasUnlinkedMultiMonthPotential: boolean;
+}
+
 export interface HierarchicalSafetyAnalysis {
     availableSites: string[];
     availableTrades: string[];
@@ -168,6 +208,9 @@ export interface HierarchicalSafetyAnalysis {
     monthlyOverview: MonthlyProgressionPoint[];
     sites: SiteAnalyticsSummary[];
     trades: TradeAnalyticsSummary[];
+    nationalities: NationalityAnalyticsSummary[];
+    domesticVsForeignSummary: DomesticVsForeignSummary;
+    linkageDiagnostics: LinkageDiagnostics;
     workers: WorkerTrajectorySummary[];
     cohortCounts: Record<WorkerCohort, number>;
     thresholds: { advancedMin: number; intermediateMin: number };
@@ -537,10 +580,14 @@ export const buildHierarchicalSafetyAnalysis = (
         tradeFilter?: string;
         fallbackSiteName?: string;
         includeManagement?: boolean;
+        identityLinkMode?: IdentityLinkMode;
         thresholds?: { advancedMin: number; intermediateMin: number };
     } = {},
 ): HierarchicalSafetyAnalysis => {
     const thresholds = options.thresholds || getSafetyLevelThresholds();
+    const identityLinkMode: IdentityLinkMode = options.identityLinkMode === 'candidate_name_nationality'
+        ? 'candidate_name_nationality'
+        : 'confirmed';
     const managedSites = readManagedNexusSites(true);
     const fallbackSiteName = options.fallbackSiteName || readConfiguredDefaultSiteName();
 
@@ -712,10 +759,43 @@ export const buildHierarchicalSafetyAnalysis = (
         };
     }).sort((a, b) => tradeTierOrder[a.verdictTier] - tradeTierOrder[b.verdictTier] || a.upwardLevelingIndex - b.upwardLevelingIndex || b.workerCount - a.workerCount);
 
+    // Linkage diagnostics comparing confirmed UUID vs name+nationality candidate keys
+    const countMultiMonth = (items: ReadonlyArray<{ record: WorkerRecord }>, getKey: (r: WorkerRecord) => string) => {
+        const monthsByKey = new Map<string, Set<string>>();
+        for (const { record } of items) {
+            const key = getKey(record);
+            const month = getCoreMetricMonthKey(record.date);
+            const set = monthsByKey.get(key) || new Set<string>();
+            if (month) set.add(month);
+            monthsByKey.set(key, set);
+        }
+        let multiMonth = 0;
+        for (const set of monthsByKey.values()) {
+            if (set.size >= 2) multiMonth += 1;
+        }
+        return { uniqueCount: monthsByKey.size, multiMonthCount: multiMonth };
+    };
+    const confirmedStats = countMultiMonth(filteredItems, getCoreMetricWorkerKey);
+    const candidateStats = countMultiMonth(filteredItems, getWorkerTrackingCandidateIdentityKey);
+    const linkageDiagnostics: LinkageDiagnostics = {
+        mode: identityLinkMode,
+        confirmedWorkerCount: confirmedStats.uniqueCount,
+        candidateWorkerCount: candidateStats.uniqueCount,
+        confirmedMultiMonthWorkerCount: confirmedStats.multiMonthCount,
+        candidateMultiMonthWorkerCount: candidateStats.multiMonthCount,
+        hasUnlinkedMultiMonthPotential: candidateStats.multiMonthCount > confirmedStats.multiMonthCount,
+    };
+
+    const resolveGroupKey = (record: WorkerRecord): string => (
+        identityLinkMode === 'candidate_name_nationality'
+            ? getWorkerTrackingCandidateIdentityKey(record)
+            : getCoreMetricWorkerKey(record)
+    );
+
     // Worker trajectories inside filtered items
     const workerGroups = new Map<string, Array<{ record: WorkerRecord; siteName: string }>>();
     for (const item of filteredItems) {
-        const key = getCoreMetricWorkerKey(item.record);
+        const key = resolveGroupKey(item.record);
         const list = workerGroups.get(key) || [];
         list.push({ record: item.record, siteName: item.siteName });
         workerGroups.set(key, list);
@@ -917,6 +997,75 @@ export const buildHierarchicalSafetyAnalysis = (
                 ? `보강 구간이 감지되었습니다 · ${topIssueTrade ? `${topIssueTrade.trade} 공종 중심 점검 권장` : '편차 축소에 집중하세요'}`
                 : `우선 개입이 필요한 상태입니다 · ${topIssueTrade ? `${topIssueTrade.trade} 공종` : '저득점·미제출 구간'}부터 조치하세요`;
 
+    // Nationality upward-leveling gap analysis
+    const natMap = new Map<string, WorkerRecord[]>();
+    for (const item of filteredItems) {
+        const nat = normalizeNationality(String(item.record.nationality || '').trim()) || '미상';
+        const bucket = natMap.get(nat) || [];
+        bucket.push(item.record);
+        natMap.set(nat, bucket);
+    }
+    const domesticRecords = filteredRecords.filter(
+        (r) => normalizeNationality(String(r.nationality || '').trim()) === '대한민국',
+    );
+    const foreignRecords = filteredRecords.filter(
+        (r) => normalizeNationality(String(r.nationality || '').trim()) !== '대한민국',
+    );
+    const domesticScores = domesticRecords.filter(hasValidSafetyScore).map((r) => Number(r.safetyScore));
+    const foreignScores = foreignRecords.filter(hasValidSafetyScore).map((r) => Number(r.safetyScore));
+    const domesticMean = round1(avg(domesticScores));
+    const foreignMean = round1(avg(foreignScores));
+    const domesticWorkers = new Set(domesticRecords.map(resolveGroupKey)).size;
+    const foreignWorkers = new Set(foreignRecords.map(resolveGroupKey)).size;
+    const totalNatWorkers = Math.max(1, domesticWorkers + foreignWorkers);
+    const dfGap = round1(foreignMean - domesticMean);
+    const domesticVsForeignSummary: DomesticVsForeignSummary = {
+        domesticMean,
+        foreignMean,
+        gap: dfGap,
+        domesticWorkers,
+        foreignWorkers,
+        foreignShareRate: round1((foreignWorkers / totalNatWorkers) * 100),
+        verdict: domesticWorkers === 0 || foreignWorkers === 0
+            ? '내·외국인 비교 표본이 아직 충분하지 않습니다.'
+            : Math.abs(dfGap) <= 5
+                ? `내·외국인 격차가 ${dfGap >= 0 ? `+${dfGap}` : dfGap}점으로 상향 평준화 균형 구간입니다.`
+                : dfGap < 0
+                    ? `외국인 평균이 내국인 대비 ${dfGap}점 낮습니다. 모국어 시각 교육자료 보강이 권장됩니다.`
+                    : `외국인 평균이 내국인 대비 +${dfGap}점 높아 모범 사례를 전체에 공유할 수 있습니다.`,
+    };
+
+    const nationalities: NationalityAnalyticsSummary[] = Array.from(natMap.entries()).map(([nationality, records]) => {
+        const isDomestic = nationality === '대한민국';
+        const submittedRows = records.filter((r) => !isNonSubmittedCoachingRecord(r));
+        const nonSubmittedCount = records.length - submittedRows.length;
+        const validScores = records.filter(hasValidSafetyScore).map((r) => Number(r.safetyScore));
+        const submittedScores = submittedRows.filter(hasValidSafetyScore).map((r) => Number(r.safetyScore));
+        const mean = round1(avg(validScores));
+        const submittedMean = round1(avg(submittedScores));
+        const stdDev = round1(calculateValidScoreDeviation(validScores));
+        const highRiskRate = validScores.length > 0
+            ? round1((validScores.filter((s) => s < thresholds.intermediateMin).length / validScores.length) * 100)
+            : 0;
+        const monthlySeries = buildMonthlySeries(records, thresholds.intermediateMin);
+        return {
+            nationality,
+            isDomestic,
+            recordCount: records.length,
+            workerCount: new Set(records.map(resolveGroupKey)).size,
+            submittedCount: submittedRows.length,
+            nonSubmittedCount,
+            participationRate: records.length > 0 ? round1((submittedRows.length / records.length) * 100) : 0,
+            mean,
+            submittedMean,
+            stdDev,
+            highRiskRate,
+            upwardLevelingIndex: computeUpwardLevelingIndex(mean, stdDev),
+            gapVsDomestic: isDomestic ? 0 : domesticWorkers > 0 ? round1(mean - domesticMean) : null,
+            slopePerMonth: computeLinearSlope(monthlySeries.map((m) => m.mean)),
+        };
+    }).sort((a, b) => (a.isDomestic ? -1 : b.isDomestic ? 1 : b.recordCount - a.recordCount));
+
     return {
         availableSites,
         availableTrades,
@@ -944,8 +1093,68 @@ export const buildHierarchicalSafetyAnalysis = (
         monthlyOverview,
         sites,
         trades,
+        nationalities,
+        domesticVsForeignSummary,
+        linkageDiagnostics,
         workers,
         cohortCounts,
         thresholds,
     };
+};
+
+export const buildHierarchicalAnalyticsCsv = (analysis: HierarchicalSafetyAnalysis): string => {
+    const lines: string[] = [];
+    const pushRow = (cells: ReadonlyArray<string | number | null | undefined>) => {
+        lines.push(cells.map((cell) => escapeSpreadsheetCsvCell(cell ?? '')).join(','));
+    };
+
+    pushRow(['[요약]', '구분', '값']);
+    pushRow(['평준화지수', analysis.executiveVerdict.overallLabel, analysis.executiveVerdict.upwardLevelingIndex]);
+    pushRow(['전체기록수', '건', analysis.totalRecords]);
+    pushRow(['근로자수', '명', analysis.totalWorkers]);
+    pushRow(['평균점수', '전체/제출자', `${analysis.executiveVerdict.averageScore} / ${analysis.executiveVerdict.submittedAverageScore}`]);
+    pushRow(['참여율', '%', analysis.executiveVerdict.participationRate]);
+    pushRow(['내외국인격차', '외국인-내국인', analysis.domesticVsForeignSummary.gap]);
+    lines.push('');
+
+    pushRow(['[현장별]', '현장명', '기록수', '근로자수', '참여율(%)', '평균', '제출평균', '편차(σ)', '우선지원(%)', '평준화지수', '판정']);
+    for (const s of analysis.sites) {
+        pushRow(['현장', s.siteName, s.recordCount, s.workerCount, s.participationRate, s.averageScore, s.submittedAverageScore, s.stdDev, s.highRiskRate, s.upwardLevelingIndex, s.verdictLabel]);
+    }
+    lines.push('');
+
+    pushRow(['[공종별]', '공종명', '기록수', '근로자수', '평균', '중앙', 'P25', 'P75', '편차(σ)', '우선지원(%)', '평준화지수', '판정']);
+    for (const t of analysis.trades) {
+        pushRow(['공종', t.trade, t.recordCount, t.workerCount, t.mean, t.median, t.p25, t.p75, t.stdDev, t.highRiskRate, t.upwardLevelingIndex, t.verdictLabel]);
+    }
+    lines.push('');
+
+    pushRow(['[국적별]', '국적', '기록수', '근로자수', '참여율(%)', '평균', '내국인대비격차', '편차(σ)', '우선지원(%)', '평준화지수']);
+    for (const n of analysis.nationalities) {
+        pushRow(['국적', n.nationality, n.recordCount, n.workerCount, n.participationRate, n.mean, n.gapVsDomestic ?? '-', n.stdDev, n.highRiskRate, n.upwardLevelingIndex]);
+    }
+    lines.push('');
+
+    pushRow(['[보호코호트]', '즉시보호·면담', '급락주의', '미제출계도', '성장상승형', '안정정착']);
+    pushRow(['인원(명)', analysis.cohortCounts.immediate_care, analysis.cohortCounts.drop_alert, analysis.cohortCounts.coaching_unsubmitted, analysis.cohortCounts.rising_growth, analysis.cohortCounts.steady_stable]);
+
+    return `\uFEFF${lines.join('\n')}`;
+};
+
+export const buildExecutiveAnalyticsMarkdown = (analysis: HierarchicalSafetyAnalysis): string => {
+    const ev = analysis.executiveVerdict;
+    const df = analysis.domesticVsForeignSummary;
+    const lines: string[] = [
+        '## 현장·공종·근로자 자율 판단 통계 요약',
+        `- **종합 판정:** ${ev.overallLabel} (상향 평준화 지수 ${ev.upwardLevelingIndex}점 · 표본 ${ev.sampleConfidence})`,
+        `- **핵심 지표:** ${analysis.totalRecords.toLocaleString()}건 / ${analysis.totalWorkers.toLocaleString()}명 · 평균 ${ev.averageScore}점(제출자 ${ev.submittedAverageScore}점) · 편차 σ=${ev.stdDev} · 참여율 ${ev.participationRate}% · 우선지원 ${ev.highRiskRate}%`,
+        `- **내·외국인 격차:** 내국인 ${df.domesticMean}점 vs 외국인 ${df.foreignMean}점 (차이 ${df.gap >= 0 ? `+${df.gap}` : df.gap}점 · 외국인 비중 ${df.foreignShareRate}%)`,
+        '',
+        '### 우선 실행 권고',
+        ...ev.priorityActions.map((a, i) => `${i + 1}. **${a.title}** — ${a.detail}`),
+        '',
+        '### 보호 코호트 분포',
+        `- 즉시 보호·면담 ${analysis.cohortCounts.immediate_care}명 / 급락 주의 ${analysis.cohortCounts.drop_alert}명 / 미제출 계도 ${analysis.cohortCounts.coaching_unsubmitted}명 / 성장 상승형 ${analysis.cohortCounts.rising_growth}명 / 안정 정착 ${analysis.cohortCounts.steady_stable}명`,
+    ];
+    return lines.join('\n');
 };

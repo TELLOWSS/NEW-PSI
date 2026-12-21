@@ -55,6 +55,16 @@ interface CommitSummary {
     firstRecord?: WorkerRecord;
 }
 
+interface BatchQueueItem {
+    id: string;
+    file: File;
+    status: 'pending' | 'inspecting' | 'ready' | 'blocked' | 'restoring' | 'done' | 'error';
+    newCount?: number;
+    updateCount?: number;
+    protectedLocalCount?: number;
+    message?: string;
+}
+
 export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
     workerRecords,
     safetyCheckRecords = [],
@@ -96,6 +106,8 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
     const [restoreSafetyChecksOption, setRestoreSafetyChecksOption] = useState(true);
     const [commitSummary, setCommitSummary] = useState<CommitSummary | null>(null);
     const [showDiagnostics, setShowDiagnostics] = useState(false);
+    const [batchQueue, setBatchQueue] = useState<BatchQueueItem[]>([]);
+    const [isBatchRunning, setIsBatchRunning] = useState(false);
 
     const refreshStorageAndRegistry = useCallback(async () => {
         setMonthlyRegistry(loadMonthlyArchiveRegistry());
@@ -374,13 +386,130 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
         }
     };
 
+    const runBatchInspection = async (files: File[]) => {
+        setInspection(null);
+        setSelectedFile(null);
+        setCommitSummary(null);
+        const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+        const items: BatchQueueItem[] = sorted.map((file, idx) => ({
+            id: `${Date.now()}-${idx}-${file.name}`,
+            file,
+            status: 'pending',
+        }));
+        setBatchQueue(items);
+        setIsBatchRunning(true);
+
+        try {
+            let workingSnapshot = [...workerRecords];
+            for (const item of items) {
+                setBatchQueue((prev) => prev.map((q) => q.id === item.id ? { ...q, status: 'inspecting' } : q));
+                const result = await inspectBackupFileForRestore(item.file, workingSnapshot);
+                if (result.status === 'ready' && result.safeMergePreview) {
+                    setBatchQueue((prev) => prev.map((q) => q.id === item.id ? {
+                        ...q,
+                        status: 'ready',
+                        newCount: result.safeMergePreview!.newCount,
+                        updateCount: result.safeMergePreview!.updateCount,
+                        protectedLocalCount: result.safeMergePreview!.protectedLocalCount,
+                        message: `신규 +${result.safeMergePreview!.newCount}건 · 보호 ${result.safeMergePreview!.protectedLocalCount}건`,
+                    } : q));
+                    workingSnapshot = [...workingSnapshot, ...result.safeMergePreview.safeImportRecords];
+                } else {
+                    const reason = result.errorMessage || result.blockerReasons[0] || result.warnings[0] || '사전검증 보류';
+                    setBatchQueue((prev) => prev.map((q) => q.id === item.id ? {
+                        ...q,
+                        status: result.status === 'error' ? 'error' : 'blocked',
+                        message: reason,
+                    } : q));
+                }
+            }
+        } finally {
+            setIsBatchRunning(false);
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
+    const handleCommitBatchRestore = async () => {
+        if (!onImport || isBatchRunning) return;
+        const readyItems = batchQueue.filter((item) => item.status === 'ready');
+        if (readyItems.length === 0) return;
+
+        setIsBatchRunning(true);
+        let runningRecords = [...workerRecords];
+        let totalNew = 0;
+        let totalUpdated = 0;
+        let totalProtected = 0;
+        let completedFiles = 0;
+        let firstRestored: WorkerRecord | undefined;
+
+        try {
+            for (const item of readyItems) {
+                setBatchQueue((prev) => prev.map((q) => q.id === item.id ? { ...q, status: 'restoring' } : q));
+                const inspected = await inspectBackupFileForRestore(item.file, runningRecords);
+                if (inspected.status !== 'ready' || !inspected.safeMergePreview) {
+                    setBatchQueue((prev) => prev.map((q) => q.id === item.id ? {
+                        ...q,
+                        status: 'blocked',
+                        message: inspected.blockerReasons[0] || '재검사 단계에서 보류됨',
+                    } : q));
+                    continue;
+                }
+                const imported = inspected.safeMergePreview.safeImportRecords.length > 0
+                    ? await Promise.resolve(onImport(inspected.safeMergePreview.safeImportRecords))
+                    : [];
+                const actualImported = Array.isArray(imported) ? imported : [];
+                if (!firstRestored && actualImported[0]) firstRestored = actualImported[0];
+                const existingIds = new Set(runningRecords.map((r) => r.id));
+                const newCount = actualImported.filter((r) => !existingIds.has(r.id)).length;
+                const updatedCount = actualImported.length - newCount;
+                const protectedCount = inspected.safeMergePreview.protectedLocalCount;
+                runningRecords = [...actualImported, ...runningRecords.filter((r) => !actualImported.some((a) => a.id === r.id))];
+                totalNew += newCount;
+                totalUpdated += updatedCount;
+                totalProtected += protectedCount;
+                completedFiles += 1;
+                setBatchQueue((prev) => prev.map((q) => q.id === item.id ? {
+                    ...q,
+                    status: 'done',
+                    newCount,
+                    updateCount: updatedCount,
+                    protectedLocalCount: protectedCount,
+                    message: `완료 · 신규 +${newCount} / 보호 ${protectedCount}`,
+                } : q));
+            }
+            setCommitSummary({
+                fileName: `일괄 복원 ${completedFiles}개 파일`,
+                newCount: totalNew,
+                updatedCount: totalUpdated,
+                protectedLocalCount: totalProtected,
+                excludedCount: 0,
+                totalAfter: workerRecords.length + totalNew,
+                restoredSettings: false,
+                restoredSafetyChecks: 0,
+                restoredOperationalKeys: 0,
+                firstRecord: firstRestored,
+            });
+            emitPsiToast({
+                title: `다중 파일 ${completedFiles}건 일괄 복원 완료`,
+                detail: `신규 ${totalNew}건 · 갱신 ${totalUpdated}건 · 기존 보호 ${totalProtected}건`,
+                tone: 'success',
+            });
+            await refreshStorageAndRegistry();
+            onAfterRestore?.(firstRestored);
+        } finally {
+            setIsBatchRunning(false);
+        }
+    };
+
     const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
         event.preventDefault();
         setIsDragging(false);
-        if (isInspecting || isCommitting) return;
-        const dropped = event.dataTransfer.files?.[0];
-        if (dropped) {
-            void runInspection(dropped);
+        if (isInspecting || isCommitting || isBatchRunning) return;
+        const droppedFiles = Array.from<File>(event.dataTransfer.files || []).filter((f) => f.name.toLowerCase().endsWith('.json') || f.type.includes('json'));
+        if (droppedFiles.length > 1) {
+            void runBatchInspection(droppedFiles);
+        } else if (droppedFiles[0]) {
+            void runInspection(droppedFiles[0]);
         }
     };
 
@@ -652,10 +781,15 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                         ref={fileInputRef}
                         type="file"
                         accept=".json,application/json"
+                        multiple
                         className="sr-only"
                         onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) void runInspection(file);
+                            const selectedFiles = Array.from<File>(event.target.files || []);
+                            if (selectedFiles.length > 1) {
+                                void runBatchInspection(selectedFiles);
+                            } else if (selectedFiles[0]) {
+                                void runInspection(selectedFiles[0]);
+                            }
                         }}
                     />
 
@@ -674,7 +808,7 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                         </div>
                         <p className="mt-3 text-base font-black text-slate-900 dark:text-white">백업 파일 불러오기(JSON)</p>
                         <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                            파일을 이곳에 끌어다 놓거나 아래 버튼으로 선택하세요. 저장 전 중복·손상·보호 범위를 먼저 확인합니다.
+                            파일 1개는 즉시 미리보기, 여러 개(월별 JSON)를 동시에 선택·드롭하면 순차 일괄 복원 대기열로 처리합니다.
                         </p>
                         <div className="mt-4 flex flex-wrap justify-center gap-2 text-[11px] font-bold">
                             <span className="rounded-full bg-white px-2.5 py-1 text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200">{formatBackupFileSize(BACKUP_LARGE_FILE_WARNING_BYTES)} 미만 · 즉시 전체 복구</span>
@@ -683,13 +817,66 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                         </div>
                         <button
                             type="button"
-                            disabled={isInspecting || isCommitting}
+                            disabled={isInspecting || isCommitting || isBatchRunning}
                             onClick={() => fileInputRef.current?.click()}
                             className="mt-5 min-h-[44px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-black text-white shadow-md transition-colors hover:bg-indigo-700 disabled:opacity-50"
                         >
-                            {isInspecting ? '사전검사 중…' : '백업 파일 선택하기'}
+                            {isInspecting || isBatchRunning ? '처리 중…' : '백업 파일 선택하기 (단일·다중)'}
                         </button>
                     </div>
+
+                    {/* Multi-file Batch Restore Queue */}
+                    {batchQueue.length > 0 && (
+                        <div className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 sm:p-5 shadow-sm dark:border-indigo-500/40 dark:bg-slate-900">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h4 className="text-base font-black text-slate-900 dark:text-white">다중 파일 일괄 복원 대기열</h4>
+                                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                        전체 {batchQueue.length}개 · 통과 {batchQueue.filter((q) => q.status === 'ready').length}개 · 완료 {batchQueue.filter((q) => q.status === 'done').length}개 · 보류 {batchQueue.filter((q) => q.status === 'blocked' || q.status === 'error').length}개
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={isBatchRunning}
+                                        onClick={() => setBatchQueue([])}
+                                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300"
+                                    >
+                                        목록 비우기
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={isBatchRunning || !batchQueue.some((q) => q.status === 'ready')}
+                                        onClick={() => void handleCommitBatchRestore()}
+                                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow hover:bg-emerald-700 disabled:opacity-45"
+                                    >
+                                        {isBatchRunning ? '순차 처리 중…' : '검증 통과 파일 일괄 안전 복원 실행'}
+                                    </button>
+                                </div>
+                            </div>
+                            <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                                {batchQueue.map((item) => {
+                                    const badge = item.status === 'done'
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200'
+                                        : item.status === 'ready'
+                                            ? 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-950/50 dark:text-sky-200'
+                                            : item.status === 'blocked' || item.status === 'error'
+                                                ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200'
+                                                : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                                    const label = item.status === 'done' ? '복원 완료' : item.status === 'ready' ? '복원 가능' : item.status === 'restoring' ? '복원 중' : item.status === 'inspecting' ? '검사 중' : item.status === 'blocked' || item.status === 'error' ? '보류' : '대기';
+                                    return (
+                                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/50">
+                                            <div className="min-w-0">
+                                                <p className="truncate font-black text-slate-900 dark:text-white">{item.file.name} <span className="font-semibold text-slate-400">({formatBackupFileSize(item.file.size)})</span></p>
+                                                {item.message && <p className="mt-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">{item.message}</p>}
+                                            </div>
+                                            <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-black ${badge}`}>{label}</span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    )}
 
                     {restoreProgress && (
                         <div className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 dark:border-indigo-500/40 dark:bg-indigo-950/30" role="status" aria-live="polite">

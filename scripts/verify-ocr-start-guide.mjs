@@ -18,7 +18,7 @@ try {
         page.setDefaultTimeout(20000);
         const errors = []; page.on('pageerror', error => errors.push(error.message));
         await page.goto('http://127.0.0.1:5177', { waitUntil: 'domcontentloaded' });
-        await page.locator('.psi-sidebar nav button').filter({ hasText: '위험성평가 분석' }).first().click();
+        await page.locator('.psi-sidebar nav button').filter({ hasText: /위험성평가/ }).first().click();
         await page.getByRole('heading', { name: '위험성평가 기록지', exact: true }).waitFor();
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         const guide = page.locator('#ocr-start-guide');
