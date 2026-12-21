@@ -45,6 +45,14 @@ import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
 import { emitPsiToast } from '../utils/psiToast';
 import { requestPsiConfirm } from '../utils/psiConfirm';
+import {
+    clearAllStoredBrowserApiKeys,
+    getApiKeyStorageMode,
+    getStoredBrowserApiKey,
+    setApiKeyStorageMode,
+    setStoredBrowserApiKey,
+    type ApiKeyStorageMode,
+} from '../utils/apiKeyStorage';
 import { SiteWeatherBadge } from '../components/shared/SiteWeatherBadge';
 import { KOREA_SITE_WEATHER_REGIONS, inferSiteWeatherRegion } from '../utils/siteWeatherService';
 import {
@@ -289,6 +297,7 @@ interface SettingsProps {
     safetyCheckRecords?: SafetyCheckRecord[];
     onResetAllData?: () => Promise<void> | void;
     onImport?: (records: WorkerRecord[]) => Promise<WorkerRecord[]>;
+    onRollbackRecords?: (removeIds: string[], restorePrevious: WorkerRecord[]) => Promise<void>;
     onRestoreSafetyChecks?: (records: SafetyCheckRecord[]) => Promise<number>;
     onNavigateToPage?: (page: Page) => void;
 }
@@ -359,6 +368,7 @@ const Settings: React.FC<SettingsProps> = ({
     safetyCheckRecords = [],
     onResetAllData,
     onImport,
+    onRollbackRecords,
     onRestoreSafetyChecks,
     onNavigateToPage,
 }) => {
@@ -396,6 +406,7 @@ const Settings: React.FC<SettingsProps> = ({
     const [isPaidApiMode, setIsPaidApiModeState] = useState(false);
     const [freeApiKey, setFreeApiKey] = useState('');
     const [paidApiKey, setPaidApiKey] = useState('');
+    const [apiKeyStorageMode, setApiKeyStorageModeState] = useState<ApiKeyStorageMode>(() => getApiKeyStorageMode());
     const [weightHistory, setWeightHistory] = useState<Array<{
         timestamp: string;
         previousVersion: string | null;
@@ -575,8 +586,8 @@ const Settings: React.FC<SettingsProps> = ({
         const savedSettings = localStorage.getItem(PSI_APP_SETTINGS_STORAGE_KEY);
         setIsPaidApiModeState(getIsPaidApiMode());
 
-        const savedFreeKey = localStorage.getItem('freeApiKey') || '';
-        const savedPaidKey = localStorage.getItem('paidApiKey') || '';
+        const savedFreeKey = getStoredBrowserApiKey('free');
+        const savedPaidKey = getStoredBrowserApiKey('paid');
         setFreeApiKey(savedFreeKey);
         setPaidApiKey(savedPaidKey);
         if (savedSettings) {
@@ -639,12 +650,40 @@ const Settings: React.FC<SettingsProps> = ({
 
     const handleFreeApiKeyChange = (value: string) => {
         setFreeApiKey(value);
-        localStorage.setItem('freeApiKey', value);
+        setStoredBrowserApiKey('free', value, apiKeyStorageMode);
     };
 
     const handlePaidApiKeyChange = (value: string) => {
         setPaidApiKey(value);
-        localStorage.setItem('paidApiKey', value);
+        setStoredBrowserApiKey('paid', value, apiKeyStorageMode);
+    };
+
+    const handleApiKeyStorageModeChange = (useSessionOnly: boolean) => {
+        const nextMode: ApiKeyStorageMode = useSessionOnly ? 'session' : 'local';
+        setApiKeyStorageMode(nextMode);
+        setApiKeyStorageModeState(nextMode);
+        emitPsiToast({
+            title: nextMode === 'session' ? '세션 전용 보관으로 전환했습니다' : '기기 보관 모드로 전환했습니다',
+            detail: nextMode === 'session' ? '브라우저 탭을 닫으면 보조키가 자동 삭제됩니다.' : '이 브라우저에 보조키를 유지합니다.',
+            tone: 'info',
+        });
+    };
+
+    const handleClearBrowserApiKeys = async () => {
+        const confirmed = await requestPsiConfirm({
+            title: '브라우저 보조키 즉시 삭제',
+            message: '이 브라우저(로컬·세션 저장소)에 저장된 무료·유료 보조키를 모두 삭제합니다.\n서버 관리형 OCR 키는 영향을 받지 않습니다.',
+            confirmLabel: '보조키 삭제',
+            tone: 'warning',
+        });
+        if (!confirmed) return;
+        clearAllStoredBrowserApiKeys();
+        setFreeApiKey('');
+        setPaidApiKey('');
+        emitPsiToast({
+            title: '브라우저 보조키를 모두 삭제했습니다',
+            tone: 'success',
+        });
     };
 
     useEffect(() => {
@@ -2452,6 +2491,25 @@ const Settings: React.FC<SettingsProps> = ({
                     <div className="relative mb-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 text-xs font-semibold leading-5 text-indigo-700">
                         중요: 서버 OCR은 여기 입력한 키를 사용하지 않습니다. Vercel 서버 비밀키의 무료 구간을 우선 사용하고, 무료 한도 소진 시 파일별 승인을 받은 요청만 유료 키로 처리합니다. 모든 OCR 요청에는 토큰 사전계산과 문서당 USD 0.05 비용가드를 적용합니다.
                     </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs dark:border-slate-700 dark:bg-slate-800/60">
+                        <label className="inline-flex cursor-pointer items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                            <input
+                                type="checkbox"
+                                checked={apiKeyStorageMode === 'session'}
+                                onChange={(e) => handleApiKeyStorageModeChange(e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            세션 전용 보관 (탭 종료 시 브라우저 보조키 자동 삭제)
+                        </label>
+                        <button
+                            type="button"
+                            onClick={() => { void handleClearBrowserApiKeys(); }}
+                            disabled={!freeApiKey && !paidApiKey}
+                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-[11px] font-black text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-rose-500/40 dark:bg-slate-900 dark:text-rose-300"
+                        >
+                            브라우저 보조키 즉시 삭제
+                        </button>
+                    </div>
                     <span className="text-xs text-indigo-500 font-normal cursor-pointer hover:underline" onClick={() => window.open('https://aistudio.google.com/app/apikey')}>키가 없으신가요?</span>
                     <div className="mt-5 flex items-center justify-between gap-3">
                         <label className="inline-flex items-center gap-3 cursor-pointer select-none">
@@ -2990,6 +3048,7 @@ const Settings: React.FC<SettingsProps> = ({
                         workerRecords={workerRecords}
                         safetyCheckRecords={safetyCheckRecords}
                         onImport={onImport}
+                        onRollbackRecords={onRollbackRecords}
                         onRestoreSafetyChecks={onRestoreSafetyChecks}
                         onNavigateToPage={onNavigateToPage}
                     />

@@ -25,6 +25,7 @@ import { HierarchicalSafetyIntelligenceStudio } from '../components/analytics/Hi
 interface PerformanceAnalysisProps {
     workerRecords: WorkerRecord[];
     onOpenRecord?: (record: WorkerRecord) => void;
+    onCommitWorkerUuidLinks?: (updatedRecords: WorkerRecord[]) => Promise<number>;
     embeddedInHub?: boolean;
 }
 
@@ -197,7 +198,7 @@ const summarizeHarnessRecords = (records: WorkerRecord[]) => {
     });
 };
 
-const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords, onOpenRecord, embeddedInHub = false }) => {
+const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords, onOpenRecord, onCommitWorkerUuidLinks, embeddedInHub = false }) => {
     const uiAudienceMode = useUiAudienceMode();
     const { cycle: assessmentCycle, copy: assessmentCycleCopy } = useAssessmentCycle();
     const [timeRange, setTimeRange] = useState<PerformanceTimeRange>('최근 6개월');
@@ -567,6 +568,7 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords
                     records={filteredBaseRecords}
                     allRecordsCount={workerRecords.length}
                     onOpenRecord={onOpenRecord}
+                    onCommitWorkerUuidLinks={onCommitWorkerUuidLinks}
                     compact={isEssentialMode || embeddedInHub}
                 />
             )}

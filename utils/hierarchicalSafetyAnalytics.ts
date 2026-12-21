@@ -10,7 +10,12 @@ import { calculateValidScoreDeviation } from './performanceScoreSignals';
 import { getSafetyLevelThresholds } from './safetyLevelUtils';
 import { PSI_APP_SETTINGS_STORAGE_KEY } from './assessmentCycle';
 import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
-import { getWorkerTrackingCandidateIdentityKey, normalizeNationality } from './workerIdentity';
+import {
+    createPortableWorkerId,
+    getWorkerTrackingCandidateIdentityKey,
+    getWorkerUuidValue,
+    normalizeNationality,
+} from './workerIdentity';
 
 export type IdentityLinkMode = 'confirmed' | 'candidate_name_nationality';
 
@@ -1157,4 +1162,135 @@ export const buildExecutiveAnalyticsMarkdown = (analysis: HierarchicalSafetyAnal
         `- 즉시 보호·면담 ${analysis.cohortCounts.immediate_care}명 / 급락 주의 ${analysis.cohortCounts.drop_alert}명 / 미제출 계도 ${analysis.cohortCounts.coaching_unsubmitted}명 / 성장 상승형 ${analysis.cohortCounts.rising_growth}명 / 안정 정착 ${analysis.cohortCounts.steady_stable}명`,
     ];
     return lines.join('\n');
+};
+
+export interface CandidateWorkerLinkGroup {
+    candidateKey: string;
+    name: string;
+    nationality: string;
+    recordIds: string[];
+    recordCount: number;
+    monthCount: number;
+    months: string[];
+    jobFields: string[];
+    sites: string[];
+    hasTradeVariation: boolean;
+    proposedWorkerUuid: string;
+}
+
+const readRecordWorkerUuid = (record: WorkerRecord): string => {
+    return getWorkerUuidValue(record);
+};
+
+const readRecordSiteNameForLink = (record: WorkerRecord): string => {
+    const meta = (record as unknown as { psiBigDataMeta?: { siteName?: string; site?: string } }).psiBigDataMeta;
+    const fromMeta = String(meta?.siteName || meta?.site || '').trim();
+    if (fromMeta) return fromMeta;
+    const rawSite = String((record as unknown as { siteName?: string }).siteName || '').trim();
+    return rawSite || '기본 현장';
+};
+
+export const buildCandidateWorkerLinkGroups = (
+    records: readonly WorkerRecord[],
+): CandidateWorkerLinkGroup[] => {
+    const buckets = new Map<string, WorkerRecord[]>();
+
+    for (const record of records) {
+        if (!isOperationalWorkerRecord(record)) continue;
+        const candidateKey = getWorkerTrackingCandidateIdentityKey(record);
+        if (!candidateKey) continue;
+        const list = buckets.get(candidateKey);
+        if (list) list.push(record);
+        else buckets.set(candidateKey, [record]);
+    }
+
+    const groups: CandidateWorkerLinkGroup[] = [];
+
+    for (const [candidateKey, bucket] of buckets.entries()) {
+        if (bucket.length < 2) continue;
+
+        const existingUuids = bucket.map(readRecordWorkerUuid).filter(Boolean);
+        const uniqueExistingUuids = Array.from(new Set(existingUuids));
+        const hasMissingUuid = existingUuids.length < bucket.length;
+
+        // Already unified under a single confirmed UUID -> nothing to reconcile.
+        if (!hasMissingUuid && uniqueExistingUuids.length === 1) continue;
+
+        let proposedWorkerUuid = createPortableWorkerId();
+        if (uniqueExistingUuids.length > 0) {
+            const counts = new Map<string, number>();
+            for (const uuid of existingUuids) counts.set(uuid, (counts.get(uuid) || 0) + 1);
+            proposedWorkerUuid = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+        }
+
+        const months = Array.from(new Set(bucket.map((r) => getCoreMetricMonthKey(r.date)).filter(Boolean))).sort();
+        const jobFields = Array.from(new Set(bucket.map((r) => String(r.jobField || '').trim()).filter(Boolean))).sort();
+        const sites = Array.from(new Set(bucket.map(readRecordSiteNameForLink).filter(Boolean))).sort();
+        const latest = [...bucket].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
+
+        groups.push({
+            candidateKey,
+            name: String(latest?.name || bucket[0]?.name || '').trim() || '미상',
+            nationality: normalizeNationality(String(latest?.nationality || bucket[0]?.nationality || '')),
+            recordIds: bucket.map((r) => r.id),
+            recordCount: bucket.length,
+            monthCount: months.length,
+            months,
+            jobFields,
+            sites,
+            hasTradeVariation: jobFields.length > 1,
+            proposedWorkerUuid,
+        });
+    }
+
+    return groups.sort(
+        (a, b) => b.monthCount - a.monthCount || b.recordCount - a.recordCount || a.name.localeCompare(b.name, 'ko'),
+    );
+};
+
+export const applyConfirmedWorkerUuidGroups = (
+    records: readonly WorkerRecord[],
+    selectedGroups: readonly CandidateWorkerLinkGroup[],
+    confirmedAtIso: string = new Date().toISOString(),
+): WorkerRecord[] => {
+    const assignmentByRecordId = new Map<string, CandidateWorkerLinkGroup>();
+    for (const group of selectedGroups) {
+        for (const id of group.recordIds) {
+            assignmentByRecordId.set(id, group);
+        }
+    }
+
+    const updated: WorkerRecord[] = [];
+    for (const record of records) {
+        const group = assignmentByRecordId.get(record.id);
+        if (!group) continue;
+
+        const targetUuid = group.proposedWorkerUuid;
+        if (
+            record.portableWorkerId === targetUuid
+            && record.worker_uuid === targetUuid
+            && record.workerUuid === targetUuid
+        ) {
+            continue;
+        }
+
+        const prevTrail = Array.isArray(record.auditTrail) ? record.auditTrail : [];
+        updated.push({
+            ...record,
+            portableWorkerId: targetUuid,
+            worker_uuid: targetUuid,
+            workerUuid: targetUuid,
+            auditTrail: [
+                ...prevTrail,
+                {
+                    stage: 'validation',
+                    timestamp: confirmedAtIso,
+                    actor: 'ADMIN_RECONCILIATION',
+                    note: `다월 후보 그룹 동일인 UUID 영구 확정 (${group.months.join(', ')})`,
+                },
+            ],
+        });
+    }
+
+    return updated;
 };

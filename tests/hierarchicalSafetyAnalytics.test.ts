@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { WorkerRecord } from '../types';
 import { filterPerformanceRecordsByTimeRange } from '../pages/PerformanceAnalysis';
 import {
+    applyConfirmedWorkerUuidGroups,
+    buildCandidateWorkerLinkGroups,
     buildExecutiveAnalyticsMarkdown,
     buildHierarchicalAnalyticsCsv,
     buildHierarchicalSafetyAnalysis,
@@ -209,5 +211,38 @@ describe('buildHierarchicalSafetyAnalysis autonomous verdicts', () => {
         const md = buildExecutiveAnalyticsMarkdown(analysis);
         expect(md).toContain('내·외국인 격차');
         expect(md).toContain('-10점');
+    });
+
+    it('builds candidate link groups (flagging trade variations) and permanently assigns deterministic worker UUIDs', () => {
+        const records = [
+            makeRecord('r-oct-a', { worker_uuid: undefined, name: '홍길동', nationality: '대한민국', jobField: '형틀', date: '2025-09-29' }),
+            makeRecord('r-nov-a', { worker_uuid: undefined, name: '홍길동', nationality: '대한민국', jobField: '형틀', date: '2025-10-27' }),
+            makeRecord('r-oct-b', { worker_uuid: undefined, name: '이영수', nationality: '대한민국', jobField: '형틀', date: '2025-09-29' }),
+            makeRecord('r-nov-b', { worker_uuid: undefined, name: '이영수', nationality: '대한민국', jobField: '철근', date: '2025-10-27' }),
+            makeRecord('r-linked-1', { worker_uuid: 'uuid-fixed', workerUuid: 'uuid-fixed', name: '박철수', nationality: '대한민국', jobField: '비계', date: '2025-09-29' }),
+            makeRecord('r-linked-2', { worker_uuid: 'uuid-fixed', workerUuid: 'uuid-fixed', name: '박철수', nationality: '대한민국', jobField: '비계', date: '2025-10-27' }),
+        ];
+
+        const groups = buildCandidateWorkerLinkGroups(records);
+        expect(groups).toHaveLength(2);
+        const hong = groups.find((g) => g.name === '홍길동')!;
+        const lee = groups.find((g) => g.name === '이영수')!;
+        expect(hong.hasTradeVariation).toBe(false);
+        expect(hong.proposedWorkerUuid.startsWith('WP-')).toBe(true);
+        expect(lee.hasTradeVariation).toBe(true);
+
+        const updated = applyConfirmedWorkerUuidGroups(records, [hong], '2026-12-22T00:00:00.000Z');
+        expect(updated).toHaveLength(2);
+        expect(updated[0].portableWorkerId).toBe(hong.proposedWorkerUuid);
+        expect(updated[0].worker_uuid).toBe(hong.proposedWorkerUuid);
+        expect(updated[1].portableWorkerId).toBe(hong.proposedWorkerUuid);
+        expect(updated[1].worker_uuid).toBe(hong.proposedWorkerUuid);
+        expect(updated[0].auditTrail?.at(-1)?.stage).toBe('validation');
+        expect(updated[0].auditTrail?.at(-1)?.actor).toBe('ADMIN_RECONCILIATION');
+
+        const mergedRecords = records.map((r) => updated.find((u) => u.id === r.id) || r);
+        const confirmedAfter = buildHierarchicalSafetyAnalysis(mergedRecords, { thresholds, identityLinkMode: 'confirmed' });
+        expect(confirmedAfter.workers.find((w) => w.name === '홍길동')?.assessmentCount).toBe(2);
+        expect(buildCandidateWorkerLinkGroups(mergedRecords)).toHaveLength(1);
     });
 });

@@ -1480,6 +1480,28 @@ const App: React.FC = () => {
         }
     }, []);
 
+    const handleCommitWorkerUuidLinks = useCallback(async (updatedRecords: WorkerRecord[]): Promise<number> => {
+        if (updatedRecords.length === 0) return 0;
+        await saveRecordsToDB(updatedRecords);
+        const byId = new Map(updatedRecords.map((record) => [record.id, record]));
+        const nextRecords = workerRecordsRef.current.map((record) => byId.get(record.id) || record);
+        workerRecordsRef.current = nextRecords;
+        setWorkerRecords(nextRecords);
+        return updatedRecords.length;
+    }, []);
+
+    const handleRollbackImportedRecords = useCallback(async (removeIds: string[], restorePrevious: WorkerRecord[]): Promise<void> => {
+        for (const id of removeIds) {
+            await deleteRecordFromDB(id);
+        }
+        if (restorePrevious.length > 0) {
+            await saveRecordsToDB(restorePrevious);
+        }
+        const allData = await loadWorkerRecordsFromDB();
+        workerRecordsRef.current = allData;
+        setWorkerRecords(allData);
+    }, []);
+
     const handleImport = useCallback(async (records: WorkerRecord[]): Promise<WorkerRecord[]> => {
         const sanitized = selectSafeBackupImports(sanitizeRecords(records), workerRecordsRef.current).records;
         const identityContext = [
@@ -1766,6 +1788,7 @@ const App: React.FC = () => {
                                 setForecastData={setForecastData}
                                 onNavigateToPage={navigateToPage}
                                 onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
+                                onCommitWorkerUuidLinks={handleCommitWorkerUuidLinks}
                             />
                         )}
                         {currentPage === 'ocr-analysis' && (
@@ -1830,6 +1853,7 @@ const App: React.FC = () => {
                             <PerformanceAnalysis
                                 workerRecords={workerRecords}
                                 onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
+                                onCommitWorkerUuidLinks={handleCommitWorkerUuidLinks}
                             />
                         )}
                         {currentPage === 'safety-checks' && <SafetyChecks workerRecords={workerRecords} checkRecords={safetyCheckRecords} onAddCheck={handleAddSafetyCheck} />}
@@ -1859,6 +1883,7 @@ const App: React.FC = () => {
                                 safetyCheckRecords={safetyCheckRecords}
                                 onResetAllData={handleDeleteAll}
                                 onImport={handleImport}
+                                onRollbackRecords={handleRollbackImportedRecords}
                                 onRestoreSafetyChecks={handleRestoreSafetyChecks}
                                 onNavigateToPage={navigateToPage}
                             />

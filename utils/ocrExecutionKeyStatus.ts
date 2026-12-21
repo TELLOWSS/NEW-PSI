@@ -1,3 +1,5 @@
+import { getStoredBrowserApiKey } from './apiKeyStorage';
+
 export type OcrExecutionKeySource =
     | 'local-primary'
     | 'env-primary'
@@ -29,8 +31,8 @@ export const resolveOcrExecutionKeyStatus = ({
     freeEnvKey,
     paidEnvKey,
 }: ResolveOcrExecutionKeyStatusOptions): OcrExecutionKeyStatus => {
-    const localFree = readTrimmed(freeLocalKey ?? (typeof localStorage !== 'undefined' ? localStorage.getItem('freeApiKey') : ''));
-    const localPaid = readTrimmed(paidLocalKey ?? (typeof localStorage !== 'undefined' ? localStorage.getItem('paidApiKey') : ''));
+    const localFree = readTrimmed(freeLocalKey ?? getStoredBrowserApiKey('free'));
+    const localPaid = readTrimmed(paidLocalKey ?? getStoredBrowserApiKey('paid'));
     const envFree = readTrimmed(freeEnvKey);
     const envPaid = readTrimmed(paidEnvKey);
 

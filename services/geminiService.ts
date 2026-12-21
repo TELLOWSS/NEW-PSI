@@ -53,14 +53,16 @@ const REASONING_MODEL_FALLBACK = 'gemini-3-flash-preview';
 // The current document and bundled rubric remain the only analysis evidence.
 const LOCAL_FIRST_EVIDENCE_SECTION = '[근거 범위] 현재 제공된 문서와 PSI 평가 기준만 사용합니다. 과거 다른 근로자의 원문이나 평가 결과를 추정·인용하지 마세요.';
 
+import { getStoredBrowserApiKey } from '../utils/apiKeyStorage';
+
 const getActiveApiKey = (): string => {
     const isPaidApiMode = getIsPaidApiMode();
     const status = resolveOcrExecutionKeyStatus({ isPaidApiMode });
 
     if (!status.ready) return '';
 
-    const localFree = String(localStorage.getItem('freeApiKey') || '').trim();
-    const localPaid = String(localStorage.getItem('paidApiKey') || '').trim();
+    const localFree = getStoredBrowserApiKey('free');
+    const localPaid = getStoredBrowserApiKey('paid');
     const envFree = '';
     const envPaid = '';
 
@@ -89,8 +91,8 @@ const getApiKeyForMode = (options?: {
         return { apiKey: '', keyStatus };
     }
 
-    const localFree = String((options?.freeLocalKey ?? localStorage.getItem('freeApiKey')) || '').trim();
-    const localPaid = String((options?.paidLocalKey ?? localStorage.getItem('paidApiKey')) || '').trim();
+    const localFree = String((options?.freeLocalKey ?? getStoredBrowserApiKey('free')) || '').trim();
+    const localPaid = String((options?.paidLocalKey ?? getStoredBrowserApiKey('paid')) || '').trim();
     const envFree = String(options?.freeEnvKey || '').trim();
     const envPaid = String(options?.paidEnvKey || '').trim();
 

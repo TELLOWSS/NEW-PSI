@@ -19,6 +19,7 @@ interface UnifiedEvidenceReportHubProps {
     setForecastData: React.Dispatch<React.SetStateAction<RiskForecastData | null>>;
     onNavigateToPage: FieldFlowNavigate;
     onOpenRecord?: (record: WorkerRecord) => void;
+    onCommitWorkerUuidLinks?: (updatedRecords: WorkerRecord[]) => Promise<number>;
     initialTab?: UnifiedEvidenceTab;
     onPositionChange?: ReportWorkspacePosition<{ hub: 'evidence'; tab: UnifiedEvidenceTab }>;
 }
@@ -31,6 +32,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
     setForecastData,
     onNavigateToPage,
     onOpenRecord,
+    onCommitWorkerUuidLinks,
     onPositionChange,
     initialTab = 'bigdata',
 }) => {
@@ -147,6 +149,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                         <PerformanceAnalysis
                             workerRecords={workerRecords}
                             onOpenRecord={onOpenRecord}
+                            onCommitWorkerUuidLinks={onCommitWorkerUuidLinks}
                             embeddedInHub={true}
                         />
                     )}

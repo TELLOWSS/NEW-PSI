@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import type { WorkerRecord } from '../../types';
 import {
+    applyConfirmedWorkerUuidGroups,
+    buildCandidateWorkerLinkGroups,
     buildExecutiveAnalyticsMarkdown,
     buildHierarchicalAnalyticsCsv,
     buildHierarchicalSafetyAnalysis,
+    type CandidateWorkerLinkGroup,
     type IdentityLinkMode,
     type MonthlyProgressionPoint,
     type SiteVerdictTier,
@@ -13,6 +16,7 @@ import {
     type WorkerTrajectorySummary,
 } from '../../utils/hierarchicalSafetyAnalytics';
 import { emitPsiToast } from '../../utils/psiToast';
+import { requestPsiConfirm } from '../../utils/psiConfirm';
 
 type StudioTab = 'site' | 'trade' | 'nationality' | 'worker' | 'all';
 type WorkerSortMode = 'priority' | 'recent' | 'growth';
@@ -21,6 +25,7 @@ export interface HierarchicalSafetyIntelligenceStudioProps {
     records: readonly WorkerRecord[];
     allRecordsCount?: number;
     onOpenRecord?: (record: WorkerRecord) => void;
+    onCommitWorkerUuidLinks?: (updatedRecords: WorkerRecord[]) => Promise<number>;
     compact?: boolean;
 }
 
@@ -411,6 +416,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
     records,
     allRecordsCount,
     onOpenRecord,
+    onCommitWorkerUuidLinks,
     compact = false,
 }) => {
     const [activeTab, setActiveTab] = useState<StudioTab>('all');
@@ -418,6 +424,9 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
     const [tradeFilter, setTradeFilter] = useState<string>('all');
     const [cohortFilter, setCohortFilter] = useState<WorkerCohort | 'all'>('all');
     const [identityLinkMode, setIdentityLinkMode] = useState<IdentityLinkMode>('confirmed');
+    const [isReconcileOpen, setIsReconcileOpen] = useState(false);
+    const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
+    const [isCommittingLinks, setIsCommittingLinks] = useState(false);
     const [workerSearch, setWorkerSearch] = useState('');
     const [workerSort, setWorkerSort] = useState<WorkerSortMode>('priority');
     const [workerLimit, setWorkerLimit] = useState(24);
@@ -426,6 +435,68 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
         () => buildHierarchicalSafetyAnalysis(records, { siteFilter, tradeFilter, identityLinkMode }),
         [records, siteFilter, tradeFilter, identityLinkMode],
     );
+
+    const candidateGroups = useMemo<CandidateWorkerLinkGroup[]>(
+        () => buildCandidateWorkerLinkGroups(records),
+        [records],
+    );
+
+    const openReconcilePanel = () => {
+        if (!isReconcileOpen) {
+            setSelectedCandidateKeys(
+                candidateGroups.filter((g) => !g.hasTradeVariation).map((g) => g.candidateKey),
+            );
+        }
+        setIsReconcileOpen((prev) => !prev);
+    };
+
+    const toggleCandidateKey = (key: string) => {
+        setSelectedCandidateKeys((prev) =>
+            prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+        );
+    };
+
+    const handleCommitReconciliation = async () => {
+        if (!onCommitWorkerUuidLinks || isCommittingLinks) return;
+        const chosenGroups = candidateGroups.filter((g) => selectedCandidateKeys.includes(g.candidateKey));
+        if (chosenGroups.length === 0) {
+            emitPsiToast({ title: '확정할 후보 그룹을 선택해 주세요', tone: 'warning' });
+            return;
+        }
+        const multiTradeCount = chosenGroups.filter((g) => g.hasTradeVariation).length;
+        const totalAffected = chosenGroups.reduce((acc, g) => acc + g.recordCount, 0);
+        const confirmed = await requestPsiConfirm({
+            title: '동일인 UUID 영구 확정',
+            message: `선택한 ${chosenGroups.length}명(총 ${totalAffected}건)에 동일인 식별자(UUID)를 영구 저장합니다.${multiTradeCount > 0 ? `\n\n주의: 공종 변동이 포함된 후보 ${multiTradeCount}명이 선택되었습니다. 동명이인 여부를 확인해 주세요.` : ''}\n\n저장 후에는 확정 ID 기준에서도 다월 성장 궤적이 자동 연결됩니다.`,
+            confirmLabel: '영구 확정 저장',
+            tone: multiTradeCount > 0 ? 'warning' : 'default',
+        });
+        if (!confirmed) return;
+
+        setIsCommittingLinks(true);
+        try {
+            const updatedRecords = applyConfirmedWorkerUuidGroups(records, chosenGroups);
+            const savedCount = await onCommitWorkerUuidLinks(updatedRecords);
+            setIdentityLinkMode('confirmed');
+            setIsReconcileOpen(false);
+            setSelectedCandidateKeys([]);
+            emitPsiToast({
+                title: '동일인 UUID 영구 확정 완료',
+                detail: `${chosenGroups.length}명 · ${savedCount}건이 확정 ID 기준으로 영구 연결되었습니다.`,
+                tone: 'success',
+                durationMs: 5000,
+            });
+        } catch (error) {
+            emitPsiToast({
+                title: 'UUID 영구 확정 저장 실패',
+                detail: error instanceof Error ? error.message : '저장 중 오류가 발생했습니다.',
+                tone: 'danger',
+                durationMs: 6000,
+            });
+        } finally {
+            setIsCommittingLinks(false);
+        }
+    };
 
     const handleDownloadCsv = () => {
         const csv = buildHierarchicalAnalyticsCsv(analysis);
@@ -618,18 +689,118 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                             ? `다월 추적 후보 연결 켜짐: 이름·국적 기준 ${ld.candidateMultiMonthWorkerCount}명의 연속 궤적을 연결했습니다. (동명이인 가능성이 있어 확정 신원은 관리자 확인이 필요합니다.)`
                             : `구형 기록지(확정 ID 미부여)에서 다월 추적 후보 ${ld.candidateMultiMonthWorkerCount}명이 감지되었습니다.`}
                     </p>
-                    <button
-                        type="button"
-                        onClick={() => setIdentityLinkMode((prev) => (prev === 'confirmed' ? 'candidate_name_nationality' : 'confirmed'))}
-                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-black transition-colors ${
-                            ld.mode === 'candidate_name_nationality'
-                                ? 'bg-indigo-600 text-white hover:bg-indigo-700'
-                                : 'bg-amber-600 text-white hover:bg-amber-700'
-                        }`}
-                    >
-                        {ld.mode === 'candidate_name_nationality' ? '확정 ID 기준으로 돌아가기' : '다월 추적 후보 연결 켜기 (이름·국적)'}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setIdentityLinkMode((prev) => (prev === 'confirmed' ? 'candidate_name_nationality' : 'confirmed'))}
+                            className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-black transition-colors ${
+                                ld.mode === 'candidate_name_nationality'
+                                    ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                    : 'bg-amber-600 text-white hover:bg-amber-700'
+                            }`}
+                        >
+                            {ld.mode === 'candidate_name_nationality' ? '확정 ID 기준으로 돌아가기' : '다월 추적 후보 연결 켜기 (이름·국적)'}
+                        </button>
+                        {onCommitWorkerUuidLinks && candidateGroups.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={openReconcilePanel}
+                                className="shrink-0 rounded-xl border border-emerald-600 bg-emerald-600 px-3.5 py-2 text-xs font-black text-white transition-colors hover:bg-emerald-700"
+                            >
+                                {isReconcileOpen ? '검수 패널 닫기' : `후보 검수 · UUID 영구 확정 (${candidateGroups.length}명)`}
+                            </button>
+                        )}
+                    </div>
                 </div>
+            )}
+
+            {isReconcileOpen && onCommitWorkerUuidLinks && candidateGroups.length > 0 && (
+                <section
+                    aria-label="다월 추적 후보 UUID 영구 확정 검수"
+                    className="rounded-2xl border border-emerald-300/80 bg-white p-4 shadow-sm sm:p-5 dark:border-emerald-500/40 dark:bg-slate-900"
+                >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                                동일인 후보 검수 및 UUID 영구 확정
+                            </h3>
+                            <p className="mt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                단일 공종·다월 일치 후보는 자동 선택됩니다. 공종 변동 후보는 동명이인 여부를 확인 후 체크해 주세요.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedCandidateKeys(candidateGroups.filter((g) => !g.hasTradeVariation).map((g) => g.candidateKey))}
+                                className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                                단일 공종 자동 선택
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedCandidateKeys(candidateGroups.map((g) => g.candidateKey))}
+                                className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                                전체 선택
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedCandidateKeys([])}
+                                className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                                선택 해제
+                            </button>
+                            <button
+                                type="button"
+                                disabled={selectedCandidateKeys.length === 0 || isCommittingLinks}
+                                onClick={() => { void handleCommitReconciliation(); }}
+                                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-black text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isCommittingLinks ? '저장 중...' : `선택 ${selectedCandidateKeys.length}명 UUID 영구 확정`}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="mt-3 grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
+                        {candidateGroups.map((group) => {
+                            const checked = selectedCandidateKeys.includes(group.candidateKey);
+                            return (
+                                <label
+                                    key={group.candidateKey}
+                                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors ${
+                                        checked
+                                            ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-500/60 dark:bg-emerald-950/30'
+                                            : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/50'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleCandidateKey(group.candidateKey)}
+                                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="text-xs font-black text-slate-900 dark:text-slate-100">{group.name}</span>
+                                            <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{group.nationality}</span>
+                                            {group.hasTradeVariation && (
+                                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                                                    공종 변동 · 동명이인 확인
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="mt-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                            {group.jobFields.join(' → ') || '미분류'} · {group.recordCount}건 ({group.monthCount}개월)
+                                        </p>
+                                        <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                            {group.months.join(', ')}
+                                        </p>
+                                    </div>
+                                </label>
+                            );
+                        })}
+                    </div>
+                </section>
             )}
 
             {/* Scope Filter Bar + Tabs */}

@@ -24,6 +24,7 @@ import {
     saveMonthlyArchiveRegistryEntry,
 } from '../../utils/monthlyArchive';
 import { emitPsiToast } from '../../utils/psiToast';
+import { requestPsiConfirm } from '../../utils/psiConfirm';
 import { collectWorkspaceSnapshot, restoreWorkspaceSnapshot } from '../../utils/workspaceBackupSnapshot';
 import LocalBackupArchivePanel from '../LocalBackupArchivePanel';
 
@@ -33,6 +34,7 @@ export interface BackupRestoreCenterProps {
     workerRecords: WorkerRecord[];
     safetyCheckRecords?: SafetyCheckRecord[];
     onImport?: (records: WorkerRecord[]) => Promise<WorkerRecord[]>;
+    onRollbackRecords?: (removeIds: string[], restorePrevious: WorkerRecord[]) => Promise<void>;
     onRestoreSafetyChecks?: (records: SafetyCheckRecord[]) => Promise<number>;
     onNavigateToPage?: (page: Page) => void;
     onResumeArchiveRecord?: (source: Record<string, unknown>) => Promise<{ message: string; id?: string }>;
@@ -65,10 +67,37 @@ interface BatchQueueItem {
     message?: string;
 }
 
+interface BatchRollbackSnapshot {
+    fileCount: number;
+    addedIds: string[];
+    previousOverwritten: WorkerRecord[];
+}
+
+const prepareRecordsForBatchImport = (
+    records: WorkerRecord[],
+    lightweightStatsMode: boolean,
+): WorkerRecord[] => {
+    if (!lightweightStatsMode) return records;
+    return records.map((record) => {
+        const rawImage = typeof record.originalImage === 'string' ? record.originalImage : '';
+        if (rawImage.length <= 2048) return record;
+        const prevMeta = (record as unknown as { psiBigDataMeta?: Record<string, unknown> }).psiBigDataMeta;
+        return {
+            ...record,
+            originalImage: '',
+            psiBigDataMeta: {
+                ...(prevMeta || {}),
+                imageOmittedForLightweightStats: true,
+            },
+        } as WorkerRecord;
+    });
+};
+
 export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
     workerRecords,
     safetyCheckRecords = [],
     onImport,
+    onRollbackRecords,
     onRestoreSafetyChecks,
     onNavigateToPage,
     onResumeArchiveRecord,
@@ -108,6 +137,10 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
     const [showDiagnostics, setShowDiagnostics] = useState(false);
     const [batchQueue, setBatchQueue] = useState<BatchQueueItem[]>([]);
     const [isBatchRunning, setIsBatchRunning] = useState(false);
+    const [lightweightStatsMode, setLightweightStatsMode] = useState(false);
+    const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+    const [lastBatchRollback, setLastBatchRollback] = useState<BatchRollbackSnapshot | null>(null);
+    const batchCancelRef = useRef(false);
 
     const refreshStorageAndRegistry = useCallback(async () => {
         setMonthlyRegistry(loadMonthlyArchiveRegistry());
@@ -434,16 +467,28 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
         const readyItems = batchQueue.filter((item) => item.status === 'ready');
         if (readyItems.length === 0) return;
 
+        batchCancelRef.current = false;
         setIsBatchRunning(true);
+        setBatchProgress({ current: 0, total: readyItems.length });
         let runningRecords = [...workerRecords];
+        const baselineById = new Map<string, WorkerRecord>(workerRecords.map((r) => [r.id, r]));
+        const addedIds = new Set<string>();
+        const overwrittenById = new Map<string, WorkerRecord>();
         let totalNew = 0;
         let totalUpdated = 0;
         let totalProtected = 0;
         let completedFiles = 0;
+        let cancelled = false;
         let firstRestored: WorkerRecord | undefined;
 
         try {
-            for (const item of readyItems) {
+            for (let idx = 0; idx < readyItems.length; idx += 1) {
+                if (batchCancelRef.current) {
+                    cancelled = true;
+                    break;
+                }
+                const item = readyItems[idx];
+                setBatchProgress({ current: idx + 1, total: readyItems.length });
                 setBatchQueue((prev) => prev.map((q) => q.id === item.id ? { ...q, status: 'restoring' } : q));
                 const inspected = await inspectBackupFileForRestore(item.file, runningRecords);
                 if (inspected.status !== 'ready' || !inspected.safeMergePreview) {
@@ -454,12 +499,24 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                     } : q));
                     continue;
                 }
-                const imported = inspected.safeMergePreview.safeImportRecords.length > 0
-                    ? await Promise.resolve(onImport(inspected.safeMergePreview.safeImportRecords))
+                const recordsToImport = prepareRecordsForBatchImport(
+                    inspected.safeMergePreview.safeImportRecords,
+                    lightweightStatsMode,
+                );
+                const imported = recordsToImport.length > 0
+                    ? await Promise.resolve(onImport(recordsToImport))
                     : [];
                 const actualImported = Array.isArray(imported) ? imported : [];
                 if (!firstRestored && actualImported[0]) firstRestored = actualImported[0];
                 const existingIds = new Set(runningRecords.map((r) => r.id));
+                for (const rec of actualImported) {
+                    const orig = baselineById.get(rec.id);
+                    if (orig) {
+                        if (!overwrittenById.has(rec.id)) overwrittenById.set(rec.id, orig);
+                    } else {
+                        addedIds.add(rec.id);
+                    }
+                }
                 const newCount = actualImported.filter((r) => !existingIds.has(r.id)).length;
                 const updatedCount = actualImported.length - newCount;
                 const protectedCount = inspected.safeMergePreview.protectedLocalCount;
@@ -474,11 +531,18 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                     newCount,
                     updateCount: updatedCount,
                     protectedLocalCount: protectedCount,
-                    message: `완료 · 신규 +${newCount} / 보호 ${protectedCount}`,
+                    message: `완료${lightweightStatsMode ? '(경량)' : ''} · 신규 +${newCount} / 보호 ${protectedCount}`,
                 } : q));
             }
+            if (addedIds.size > 0 || overwrittenById.size > 0) {
+                setLastBatchRollback({
+                    fileCount: completedFiles,
+                    addedIds: Array.from(addedIds),
+                    previousOverwritten: Array.from(overwrittenById.values()),
+                });
+            }
             setCommitSummary({
-                fileName: `일괄 복원 ${completedFiles}개 파일`,
+                fileName: `${cancelled ? '부분 복원(중단됨)' : '일괄 복원'} ${completedFiles}개 파일${lightweightStatsMode ? ' · 통계 경량' : ''}`,
                 newCount: totalNew,
                 updatedCount: totalUpdated,
                 protectedLocalCount: totalProtected,
@@ -490,12 +554,50 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                 firstRecord: firstRestored,
             });
             emitPsiToast({
-                title: `다중 파일 ${completedFiles}건 일괄 복원 완료`,
-                detail: `신규 ${totalNew}건 · 갱신 ${totalUpdated}건 · 기존 보호 ${totalProtected}건`,
-                tone: 'success',
+                title: cancelled ? `일괄 복원 중단 (${completedFiles}/${readyItems.length} 완료)` : `다중 파일 ${completedFiles}건 일괄 복원 완료`,
+                detail: `신규 ${totalNew}건 · 갱신 ${totalUpdated}건 · 기존 보호 ${totalProtected}건${lightweightStatsMode ? ' · 이미지 제외 경량' : ''}`,
+                tone: cancelled ? 'warning' : 'success',
+                durationMs: 5000,
             });
             await refreshStorageAndRegistry();
             onAfterRestore?.(firstRestored);
+        } finally {
+            setIsBatchRunning(false);
+            setBatchProgress(null);
+            batchCancelRef.current = false;
+        }
+    };
+
+    const handleRollbackLastBatch = async () => {
+        if (!onRollbackRecords || !lastBatchRollback || isBatchRunning) return;
+        const { fileCount, addedIds, previousOverwritten } = lastBatchRollback;
+        const confirmed = await requestPsiConfirm({
+            title: '직전 일괄 복원 되돌리기',
+            message: `직전 복원(${fileCount}개 파일)으로 추가된 신규 ${addedIds.length}건을 제거하고, 갱신된 ${previousOverwritten.length}건을 복원 이전 상태로 되돌립니다.\n\n계속하시겠습니까?`,
+            confirmLabel: '되돌리기 실행',
+            tone: 'warning',
+        });
+        if (!confirmed) return;
+
+        setIsBatchRunning(true);
+        try {
+            await onRollbackRecords(addedIds, previousOverwritten);
+            setLastBatchRollback(null);
+            setCommitSummary(null);
+            setBatchQueue((prev) => prev.map((q) => q.status === 'done' ? { ...q, status: 'ready', message: '되돌리기 완료 · 재복원 가능' } : q));
+            await refreshStorageAndRegistry();
+            emitPsiToast({
+                title: '직전 일괄 복원을 되돌렸습니다',
+                detail: `신규 제거 ${addedIds.length}건 · 이전본 복원 ${previousOverwritten.length}건`,
+                tone: 'info',
+                durationMs: 5000,
+            });
+        } catch (error) {
+            emitPsiToast({
+                title: '되돌리기 중 오류가 발생했습니다',
+                detail: extractMessage(error),
+                tone: 'danger',
+            });
         } finally {
             setIsBatchRunning(false);
         }
@@ -815,15 +917,48 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                             <span className="rounded-full bg-white px-2.5 py-1 text-indigo-700 shadow-sm dark:bg-slate-900 dark:text-indigo-300">50~300 MB · 대용량 안전 분할 저장</span>
                             <span className="rounded-full bg-white px-2.5 py-1 text-amber-700 shadow-sm dark:bg-slate-900 dark:text-amber-300">300 MB~{formatBackupFileSize(BACKUP_HARD_FILE_LIMIT_BYTES)} · 순차 핵심 복구</span>
                         </div>
+                        <label className="mx-auto mt-4 flex max-w-xl cursor-pointer items-start gap-2.5 rounded-xl border border-indigo-200 bg-white/90 px-3.5 py-2.5 text-left text-xs shadow-sm dark:border-indigo-500/40 dark:bg-slate-900/85">
+                            <input
+                                type="checkbox"
+                                checked={lightweightStatsMode}
+                                disabled={isBatchRunning}
+                                onChange={(event) => setLightweightStatsMode(event.target.checked)}
+                                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span>
+                                <span className="block font-black text-slate-900 dark:text-slate-100">
+                                    통계 전용 경량 적재 (원본 이미지 제외 · 16개월 대용량 권장)
+                                </span>
+                                <span className="mt-0.5 block text-[11px] font-semibold leading-4 text-slate-600 dark:text-slate-300">
+                                    점수·수기 문항·공종·국적·현장 정보는 모두 보존하고 대용량 원본 이미지만 제외해 저장 공간과 복원 시간을 크게 절감합니다.
+                                </span>
+                            </span>
+                        </label>
                         <button
                             type="button"
                             disabled={isInspecting || isCommitting || isBatchRunning}
                             onClick={() => fileInputRef.current?.click()}
-                            className="mt-5 min-h-[44px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-black text-white shadow-md transition-colors hover:bg-indigo-700 disabled:opacity-50"
+                            className="mt-4 min-h-[44px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-black text-white shadow-md transition-colors hover:bg-indigo-700 disabled:opacity-50"
                         >
                             {isInspecting || isBatchRunning ? '처리 중…' : '백업 파일 선택하기 (단일·다중)'}
                         </button>
                     </div>
+
+                    {lastBatchRollback && onRollbackRecords && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-100">
+                            <p className="font-bold">
+                                직전 일괄 복원({lastBatchRollback.fileCount}개 파일 · 신규 {lastBatchRollback.addedIds.length}건 · 갱신 {lastBatchRollback.previousOverwritten.length}건) 롤백 가능
+                            </p>
+                            <button
+                                type="button"
+                                disabled={isBatchRunning}
+                                onClick={() => void handleRollbackLastBatch()}
+                                className="rounded-lg border border-amber-500 bg-white px-3 py-1.5 font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 dark:bg-amber-900/40 dark:text-amber-100"
+                            >
+                                직전 일괄 복원 되돌리기
+                            </button>
+                        </div>
+                    )}
 
                     {/* Multi-file Batch Restore Queue */}
                     {batchQueue.length > 0 && (
@@ -836,6 +971,15 @@ export const BackupRestoreCenter: React.FC<BackupRestoreCenterProps> = ({
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
+                                    {isBatchRunning && batchProgress && (
+                                        <button
+                                            type="button"
+                                            onClick={() => { batchCancelRef.current = true; }}
+                                            className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200"
+                                        >
+                                            일괄 복원 중단 ({batchProgress.current}/{batchProgress.total})
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         disabled={isBatchRunning}

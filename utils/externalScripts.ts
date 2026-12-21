@@ -79,14 +79,32 @@ export const ensureJsPdfConstructor = async () => {
     }) | null;
 };
 
+export const saveBlobAsFile = (data: Blob | string, filename: string): void => {
+    const blob = typeof data === 'string'
+        ? new Blob([data], { type: 'text/plain;charset=utf-8' })
+        : data;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+};
+
 export const ensureJsZip = async () => {
-    await loadScriptOnce('jszip', SCRIPT_URLS.jszip, 'JSZip');
-    return (window as WindowWithExternalScripts).JSZip as any;
+    const win = window as WindowWithExternalScripts;
+    if (win.JSZip) return win.JSZip as any;
+    const jszipModule = await import('jszip');
+    const JSZip = (jszipModule as { default?: unknown }).default || jszipModule;
+    win.JSZip = JSZip;
+    return JSZip as any;
 };
 
 export const ensureFileSaver = async () => {
-    await loadScriptOnce('file-saver', SCRIPT_URLS.fileSaver, 'saveAs');
-    return (window as WindowWithExternalScripts).saveAs as ((data: Blob, filename: string) => void) | null;
+    return saveBlobAsFile as ((data: Blob, filename: string) => void);
 };
 
 export const ensureQRCodeJs = async () => {
