@@ -1,7 +1,14 @@
-import React, { useEffect, useRef } from 'react';
-import type { Chart } from 'chart.js/auto';
+import React, { useMemo } from 'react';
+import {
+    Area,
+    AreaChart,
+    CartesianGrid,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
 import type { WorkerRecord } from '../../types';
-import { ensureChartJs } from '../../utils/externalScripts';
 import { buildMonthlyCoreMetricSeries } from '../../utils/coreMetrics';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 
@@ -12,144 +19,72 @@ interface ChartProps {
 export const MonthlyTrendChart: React.FC<ChartProps> = ({ records }) => {
     const theme = useResolvedTheme();
     const isDark = theme === 'dark';
-    const chartRef = useRef<HTMLCanvasElement>(null);
-    const chartInstance = useRef<Chart | null>(null);
 
-    useEffect(() => {
-        let disposed = false;
+    const data = useMemo(() => {
+        const monthlySeries = buildMonthlyCoreMetricSeries(records);
+        if (monthlySeries.length === 0) {
+            return [{ month: new Date().toISOString().substring(0, 7), averageScore: 0 }];
+        }
+        return monthlySeries.map((point) => ({
+            month: point.month,
+            averageScore: Number.isFinite(point.averageScore) ? Number(point.averageScore.toFixed(1)) : 0,
+        }));
+    }, [records]);
 
-        const renderChart = async () => {
-            if (!chartRef.current) return;
+    const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(226, 232, 240, 0.7)';
+    const textColor = isDark ? '#94a3b8' : '#64748b';
+    const brandColor = isDark ? '#60a5fa' : '#4f46e5';
+    const gradientId = isDark ? 'monthlyTrendGradDark' : 'monthlyTrendGradLight';
 
-            const ChartLib = await ensureChartJs().catch(() => null);
-            if (!ChartLib || disposed || !chartRef.current) return;
-
-            const monthlySeries = buildMonthlyCoreMetricSeries(records);
-            let sortedMonths = monthlySeries.map((point) => point.month);
-            let dataPoints = monthlySeries.map((point) => point.averageScore);
-
-            if (sortedMonths.length === 0) {
-                const today = new Date();
-                sortedMonths = [today.toISOString().substring(0, 7)];
-                dataPoints = [0];
-            }
-
-            // Cleanup previous instance
-            if (chartInstance.current) {
-                chartInstance.current.destroy();
-            }
-
-            const ctx = chartRef.current.getContext('2d');
-            if (!ctx) return;
-
-            // Create Gradient
-            const gradient = ctx.createLinearGradient(0, 0, 0, 400);
-            if (isDark) {
-                gradient.addColorStop(0, 'rgba(96, 165, 250, 0.35)'); // Blue-400
-                gradient.addColorStop(1, 'rgba(96, 165, 250, 0.0)');
-            } else {
-                gradient.addColorStop(0, 'rgba(79, 70, 229, 0.35)'); // Indigo-600
-                gradient.addColorStop(1, 'rgba(79, 70, 229, 0.0)');
-            }
-
-            const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(226, 232, 240, 0.5)';
-            const textColor = isDark ? '#94a3b8' : '#64748b';
-            const brandColor = isDark ? '#60a5fa' : '#4f46e5';
-
-            try {
-                chartInstance.current = new ChartLib(ctx, {
-                    type: 'line',
-                    data: {
-                        labels: sortedMonths,
-                        datasets: [{
-                            label: '평균 위험인식 신호',
-                            data: dataPoints,
-                            fill: true,
-                            backgroundColor: gradient,
-                            borderColor: brandColor,
-                            borderWidth: 3,
-                            pointBackgroundColor: isDark ? '#111827' : '#ffffff',
-                            pointBorderColor: brandColor,
-                            pointBorderWidth: 2,
-                            pointRadius: 6,
-                            pointHoverRadius: 8,
-                            pointHoverBackgroundColor: brandColor,
-                            pointHoverBorderColor: isDark ? '#111827' : '#ffffff',
-                            tension: 0.4
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                max: 100,
-                                grid: {
-                                    color: gridColor,
-                                    borderDash: [5, 5]
-                                },
-                                ticks: {
-                                    font: { family: "'Noto Sans KR', sans-serif", size: 11 },
-                                    color: textColor
-                                }
-                            },
-                            x: {
-                                grid: { display: false },
-                                ticks: {
-                                    font: { family: "'Noto Sans KR', sans-serif", size: 11 },
-                                    color: textColor
-                                }
-                            }
-                        },
-                        plugins: {
-                            legend: { display: false },
-                            tooltip: {
-                                backgroundColor: isDark ? 'rgba(17, 24, 39, 0.95)' : 'rgba(15, 23, 42, 0.9)',
-                                titleFont: { size: 13 },
-                                bodyFont: { size: 13, weight: 'bold' },
-                                padding: 12,
-                                cornerRadius: 8,
-                                displayColors: false,
-                                callbacks: {
-                                    label: function(context: unknown) {
-                                        const ctx = context as { parsed?: unknown };
-                                        let parsedVal: unknown = undefined;
-                                        if (ctx.parsed && typeof ctx.parsed === 'object' && 'y' in (ctx.parsed as Record<string, unknown>)) {
-                                            parsedVal = (ctx.parsed as Record<string, any>).y;
-                                        } else {
-                                            parsedVal = ctx.parsed;
-                                        }
-                                        const num = typeof parsedVal === 'number' ? parsedVal : Number(parsedVal ?? 0);
-                                        const formatted = Number.isFinite(num) ? num.toFixed(1) : '0.0';
-                                        return `위험인식 신호 ${formatted}점`;
-                                    }
-                                }
-                            }
-                        },
-                        interaction: {
-                            mode: 'index',
-                            intersect: false,
-                        },
-                    }
-                });
-            } catch (e) {
-                console.error("Chart creation error:", e);
-            }
-        };
-
-        void renderChart();
-
-        // Important Cleanup
-        return () => {
-            disposed = true;
-            if (chartInstance.current) {
-                chartInstance.current.destroy();
-                chartInstance.current = null;
-            }
-        };
-        
-    }, [records, theme, isDark]);
-
-    return <canvas ref={chartRef} />;
+    return (
+        <div className="h-full min-h-[220px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={data} margin={{ top: 10, right: 16, left: -12, bottom: 4 }}>
+                    <defs>
+                        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor={brandColor} stopOpacity={0.35} />
+                            <stop offset="95%" stopColor={brandColor} stopOpacity={0} />
+                        </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke={gridColor} strokeDasharray="5 5" vertical={false} />
+                    <XAxis
+                        dataKey="month"
+                        tick={{ fill: textColor, fontSize: 11, fontFamily: "'Noto Sans KR', sans-serif" }}
+                        axisLine={false}
+                        tickLine={false}
+                    />
+                    <YAxis
+                        domain={[0, 100]}
+                        tick={{ fill: textColor, fontSize: 11, fontFamily: "'Noto Sans KR', sans-serif" }}
+                        axisLine={false}
+                        tickLine={false}
+                    />
+                    <Tooltip
+                        contentStyle={{
+                            backgroundColor: isDark ? 'rgba(17, 24, 39, 0.95)' : 'rgba(15, 23, 42, 0.92)',
+                            border: 'none',
+                            borderRadius: 8,
+                            color: '#f8fafc',
+                            fontSize: 13,
+                        }}
+                        labelStyle={{ color: '#cbd5e1', fontWeight: 700, marginBottom: 4 }}
+                        formatter={(value: unknown) => {
+                            const num = typeof value === 'number' ? value : Number(value ?? 0);
+                            const formatted = Number.isFinite(num) ? num.toFixed(1) : '0.0';
+                            return [`위험인식 신호 ${formatted}점`, '평균'];
+                        }}
+                    />
+                    <Area
+                        type="monotone"
+                        dataKey="averageScore"
+                        stroke={brandColor}
+                        strokeWidth={3}
+                        fill={`url(#${gradientId})`}
+                        dot={{ r: 5, fill: isDark ? '#111827' : '#ffffff', stroke: brandColor, strokeWidth: 2 }}
+                        activeDot={{ r: 7, fill: brandColor, stroke: isDark ? '#111827' : '#ffffff', strokeWidth: 2 }}
+                    />
+                </AreaChart>
+            </ResponsiveContainer>
+        </div>
+    );
 };

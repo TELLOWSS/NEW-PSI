@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import type { AppSettings } from '../types';
 import { BRAND_STATUS_LABELS } from '../utils/brandLabels';
+import { emitPsiToast } from '../utils/psiToast';
+import { requestPsiConfirm } from '../utils/psiConfirm';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
 import { fetchWithTimeout, postAdminJson } from '../utils/adminApiClient';
 import { TBM_MONTHLY_PACKAGE_STORAGE_KEY, type TbmMonthlyPackagePayload } from '../utils/tbmEducationStudio';
@@ -1154,7 +1156,7 @@ const AdminTraining: React.FC = () => {
 
         const selectedEntries = Object.entries(audioUploadFiles).filter(([, file]) => file instanceof File) as Array<[string, File]>;
         if (selectedEntries.length === 0) {
-            alert(t.audioUploadMissing);
+            emitPsiToast({ title: '음성 파일 필요', detail: t.audioUploadMissing, tone: 'warning' });
             return;
         }
 
@@ -1232,22 +1234,22 @@ const AdminTraining: React.FC = () => {
 
     const handleCreate = async () => {
         if (!trainingTitle.trim()) {
-            alert('교육명을 입력해 주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '교육명을 입력해 주세요.', tone: 'warning' });
             return;
         }
 
         if (!sourceTextKo.trim()) {
-            alert(t.emptySourceAlert);
+            emitPsiToast({ title: '원문 입력 필요', detail: t.emptySourceAlert, tone: 'warning' });
             return;
         }
 
         if (selectedLanguages.length === 0) {
-            alert(t.minLangAlert);
+            emitPsiToast({ title: '언어 선택 확인 필요', detail: t.minLangAlert, tone: 'warning' });
             return;
         }
 
         if (targetMode === 'attendance_only' && selectedTargetWorkerIds.length === 0) {
-            alert('지정 대상자 기준을 선택했다면 대상자를 1명 이상 선택해 주세요.');
+            emitPsiToast({ title: '대상자 선택 필요', detail: '지정 대상자 기준을 선택했다면 대상자를 1명 이상 선택해 주세요.', tone: 'warning' });
             return;
         }
 
@@ -1258,7 +1260,7 @@ const AdminTraining: React.FC = () => {
         );
 
         if (targetMode === 'attendance_only' && targetSelectionPayload.targetWorkerIds.length !== selectedTargetWorkerIds.length) {
-            alert('대상자 목록이 변경되었습니다. 목록을 다시 불러온 뒤 대상자를 다시 선택해 주세요.');
+            emitPsiToast({ title: '대상자 목록 갱신 필요', detail: '대상자 목록이 변경되었습니다. 목록을 다시 불러온 뒤 대상자를 다시 선택해 주세요.', tone: 'warning', durationMs: 5000 });
             return;
         }
 
@@ -1380,7 +1382,7 @@ const AdminTraining: React.FC = () => {
 
     const handleCopyShareText = async () => {
         if (!shareText) {
-            alert(t.missingShareAlert);
+            emitPsiToast({ title: '공유 링크 없음', detail: t.missingShareAlert, tone: 'warning' });
             return;
         }
 
@@ -1394,7 +1396,7 @@ const AdminTraining: React.FC = () => {
 
     const handleCopyDirectLink = async () => {
         if (!mobileUrl) {
-            alert(t.missingShareAlert);
+            emitPsiToast({ title: '공유 링크 없음', detail: t.missingShareAlert, tone: 'warning' });
             return;
         }
 
@@ -1408,7 +1410,7 @@ const AdminTraining: React.FC = () => {
 
     const handleCopyShortShareText = async () => {
         if (!shortShareText) {
-            alert(t.missingShareAlert);
+            emitPsiToast({ title: '공유 링크 없음', detail: t.missingShareAlert, tone: 'warning' });
             return;
         }
 
@@ -1468,7 +1470,12 @@ const AdminTraining: React.FC = () => {
             return;
         }
 
-        const ok = window.confirm(t.deleteConfirm);
+        const ok = await requestPsiConfirm({
+            title: '교육 세션 삭제 확인',
+            message: t.deleteConfirm,
+            confirmLabel: '삭제',
+            tone: 'danger',
+        });
         if (!ok) return;
 
         setDeletingSessionId(sessionIdToDelete);

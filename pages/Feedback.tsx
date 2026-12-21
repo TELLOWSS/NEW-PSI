@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { AppSettings, PsiFeedbackMetadata, PsiFeedbackPayload, PsiFeedbackType } from '../types';
 import { PSI_APP_VERSION, PSI_CURRENT_RELEASE } from '../lib/appInfo';
 import { BRAND_STATUS_LABELS, BRAND_ACTION_LABELS } from '../utils/brandLabels';
+import { emitPsiToast } from '../utils/psiToast';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
 
 type OutboxItem = {
@@ -257,7 +258,7 @@ const Feedback: React.FC = () => {
     const handleRetryAll = async () => {
         const webhookUrl = feedbackChannel?.webhookUrl?.trim() || '';
         if (!webhookUrl) {
-            alert('Webhook URL이 설정되지 않아 전체 재전송할 수 없습니다. 설정 탭에서 URL을 먼저 입력해 주세요.');
+            emitPsiToast({ title: 'Webhook URL 설정 필요', detail: '설정 탭에서 URL을 먼저 입력해 주세요.', tone: 'warning', durationMs: 5000 });
             return;
         }
         if (outboxItems.length === 0) return;
@@ -285,7 +286,7 @@ const Feedback: React.FC = () => {
                 }
             }
 
-            alert(`미전송 보관함 재전송 완료\n성공: ${successCount}건\n실패: ${failCount}건`);
+            emitPsiToast({ title: '미전송 보관함 재전송 완료', detail: `성공: ${successCount}건 · 실패: ${failCount}건`, tone: failCount > 0 ? 'warning' : 'success', durationMs: 5000 });
         } finally {
             setIsRetryingAll(false);
         }
@@ -294,7 +295,7 @@ const Feedback: React.FC = () => {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.name || !formData.message) {
-            alert('성함과 내용을 모두 입력해주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '성함과 내용을 모두 입력해주세요.', tone: 'warning' });
             return;
         }
 
@@ -323,7 +324,7 @@ const Feedback: React.FC = () => {
             const message = error instanceof Error ? error.message : 'Unknown error';
             saveToOutbox(payload, message);
             setStatus('error');
-            alert('실시간 전송에 실패하여 미전송 보관함에 저장했습니다. 네트워크 또는 Webhook URL을 확인해주세요.');
+            emitPsiToast({ title: '미전송 보관함에 저장했습니다', detail: '실시간 전송에 실패했습니다. 네트워크 또는 Webhook URL을 확인해주세요.', tone: 'warning', durationMs: 5500 });
             setTimeout(() => setStatus('idle'), 3000);
         }
     };

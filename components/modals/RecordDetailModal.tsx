@@ -13,6 +13,8 @@ import type {
     HarnessWorkflowState,
 } from '../../types';
 import { BRAND_STATUS_LABELS } from '../../utils/brandLabels';
+import { emitPsiToast } from '../../utils/psiToast';
+import { requestPsiConfirm } from '../../utils/psiConfirm';
 import { BRAND_TONE } from '../../utils/brandToneTokens';
 import { ActionButton } from '../shared/ActionButton';
 import { CircularProgress } from '../shared/CircularProgress';
@@ -473,8 +475,16 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
     const docInputRef = useRef<HTMLInputElement>(null); // For Document Image
     const profileInputRef = useRef<HTMLInputElement>(null); // For Profile Photo
 
-    const handleRequestClose = useCallback(() => {
-        if (hasChanges && !window.confirm('저장하지 않은 수정사항이 있습니다. 닫고 변경을 취소하시겠습니까?')) return;
+    const handleRequestClose = useCallback(async () => {
+        if (hasChanges) {
+            const confirmed = await requestPsiConfirm({
+                title: '저장하지 않은 수정사항',
+                message: '저장하지 않은 수정사항이 있습니다. 닫고 변경을 취소하시겠습니까?',
+                confirmLabel: '변경 취소 후 닫기',
+                tone: 'warning',
+            });
+            if (!confirmed) return;
+        }
         onClose();
     }, [hasChanges, onClose]);
 
@@ -1112,15 +1122,15 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         const nextScore = typeof record.safetyScore === 'number' ? record.safetyScore : 0;
 
         if (!scoreReasonCode) {
-            alert(`${SAFETY_SIGNAL_COPY.score} 하향 사유 코드를 선택해주세요.`);
+            emitPsiToast({ title: '사유 코드 필요', detail: `${SAFETY_SIGNAL_COPY.score} 하향 사유 코드를 선택해주세요.`, tone: 'warning' });
             return null;
         }
         if (scoreReasonDetail.trim().length < 3) {
-            alert(`${SAFETY_SIGNAL_COPY.score} 하향 상세 사유를 3자 이상 입력해주세요.`);
+            emitPsiToast({ title: '상세 사유 필요', detail: `${SAFETY_SIGNAL_COPY.score} 하향 상세 사유를 3자 이상 입력해주세요.`, tone: 'warning' });
             return null;
         }
         if (scoreEvidenceSummary.trim().length < 3) {
-            alert('증빙 요약(현장 지적/기록 근거)을 3자 이상 입력해주세요.');
+            emitPsiToast({ title: '증빙 요약 필요', detail: '증빙 요약(현장 지적/기록 근거)을 3자 이상 입력해주세요.', tone: 'warning' });
             return null;
         }
 
@@ -1139,13 +1149,13 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         try {
             const saved = await onUpdateRecord(nextRecord);
             if (saved === false) {
-                alert('기록을 저장하지 못했습니다. 기존 기록은 유지됩니다. 저장 공간을 확인한 뒤 다시 시도해 주세요.');
+                emitPsiToast({ title: '기록 저장 실패', detail: '기존 기록은 유지됩니다. 저장 공간을 확인한 뒤 다시 시도해 주세요.', tone: 'danger', durationMs: 6000 });
                 return false;
             }
             return true;
         } catch (error) {
             console.error('[PSI][RecordDetail] 기록 저장 실패:', error);
-            alert('기록을 저장하지 못했습니다. 기존 기록은 유지됩니다. 잠시 후 다시 시도해 주세요.');
+            emitPsiToast({ title: '기록 저장 실패', detail: '기존 기록은 유지됩니다. 잠시 후 다시 시도해 주세요.', tone: 'danger', durationMs: 6000 });
             return false;
         }
     };
@@ -1172,7 +1182,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         if (scoreDropNeedsIntegrityReason && !scoreAdjustmentEntry) return false;
 
         if (hasCriticalReviewEdits && hasWeakSaveReason) {
-            alert('핵심 수정사항의 저장 사유가 필요합니다. 변경한 항목, 원본 확인 근거, 변경 이유를 12자 이상으로 남겨주세요.');
+            emitPsiToast({ title: '핵심 수정사항의 저장 사유가 필요합니다.', detail: '변경한 항목, 원본 확인 근거, 변경 이유를 12자 이상으로 남겨주세요.', tone: 'warning', durationMs: 5000 });
             return false;
         }
 
@@ -1229,7 +1239,11 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         setScoreReasonDetail('');
         setScoreEvidenceSummary('');
         setPhotoQueueNotice(null);
-        alert(shouldResetApproval ? '저장되었습니다. 핵심 변경으로 최종 확인 상태가 재검토 대기로 변경되었습니다.' : '저장되었습니다.');
+        emitPsiToast({
+            title: '저장되었습니다',
+            detail: shouldResetApproval ? '핵심 변경으로 최종 확인 상태가 재검토 대기로 변경되었습니다.' : undefined,
+            tone: shouldResetApproval ? 'info' : 'success',
+        });
         return true;
     };
 
@@ -1322,7 +1336,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
 
     const handleAddAction = async () => {
         if (!actionDetail.trim()) {
-            alert('조치 내용을 입력해주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '조치 내용을 입력해주세요.', tone: 'warning' });
             return;
         }
         const nextRecord: WorkerRecord = getConsistentRecord({
@@ -1350,7 +1364,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         setRecord(nextRecord);
         setActionDetail('');
         setHasChanges(false);
-        alert('조치 이력이 등록되었습니다.');
+        emitPsiToast({ title: '조치 이력이 등록되었습니다', tone: 'success' });
     };
 
     const handleApprove = async (status: 'approved' | 'rejected') => {
@@ -1381,7 +1395,12 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                 }
                 setRecord(nextRecord);
                 setPendingApprovalAction(null);
-                alert(`승인을 진행할 수 없습니다.\n(검증 기준: ${effectiveApprover === 'safety-manager' ? '안전관리자(엄격)' : '현장소장(기본)'})\n\n${blockers.map((item, idx) => `${idx + 1}. ${item}`).join('\n')}`);
+                emitPsiToast({
+                    title: '승인을 진행할 수 없습니다',
+                    detail: `(${effectiveApprover === 'safety-manager' ? '안전관리자(엄격)' : '현장소장(기본)'}) ${blockers.map((item, idx) => `${idx + 1}. ${item}`).join(' / ')}`,
+                    tone: 'warning',
+                    durationMs: 6500,
+                });
                 return;
             }
         }
@@ -1389,15 +1408,25 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         const trimmedComment = approvalComment.trim();
         if (trimmedComment.length === 0) {
             setPendingApprovalAction(null);
-            alert(status === 'rejected'
-                ? '반려 사유(Comment)는 필수입니다.'
-                : '승인 근거(Comment)는 필수입니다. 원본 확인 범위와 판단 근거를 남겨주세요.');
+            emitPsiToast({
+                title: status === 'rejected' ? '반려 사유 필요' : '승인 근거 필요',
+                detail: status === 'rejected'
+                    ? '반려 사유(Comment)는 필수입니다.'
+                    : '승인 근거(Comment)는 필수입니다. 원본 확인 범위와 판단 근거를 남겨주세요.',
+                tone: 'warning',
+                durationMs: 5000,
+            });
             return;
         }
 
         if (hasWeakApprovalReason) {
             setPendingApprovalAction(null);
-            alert('승인/반려 근거가 너무 짧거나 구체적이지 않습니다. 확인한 원본 범위, 판단 근거, 필요한 조치를 16자 이상으로 남겨주세요.');
+            emitPsiToast({
+                title: '승인/반려 근거가 너무 짧거나 구체적이지 않습니다.',
+                detail: '확인한 원본 범위, 판단 근거, 필요한 조치를 16자 이상으로 남겨주세요.',
+                tone: 'warning',
+                durationMs: 5000,
+            });
             return;
         }
 
@@ -1441,7 +1470,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
             }
             setRecord(nextRecord);
             setPendingApprovalAction(null);
-            alert(`${guidance.title}\n\n${guidance.description}`);
+            emitPsiToast({ title: guidance.title, detail: guidance.description, tone: 'warning', durationMs: 6000 });
             return;
         }
 
@@ -1520,7 +1549,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
             setApprovalComment('');
             setPendingApprovalAction(null);
             setHasChanges(false);
-            alert('반려가 기록되었습니다.');
+            emitPsiToast({ title: '반려가 기록되었습니다', tone: 'info' });
             return;
         }
 
@@ -1538,7 +1567,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         setApprovalComment('');
         setPendingApprovalAction(null);
         setHasChanges(false);
-        alert('최종 승인이 기록되었습니다. 코멘트 기반 확정 데이터로 2차 가공이 실행되었습니다.');
+        emitPsiToast({ title: '최종 승인이 기록되었습니다', detail: '코멘트 기반 확정 데이터로 2차 가공이 실행되었습니다.', tone: 'success', durationMs: 5000 });
     };
 
     const handleAnswerChange = (index: number, field: 'questionNumber' | 'answerText' | 'koreanTranslation' | 'nativeTranslation', value: string) => {
@@ -1725,32 +1754,37 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
     };
 
     const handleReanalyzeClick = async () => {
-        if(confirm("이미지를 다시 읽어 분석하시겠습니까? (현재 수정사항은 사라질 수 있습니다)")) {
-            try {
-                const updatedRecord = await onReanalyze(record);
-                if (updatedRecord) {
-                    setRecord(getConsistentRecord(updatedRecord));
-                    alert('이미지 재분석이 완료되었습니다.');
-                }
-            } catch (error) {
-                const guidance = buildHarnessTransitionGuidance({
-                    message: error instanceof Error ? error.message : '',
-                    workflowState: record.workflowState || inferHarnessWorkflowState(record),
-                    approvalState: record.approvalState || inferHarnessApprovalState(record, record.workflowState || inferHarnessWorkflowState(record)),
-                });
-                alert(`${guidance.title}\n\n${guidance.description}`);
+        const confirmed = await requestPsiConfirm({
+            title: '이미지 재분석 확인',
+            message: '이미지를 다시 읽어 분석하시겠습니까? (현재 수정사항은 사라질 수 있습니다)',
+            confirmLabel: '재분석 시작',
+            tone: 'warning',
+        });
+        if (!confirmed) return;
+        try {
+            const updatedRecord = await onReanalyze(record);
+            if (updatedRecord) {
+                setRecord(getConsistentRecord(updatedRecord));
+                emitPsiToast({ title: '이미지 재분석이 완료되었습니다', tone: 'success' });
             }
+        } catch (error) {
+            const guidance = buildHarnessTransitionGuidance({
+                message: error instanceof Error ? error.message : '',
+                workflowState: record.workflowState || inferHarnessWorkflowState(record),
+                approvalState: record.approvalState || inferHarnessApprovalState(record, record.workflowState || inferHarnessWorkflowState(record)),
+            });
+            emitPsiToast({ title: guidance.title, detail: guidance.description, tone: 'danger', durationMs: 6500 });
         }
     };
 
     const handleReflectChanges = async () => {
         if (isFinalizedRecord) {
-            alert('최종확정 건은 본 버튼에서 갱신할 수 없습니다. 수정 후 [1차 저장] 시 재검토 대기로 전환됩니다.');
+            emitPsiToast({ title: '최종확정 건 갱신 제한', detail: '수정 후 [1차 저장] 시 재검토 대기로 전환됩니다.', tone: 'warning', durationMs: 5000 });
             return;
         }
 
         if (!hasChanges) {
-            alert('반영할 수정사항이 없습니다.');
+            emitPsiToast({ title: '반영할 수정사항이 없습니다', tone: 'info' });
             return;
         }
 

@@ -2,7 +2,8 @@ import { orbContours } from '../components/shared/PsiOrb';
 import { PSI_BRAND } from '../lib/brand/ridgeline.mjs';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { NexusPureOrbSanctuary, type OrbShockwaveTone } from '../components/nexus/NexusPureOrbSanctuary';
+import type { OrbShockwaveTone } from '../components/nexus/NexusPureOrbSanctuary';
+const NexusPureOrbSanctuary = React.lazy(() => import('../components/nexus/NexusPureOrbSanctuary').then((m) => ({ default: m.NexusPureOrbSanctuary })));
 import type { WorkerRecord } from '../types';
 import type { FieldFlowNavigate } from '../config/psiFieldFlow';
 import { nexusNodeDestination, nexusWorkbenchView } from '../utils/nexusNavigation';
@@ -87,8 +88,8 @@ import {
 } from '../utils/nexusOfflineQueue';
 import { syncNexusOfflineQueueWithServer } from '../utils/nexusSyncEngine';
 import { buildExecutiveBentoSnapshot } from '../utils/nexusExecutiveBentoMetrics';
-import { NexusExecutiveBentoBoard } from '../components/shared/NexusExecutiveBentoBoard';
-import { NexusStructuralElevationMap } from '../components/shared/NexusStructuralElevationMap';
+const NexusExecutiveBentoBoard = React.lazy(() => import('../components/shared/NexusExecutiveBentoBoard').then((m) => ({ default: m.NexusExecutiveBentoBoard })));
+const NexusStructuralElevationMap = React.lazy(() => import('../components/shared/NexusStructuralElevationMap').then((m) => ({ default: m.NexusStructuralElevationMap })));
 import { buildRoleScopedCommands, type NexusCommandAction } from '../utils/nexusCommandPalette';
 import type { NexusStructuralIncidentSeed } from '../utils/nexusStructuralTaxonomy';
 import {
@@ -105,7 +106,7 @@ import { NexusDecisionFirstBrief } from '../components/shared/NexusDecisionFirst
 import { ManagementStats } from '../components/nexus/ManagementStats';
 import { NexusVoiceOrbConsole } from '../components/nexus/NexusVoiceOrbConsole';
 import type { NexusVoiceIntent, NexusVoiceSnapshot } from '../utils/nexusVoiceCommander';
-import WebGLNexusCore from './NexusWebGLCore';
+const WebGLNexusCore = React.lazy(() => import('./NexusWebGLCore'));
 import { ScoreMetricEvidencePanel } from '../components/shared/ScoreMetricEvidencePanel';
 import { PracticeEvidencePanel, type PracticeEvidenceSelection } from '../components/shared/PracticeEvidencePanel';
 import { nexusFeatureFlags } from '../config/nexusFeatureFlags';
@@ -1738,6 +1739,7 @@ const SafetyNexus: React.FC<Props> = ({
     {pureOrbOpen &&
       typeof document !== 'undefined' &&
       createPortal(
+        <React.Suspense fallback={null}>
         <NexusPureOrbSanctuary
           open={pureOrbOpen}
           focus={focus}
@@ -1787,7 +1789,8 @@ const SafetyNexus: React.FC<Props> = ({
             setOrbitLayer('structural');
             lockOntoNode(numeric, 'structural');
           }}
-        />,
+        />
+        </React.Suspense>,
         document.body,
       )}
     <div className="nexus-background" aria-hidden="true" />
@@ -2430,6 +2433,7 @@ const SafetyNexus: React.FC<Props> = ({
               onPointerLeave={handleStagePointerUp}
             >
               {!flat && (
+                <React.Suspense fallback={null}>
                 <WebGLNexusCore
                   active={safeActive}
                   paused={paused}
@@ -2462,6 +2466,7 @@ const SafetyNexus: React.FC<Props> = ({
                     />
                   }
                 />
+                </React.Suspense>
               )}
               {!flat && orbShockwave.nonce > 0 && !paused && !reduced && (
                 <div
@@ -3062,6 +3067,7 @@ const SafetyNexus: React.FC<Props> = ({
           <h2>공정별 점검 현황</h2>
           <p>단면에서 구간을 선택하면 관련 공정과 점검 항목이 열립니다.</p>
         </div>
+        <React.Suspense fallback={null}>
         <NexusStructuralElevationMap
           pipelineCases={scopedData.pipelineCases}
           activeZoneAxis={axisFilter.zoneAxis}
@@ -3074,6 +3080,7 @@ const SafetyNexus: React.FC<Props> = ({
             triggerToast(`🏗️ 단면 구간 선택 (#${structuralNodeIndex})`);
           }}
         />
+        </React.Suspense>
         <div className="nexus-aside-metrics">
           <div className="nexus-record-count"><span>연동된 위험성평가 기록</span><strong>{count.toLocaleString('ko-KR')}<small> 건</small></strong></div>
           <div className="nexus-perception" aria-label="근로자가 직접 선택한 자가평가 등급의 분포">
@@ -3237,6 +3244,7 @@ const SafetyNexus: React.FC<Props> = ({
             </button>
           ))}
         </div>
+        <React.Suspense fallback={null}>
         <NexusExecutiveBentoBoard
           snapshot={bentoSnapshot}
           reducedMotion={reduced}
@@ -3258,6 +3266,7 @@ const SafetyNexus: React.FC<Props> = ({
               kpiKey === 'hq_command' ? 'investigate_05_02' : 'inspect_03_06');
           }}
         />
+        </React.Suspense>
       </div>
     )}
     {(activeView === 'hq_ops' || activeView === 'field_ops' || activeView === 'field_inbox') && (

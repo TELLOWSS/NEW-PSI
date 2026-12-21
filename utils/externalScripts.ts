@@ -1,5 +1,4 @@
 type WindowWithExternalScripts = Window & typeof globalThis & {
-    Chart?: unknown;
     html2canvas?: unknown;
     jspdf?: unknown;
     JSZip?: unknown;
@@ -56,16 +55,6 @@ const loadScriptOnce = (key: string, src: string, globalName: keyof WindowWithEx
 export const ensureHtml2Canvas = async () => {
     await loadScriptOnce('html2canvas', SCRIPT_URLS.html2canvas, 'html2canvas');
     return (window as WindowWithExternalScripts).html2canvas as ((element: HTMLElement, options?: Record<string, unknown>) => Promise<HTMLCanvasElement>);
-};
-
-export const ensureChartJs = async () => {
-    const win = window as WindowWithExternalScripts;
-    if (win.Chart) return win.Chart as any;
-
-    const chartModule = await import('chart.js/auto');
-    const Chart = chartModule.default || chartModule.Chart;
-    win.Chart = Chart;
-    return Chart as any;
 };
 
 export const ensureJsPdfConstructor = async () => {

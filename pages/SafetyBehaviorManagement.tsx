@@ -17,6 +17,7 @@ import { InterpretationCardGrid, type InterpretationCardItem } from '../componen
 import { NoticeCallout } from '../components/shared/NoticeCallout';
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { BRAND_TONE } from '../utils/brandToneTokens';
+import { emitPsiToast } from '../utils/psiToast';
 import { getWorkerIdentityKey as getStableWorkerIdentityKey } from '../utils/workerIdentity';
 import {
     appendLocalSafetyObservations,
@@ -365,9 +366,9 @@ const ObserveTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }>
     const handleSubmit = async () => {
         const validWorkerIds = new Set(workers.map((worker) => worker.id));
         const selectedWorkerIds = Array.from(selectedWorkers).filter((workerId) => validWorkerIds.has(workerId));
-        if (selectedWorkerIds.length === 0) return alert('관찰 대상 근로자를 1명 이상 선택하세요.');
-        if (!behaviorPreset) return alert('불안전행동 유형을 선택하세요.');
-        if (includeCoaching && !actionType) return alert('코칭 동시 등록 시 조치 유형을 선택하세요.');
+        if (selectedWorkerIds.length === 0) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '관찰 대상 근로자를 1명 이상 선택하세요.', tone: 'warning' }); return; }
+        if (!behaviorPreset) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '불안전행동 유형을 선택하세요.', tone: 'warning' }); return; }
+        if (includeCoaching && !actionType) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '코칭 동시 등록 시 조치 유형을 선택하세요.', tone: 'warning' }); return; }
 
         setSubmitting(true);
         setResult(null);
@@ -769,8 +770,8 @@ const CoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOption[] }
     };
 
     const handleSubmit = async () => {
-        if (selectedWorkers.size === 0) return alert('코칭 대상 근로자를 1명 이상 선택하세요.');
-        if (!actionType) return alert('조치 유형을 선택하세요.');
+        if (selectedWorkers.size === 0) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '코칭 대상 근로자를 1명 이상 선택하세요.', tone: 'warning' }); return; }
+        if (!actionType) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '조치 유형을 선택하세요.', tone: 'warning' }); return; }
 
         setSubmitting(true);
         setResult(null);

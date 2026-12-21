@@ -4,6 +4,7 @@ import type { WorkerRecord } from '../types';
 import { generateReportUrl, getReportShareDiagnostics } from '../utils/qrUtils';
 import { postAdminJson } from '../utils/adminApiClient';
 import { BRAND_STATUS_LABELS } from '../utils/brandLabels';
+import { emitPsiToast } from '../utils/psiToast';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
 import { ReportActionBar } from '../components/common/ReportActionBar';
 import { ReportGenerationProgress } from '../components/shared/ReportGenerationProgress';
@@ -489,7 +490,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
             streamRef.current = stream;
         } catch (e) {
-            try { const stream = await navigator.mediaDevices.getUserMedia({ video: true }); streamRef.current = stream; } catch (err) { alert('카메라 권한 확인이 필요합니다.'); setIsCameraOpen(false); }
+            try { const stream = await navigator.mediaDevices.getUserMedia({ video: true }); streamRef.current = stream; } catch (err) { emitPsiToast({ title: '카메라 권한 확인 필요', detail: '카메라 접근 권한을 허용해 주세요.', tone: 'warning' }); setIsCameraOpen(false); }
         }
     };
 
@@ -508,7 +509,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
             const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
             const saved = onUpdateRecord ? await onUpdateRecord({ ...record, profileImage: dataUrl }) : true;
             if (saved === false) {
-                alert('프로필 사진을 저장하지 못했습니다. 카메라 화면을 유지하니 저장 공간을 확인한 뒤 다시 촬영해 주세요.');
+                emitPsiToast({ title: '프로필 사진 저장 실패', detail: '카메라 화면을 유지하니 저장 공간을 확인한 뒤 다시 촬영해 주세요.', tone: 'danger', durationMs: 6000 });
                 return;
             }
             stopCamera();
@@ -519,7 +520,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         const diagnostics = getReportShareDiagnostics(record);
         const url = diagnostics.url || generateReportUrl(record);
         if (!url) {
-            alert('공유 URL 생성 확인이 필요합니다.');
+            emitPsiToast({ title: '공유 URL 생성 확인 필요', tone: 'warning' });
             return;
         }
         const shareData = {
@@ -531,11 +532,11 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
             if (navigator.share) {
                 await navigator.share(shareData);
                 if (diagnostics.warning) {
-                    alert(`공유는 완료되었지만 확인이 필요합니다.\n\n${diagnostics.warning}`);
+                    emitPsiToast({ title: '공유는 완료되었지만 확인이 필요합니다', detail: diagnostics.warning, tone: 'warning', durationMs: 5500 });
                 }
             } else {
                 await navigator.clipboard.writeText(url);
-                alert(`📋 링크가 복사되었습니다.\n\n${url}${diagnostics.warning ? `\n\n[QR 안내]\n${diagnostics.warning}` : ''}`);
+                emitPsiToast({ title: '링크가 복사되었습니다', detail: diagnostics.warning ? `[QR 안내] ${diagnostics.warning}` : url, tone: 'success', durationMs: 4500 });
             }
         } catch (err) { console.error('Share failed:', err); }
     };
@@ -601,7 +602,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
             }
 
             failGenerationProgress('현재 기기에서는 이미지 첨부 공유를 지원하지 않습니다. 이미지 저장 후 문자/MMS 앱에서 첨부해 주세요.');
-            alert('이 기기에서는 이미지 첨부 공유를 지원하지 않습니다. 이미지 저장 후 문자/MMS 앱에서 첨부해 주세요.');
+            emitPsiToast({ title: '이미지 첨부 공유 미지원', detail: '이미지 저장 후 문자/MMS 앱에서 첨부해 주세요.', tone: 'warning', durationMs: 5500 });
         } catch (err) {
             console.error('Image share failed:', err);
             failGenerationProgress(err instanceof Error ? err.message : `이미지 공유에 ${BRAND_STATUS_LABELS.attention}가 필요합니다.`);
@@ -616,7 +617,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         const normalizedPhone = normalizePhoneInput(messagePhoneNumber);
         if (normalizedPhone.length < 10) {
             setMessageSendStatus('전화번호를 정확히 입력해 주세요.');
-            alert('전화번호를 정확히 입력해 주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '전화번호를 정확히 입력해 주세요.', tone: 'warning' });
             return;
         }
 
@@ -680,7 +681,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
                 message: errorMessage,
                 created_at: new Date().toISOString(),
             }, ...prev].slice(0, 5));
-            alert(errorMessage);
+            emitPsiToast({ title: '오류 안내', detail: errorMessage, tone: 'danger', durationMs: 5500 });
         } finally {
             setIsSendingMessage(false);
         }
@@ -713,7 +714,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         } catch (err: unknown) {
             console.error('PDF generation failed:', err);
             failGenerationProgress(`PDF 생성에 ${BRAND_STATUS_LABELS.attention}가 필요합니다. 다시 확인해 주세요.`);
-            alert('PDF 생성 확인이 필요합니다.');
+            emitPsiToast({ title: 'PDF 생성 확인 필요', tone: 'danger', durationMs: 5500 });
         } finally { setIsGeneratingPdf(false); }
     };
 
@@ -752,7 +753,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         } catch (err: unknown) {
             console.error('Image save failed:', err);
             failGenerationProgress(`이미지 저장에 ${BRAND_STATUS_LABELS.attention}가 필요합니다. 다시 확인해 주세요.`);
-            alert('이미지 저장 확인이 필요합니다.');
+            emitPsiToast({ title: '이미지 저장 확인 필요', tone: 'danger', durationMs: 5500 });
         } finally { setIsGeneratingImage(false); }
     };
 

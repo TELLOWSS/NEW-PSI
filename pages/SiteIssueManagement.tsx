@@ -303,7 +303,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             setNewIssue((prev) => ({ ...prev, image: compressedBase64 }));
         } catch (error) {
             console.error('Issue image compression failed:', error);
-            alert(`사진 최적화 ${BRAND_STATUS_LABELS.attention}. 다시 확인해 주세요.`);
+            emitPsiToast({ title: `사진 최적화 ${BRAND_STATUS_LABELS.attention}`, detail: '다시 확인해 주세요.', tone: 'warning', durationMs: 5000 });
         }
     };
 
@@ -317,7 +317,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
             if (!isImage && !isPdf) {
-                alert('이미지 또는 PDF 파일만 업로드할 수 있습니다.');
+                emitPsiToast({ title: '지원하지 않는 파일 형식', detail: '이미지 또는 PDF 파일만 업로드할 수 있습니다.', tone: 'warning' });
                 return;
             }
 
@@ -350,7 +350,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
             setShowAddModal(true);
         } catch (error) {
             console.error('External issue auto-analysis failed:', error);
-            alert(error instanceof Error ? error.message : `외부 지적사항 분석 ${BRAND_STATUS_LABELS.attention}`);
+            emitPsiToast({ title: `외부 지적사항 분석 ${BRAND_STATUS_LABELS.attention}`, detail: error instanceof Error ? error.message : '분석 중 오류가 발생했습니다.', tone: 'danger', durationMs: 6000 });
         } finally {
             setIsAiAnalyzing(false);
             if (externalIssueInputRef.current) {
@@ -361,7 +361,7 @@ const SiteIssueManagement: React.FC<SiteIssueManagementProps> = ({ workerRecords
 
     const handleAddIssue = () => {
         if (!newIssue.location || !newIssue.description) {
-            alert("위치와 내용을 입력해주세요.");
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '위치와 내용을 입력해주세요.', tone: 'warning' });
             return;
         }
         const currentRegion = resolveSiteRegion(currentSiteSettings.siteRegionCode, currentSiteSettings.siteName);

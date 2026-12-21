@@ -27,6 +27,7 @@ import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { compressImage } from '../utils/imageCompression';
 import { buildFieldHubSummaryCards, buildFieldReviewCards } from '../utils/roleViewModel';
 import { BRAND_TONE } from '../utils/brandToneTokens';
+import { emitPsiToast } from '../utils/psiToast';
 import { useDevMode } from '../contexts/DevModeContext';
 import {
     appendLocalSafetyObservations,
@@ -374,7 +375,7 @@ const RiskCheckTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerRecor
     }
 
     function handleSave() {
-        if (!selectedField || items.length === 0) { alert('공종을 선택해주세요.'); return; }
+        if (!selectedField || items.length === 0) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '공종을 선택해주세요.', tone: 'warning' }); return; }
         const session: RiskCheckSession = {
             id: `rcs-${Date.now()}`, date, jobField: selectedField, teamLeader: team,
             checkerName, items: [...items], photo, createdAt: new Date().toISOString(),
@@ -793,9 +794,9 @@ const BehaviorCoachingTab: React.FC<{ assessmentMonth: string; workers: WorkerOp
     }
 
     async function handleSubmit() {
-        if (selected.size === 0) return alert('관찰 대상 근로자를 1명 이상 선택하세요.');
-        if (!behavior) return alert('불안전행동 유형을 선택하세요.');
-        if (coaching && !actionType) return alert('코칭 등록 시 조치 유형을 선택하세요.');
+        if (selected.size === 0) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '관찰 대상 근로자를 1명 이상 선택하세요.', tone: 'warning' }); return; }
+        if (!behavior) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '불안전행동 유형을 선택하세요.', tone: 'warning' }); return; }
+        if (coaching && !actionType) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '코칭 등록 시 조치 유형을 선택하세요.', tone: 'warning' }); return; }
         setSubmitting(true);
         setResult(null);
         try {
@@ -1121,8 +1122,8 @@ const ViolationsTab: React.FC<{ workerRecords: WorkerRecord[] }> = ({ workerReco
     }
 
     function handleAdd() {
-        if (!category) { alert('지적 분야를 선택해주세요.'); return; }
-        if (!description.trim()) { alert('지적 내용을 입력해주세요.'); return; }
+        if (!category) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '지적 분야를 선택해주세요.', tone: 'warning' }); return; }
+        if (!description.trim()) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '지적 내용을 입력해주세요.', tone: 'warning' }); return; }
         const v: SiteViolation = {
             id: `sv-${Date.now()}`, issueDate, source, externalAuthority: source === 'external' ? extAuth : '',
             category, description: description.trim(), severity, dueDate, responsibleTeam,

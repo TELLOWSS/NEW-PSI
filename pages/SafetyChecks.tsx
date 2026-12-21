@@ -10,6 +10,7 @@ import { InterpretationCardGrid, type InterpretationCardItem } from '../componen
 import { NoticeCallout } from '../components/shared/NoticeCallout';
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { BRAND_TONE } from '../utils/brandToneTokens';
+import { emitPsiToast } from '../utils/psiToast';
 import { getWorkerIdentityKey as getStableWorkerIdentityKey } from '../utils/workerIdentity';
 import { resolveServerWorkerUuid } from '../utils/safetyClosureLoopHelper';
 
@@ -274,7 +275,7 @@ const SafetyChecks: React.FC<SafetyChecksProps> = ({ workerRecords, checkRecords
             setAttachedImage(compressedBase64);
         } catch (error) {
             console.error('Safety check image compression failed:', error);
-            alert('사진 처리 중 추가 확인 안내가 필요합니다. 다시 확인해 주세요.');
+            emitPsiToast({ title: '사진 처리 확인 필요', detail: '사진 처리 중 추가 확인 안내가 필요합니다. 다시 확인해 주세요.', tone: 'warning' });
         } finally {
             setIsCompressingImage(false);
         }
@@ -283,15 +284,15 @@ const SafetyChecks: React.FC<SafetyChecksProps> = ({ workerRecords, checkRecords
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (workerOptions.length === 0) {
-            alert('등록된 실제 근로자가 없습니다. 근로자 관리에서 대상을 먼저 등록해주세요.');
+            emitPsiToast({ title: '등록된 근로자 없음', detail: '근로자 관리에서 대상을 먼저 등록해주세요.', tone: 'warning' });
             return;
         }
         if (!selectedWorkerId || !riskType) {
-            alert('근로자와 점검 유형을 입력해주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '근로자와 점검 유형을 입력해주세요.', tone: 'warning' });
             return;
         }
         if (!selectedWorker) {
-            alert('선택한 근로자의 식별 ID를 찾지 못했습니다. 근로자 관리에서 데이터 상태를 확인해주세요.');
+            emitPsiToast({ title: '근로자 식별 ID 확인 필요', detail: '근로자 관리에서 데이터 상태를 확인해주세요.', tone: 'warning' });
             return;
         }
 

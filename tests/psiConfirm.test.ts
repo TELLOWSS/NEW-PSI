@@ -106,11 +106,19 @@ describe('requestPsiConfirm & native dialog elimination contract', () => {
     }
   });
 
-  it('keeps Settings, WorkerManagement, and Reports free of browser-native alert/confirm/prompt', () => {
+  it('keeps 11 core UI pages/modals free of browser-native alert/confirm/prompt', () => {
     const targets = [
       'pages/Settings.tsx',
       'pages/WorkerManagement.tsx',
       'pages/Reports.tsx',
+      'components/modals/RecordDetailModal.tsx',
+      'pages/IndividualReport.tsx',
+      'pages/AdminTraining.tsx',
+      'pages/FieldSafetyComplianceHub.tsx',
+      'pages/SafetyBehaviorManagement.tsx',
+      'pages/SiteIssueManagement.tsx',
+      'pages/SafetyChecks.tsx',
+      'pages/Feedback.tsx',
     ];
     for (const relPath of targets) {
       const source = readFileSync(resolve(process.cwd(), relPath), 'utf8');
