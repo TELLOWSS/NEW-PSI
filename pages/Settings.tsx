@@ -44,6 +44,7 @@ import {
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
 import { emitPsiToast } from '../utils/psiToast';
+import { requestPsiConfirm } from '../utils/psiConfirm';
 import { SiteWeatherBadge } from '../components/shared/SiteWeatherBadge';
 import { KOREA_SITE_WEATHER_REGIONS, inferSiteWeatherRegion } from '../utils/siteWeatherService';
 import {
@@ -617,9 +618,14 @@ const Settings: React.FC<SettingsProps> = ({
         }
     }, []);
 
-    const handlePaidApiModeToggle = (checked: boolean) => {
+    const handlePaidApiModeToggle = async (checked: boolean) => {
         if (checked) {
-            const confirmed = window.confirm(`${API_MODE_WARNING_MESSAGE}\n\n운영자 책임 하에 전환 기록과 사용량을 확인해 주세요.`);
+            const confirmed = await requestPsiConfirm({
+                title: '유료 API 모드 전환 확인',
+                message: `${API_MODE_WARNING_MESSAGE}\n\n운영자 책임 하에 전환 기록과 사용량을 확인해 주세요.`,
+                confirmLabel: '유료 전환 적용',
+                tone: 'warning',
+            });
             if (!confirmed) {
                 setIsPaidApiModeState(false);
                 setIsPaidApiMode(false);
@@ -807,14 +813,19 @@ const Settings: React.FC<SettingsProps> = ({
         return () => window.removeEventListener('storage', handleStorage);
     }, []);
 
-    const handleSave = () => {
+    const handleSave = async () => {
         const prevRaw = localStorage.getItem(PSI_APP_SETTINGS_STORAGE_KEY);
         const prevSettings = prevRaw ? (JSON.parse(prevRaw) as AppSettings) : null;
         const previousVersion = prevSettings?.competencyWeights?.version || '';
         const nextVersion = settings.competencyWeights?.version || 'v1.0.0';
 
         if (weightSum < 0.95 || weightSum > 1.05) {
-            const proceed = confirm(`가중치 합계(W1~W5)가 ${weightSum.toFixed(2)} 입니다.\n권장 범위는 1.00±0.05 입니다.\nW6은 반복지적 감점 배율이라 합계에 포함하지 않습니다.\n\n이 상태로 저장하시겠습니까?`);
+            const proceed = await requestPsiConfirm({
+                title: '가중치 합계 권장 범위 확인',
+                message: `가중치 합계(W1~W5)가 ${weightSum.toFixed(2)} 입니다.\n권장 범위는 1.00±0.05 입니다.\nW6은 반복지적 감점 배율이라 합계에 포함하지 않습니다.\n\n이 상태로 저장하시겠습니까?`,
+                confirmLabel: '현재 합계로 저장',
+                tone: 'warning',
+            });
             if (!proceed) return;
         }
 
@@ -862,42 +873,76 @@ const Settings: React.FC<SettingsProps> = ({
         window.setTimeout(() => window.location.reload(), 650);
     };
 
-    const handleResetData = () => {
+    const handleResetData = async () => {
         if (onResetAllData) {
             void onResetAllData();
             return;
         }
-        if (confirm("⚠️ 경고: 모든 데이터가 삭제됩니다 (근로자 기록, 점검 일지 등).\n분석 서비스 연결 정보는 유지됩니다.\n\n정말 초기화 하시겠습니까?")) {
+        const confirmed = await requestPsiConfirm({
+            title: '저장 데이터 전체 초기화',
+            message: "⚠️ 경고: 모든 데이터가 삭제됩니다 (근로자 기록, 점검 일지 등).\n분석 서비스 연결 정보는 유지됩니다.\n\n정말 초기화 하시겠습니까?",
+            confirmLabel: '전체 초기화',
+            tone: 'danger',
+        });
+        if (confirmed) {
             void import('../utils/storageRegistry')
                 .then(({ purgeAllRegisteredAppStorage }) => purgeAllRegisteredAppStorage())
                 .finally(() => {
-                    alert("저장된 데이터를 초기화했습니다.\n페이지를 새로고침합니다.");
-                    window.location.reload();
+                    emitPsiToast({
+                        title: '저장 데이터를 초기화했습니다',
+                        detail: '잠시 후 페이지를 새로고침합니다.',
+                        tone: 'warning',
+                    });
+                    allowReloadLeaveRef.current = true;
+                    window.setTimeout(() => window.location.reload(), 650);
                 });
         }
     };
 
-    const handleClearWeightHistory = () => {
-        if (!confirm('가중치 버전 변경 이력을 모두 삭제하시겠습니까?')) return;
+    const handleClearWeightHistory = async () => {
+        const confirmed = await requestPsiConfirm({
+            title: '가중치 변경 이력 삭제',
+            message: '가중치 버전 변경 이력을 모두 삭제하시겠습니까?',
+            confirmLabel: '이력 삭제',
+            tone: 'danger',
+        });
+        if (!confirmed) return;
         localStorage.removeItem('psi_competency_weight_history');
         setWeightHistory([]);
-        alert('가중치 이력이 초기화되었습니다.');
+        emitPsiToast({
+            title: '가중치 이력이 초기화되었습니다',
+            tone: 'success',
+        });
     };
 
-    const handleResetMenuComposition = () => {
-        if (!confirm('메뉴 구성을 기본값으로 복원하시겠습니까?\n(노출/정렬 사용자 설정이 초기화됩니다)')) return;
+    const handleResetMenuComposition = async () => {
+        const confirmed = await requestPsiConfirm({
+            title: '메뉴 구성 기본값 복원',
+            message: '메뉴 구성을 기본값으로 복원하시겠습니까?\n(노출/정렬 사용자 설정이 초기화됩니다)',
+            confirmLabel: '기본값 복원',
+            tone: 'warning',
+        });
+        if (!confirmed) return;
         resetUiCompositionConfig();
-        alert('메뉴 구성이 기본값으로 복원되었습니다.');
+        emitPsiToast({
+            title: '메뉴 구성을 기본값으로 복원했습니다',
+            tone: 'success',
+        });
     };
 
-    const handleApplyWeightHistory = (entry: {
+    const handleApplyWeightHistory = async (entry: {
         timestamp: string;
         previousVersion: string | null;
         nextVersion: string;
         weights: AppSettings['competencyWeights'];
     }) => {
         if (!entry.weights) return;
-        const proceed = confirm(`${entry.nextVersion} 버전 가중치를 현재 설정에 복원하시겠습니까?\n(복원 후 반드시 '설정 저장 및 적용'을 눌러야 반영됩니다)`);
+        const proceed = await requestPsiConfirm({
+            title: `${entry.nextVersion} 버전 가중치 복원`,
+            message: `${entry.nextVersion} 버전 가중치를 현재 설정에 복원하시겠습니까?\n(복원 후 반드시 '설정 저장 및 적용'을 눌러야 반영됩니다)`,
+            confirmLabel: '버전 복원',
+            tone: 'default',
+        });
         if (!proceed) return;
 
         setSettings((prev) => ({
@@ -907,6 +952,11 @@ const Settings: React.FC<SettingsProps> = ({
                 version: entry.weights?.version || entry.nextVersion || DEFAULT_COMPETENCY_WEIGHTS.version,
             }),
         }));
+        emitPsiToast({
+            title: `${entry.nextVersion} 버전 가중치를 불러왔습니다`,
+            detail: "'설정 저장 및 적용'을 눌러 최종 반영해 주세요.",
+            tone: 'info',
+        });
     };
 
     const toggleTrainingLanguagePreset = (code: string) => {
@@ -1352,10 +1402,20 @@ const Settings: React.FC<SettingsProps> = ({
 
     const recentUIViewMetrics = useMemo(() => uiViewMetrics.slice(0, 3), [uiViewMetrics]);
 
-    const handleClearUIViewMetrics = () => {
-        if (!confirm('UI KPI 로그를 모두 초기화하시겠습니까?')) return;
+    const handleClearUIViewMetrics = async () => {
+        const confirmed = await requestPsiConfirm({
+            title: '화면 지표 기록 초기화',
+            message: 'UI KPI 로그를 모두 초기화하시겠습니까?',
+            confirmLabel: '기록 초기화',
+            tone: 'danger',
+        });
+        if (!confirmed) return;
         localStorage.removeItem(UI_VIEW_MODE_METRICS_KEY);
         setUIViewMetrics([]);
+        emitPsiToast({
+            title: 'UI KPI 로그가 초기화되었습니다',
+            tone: 'success',
+        });
     };
 
     const handleThemeModeChange = (mode: ThemeMode) => {
@@ -1680,7 +1740,7 @@ const Settings: React.FC<SettingsProps> = ({
         });
     };
 
-    const handleDirectScaleMode = () => {
+    const handleDirectScaleMode = async () => {
         if (!paidApiKey.trim()) {
             updateDirectControlState({
                 status: 'warning',
@@ -1689,7 +1749,12 @@ const Settings: React.FC<SettingsProps> = ({
             });
             return;
         }
-        const confirmed = window.confirm(`${API_MODE_WARNING_MESSAGE}\n\n대량 처리 운영 세트로 전환하면 배치 100건, OCR 가성비 분석, 엄격 승인 기준이 적용됩니다. 서버 OCR은 무료 키를 우선 사용하며, 무료 한도 소진 뒤에도 파일별 유료 사용 승인이 없으면 중단합니다.`);
+        const confirmed = await requestPsiConfirm({
+            title: '대량 처리 운영 세트 전환',
+            message: `${API_MODE_WARNING_MESSAGE}\n\n대량 처리 운영 세트로 전환하면 배치 100건, OCR 가성비 분석, 엄격 승인 기준이 적용됩니다. 서버 OCR은 무료 키를 우선 사용하며, 무료 한도 소진 뒤에도 파일별 유료 사용 승인이 없으면 중단합니다.`,
+            confirmLabel: '대량 처리 전환',
+            tone: 'warning',
+        });
         if (!confirmed) return;
 
         const nextEngine = { ...aiEngineSettings, ocrEngine: 'gemini-fast' as OcrEngineMode };

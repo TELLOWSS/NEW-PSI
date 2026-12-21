@@ -6,6 +6,8 @@ import type { WorkerRecord, BriefingData, RiskForecastData, SafetyCheckRecord, H
 import { extractMessage, toVercelFriendlyMessage } from '../utils/errorUtils';
 import { postAdminJson } from '../utils/adminApiClient';
 import { BRAND_STATUS_LABELS } from '../utils/brandLabels';
+import { emitPsiToast } from '../utils/psiToast';
+import { requestPsiConfirm } from '../utils/psiConfirm';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
 import { NextActionChecklist } from '../components/shared/NextActionChecklist';
 import { NoticeCallout } from '../components/shared/NoticeCallout';
@@ -1825,18 +1827,42 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     // [Helper] jsPDF Constructor 가져오기
     // [New] 현재 미리보기 보고서 단건 내보내기
     const handleDownloadCurrent = async () => {
-        if (isIncompleteCustomDateRange) return alert('사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.');
-        if (isInvalidCustomDateRange) return alert('기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.');
-        if (!currentPreviewRecord) return alert('내보낼 데이터가 없습니다.');
-        if (!previewRef.current) return alert('미리보기 화면이 로드되지 않았습니다.');
+        if (isIncompleteCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (isInvalidCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (!currentPreviewRecord) {
+            emitPsiToast({ title: '내보낼 데이터가 없습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (!previewRef.current) {
+            emitPsiToast({ title: '미리보기 화면이 로드되지 않았습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
         
         const html2canvas = await ensureHtml2Canvas().catch(() => null);
-        if (!html2canvas) return alert('html2canvas 라이브러리가 로드되지 않았습니다.');
+        if (!html2canvas) {
+            emitPsiToast({ title: '라이브러리 로드 실패', detail: 'html2canvas 라이브러리가 로드되지 않았습니다.', tone: 'danger', durationMs: 6000 });
+            return;
+        }
 
         const JsPDF = await ensureJsPdfConstructor().catch(() => null);
-        if (!JsPDF) return alert('jsPDF 라이브러리가 로드되지 않았습니다.');
+        if (!JsPDF) {
+            emitPsiToast({ title: '라이브러리 로드 실패', detail: 'jsPDF 라이브러리가 로드되지 않았습니다.', tone: 'danger', durationMs: 6000 });
+            return;
+        }
 
-        if (!confirm(`'${currentPreviewRecord.name}' 근로자의 보고서를 PDF로 내보내시겠습니까?`)) return;
+        const confirmed = await requestPsiConfirm({
+            title: '개별 보고서 PDF 내보내기',
+            message: `'${currentPreviewRecord.name}' 근로자의 보고서를 PDF로 내보내시겠습니까?`,
+            confirmLabel: 'PDF 내보내기',
+            tone: 'default',
+        });
+        if (!confirmed) return;
 
         try {
             const canvases = await captureReportCanvases(previewRef.current, html2canvas, { scale: 3 });
@@ -1868,7 +1894,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             }
         } catch (e) {
             console.error(e);
-            alert('PDF 생성 중 오류가 발생했습니다.');
+            emitPsiToast({ title: 'PDF 생성 오류', detail: 'PDF 생성 중 오류가 발생했습니다.', tone: 'danger', durationMs: 6000 });
         }
     };
 
@@ -1883,7 +1909,10 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     }, []);
 
     const handleBrowserPrint = () => {
-        if (!currentPreviewRecord) return alert('출력할 데이터가 없습니다.');
+        if (!currentPreviewRecord) {
+            emitPsiToast({ title: '출력할 데이터가 없습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
         setIsPrintMode(true);
         setTimeout(() => {
             window.print();
@@ -1891,18 +1920,42 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     };
 
     const handleDownloadCurrentImage = async () => {
-        if (isIncompleteCustomDateRange) return alert('사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.');
-        if (isInvalidCustomDateRange) return alert('기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.');
-        if (!currentPreviewRecord) return alert('내보낼 데이터가 없습니다.');
-        if (!previewRef.current) return alert('미리보기 화면이 로드되지 않았습니다.');
+        if (isIncompleteCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (isInvalidCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (!currentPreviewRecord) {
+            emitPsiToast({ title: '내보낼 데이터가 없습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (!previewRef.current) {
+            emitPsiToast({ title: '미리보기 화면이 로드되지 않았습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
         
         const html2canvas = await ensureHtml2Canvas().catch(() => null);
-        if (!html2canvas) return alert('html2canvas 라이브러리가 로드되지 않았습니다.');
+        if (!html2canvas) {
+            emitPsiToast({ title: '라이브러리 로드 실패', detail: 'html2canvas 라이브러리가 로드되지 않았습니다.', tone: 'danger', durationMs: 6000 });
+            return;
+        }
 
         const saveAs = await ensureFileSaver().catch(() => null);
-        if (!saveAs) return alert('FileSaver 라이브러리가 로드되지 않았습니다.');
+        if (!saveAs) {
+            emitPsiToast({ title: '라이브러리 로드 실패', detail: 'FileSaver 라이브러리가 로드되지 않았습니다.', tone: 'danger', durationMs: 6000 });
+            return;
+        }
 
-        if (!confirm(`'${currentPreviewRecord.name}' 근로자의 보고서를 이미지 파일(PNG)로 내보내시겠습니까?`)) return;
+        const confirmed = await requestPsiConfirm({
+            title: '개별 보고서 이미지(PNG) 내보내기',
+            message: `'${currentPreviewRecord.name}' 근로자의 보고서를 이미지 파일(PNG)로 내보내시겠습니까?`,
+            confirmLabel: 'PNG 내보내기',
+            tone: 'default',
+        });
+        if (!confirmed) return;
 
         try {
             const canvases = await captureReportCanvases(previewRef.current, html2canvas, { scale: 3 });
@@ -1919,15 +1972,24 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             }
         } catch (e) {
             console.error(e);
-            alert('이미지 생성 중 오류가 발생했습니다.');
+            emitPsiToast({ title: '이미지 생성 오류', detail: '이미지 생성 중 오류가 발생했습니다.', tone: 'danger', durationMs: 6000 });
         }
     };
 
     const handleGenerate = async () => {
         if (isGenerating || isPackagingEvidence) return;
-        if (isIncompleteCustomDateRange) return alert('사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.');
-        if (isInvalidCustomDateRange) return alert('기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.');
-        if (filteredRecords.length === 0) return alert('출력할 대상이 없습니다.');
+        if (isIncompleteCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (isInvalidCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (filteredRecords.length === 0) {
+            emitPsiToast({ title: '출력할 대상이 없습니다', tone: 'warning', durationMs: 4500 });
+            return;
+        }
 
         // 라이브러리 체크
         const [html2canvas, JsPDF, JSZip, saveAs] = await Promise.all([
@@ -1945,7 +2007,13 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         ].filter(Boolean) as string[];
 
         if (missingLibs.length > 0) {
-            return alert(`필수 라이브러리가 로드되지 않았습니다.\n(누락: ${missingLibs.join(', ')})\n\n인터넷 연결을 확인하거나 페이지를 새로고침(F5) 해주세요.`);
+            emitPsiToast({
+                title: '필수 라이브러리가 로드되지 않았습니다',
+                detail: `누락: ${missingLibs.join(', ')} · 인터넷 연결을 확인하거나 페이지를 새로고침(F5) 해주세요.`,
+                tone: 'danger',
+                durationMs: 6000,
+            });
+            return;
         }
         
         const modeLabels: Record<GenMode, string> = {
@@ -1957,7 +2025,13 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         const targetSummary = activeTab === 'worker-report'
             ? `근로자 ${filteredRecords.length}명 · 누적 평가기록 ${filteredAssessmentRecordCount}건`
             : `${selectedTeam === '전체' ? '전체 팀' : selectedTeam + ' 팀'} 기록 ${filteredRecords.length}건`;
-        if (!confirm(`${targetSummary}에 대해\n[${modeLabels[genMode]}] 생성을 시작하시겠습니까?\n\n* 주의: 생성 중에는 화면을 닫지 말고 기다려주세요.`)) return;
+        const confirmed = await requestPsiConfirm({
+            title: '일괄 보고서 생성 시작',
+            message: `${targetSummary}에 대해\n[${modeLabels[genMode]}] 생성을 시작하시겠습니까?\n\n* 주의: 생성 중에는 화면을 닫지 말고 기다려주세요.`,
+            confirmLabel: '생성 시작',
+            tone: 'default',
+        });
+        if (!confirmed) return;
 
         // 초기화
         setIsGenerating(true);
@@ -2105,9 +2179,19 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                     const remainingCount = failedRecords.length - displayLimit;
                     const failureList = displayedFailures.join(', ') + (remainingCount > 0 ? `\n... 외 ${remainingCount}건` : '');
                     
-                    alert(`생성이 완료되었습니다.\n\n성공: ${filteredRecords.length - failedRecords.length}건\n${BRAND_STATUS_LABELS.attention}: ${failedRecords.length}건\n\n${BRAND_STATUS_LABELS.attention}가 필요한 근로자:\n${failureList}\n\n다운로드 폴더를 확인해주세요.`);
+                    emitPsiToast({
+                        title: `보고서 생성 완료 (성공 ${filteredRecords.length - failedRecords.length}건 · ${BRAND_STATUS_LABELS.attention} ${failedRecords.length}건)`,
+                        detail: `${failureList} · 다운로드 폴더를 확인해주세요.`,
+                        tone: 'warning',
+                        durationMs: 6500,
+                    });
                 } else {
-                    alert(`생성이 완료되었습니다.\n\n총 ${filteredRecords.length}건 성공\n\n다운로드 폴더를 확인해주세요.`);
+                    emitPsiToast({
+                        title: `보고서 생성 완료 (총 ${filteredRecords.length}건)`,
+                        detail: '다운로드 폴더를 확인해주세요.',
+                        tone: 'success',
+                        durationMs: 6000,
+                    });
                 }
             } else {
                 setReportGenerationUi({
@@ -2116,7 +2200,11 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                     phaseLabel: '중단됨',
                     errorMessage: '보고서 생성이 중단되었습니다. 다시 확인해 주세요.',
                 });
-                alert('작업이 중단되었습니다.');
+                emitPsiToast({
+                    title: '보고서 생성이 중단되었습니다',
+                    tone: 'warning',
+                    durationMs: 4500,
+                });
             }
 
         } catch (e: unknown) {
@@ -2128,7 +2216,12 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                     phaseLabel: BRAND_STATUS_LABELS.attention,
                     errorMessage: `${BRAND_STATUS_LABELS.attention}가 필요합니다: ${errMsg}`,
             });
-            alert(`${BRAND_STATUS_LABELS.attention}가 필요합니다: ${errMsg}\n브라우저 메모리가 부족할 수 있습니다. 페이지를 새로고침 후 다시 확인해주세요.`);
+            emitPsiToast({
+                title: `${BRAND_STATUS_LABELS.attention}가 필요합니다`,
+                detail: `${errMsg} · 브라우저 메모리가 부족할 수 있습니다. 새로고침 후 다시 확인해주세요.`,
+                tone: 'danger',
+                durationMs: 6500,
+            });
         } finally {
             setIsGenerating(false);
             setGeneratingRecord(null);
@@ -2141,10 +2234,16 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         void handleGenerate();
     };
 
-    const cancelGeneration = () => {
+    const cancelGeneration = async () => {
         if (!isGenerating && !isPackagingEvidence) return;
         const taskLabel = isPackagingEvidence ? '증빙 패키지 생성' : '보고서 생성';
-        if(confirm(`${taskLabel} 작업을 중단하시겠습니까?\n완성되지 않은 파일은 저장되지 않습니다.`)) {
+        const confirmed = await requestPsiConfirm({
+            title: `${taskLabel} 중단 확인`,
+            message: `${taskLabel} 작업을 중단하시겠습니까?\n완성되지 않은 파일은 저장되지 않습니다.`,
+            confirmLabel: '작업 중단',
+            tone: 'warning',
+        });
+        if (confirmed) {
             abortRef.current = true;
         }
     };
@@ -2162,15 +2261,15 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     const handleExportEvidenceZip = async () => {
         if (isGenerating || isPackagingEvidence) return;
         if (isIncompleteCustomDateRange) {
-            alert('사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.');
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.', tone: 'warning', durationMs: 4500 });
             return;
         }
         if (isInvalidCustomDateRange) {
-            alert('기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.');
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
         if (filteredRecords.length === 0) {
-            alert('내보낼 증빙 대상이 없습니다.');
+            emitPsiToast({ title: '내보낼 증빙 대상이 없습니다', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2179,11 +2278,17 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             ensureFileSaver().catch(() => null),
         ]);
         if (!JSZip || !saveAs) {
-            alert('ZIP 생성 라이브러리(JSZip/FileSaver)가 로드되지 않았습니다. 새로고침 후 다시 시도해주세요.');
+            emitPsiToast({ title: '라이브러리 로드 실패', detail: 'ZIP 생성 라이브러리(JSZip/FileSaver)가 로드되지 않았습니다. 새로고침 후 다시 시도해주세요.', tone: 'danger', durationMs: 6000 });
             return;
         }
 
-        if (!confirm(`필터된 ${filteredRecords.length}명에 대한 증빙 패키지 ZIP(PDF+JSON+CSV)을 생성하시겠습니까?`)) return;
+        const confirmed = await requestPsiConfirm({
+            title: '증빙 패키지 ZIP 생성',
+            message: `필터된 ${filteredRecords.length}명에 대한 증빙 패키지 ZIP(PDF+JSON+CSV)을 생성하시겠습니까?`,
+            confirmLabel: 'ZIP 생성',
+            tone: 'default',
+        });
+        if (!confirmed) return;
 
         setIsPackagingEvidence(true);
         abortRef.current = false;
@@ -2385,7 +2490,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             }
 
             if (abortRef.current) {
-                alert('증빙 패키지 생성이 중단되었습니다. 완성되지 않은 파일은 저장하지 않았습니다.');
+                emitPsiToast({ title: '증빙 패키지 생성 중단', detail: '완성되지 않은 파일은 저장하지 않았습니다.', tone: 'warning', durationMs: 4500 });
                 return;
             }
 
@@ -2457,14 +2562,14 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
 
             const blob = await zip.generateAsync({ type: 'blob' });
             if (abortRef.current) {
-                alert('증빙 패키지 생성이 중단되었습니다. 완성되지 않은 파일은 저장하지 않았습니다.');
+                emitPsiToast({ title: '증빙 패키지 생성 중단', detail: '완성되지 않은 파일은 저장하지 않았습니다.', tone: 'warning', durationMs: 4500 });
                 return;
             }
             saveAs(blob, `${folderName}.zip`);
-            alert(`증빙 패키지 ZIP 생성 완료 (${filteredRecords.length}건)`);
+            emitPsiToast({ title: `증빙 패키지 ZIP 생성 완료 (${filteredRecords.length}건)`, detail: '다운로드 폴더를 확인해주세요.', tone: 'success', durationMs: 6000 });
         } catch (e: unknown) {
             const msg = extractMessage(e);
-            alert(`증빙 패키지 생성 중 ${BRAND_STATUS_LABELS.attention}가 필요합니다: ${msg}`);
+            emitPsiToast({ title: `증빙 패키지 생성 중 ${BRAND_STATUS_LABELS.attention}가 필요합니다`, detail: msg, tone: 'danger', durationMs: 6000 });
         } finally {
             setIsPackagingEvidence(false);
             setBulkProgress({ current: 0, total: 0 });
@@ -2473,15 +2578,15 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
 
     const handleExportCsv = () => {
         if (isIncompleteCustomDateRange) {
-            alert('사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.');
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '사용자 지정 기간은 시작일과 종료일을 모두 입력해야 합니다.', tone: 'warning', durationMs: 4500 });
             return;
         }
         if (isInvalidCustomDateRange) {
-            alert('기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.');
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '기간 필터가 올바르지 않습니다. 시작일과 종료일을 확인해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
         if (filteredRecords.length === 0) {
-            alert('내보낼 데이터가 없습니다.');
+            emitPsiToast({ title: '내보낼 데이터가 없습니다', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2557,7 +2662,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
 
     const handleExportVerificationJson = () => {
         if (!verificationResult) {
-            alert('먼저 증빙 검증을 실행해주세요.');
+            emitPsiToast({ title: '증빙 검증 필요', detail: '먼저 증빙 검증을 실행해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2618,7 +2723,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
 
     const handleExportVerificationCsv = () => {
         if (!verificationResult) {
-            alert('먼저 증빙 검증을 실행해주세요.');
+            emitPsiToast({ title: '증빙 검증 필요', detail: '먼저 증빙 검증을 실행해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2717,7 +2822,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
 
     const handleExportVerificationHistoryCsv = () => {
         if (verificationHistory.length === 0) {
-            alert('저장할 검증 히스토리가 아직 없습니다.');
+            emitPsiToast({ title: '저장할 검증 히스토리가 없습니다', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2771,13 +2876,18 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         );
     };
 
-    const handleClearVerificationHistory = () => {
+    const handleClearVerificationHistory = async () => {
         if (verificationHistory.length === 0) {
-            alert('초기화할 검증 히스토리가 없습니다.');
+            emitPsiToast({ title: '초기화할 검증 히스토리가 없습니다', tone: 'warning', durationMs: 4500 });
             return;
         }
 
-        const shouldClear = confirm(`최근 검증 히스토리 ${verificationHistory.length}건을 모두 초기화하시겠습니까?`);
+        const shouldClear = await requestPsiConfirm({
+            title: '검증 이력 전체 초기화',
+            message: `최근 검증 히스토리 ${verificationHistory.length}건을 모두 초기화하시겠습니까?`,
+            confirmLabel: '이력 초기화',
+            tone: 'danger',
+        });
         if (!shouldClear) {
             return;
         }
@@ -2794,15 +2904,16 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         setSelectedVerificationStatusFilter('ALL');
         setSelectedVerificationFailureFilter('ALL');
         setSelectedVerificationPackageFilter('ALL');
+        emitPsiToast({ title: '검증 이력을 초기화했습니다', tone: 'success' });
     };
 
     const handleVerifyEvidencePackage = async () => {
         if (!verificationManifestFile) {
-            alert('manifest.json 파일을 선택해주세요.');
+            emitPsiToast({ title: '파일 선택 필요', detail: 'manifest.json 파일을 선택해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
         if (verificationJsonFiles.length === 0) {
-            alert('검증할 JSON 파일을 하나 이상 선택해주세요.');
+            emitPsiToast({ title: '파일 선택 필요', detail: '검증할 JSON 파일을 하나 이상 선택해주세요.', tone: 'warning', durationMs: 4500 });
             return;
         }
 
@@ -2862,7 +2973,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             ].slice(0, VERIFICATION_HISTORY_MAX_ITEMS));
         } catch (error: unknown) {
             const message = extractMessage(error);
-            alert(`증빙 검증 중 ${BRAND_STATUS_LABELS.attention}가 필요합니다: ${message}`);
+            emitPsiToast({ title: `증빙 검증 중 ${BRAND_STATUS_LABELS.attention}가 필요합니다`, detail: message, tone: 'danger', durationMs: 6000 });
         } finally {
             setIsVerifyingEvidence(false);
         }
@@ -3121,9 +3232,15 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
         : (reportGenerationUi.status === 'running' || isGenerating || isPackagingEvidence)
             ? '생성 진행 중'
             : '정상 운영';
-    const handleClearOpsAlertClickLogs = () => {
+    const handleClearOpsAlertClickLogs = async () => {
         if (typeof window === 'undefined') return;
-        if (!confirm('경보 CTA 클릭 로그를 모두 초기화하시겠습니까?')) return;
+        const confirmed = await requestPsiConfirm({
+            title: '경보 클릭 로그 초기화',
+            message: '경보 CTA 클릭 로그를 모두 초기화하시겠습니까?',
+            confirmLabel: '로그 초기화',
+            tone: 'danger',
+        });
+        if (!confirmed) return;
 
         const clearLocal = () => {
             try {
@@ -3180,7 +3297,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     }, [opsAlertDatePreset, opsAlertEndDate, opsAlertStartDate]);
     const handleExportOpsAlertClickLogsCsv = () => {
         if (filteredOpsAlertClickLogs.length === 0) {
-            alert('내보낼 경보 CTA 클릭 로그가 없습니다.');
+            emitPsiToast({ title: '내보낼 경보 CTA 클릭 로그가 없습니다', tone: 'warning', durationMs: 4500 });
             return;
         }
 

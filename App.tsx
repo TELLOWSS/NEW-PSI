@@ -43,6 +43,8 @@ import {
     normalizeNationality,
 } from './utils/workerIdentity';
 import { purgeAllRegisteredAppStorage } from './utils/storageRegistry';
+import { emitPsiToast } from './utils/psiToast';
+import { requestPsiConfirm } from './utils/psiConfirm';
 // Removed checklist imports
 
 const DYNAMIC_IMPORT_RELOAD_KEY = 'psi_dynamic_import_reload_once';
@@ -1442,7 +1444,13 @@ const App: React.FC = () => {
 
     // [Updated] Delete All Handler
     const handleDeleteAll = useCallback(async () => {
-        if(!confirm("⚠️ 경고: 모든 데이터가 삭제됩니다.\n\n근로자 기록, 안전 점검 일지, 지적 사항, 사고 빅데이터, 교육자료 초안 등 모든 데이터가 영구적으로 삭제되며 복구할 수 없습니다.\n정말 진행하시겠습니까?")) return;
+        const confirmed = await requestPsiConfirm({
+            title: '전체 데이터 영구 초기화',
+            message: "⚠️ 경고: 모든 데이터가 삭제됩니다.\n\n근로자 기록, 안전 점검 일지, 지적 사항, 사고 빅데이터, 교육자료 초안 등 모든 데이터가 영구적으로 삭제되며 복구할 수 없습니다.\n정말 진행하시겠습니까?",
+            confirmLabel: '영구 삭제 실행',
+            tone: 'danger',
+        });
+        if (!confirmed) return;
         
         try {
             await clearDB();
@@ -1455,10 +1463,20 @@ const App: React.FC = () => {
             setBriefingData(null);
             setForecastData(null);
             
-            alert("시스템의 모든 데이터가 성공적으로 초기화되었습니다.");
+            emitPsiToast({
+                title: '전체 데이터 초기화 완료',
+                detail: '시스템의 모든 데이터가 성공적으로 초기화되었습니다.',
+                tone: 'success',
+                durationMs: 4500,
+            });
         } catch (e) {
             console.error("Reset Failed:", e);
-            alert("데이터 초기화 중 일부 오류가 발생했습니다. 페이지를 새로고침 해주세요.");
+            emitPsiToast({
+                title: '데이터 초기화 중 오류 발생',
+                detail: '일부 오류가 발생했습니다. 페이지를 새로고침 해주세요.',
+                tone: 'danger',
+                durationMs: 6000,
+            });
         }
     }, []);
 

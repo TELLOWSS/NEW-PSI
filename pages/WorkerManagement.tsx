@@ -29,6 +29,7 @@ import { getWindowProp } from '../utils/windowUtils';
 import { getSafetyLevelDisplayLabel, getSafetyLevelFromScore, SAFETY_SIGNAL_COPY } from '../utils/safetyLevelUtils';
 import { BRAND_TONE } from '../utils/brandToneTokens';
 import { emitPsiToast } from '../utils/psiToast';
+import { requestPsiConfirm } from '../utils/psiConfirm';
 import { buildWorkerMessageDashboardCards, buildWorkerRegisteredCards } from '../utils/roleViewModel';
 import { useMobileBackGuard } from '../hooks/useMobileBackGuard';
 import {
@@ -2210,7 +2211,12 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
 
         const selectedWorkers = registeredWorkers.filter((worker) => ids.includes(worker.id));
         const previewLines = selectedWorkers.slice(0, 8).map((worker) => `- ${worker.name || '이름 미상'} / ${formatPhoneForDisplay(worker.phone_number) || '전화 미등록'} / ${formatBirthDateForDisplay(worker.birth_date) || '생년월일 미등록'}`);
-        const confirmed = window.confirm(`선택한 등록 근로자 ${ids.length}명을 일괄삭제하시겠습니까?\n\n${previewLines.join('\n')}${selectedWorkers.length > 8 ? `\n... 외 ${selectedWorkers.length - 8}명` : ''}`);
+        const confirmed = await requestPsiConfirm({
+            title: `등록 근로자 ${ids.length}명 일괄 삭제`,
+            message: `선택한 등록 근로자 ${ids.length}명을 일괄삭제하시겠습니까?\n\n${previewLines.join('\n')}${selectedWorkers.length > 8 ? `\n... 외 ${selectedWorkers.length - 8}명` : ''}`,
+            confirmLabel: '선택 일괄 삭제',
+            tone: 'danger',
+        });
         if (!confirmed) return;
 
         setRegisteredWorkerUpdateMessage(null);
@@ -2332,7 +2338,11 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
 
         const selectedWorkers = selectedBulkMessageWorkers;
         if (selectedWorkers.length === 0) {
-            alert('문자를 보낼 근로자를 1명 이상 선택하세요.');
+            emitPsiToast({
+                title: '발송 대상 확인 필요',
+                detail: '문자를 보낼 근로자를 1명 이상 선택하세요.',
+                tone: 'warning',
+            });
             return;
         }
 
@@ -2341,7 +2351,12 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         const missingReportWorkers = selectedWorkers.filter((worker) => !findLatestRecordForRegisteredWorker(worker));
 
         if (eligibleWorkers.length === 0) {
-            alert('선택한 근로자 중 발송 가능한 대상이 없습니다. 전화번호와 최신 리포트 연결 상태를 확인해 주세요.');
+            emitPsiToast({
+                title: '발송 가능한 대상이 없습니다',
+                detail: '전화번호와 최신 리포트 연결 상태를 확인해 주세요.',
+                tone: 'warning',
+                durationMs: 5000,
+            });
             return;
         }
 
@@ -2353,7 +2368,13 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
             '계속 진행하시겠습니까?',
         ].filter(Boolean).join('\n');
 
-        if (!window.confirm(confirmMessage)) return;
+        const confirmed = await requestPsiConfirm({
+            title: `근로자 리포트 ${eligibleWorkers.length}명 일괄 발송`,
+            message: confirmMessage,
+            confirmLabel: '일괄 발송 시작',
+            tone: 'default',
+        });
+        if (!confirmed) return;
 
         bulkSendCancelRequestedRef.current = false;
         setIsBulkSendingReports(true);
@@ -2563,7 +2584,12 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
     };
 
     const handleDeleteRegisteredWorker = async (worker: RegisteredWorkerListRow) => {
-        const ok = window.confirm(`${worker.name || '근로자'} 데이터를 삭제하시겠습니까?`);
+        const ok = await requestPsiConfirm({
+            title: '등록 근로자 삭제',
+            message: `${worker.name || '근로자'} 데이터를 삭제하시겠습니까?`,
+            confirmLabel: '삭제',
+            tone: 'danger',
+        });
         if (!ok) return;
 
         setDeletingWorkerId(worker.id);
@@ -2853,16 +2879,18 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         const birthDate = normalizeBirthDate(manualWorkerForm.birth_date);
         const passportNumber = normalizePassport(manualWorkerForm.passport_number);
 
-        if (!name) return alert('이름을 입력해 주세요.');
-        if (!nationality) return alert('국적을 입력해 주세요.');
-        if (!jobField) return alert('공종을 선택해 주세요.');
-        if (!(ALLOWED_JOB_FIELDS as readonly string[]).includes(jobField)) return alert('허용된 공종만 등록할 수 있습니다.');
-        if (!teamName) return alert('팀명을 입력해 주세요.');
+        if (!name) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '이름을 입력해 주세요.', tone: 'warning' }); return; }
+        if (!nationality) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '국적을 입력해 주세요.', tone: 'warning' }); return; }
+        if (!jobField) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '공종을 선택해 주세요.', tone: 'warning' }); return; }
+        if (!(ALLOWED_JOB_FIELDS as readonly string[]).includes(jobField)) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '허용된 공종만 등록할 수 있습니다.', tone: 'warning' }); return; }
+        if (!teamName) { emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '팀명을 입력해 주세요.', tone: 'warning' }); return; }
         if (!phoneNumber && !birthDate && !passportNumber) {
-            return alert('핸드폰번호/생년월일/여권번호 중 1개 이상 입력해 주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '핸드폰번호/생년월일/여권번호 중 1개 이상 입력해 주세요.', tone: 'warning' });
+            return;
         }
         if (birthDate && !(birthDate.length === 6 || birthDate.length === 8)) {
-            return alert('생년월일은 6자리 또는 8자리만 입력해 주세요.');
+            emitPsiToast({ title: '입력 항목을 확인해 주세요', detail: '생년월일은 6자리 또는 8자리만 입력해 주세요.', tone: 'warning' });
+            return;
         }
 
         const manualSignature = buildRegisteredWorkerSignature({
@@ -3118,7 +3146,10 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
     }, [workersToPrint, renderLimit, itemsPerPage]);
 
     const startProcessing = (type: 'sticker' | 'idcard', targetWorkers: WorkerRecord[]) => {
-        if (targetWorkers.length === 0) return alert('발급할 근로자 데이터가 없습니다.');
+        if (targetWorkers.length === 0) {
+            emitPsiToast({ title: '발급 대상 확인 필요', detail: '발급할 근로자 데이터가 없습니다.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
 
         setPrintRuntimeError(null);
         setPrintUserNotice(null);
@@ -3151,7 +3182,13 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                 .flatMap((item) => item.reliability.reasons)
                 .slice(0, 3)
                 .join(', ');
-            return alert(`발급 가능한 신뢰 데이터가 없습니다.\n\n확인 기준: 원본 이미지 + 문서 판독 이력 + 내용 일치 확인값\n참고 사유: ${sampleReasons || '데이터 누락'}`);
+            emitPsiToast({
+                title: '발급 가능한 신뢰 데이터가 없습니다',
+                detail: `확인 기준: 원본 이미지 + 문서 판독 이력 + 내용 일치 확인값 · 참고 사유: ${sampleReasons || '데이터 누락'}`,
+                tone: 'warning',
+                durationMs: 6500,
+            });
+            return;
         }
 
         const nextPrintTrustMode: 'trusted' | 'fallback' = trustedPrintableWorkers.length === 0 ? 'fallback' : 'trusted';
@@ -3166,15 +3203,30 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         const missingPhotoCount = printableWorkers.filter((worker) => !hasProfilePhoto(worker)).length;
 
         if (trustedPrintableWorkers.length === 0) {
-            alert(`검증 통과 데이터가 없어 필터 대상 ${allPrintableWorkers.length}명을 예외 출력 모드로 진행합니다.\n\n권장: OCR 재분석 후 재발급으로 최신 증빙 정합성을 확보하세요.${missingPhotoCount > 0 ? `\n추가 권장: ${missingPhotoCount}명은 증명사진 등록 후 발급하면 현장 신뢰도가 더 높아집니다.` : ''}`);
+            emitPsiToast({
+                title: `예외 출력 모드 (${allPrintableWorkers.length}명)`,
+                detail: `검증 통과 데이터가 없어 예외 출력으로 진행합니다. OCR 재분석 후 재발급을 권장합니다.${missingPhotoCount > 0 ? ` (사진 미등록 ${missingPhotoCount}명)` : ''}`,
+                tone: 'warning',
+                durationMs: 6500,
+            });
         } else if (excludedCandidates.length > 0) {
             const reasonSummary = excludedCandidates
                 .flatMap((item) => item.reliability.reasons)
                 .slice(0, 3)
                 .join(', ');
-            alert(`신뢰성 검증 결과\n- 발급 포함: ${printableWorkers.length}명\n- 발급 제외: ${excludedCandidates.length}명${missingPhotoCount > 0 ? `\n- 사진 미등록: ${missingPhotoCount}명` : ''}\n\n제외 사유 예시: ${reasonSummary}\n\n구 백업 데이터는 OCR 재분석 후 발급해 주세요.`);
+            emitPsiToast({
+                title: `신뢰성 검증: 포함 ${printableWorkers.length}명 · 제외 ${excludedCandidates.length}명`,
+                detail: `${missingPhotoCount > 0 ? `사진 미등록 ${missingPhotoCount}명 · ` : ''}제외 사유: ${reasonSummary}`,
+                tone: 'info',
+                durationMs: 6500,
+            });
         } else if (missingPhotoCount > 0) {
-            alert(`발급 대상 ${printableWorkers.length}명 중 ${missingPhotoCount}명은 증명사진이 없습니다.\n\n스티커와 사원증 모두 사진이 들어가면 현장 본인확인과 신뢰감이 더 좋아집니다.`);
+            emitPsiToast({
+                title: `증명사진 미등록 ${missingPhotoCount}명`,
+                detail: `발급 대상 ${printableWorkers.length}명 중 일부 사진이 없습니다. 사진 등록 시 현장 본인확인이 더 명확합니다.`,
+                tone: 'info',
+                durationMs: 5500,
+            });
         }
 
         const printPath = executeDirectPrint(`PSI-${type}-${printableWorkers.length}명`, printableWorkers, type);
@@ -3203,11 +3255,19 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
         if (!overrideModalWorker) return;
 
         if (!overridePin.trim()) {
-            alert('관리자 비밀번호를 입력해 주세요.');
+            emitPsiToast({
+                title: '입력 항목을 확인해 주세요',
+                detail: '관리자 비밀번호를 입력해 주세요.',
+                tone: 'warning',
+            });
             return;
         }
         if (!overrideReason.trim()) {
-            alert('예외 승인 사유를 입력해 주세요.');
+            emitPsiToast({
+                title: '입력 항목을 확인해 주세요',
+                detail: '예외 승인 사유를 입력해 주세요.',
+                tone: 'warning',
+            });
             return;
         }
 
@@ -3243,7 +3303,12 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
             await loginAdmin(overridePin);
             const saved = await onUpdateRecord?.(updatedWorker);
             if (saved === false) {
-                alert('예외 승인 내용을 저장하지 못했습니다. 발급은 시작하지 않았으며 기존 기록은 유지됩니다.');
+                emitPsiToast({
+                    title: '예외 승인 저장 실패',
+                    detail: '발급은 시작하지 않았으며 기존 기록은 유지됩니다.',
+                    tone: 'danger',
+                    durationMs: 6000,
+                });
                 setIsOverrideSubmitting(false);
                 return;
             }
@@ -3251,7 +3316,12 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
             startProcessing('sticker', [updatedWorker]);
         } catch (error) {
             const message = extractMessage(error);
-            alert(`예외 승인 저장 중 오류가 발생했습니다: ${message}`);
+            emitPsiToast({
+                title: '예외 승인 저장 중 오류',
+                detail: message,
+                tone: 'danger',
+                durationMs: 6000,
+            });
             setIsOverrideSubmitting(false);
         }
     };

@@ -15,6 +15,7 @@ import { PsiGlobalQuickJump } from './shell/PsiGlobalQuickJump';
 import { SafetyNoticeTicker } from './notices/SafetyNoticeTicker';
 import { SafetyNoticeDrawer, type SafetyNoticeDrawerTab } from './notices/SafetyNoticeDrawer';
 import { PsiToastHost } from './shared/PsiToastHost';
+import { PsiConfirmHost } from './shared/PsiConfirmHost';
 import {
     PSI_OPEN_SAFETY_NOTICE_DRAWER_EVENT,
     PSI_SAFETY_NOTICES_UPDATED_EVENT,
@@ -1026,6 +1027,7 @@ export const Layout: React.FC<LayoutProps> = ({
                         onClose={() => setIsNoticeDrawerOpen(false)}
                     />
                     <PsiToastHost />
+                    <PsiConfirmHost />
                 </>
             }
             footer={<div className="lg:hidden"><Footer /></div>}
