@@ -17,6 +17,7 @@ import {
 } from '../../utils/hierarchicalSafetyAnalytics';
 import { emitPsiToast } from '../../utils/psiToast';
 import { requestPsiConfirm } from '../../utils/psiConfirm';
+import { exportHierarchicalAnalyticsPptx } from '../../utils/hierarchicalAnalyticsPptx';
 
 type StudioTab = 'site' | 'trade' | 'nationality' | 'worker' | 'all';
 type WorkerSortMode = 'priority' | 'recent' | 'growth';
@@ -427,6 +428,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
     const [isReconcileOpen, setIsReconcileOpen] = useState(false);
     const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
     const [isCommittingLinks, setIsCommittingLinks] = useState(false);
+    const [isExportingPptx, setIsExportingPptx] = useState(false);
     const [workerSearch, setWorkerSearch] = useState('');
     const [workerSort, setWorkerSort] = useState<WorkerSortMode>('priority');
     const [workerLimit, setWorkerLimit] = useState(24);
@@ -526,6 +528,29 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
         }
     };
 
+    const handleExportPptx = async () => {
+        if (isExportingPptx) return;
+        setIsExportingPptx(true);
+        try {
+            const fileName = await exportHierarchicalAnalyticsPptx(analysis);
+            emitPsiToast({
+                title: '경영진 보고 PPTX를 저장했습니다',
+                detail: fileName,
+                tone: 'success',
+                durationMs: 5000,
+            });
+        } catch (error) {
+            emitPsiToast({
+                title: 'PPTX 생성 중 오류가 발생했습니다',
+                detail: error instanceof Error ? error.message : '다시 시도해 주세요.',
+                tone: 'danger',
+                durationMs: 5500,
+            });
+        } finally {
+            setIsExportingPptx(false);
+        }
+    };
+
     const visibleWorkers = useMemo(() => {
         const query = workerSearch.trim().toLowerCase();
         const filtered = analysis.workers.filter((worker) => {
@@ -609,6 +634,14 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                     className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-black text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200"
                                 >
                                     경영진 요약 복사
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isExportingPptx}
+                                    onClick={() => void handleExportPptx()}
+                                    className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-black text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200"
+                                >
+                                    {isExportingPptx ? 'PPTX 생성 중…' : '경영진 PPTX 저장'}
                                 </button>
                             </div>
                             <h3 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">

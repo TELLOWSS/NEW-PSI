@@ -1,4 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import type { ServerApiRequest, ServerApiResponse } from './httpTypes.js';
 
 const ADMIN_SESSION_COOKIE = 'psi_admin_session';
 const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -40,7 +41,7 @@ const safeEqual = (left: string, right: string): boolean => {
     return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 };
 
-const parseCookies = (req: any): Record<string, string> => {
+const parseCookies = (req: ServerApiRequest): Record<string, string> => {
     const rawCookie = String(req?.headers?.cookie || '');
     return rawCookie.split(';').reduce<Record<string, string>>((cookies, item) => {
         const separatorIndex = item.indexOf('=');
@@ -114,7 +115,7 @@ const isValidSessionToken = (token: string): boolean => {
     }
 };
 
-export const revokeAdminSessionFromRequest = (req: any): void => {
+export const revokeAdminSessionFromRequest = (req: ServerApiRequest): void => {
     const secret = getSessionSecret();
     if (!secret) return;
     const cookieToken = parseCookies(req)[ADMIN_SESSION_COOKIE] || '';
@@ -156,12 +157,12 @@ export const buildClearedAdminSessionCookie = (secure: boolean): string => {
     return attributes.join('; ');
 };
 
-export const isSecureRequest = (req: any): boolean => {
+export const isSecureRequest = (req: ServerApiRequest): boolean => {
     const forwardedProto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase();
     return forwardedProto === 'https' || Boolean(process.env.VERCEL);
 };
 
-export const isValidAdminAuthRequest = (req: any): boolean => {
+export const isValidAdminAuthRequest = (req: ServerApiRequest): boolean => {
     if (process.env.PSI_DEPLOYMENT_MODEL === 'shared-saas') return false;
     const cookieToken = parseCookies(req)[ADMIN_SESSION_COOKIE] || '';
     if (isValidSessionToken(cookieToken)) return true;
@@ -171,7 +172,7 @@ export const isValidAdminAuthRequest = (req: any): boolean => {
     return Boolean(legacyToken && headerToken && safeEqual(headerToken, legacyToken));
 };
 
-export const sendUnauthorizedAdminResponse = (res: any) => {
+export const sendUnauthorizedAdminResponse = (res: ServerApiResponse) => {
     return res.status(401).json({
         ok: false,
         error: 'Unauthorized',

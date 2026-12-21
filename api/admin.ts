@@ -7,9 +7,12 @@ import safetyCases from '../lib/server/admin/safety-cases.js';
 import safetyManagement from '../lib/server/admin/safety-management.js';
 import reportMessage from '../lib/server/admin/send-report-message.js';
 import surveyRiskBaselines from '../lib/server/admin/survey-risk-baselines.js';
+import type { ServerApiRequest, ServerApiResponse } from '../lib/server/httpTypes.js';
 import training from '../lib/server/admin/training.js';
 
-const handlers = new Map<string, (req: any, res: any) => Promise<any>>([
+type AdminRouteHandler = (req: ServerApiRequest, res: ServerApiResponse) => Promise<unknown>;
+
+const handlers = new Map<string, AdminRouteHandler>([
     ['auth', auth],
     ['inspector', inspector],
     ['archive-manifest', archiveManifest],
@@ -23,7 +26,7 @@ const handlers = new Map<string, (req: any, res: any) => Promise<any>>([
     ['update-training-targets', training],
 ]);
 
-export default async function handler(req: any, res: any) {
+export default async function handler(req: ServerApiRequest, res: ServerApiResponse) {
     res.setHeader('Cache-Control', 'no-store');
     // Keep routing separate from each handler's existing body/query action contract.
     const endpoint = req.query?.endpoint;

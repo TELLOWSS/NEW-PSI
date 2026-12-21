@@ -22,11 +22,18 @@ export interface ManagerRiskBaselineBasis extends ManagerBaselineWizardAnswers {
     updatedBy: string;
 }
 
+export interface BaselineScopeFilter {
+    siteId?: string;
+    taskKey?: string;
+}
+
 export interface ManagerRiskBaseline {
     trade: string;
     monthKey: string;
     level: SurveyRiskLevel;
     updatedAt: string;
+    siteId?: string;
+    taskKey?: string;
     basis?: ManagerRiskBaselineBasis;
 }
 
@@ -105,9 +112,46 @@ export const formatSurveyMonthShort = (monthKey: string): string => {
     return `${match[1].slice(2)}.${match[2]}`;
 };
 
-export const getManagerRiskBaselineKey = (monthKey: string, trade: string): string => (
-    `${monthKey}::${trade.trim() || '기타'}`
-);
+export const getManagerRiskBaselineKey = (
+    monthKey: string,
+    trade: string,
+    scope?: BaselineScopeFilter,
+): string => {
+    const normalizedTrade = trade.trim() || '기타';
+    const site = String(scope?.siteId || '').trim();
+    const task = String(scope?.taskKey || '').trim();
+    if (!site && !task) {
+        return `${monthKey}::${normalizedTrade}`;
+    }
+    return `${site || '*'}::${monthKey}::${normalizedTrade}::${task || '*'}`;
+};
+
+export const resolveScopedManagerRiskBaseline = (
+    baselines: ManagerRiskBaselineMap,
+    monthKey: string,
+    trade: string,
+    scope?: BaselineScopeFilter,
+): ManagerRiskBaseline | undefined => {
+    const site = String(scope?.siteId || '').trim();
+    const task = String(scope?.taskKey || '').trim();
+    const candidates: string[] = [];
+
+    if (site && task) {
+        candidates.push(getManagerRiskBaselineKey(monthKey, trade, { siteId: site, taskKey: task }));
+    }
+    if (site) {
+        candidates.push(getManagerRiskBaselineKey(monthKey, trade, { siteId: site }));
+    }
+    if (task) {
+        candidates.push(getManagerRiskBaselineKey(monthKey, trade, { taskKey: task }));
+    }
+    candidates.push(getManagerRiskBaselineKey(monthKey, trade));
+
+    for (const key of candidates) {
+        if (baselines[key]) return baselines[key];
+    }
+    return undefined;
+};
 
 export const readManagerRiskBaselines = (): ManagerRiskBaselineMap => {
     if (typeof window === 'undefined') return {};
@@ -126,6 +170,8 @@ export const readManagerRiskBaselines = (): ManagerRiskBaselineMap => {
                 monthKey: item.monthKey,
                 level: item.level as SurveyRiskLevel,
                 updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : '',
+                ...(typeof item.siteId === 'string' && item.siteId.trim() ? { siteId: item.siteId.trim() } : {}),
+                ...(typeof item.taskKey === 'string' && item.taskKey.trim() ? { taskKey: item.taskKey.trim() } : {}),
                 basis: normalizeManagerRiskBaselineBasis(item.basis),
             };
             return acc;
