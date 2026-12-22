@@ -1,12 +1,12 @@
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
 const outDir='artifacts/audit/psi-pdf';
 await mkdir(outDir,{recursive:true});
 const server=await createServer({
-    server:{host:'127.0.0.1',port:4198,strictPort:true},
+    server:{host:'127.0.0.1',port:4198,strictPort:true,hmr:false},
 });
 let browser;
 const results=[];
@@ -29,6 +29,8 @@ try{
             await page.addInitScript({content:"window.__psiTestOnly=true;"});
             await page.goto('http://127.0.0.1:4198/',{waitUntil:'domcontentloaded'});
             await page.addScriptTag({path:resolve('node_modules/jszip/dist/jszip.min.js')});
+            const downloads=[];
+            page.on('download',file=>downloads.push(file));
             const result=await page.evaluate(async()=>{
                 const {
                     readPsiLocalPdf,verifyPsiRasterPdfHasNoExtractableContent,
@@ -134,7 +136,7 @@ try{
 
                 // Full browser persistence path: real JSZip compression, decode
                 // the downloaded Blob, re-open embedded PDF with PDF.js.
-                // In-memory saveAs stub avoids writing outside the CI sandbox.
+                // Observe the real blob link without cancelling the browser download.
                 const sourceBytes=makePdf(1,'text');
                 const blackBytes=makePdf(1,'black');
                 const toHash=async bytes=>{
@@ -164,9 +166,15 @@ try{
                 };
                 const prepared={blob:maskedPdf,fileName:'synthetic-final.pdf',manifest:audit};
                 const writes=[];
-                window.saveAs=(blob,name)=>writes.push({blob,name});
+                document.addEventListener('click',event=>{
+                    const link=event.target.closest?.('a[download]');
+                    if(link)writes.push({url:link.href,name:link.download});
+                },true);
                 const reviewed=await downloadPreparedPsiRasterPdfReview(prepared,[1],originalFile);
-                if(writes.length!==1||!writes[0].name.endsWith('.zip')||
+                if(writes.length!==1||!writes[0].url.startsWith('blob:'))
+                    throw new Error('Expected precisely one local download link');
+                writes[0].blob=await (await fetch(writes[0].url)).blob();
+                if(!writes[0].name.endsWith('.zip')||
                     writes[0].blob.type!=='application/zip')
                     throw new Error('Expected precisely one local ZIP download');
                 pass('single-download-using-real-jszip');
@@ -234,8 +242,14 @@ try{
                     throw new Error('Tampered input unexpectedly triggered download');
                 pass('no-download-after-original-tamper');
 
-                return {status:'PASS',cases,syntheticOnly:true,realWorkerRecords:false,paidAiCalls:0};
+                return {status:'PASS',cases,syntheticOnly:true,realWorkerRecords:false,paidAiCalls:0,
+                    zipName:writes[0].name,zipBytes:Array.from(new Uint8Array(await writes[0].blob.arrayBuffer()))};
             });
+            if(downloads.length!==1 || downloads[0].suggestedFilename()!==result.zipName ||
+                !(await readFile(await downloads[0].path())).equals(Buffer.from(result.zipBytes)))
+                throw new Error('Expected one browser download matching the reviewed archive');
+            delete result.zipBytes;
+            result.cases.push({name:'browser-download-matches-reviewed-archive',status:'PASS'});
             results.push({device:configuration.name,...result});
             console.log('[psi-pdf] '+configuration.name+' PASS '+result.cases.length+' synthetic real-PDF checks');
         }catch(error){
