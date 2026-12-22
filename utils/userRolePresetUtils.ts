@@ -1,13 +1,13 @@
 import type { DashboardAudience } from './roleViewModel';
 
-export type UserRolePreset = 'field-practitioner' | 'manager' | 'site-chief';
+export type UserRolePreset = 'field-practitioner' | 'manager' | 'site-chief' | 'hq';
 
 const USER_ROLE_PRESET_KEY = 'psi_user_role_preset_v1';
 export const USER_ROLE_PRESET_CHANGED_EVENT = 'psi:userRolePresetChanged';
 
 const parseUserRolePreset = (value: string | null): UserRolePreset => {
     if (value === 'field-worker') return 'field-practitioner';
-    if (value === 'field-practitioner' || value === 'manager' || value === 'site-chief') {
+    if (value === 'field-practitioner' || value === 'manager' || value === 'site-chief' || value === 'hq') {
         return value;
     }
     return 'manager';
@@ -35,20 +35,20 @@ export const cycleUserRolePreset = (): UserRolePreset => {
     const next: UserRolePreset = current === 'field-practitioner'
         ? 'manager'
         : current === 'manager'
-            ? 'site-chief'
+            ? 'hq'
             : 'field-practitioner';
     setUserRolePreset(next);
     return next;
 };
 
 export const getUserRolePresetLabel = (preset: UserRolePreset): string => {
-    if (preset === 'field-practitioner') return '현장 실무 관리자';
-    if (preset === 'site-chief') return '소장';
-    return '관리자';
+    if (preset === 'field-practitioner') return '현장 실무자';
+    if (preset === 'hq') return '경영진·본사';
+    return '현장소장·관리자';
 };
 
 export const mapUserRolePresetToDashboardAudience = (preset: UserRolePreset): DashboardAudience => {
     if (preset === 'field-practitioner') return 'worker';
-    if (preset === 'site-chief') return 'executive';
+    if (preset === 'hq') return 'executive';
     return 'manager';
 };

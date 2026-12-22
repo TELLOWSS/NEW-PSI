@@ -60,11 +60,11 @@ export const DASHBOARD_AUDIENCE_META: Record<DashboardAudience, { label: string;
         description: '현장 보호 우선순위와 바로 할 조치를 확인합니다.',
     },
     manager: {
-        label: '관리자 관점',
+        label: '현장소장·관리자',
         description: '근거로 오늘 처리 순서를 정합니다.',
     },
     executive: {
-        label: '경영진 관점',
+        label: '경영진·본사',
         description: '추세로 자원 배분 우선순위를 정합니다.',
     },
 };

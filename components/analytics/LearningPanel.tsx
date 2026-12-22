@@ -1,4 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import { getUserRolePreset, USER_ROLE_PRESET_CHANGED_EVENT } from '../../utils/userRolePresetUtils';
+import { readManagedNexusSites } from '../../utils/nexusSiteRegistry';
+import { readActiveNexusAuthority } from '../../utils/psiPageDecisionBrief';
+import { assessmentSite, learningViews, nextStep, steps, type Step, type LearningView } from '../../utils/learningEvidence';
+import { AnswerHistory, LearningEvidence, MonthlyWriting, PersonalHistory } from './LearningEvidence';
+import React, { useMemo, useState, useEffect } from 'react';
 import type { WorkerRecord } from '../../types';
 import { learningRows, learningSummary, type LearningSummary, type LearningRow } from '../../utils/learningSummary';
 import { dimensions, dimensionNames, phases, held } from '../../utils/learningCycle';
@@ -21,6 +26,7 @@ function Writing({s}:{s:LearningSummary}) {
     const tracks=Object.values(s.patterns).reduce((n,v)=>n+v,0);
     const max=Math.max(1,...s.months.map(m=>m.total));
     return <>
+        <MonthlyWriting summary={s}/>
         <div className="lr-grid">
             <section>
                 <h4>어떤 답을 다시 읽어야 할까요?</h4>
@@ -81,7 +87,7 @@ function Outcomes({s}:{s:LearningSummary}) {
                 <p>교육 전 {s.initiallyIndependent}건 중 미완료 {s.initiallyIndependent-s.stableTotal}건</p></section>
         </div>
         <section><h4>설명한 행동을 현장에서도 관찰했나요?</h4>
-            <p>직후 확인 {s.lessons}건 중 현장 관찰 {s.observed}건 · 관찰 불가 {s.unobserved}건 · 관찰 미연결 {s.lessons-s.observed-s.unobserved}건</p>
+            <p>아래는 교육 직후부터의 관찰로, 다음 작업 확인 전 관찰도 포함합니다. 직후 확인 {s.lessons}건 중 현장 관찰 {s.observed}건 · 관찰 불가 {s.unobserved}건 · 관찰 미연결 {s.lessons-s.observed-s.unobserved}건</p>
             <p>해당 행동 관찰 {s.positive}건 · 개선 필요 {s.observed-s.positive}건. 같은 교육과 문항에 직접 연결된 최근 결과만 사용합니다.</p>
             <p className="lr-note">직후와 다음 작업에서 스스로 설명했고 현장 관찰도 긍정적인 사례　{pctLabel(s.linkedPositive,s.complete)}</p>
             <h4>답변 언어별 후속 확인</h4>
@@ -106,11 +112,11 @@ function FieldGuide(){
         </details></section>;
 }
 
-type Props={records?:WorkerRecord[]; saved?:WorkerRecord[]; save?:(r:WorkerRecord,previous:WorkerRecord)=>Promise<boolean>; snapshot?:Snapshot; scope?:string};
+type Props={key?:string; fieldSiteId?:string; records?:WorkerRecord[]; saved?:WorkerRecord[]; save?:(r:WorkerRecord,previous:WorkerRecord)=>Promise<boolean>; snapshot?:Snapshot; scope?:string};
 const empty:WorkerRecord[]=[];
-function Entry({rows,saved,save}:{rows:LearningRow[];saved:WorkerRecord[];save:(r:WorkerRecord,previous:WorkerRecord)=>Promise<boolean>}) {
+function Entry({rows,saved,save,initial}:{key?:string;initial:string;rows:LearningRow[];saved:WorkerRecord[];save:(r:WorkerRecord,previous:WorkerRecord)=>Promise<boolean>}) {
     const [id,set]=useState(''),[query,search]=useState('');
-    const [queue,filter]=useState('all');
+    const [queue,filter]=useState(initial);
     const byId=new Map(rows.map(r=>[r.record.id,r] as const));
     const stage=(id:string)=>{
         const cycle=byId.get(id)?.cycle;
@@ -122,14 +128,15 @@ function Entry({rows,saved,save}:{rows:LearningRow[];saved:WorkerRecord[];save:(
     const matches=(id:string)=>{
         const row=byId.get(id);
         if(!row)return false;
+        if(Object.hasOwn(steps,queue))return nextStep(row)===queue;
         if(queue==='open')return !!row.cycle?.accepted.length && !!row.cycle.next;
         if(queue==='review')return !!row.reason;
-        if(queue==='observe')return !!row.cycle?.after && (!row.cycle.field || row.cycle.field.result!=='observed_safe');
+        if(queue==='observation')return !!row.cycle?.after && (!row.cycle.field || row.cycle.field.result!=='observed_safe' || nextStep(row)==='observe');
         return true;
     };
     const inScope=(r:WorkerRecord)=>{
         const current=byId.get(r.id)?.record;
-        return !!current && current.date===r.date && current.name===r.name;
+        return !!current && current.date===r.date && current.name===r.name && assessmentSite(current)===assessmentSite(r);
     };
     const options=saved.filter(r=>inScope(r) && (matches(r.id)||r.id===id) &&
         [r.name,r.jobField,r.date].some(x=>String(x||'').includes(query.trim())));
@@ -139,38 +146,85 @@ function Entry({rows,saved,save}:{rows:LearningRow[];saved:WorkerRecord[];save:(
         <div className="lr-tools"><input aria-label="저장 기록 검색" placeholder="성명·공종·작성일 검색" value={query} onChange={e=>{search(e.target.value);set('')}}/>
         <select aria-label="확인할 기록" value={queue} onChange={e=>{filter(e.target.value);set('')}}>
             <option value="all">전체 기록</option><option value="open">시작 후 미완료</option>
-            <option value="review">원문 확인 필요</option><option value="observe">현장 관찰·재확인 필요</option>
+            <option value="review">원문 확인 필요</option><option value="observation">현장 관찰·재확인 필요</option>
+            {Object.entries(steps).map(([k,v])=><option key={k} value={k}>{v}</option>)}
         </select></div>
         <label>평가 기록 {f(options.length)}건<select value={selected?.id||''} onChange={e=>set(e.target.value)}>
             <option value="">본인과 작업일을 확인하고 선택하세요</option>
             {options.map(r=><option key={r.id} value={r.id}>{r.date} · {r.jobField} · {r.name} · {languageLabel(byId.get(r.id)!.lang)} · {stage(r.id)}</option>)}
         </select></label>
         {selected && <p className="lr-note">{stage(selected.id)}　{byId.get(selected.id)?.reason}　본인과 실제 답변 언어를 대조하고 시작하세요.</p>}
+        {!options.length && <p>등록 가능한 기록이 없습니다. 검색 조건 또는 읽기 전용 자료의 정식 등록 여부를 확인하세요.</p>}
+        {selected && <PersonalHistory row={byId.get(selected.id)!} rows={rows}/>}
+        {selected && <AnswerHistory row={byId.get(selected.id)!}/>}
         {selected && <WorkerPracticeVerificationPanel key={selected.id} record={selected} onPersist={(next:WorkerRecord)=>save(next,selected)}/>}
     </section>;
 }
-export function LearningPanel({records=empty,saved=empty,save,snapshot,scope}:Props){
-    const [tab,show]=useState(0);
+export function LearningPanel(props:Props){
+    const [authority,sync]=useState(readActiveNexusAuthority);
+    const [preset,setPreset]=useState(getUserRolePreset);
+    useEffect(()=>{
+        const update=()=>{sync(readActiveNexusAuthority());setPreset(getUserRolePreset())};
+        window.addEventListener(USER_ROLE_PRESET_CHANGED_EVENT,update);
+        window.addEventListener('psi-nexus-authority-updated',update);
+        window.addEventListener('storage',update);
+        return ()=>{
+            window.removeEventListener(USER_ROLE_PRESET_CHANGED_EVENT,update);
+            window.removeEventListener('psi-nexus-authority-updated',update);
+            window.removeEventListener('storage',update);
+        };
+    },[]);
+    return <LearningWorkspace key={authority+'-'+preset+'-'+(props.fieldSiteId||'')} {...props} authority={authority} defaultView={preset==='hq'?authority:'field'}/>;
+}
+
+function LearningWorkspace({records=empty,saved=empty,save,snapshot,scope,fieldSiteId,authority,defaultView}:Props & {authority:LearningView;defaultView:LearningView}){
+    const [view,setView]=useState<LearningView>(snapshot?'hq':defaultView);
+    const [tab,show]=useState(snapshot?0:4);
+    const [initial,setInitial]=useState('all');
     const [group,select]=useState<Group>('all');
+    const [site,setSite]=useState('');
+    const field=view==='field';
+    const locked=authority==='field';
+    const fixed=useMemo(()=>locked?(fieldSiteId||readManagedNexusSites(false)[0]?.siteId):undefined,[fieldSiteId,locked]);
     const data=useMemo(()=>learningRows(records),[records]);
-    const chosen=useMemo(()=>data.rows.filter(r=>group==='all'||(group==='other'?!['KO','UNKNOWN'].includes(r.lang):r.lang===group)),[group,data]);
+    const sites=useMemo(()=>Array.from(new Set(data.rows.map(r=>assessmentSite(r.record)).filter(Boolean))).sort(),[data]);
+    const activeSite=locked?fixed:(sites.includes(site)?site:sites.length===1?sites[0]:'');
+    const chosen=useMemo(()=>data.rows.filter(r=>
+        (!field || (!!activeSite && assessmentSite(r.record)===activeSite)) &&
+        (group==='all'||(group==='other'?!['KO','UNKNOWN'].includes(r.lang):r.lang===group))),[group,data,field,activeSite]);
     const s=useMemo(()=>snapshot?.[group]||learningSummary(chosen),[snapshot,group,chosen]);
-    return <div className="lr-panel" data-psi-learning="true">
+    const navigate=(n:number,queue='all')=>{setInitial(queue);show(n)};
+    const ready=!field||!!activeSite;
+    return <div className="lr-panel" data-psi-learning="true" data-learning-view={view}>
         <div className="lr-title"><small>PSI　 /　위험인지 성장과 계도 효과</small>
-            <h2>교육이 끝난 뒤에도 스스로 설명할 수 있을까요?</h2>
-            <p>{scope}　·　작성 언어 {groups[group]}　·　제출 {f(s.total)}건　·　원문 확인 {f(s.review)}건</p>
-            {(data.blocked>0||snapshot) && <p>전체 자료 중 ID 중복·누락 보류 {snapshot?.blocked??data.blocked}건 · 미제출 {snapshot?.absent??data.absent}건 별도</p>}
+            <h2>{field?'무엇을 다시 묻고 어떤 행동을 확인할까요?':'교육 후 다음 작업에서도 달라졌나요?'}</h2>
+            <p>{scope}　·　작성 언어 {groups[group]}{ready && <>　·　제출 {f(s.total)}건　·　원문 확인 {f(s.review)}건</>}</p>
+            {!field && (data.blocked>0||snapshot) && <p>전체 자료 중 ID 중복·누락 보류 {snapshot?.blocked??data.blocked}건 · 미제출 {snapshot?.absent??data.absent}건 별도</p>}
+            {!snapshot && (authority==='field'?<p>{learningViews.field} · 현장 업무</p>:
+                <div className="le-choice" role="group" aria-label="학습 통계 보기">
+                    {(['hq','field'] as const).map(k=><button key={k} type="button" aria-pressed={view===k}
+                        onClick={()=>{if(view!==k){setView(k);navigate(4);select('all')}}}>{learningViews[k]}</button>)}
+                </div>)}
         </div>
-        <div className="lr-tools">{['기록과 언어','교육 전후와 실천','현장 질문',...(save?['확인 등록']:[])].map((label,i)=>
-            <button key={label} type="button" aria-pressed={tab===i} onClick={()=>show(i)}>{label}</button>)}
+        {field && <div className="le-site">{locked?<b>담당 현장 · {fixed||'홈에서 현장을 확인하세요'}</b>:<label>확인 현장　<select aria-label="확인 현장" value={activeSite} onChange={e=>{setSite(e.target.value);navigate(4)}}>
+            {sites.length!==1 && <option value="">현장을 선택하세요</option>}
+            {sites.map(k=><option key={k} value={k}>{k}</option>)}
+        </select></label>}
+        {!activeSite && <span>현장이 확인된 기록만 한 현장씩 조회합니다.</span>}</div>}
+        {ready && <>
+        <div className="lr-tools">{([4,0,1,2,3] as const).filter(i=>i===4?!snapshot:i===3?field&&save:i!==2||field||snapshot).map(i=>
+            <button key={i} type="button" aria-pressed={tab===i} onClick={()=>navigate(i)}>{['기록과 언어','교육 전후와 실천','현장 질문','확인 등록','배움과 변화'][i]}</button>)}
             {tab!==2 && <select aria-label="작성 언어 범위" value={group} onChange={e=>select(e.target.value as Group)}>
             {Object.entries(groups).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
         </div>
-        <div className="lr-content">
+        <div className="lr-content" key={JSON.stringify([view,activeSite,group,scope])}>
+        {tab===4 && <LearningEvidence rows={chosen} summary={s} field={field}
+            open={field && save?(step:Step)=>navigate(3,step):undefined} writing={()=>navigate(0)}/>}
         {tab===0 && <Writing s={s}/>}
         {tab===1 && <Outcomes s={s}/>}
         {tab===2 && <FieldGuide/>}
-        {tab===3 && save && <Entry rows={chosen} saved={saved} save={save}/>}
+        {tab===3 && field && save && <Entry key={initial} initial={initial} rows={chosen} saved={saved} save={save}/>}
         </div>
+        </>}
     </div>;
 }
