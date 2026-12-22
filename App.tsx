@@ -1034,7 +1034,7 @@ const App: React.FC = () => {
         const targetEntry = resolveFieldFlowEntry(resolvedPage, entry);
         const position = workspacePositionRef.current;
         const targetTab = targetEntry === 'inspection-ledger' ? 'issues' : targetEntry === 'inspection-photo' ? 'inspector'
-            : targetEntry === 'education-feedback' ? 'return' : targetEntry === 'education-qr' ? 'qr' : undefined;
+            : targetEntry === 'education-feedback' ? 'return' : targetEntry === 'education-qr' ? 'qr' : targetEntry === 'evidence-reports' ? 'reports' : undefined;
         const samePage = resolvedPage === currentPage;
         const sameOcrCapture = targetEntry === 'ocr-capture' && position?.hub === 'ocr' && position.intent === 'new';
         const ocrTask = targetEntry === 'ocr-capture' || getOcrReviewEntry(targetEntry);
@@ -1805,7 +1805,7 @@ const App: React.FC = () => {
                                 workspaceLinkedCount={paperWorkspaceRecords.length}
                                 key={remountKey}
                                 onPositionChange={reportWorkspacePosition}
-                                initialTab={restored?.hub === 'evidence' ? restored.tab : undefined}
+                                initialTab={restored?.hub === 'evidence' ? restored.tab : fieldFlowEntry === 'evidence-reports' ? 'reports' : undefined}
                                 workerRecords={workerRecords}
                                 briefingData={briefingData}
                                 setBriefingData={setBriefingData}

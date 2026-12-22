@@ -176,8 +176,9 @@ export const Layout: React.FC<LayoutProps> = ({
     const [isCompositionEditMode, setIsCompositionEditMode] = useState(false);
     const [onePointProofSession, setOnePointProofSession] = useState<OnePointProofSession | null>(() => readOnePointProofSession());
 
+    const dockEvidenceTop = currentPage === 'accident-bigdata' && !!featureReturnLabel && !!onFeatureReturn;
     const handleScrollToTop = useCallback(() => {
-        mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        mainRef.current?.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }, []);
 
     const explicitDiagnosticsPermission = hasExplicitDevDiagnosticsPermission();
@@ -228,7 +229,7 @@ export const Layout: React.FC<LayoutProps> = ({
         {id:'home',label:'오늘',page:'safety-nexus',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>},
         {id:'alerts',label:field ? '내 업무' : '검토함',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-3-3v6m8 5H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v12a2 2 0 01-2 2z" /></svg>},
         {id:'inspector',label:'기록',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h2.5l1.5-2h6l1.5 2H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><circle cx="12" cy="13" r="3" strokeWidth={2} /></svg>},
-        {id:'predictive',label:'증빙',page:'reports',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18s-3.332.477-4.5 1.253" /></svg>},
+        {id:'predictive',label:'증빙',page:'accident-bigdata',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18s-3.332.477-4.5 1.253" /></svg>},
         {id:'more',label:'더보기',icon:<svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6h.01M12 12h.01M12 18h.01" /></svg>},
     ];
     const activeMobileTab: MobileTabId = ['safety-nexus','dashboard'].includes(currentPage) ? 'home'
@@ -806,6 +807,12 @@ export const Layout: React.FC<LayoutProps> = ({
                             className="min-h-11 max-w-full truncate rounded-lg px-2 text-sm font-bold text-teal-800 hover:bg-teal-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-teal-200 dark:hover:bg-slate-800">
                             {featureReturnLabel}
                         </button>
+                        {dockEvidenceTop && showScrollTop && (
+                            <button type="button" onClick={handleScrollToTop} aria-label="최상단으로 이동"
+                                className="ml-auto min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold text-blue-700 dark:text-blue-200">
+                                ↑ 맨 위
+                            </button>
+                        )}
                     </div>
                 )}
                 </>
@@ -953,7 +960,7 @@ export const Layout: React.FC<LayoutProps> = ({
                                     return;
                                 }
                                 if (tab.page) {
-                                    handlePageChange(tab.page, tab.id === 'home' ? 'home-today' : undefined);
+                                    handlePageChange(tab.page, tab.id === 'home' ? 'home-today' : tab.id === 'predictive' ? 'evidence-reports' : undefined);
                                 }
                             };
 
@@ -985,7 +992,7 @@ export const Layout: React.FC<LayoutProps> = ({
                             type="button"
                             onClick={handleScrollToTop}
                             data-psi-floating-top=""
-                            className={`fixed bottom-24 right-5 z-[45] ${currentPage === 'safety-nexus' ? 'hidden lg:flex' : 'flex'} h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-600 active:scale-95 lg:bottom-6 no-print`}
+                            className={`fixed bottom-24 right-5 z-[45] ${(currentPage === 'safety-nexus' || dockEvidenceTop) ? 'hidden lg:flex' : 'flex'} h-11 w-11 items-center justify-center rounded-xl bg-blue-700 text-white shadow-lg transition-colors hover:bg-blue-600 active:scale-95 lg:bottom-6 no-print`}
                             aria-label="최상단으로 이동"
                             title="최상단으로 이동"
                         >

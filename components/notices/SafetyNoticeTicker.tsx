@@ -55,13 +55,13 @@ export const SafetyNoticeTicker: React.FC<SafetyNoticeTickerProps> = ({ onOpenNo
   return (
     <section
       aria-label="현장 안전 공지 전광판"
-      className={`psi-notice-ticker no-print mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-colors ${
+      className={`psi-notice-ticker no-print mb-1.5 flex flex-wrap items-center justify-between gap-1 rounded-2xl border px-3 py-1 min-[520px]:mb-2.5 min-[520px]:gap-2 min-[520px]:py-2 shadow-sm backdrop-blur-md transition-colors ${
         isEmergency
           ? 'psi-notice-urgent-pulse border-rose-300/90 bg-gradient-to-r from-rose-600/95 via-rose-600/90 to-red-700/95 text-white dark:border-rose-400/50'
           : 'border-amber-200/90 bg-white/88 text-slate-900 dark:border-amber-500/30 dark:bg-slate-900/88 dark:text-slate-100'
       }`}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-0 basis-full min-[520px]:flex-1 items-center gap-2.5">
         <span
           className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black ${
             isEmergency
@@ -82,15 +82,15 @@ export const SafetyNoticeTicker: React.FC<SafetyNoticeTickerProps> = ({ onOpenNo
           className="psi-notice-roll-enter min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
           title={`${active.title} — ${active.body}`}
         >
-          <span className="block truncate text-xs font-extrabold sm:text-[13px]">
+          <span className="block [overflow-wrap:anywhere] min-[520px]:truncate text-xs font-extrabold sm:text-[13px]">
             {active.title}
           </span>
         </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
         <span
-          className={`hidden rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums sm:inline-flex ${
+          className={`hidden rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums md:inline-flex ${
             isEmergency
               ? 'bg-white/20 text-white'
               : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'

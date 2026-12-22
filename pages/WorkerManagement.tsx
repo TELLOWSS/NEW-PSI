@@ -4441,8 +4441,8 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                                         badge={<StatusBadge variant="amberSoft">📷 사진 필요</StatusBadge>}
                                         footer="상세 열기"
                                         contentClassName="min-w-0"
-                                        titleClassName="truncate text-sm font-black text-slate-900"
-                                        subtitleClassName="mt-1 text-[11px] font-bold text-slate-500 truncate"
+                                        titleClassName="[overflow-wrap:anywhere] text-sm font-black text-slate-900"
+                                        subtitleClassName="mt-1 text-[11px] font-bold text-slate-500 [overflow-wrap:anywhere]"
                                         footerClassName="mt-2 text-[11px] font-black text-indigo-600"
                                     />
                                 </button>
@@ -4551,7 +4551,7 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                                     <div className={`absolute bottom-0 w-full h-1.5 ${s.bg}`}></div>
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                    <h4 className="text-lg font-black text-slate-800 truncate flex items-center gap-1">
+                                    <h4 className="text-lg font-black text-slate-800 [overflow-wrap:anywhere]">
                                         {worker.name}
                                     </h4>
                                     <div className="flex flex-wrap gap-1 mt-1">
@@ -5928,8 +5928,9 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                         </p>
                     )}
                 </SectionPanelCard>
-                <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <table className="min-w-full text-sm">
+                <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300 lg:hidden">명부를 좌우로 넘기면 나머지 항목을 확인할 수 있습니다.</p>
+                <div tabIndex={0} role="region" aria-label="등록 근로자 명부" className="mt-2 overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <table className="min-w-full whitespace-nowrap text-sm">
                         <thead className="bg-slate-50 dark:bg-slate-950">
                             <tr>
                                 <th className="px-4 py-3 text-center text-xs font-black text-slate-600 dark:text-slate-400">선택</th>

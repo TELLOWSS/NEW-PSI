@@ -7,6 +7,8 @@ describe('PSI field flow preserves route intent without extending access',()=>{
     it('accepts contextual tabs only on their matching route',()=>{
         expect(resolveFieldFlowEntry('safety-compliance-hub','inspection-ledger')).toBe('inspection-ledger');
         expect(resolveFieldFlowEntry('education-return','education-feedback')).toBe('education-feedback');
+        expect(resolveFieldFlowEntry('accident-bigdata','evidence-reports')).toBe('evidence-reports');
+        expect(resolveFieldFlowEntry('reports','evidence-reports')).toBeUndefined();
         expect(resolveFieldFlowEntry('reports','inspection-ledger')).toBeUndefined();
         expect(resolveFieldFlowEntry('education-return','inspection-ledger')).toBeUndefined();
         expect(resolveFieldFlowEntry('safety-compliance-hub')).toBeUndefined();

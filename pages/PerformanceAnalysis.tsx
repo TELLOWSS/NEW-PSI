@@ -519,9 +519,9 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
     const isEssentialMobile = isEssentialMode && viewportWidth < 640;
 
     return (
-        <div className={`${isEssentialMobile ? 'space-y-4' : 'space-y-6 sm:space-y-8'} pb-10`}>
+        <div className={`psi-performance ${isEssentialMobile ? 'space-y-4' : 'space-y-6 sm:space-y-8'} pb-10`}>
             <div className="relative bg-white dark:bg-slate-800 p-5 sm:p-8 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-700 overflow-hidden">
-                <div className="absolute top-0 right-0 -mt-4 -mr-4 w-32 h-32 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full opacity-10 blur-2xl"></div>
+                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full opacity-10 blur-2xl"></div>
                 <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                     <div>
                         <div className="flex items-center gap-3 mb-2">
@@ -536,11 +536,11 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                             </p>
                         )}
                     </div>
-                    <div className="flex flex-wrap items-center bg-slate-50 dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
+                    <div className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto sm:flex-wrap items-center bg-slate-50 dark:bg-slate-900 rounded-lg p-1 border border-slate-200 dark:border-slate-700">
                         {(['최근 3개월', '최근 6개월', '최근 1년', '전체 기간'] as PerformanceTimeRange[]).map(range => (
                             <button 
                                 key={range}
-                                onClick={() => handleTimeRangeChange(range)}
+                                aria-pressed={timeRange===range} onClick={() => handleTimeRangeChange(range)}
                                 className={`px-3 sm:px-4 py-2 text-xs font-bold rounded-md transition-all duration-200 ${timeRange === range ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100'}`}
                             >
                                 {range}
@@ -566,7 +566,7 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                                 <button
                                     key={mode.key}
                                     type="button"
-                                    onClick={() => handleViewModeChange(mode.key)}
+                                    aria-pressed={viewMode===mode.key} onClick={() => handleViewModeChange(mode.key)}
                                     className={`rounded-xl px-3 py-2 text-xs font-black transition-colors ${
                                         viewMode === mode.key
                                             ? 'bg-slate-900 text-white'
@@ -694,7 +694,7 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                     </div>
                     <div>
                         <p className="text-sm font-medium text-slate-500 dark:text-slate-300">최우수 성과 공종</p>
-                        <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 mt-1 truncate">{kpiData?.topField?.field || '자료 없음'}</h3>
+                        <h3 className="text-2xl font-black text-slate-800 dark:text-slate-100 mt-1 [overflow-wrap:anywhere]">{kpiData?.topField?.field || '자료 없음'}</h3>
                         <p className="text-sm text-teal-600 font-bold mt-1">{kpiData?.topField ? `Avg. ${kpiData.topField.avg.toFixed(1)}점 · 유효 ${kpiData.topField.sampleCount}명` : '유효 점수 없음'}</p>
                     </div>
                 </div>
@@ -816,18 +816,19 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
                         공종별 성과 히트맵 (실무 공종 전체)
                     </h3>
-                    <div className="overflow-x-auto">
-                        <div className="min-w-[600px]">
-                            <div className="grid grid-flow-col auto-cols-fr gap-2 mb-2">
-                                <div className="w-32 font-bold text-xs text-slate-400 uppercase tracking-wider text-left py-2">공종 \ 달력 월</div>
+                    {matrixData.months.length>2 && <p className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">월별 점수는 좌우로 넘겨 보세요. 공종 이름은 왼쪽에 고정됩니다.</p>}
+                    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="공종별 월간 점수">
+                        <div style={{'--month-count': Math.max(1,matrixData.months.length)} as React.CSSProperties}>
+                            <div className="psi-score-heatmap mb-2">
+                                <div className="font-bold text-xs text-slate-400 uppercase tracking-wider text-left py-2">공종 \ 달력 월</div>
                                 {matrixData.months.map(m => (
-                                    <div key={m} className="font-bold text-sm text-slate-600 dark:text-slate-200 text-center py-2 bg-slate-50 dark:bg-slate-900 rounded-lg">{m.substring(5)}월</div>
+                                    <div key={m} className="font-bold text-sm text-slate-600 dark:text-slate-200 text-center py-2 bg-slate-50 dark:bg-slate-900 rounded-lg">{m.slice(2,7).replace('-','.')}</div>
                                 ))}
                             </div>
                             <div className="space-y-2">
                                 {matrixData.data.map(row => (
-                                    <div key={row.field} className="grid grid-flow-col auto-cols-fr gap-2 items-center group">
-                                        <div className="w-32 font-bold text-slate-700 dark:text-slate-200 text-sm truncate pr-2" title={row.field}>{row.field}</div>
+                                    <div key={row.field} className="psi-score-heatmap items-center group">
+                                        <div className="font-bold text-slate-700 dark:text-slate-200 text-xs pr-2" title={row.field}>{row.field}</div>
                                         {row.scores.map((score, idx) => (
                                             <div key={idx} className="relative h-12 rounded-lg flex items-center justify-center transition-all duration-300 hover:scale-105 cursor-default group/cell">
                                                 <div className={`absolute inset-0 rounded-lg opacity-90 ${getScoreColorClass(score)}`}></div>
@@ -856,8 +857,8 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                                         팀
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{team.teamLabel}</p>
-                                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{team.workerCount}명 익명 집계 | 평균 {team.avg.toFixed(0)}점</p>
+                                        <p className="text-sm font-bold text-slate-800 dark:text-slate-100 [overflow-wrap:anywhere]">{team.teamLabel}</p>
+                                        <p className="text-[10px] text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere]">{team.workerCount}명 익명 집계 | 평균 {team.avg.toFixed(0)}점</p>
                                     </div>
                                 </div>
                                 <div className="text-right shrink-0">
