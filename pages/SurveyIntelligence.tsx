@@ -78,6 +78,7 @@ interface Props {
     paperDecisions?: Record<string, Verdict>;
     paperKeyByRecordId?: Record<string, string>;
     onOpenRecord?: (record: WorkerRecord) => void;
+    fieldSiteId?:string;
     savedRecords?: WorkerRecord[];
     onSaveLearning?: (next:WorkerRecord, previous:WorkerRecord)=>Promise<boolean>;
     workspaceLinkedCount?: number;
@@ -462,7 +463,7 @@ const SurveyIntelligence: React.FC<Props> = ({
     paperDecisions,
     paperKeyByRecordId,
     onOpenRecord,
-    savedRecords, onSaveLearning,
+    savedRecords, onSaveLearning, fieldSiteId,
     workspaceLinkedCount = 0,
     workspaceSourceLabel = '',
 }) => {
@@ -946,10 +947,10 @@ const SurveyIntelligence: React.FC<Props> = ({
                 {audience!=='worker' && <div className="lr-entry">
                     <button type="button" aria-expanded={learningOpen} onClick={()=>setLearningOpen(open=>!open)}>
                         <strong>위험인지 성장과 계도 효과</strong>
-                        <span>작성 목적 · 위험과 원인 · 예방 행동을 스스로 설명하는지 확인하세요.</span>
+                        <span>경영진·본사 현황과 현장소장·관리자의 교육 전후 확인 및 관찰 기록</span>
                         <b>{learningOpen?'접기  −':'분석 및 확인 등록  ＋'}</b>
                     </button>
-                    {learningOpen && <LearningPanel records={filteredRecords} saved={savedRecords} save={onSaveLearning}
+                    {learningOpen && <LearningPanel fieldSiteId={fieldSiteId} records={filteredRecords} saved={savedRecords} save={onSaveLearning}
                         scope={selectedTrade+' · '+selectedMonth}/>}
                 </div>}
                 {/* ── 상단 KPI 3개 ────────────────────────────────────────── */}

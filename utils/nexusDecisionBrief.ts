@@ -62,8 +62,8 @@ export const NEXUS_DECISION_PERSONA_META: Record<
   { label: string; shortLabel: string; cadenceNote: string }
 > = {
   executive: {
-    label: '경영진 (대표이사·임원)',
-    shortLabel: '경영진',
+    label: '경영진·본사',
+    shortLabel: '경영진·본사',
     cadenceNote: '전사 중지 리스크 · 법적 증빙 완료율 판단',
   },
   site_director: {
@@ -72,8 +72,8 @@ export const NEXUS_DECISION_PERSONA_META: Record<
     cadenceNote: '작업 전 병목 해제 · 본사 순회·교대 조율',
   },
   field_manager: {
-    label: '현장관리자 (실무)',
-    shortLabel: '현장관리자',
+    label: '현장소장·관리자',
+    shortLabel: '현장소장·관리자',
     cadenceNote: '즉시 사진 보고 · 작업중지 · QR 서명 실행',
   },
 };
@@ -81,7 +81,7 @@ export const NEXUS_DECISION_PERSONA_META: Record<
 export const getAllowedDecisionPersonas = (
   workspaceRole: NexusWorkspaceAuthority,
 ): readonly NexusDecisionPersona[] =>
-  workspaceRole === 'hq' ? ['executive', 'site_director'] : ['field_manager', 'site_director'];
+  workspaceRole === 'hq' ? ['executive'] : ['field_manager'];
 
 const pct = (part: number, total: number): number =>
   total <= 0 ? 0 : Math.round((part / total) * 100);
@@ -244,112 +244,9 @@ export const buildNexusDecisionBrief = (params: {
     };
   }
 
-  if (resolvedPersona === 'site_director') {
-    const signalLevel: NexusDecisionSignalLevel =
-      stopWorkCases.length > 0 || revisionEquip.length > 0
-        ? 'critical'
-        : openCases.length + unackedVisits.length > 0
-          ? 'watch'
-          : 'stable';
-    const signalLabel =
-      signalLevel === 'critical'
-        ? '작업 전 병목 즉시 해제'
-        : signalLevel === 'watch'
-          ? '작업 전 최종 점검 필요'
-          : '현장 투입 가능 상태';
-
-    const reasons: NexusDecisionReason[] = [];
-    if (stopWorkCases.length > 0 || openCases.length > 0) {
-      const leadCase = stopWorkCases[0] ?? openCases[0];
-      reasons.push({
-        id: 'dir-case',
-        tag: leadCase.stopWorkFlag ? '작업중지 구간' : '미결 조치',
-        summary: `${leadCase.locationLabel} — ${leadCase.actionTitle || leadCase.observationNote}`.slice(0, 72),
-      });
-    }
-    if (revisionEquip.length > 0 || unackedVisits.length > 0) {
-      reasons.push({
-        id: 'dir-hq',
-        tag: revisionEquip.length > 0 ? '본사 사진 보완요청' : '본사 순회 미접수',
-        summary:
-          revisionEquip.length > 0
-            ? `${revisionEquip[0].equipmentLabel}: ${revisionEquip[0].hqReviewNote || '근접 사진 재촬영 요청'}`
-            : `${unackedVisits[0].visitDate} ${unackedVisits[0].inspectorRole} 순회 접수 필요`,
-      });
-    }
-    if (reasons.length === 0) {
-      reasons.push({
-        id: 'dir-clean',
-        tag: '작업 전 준비 완료',
-        summary: '작업중지 구간 및 본사 보완요청 잔여 건이 없습니다.',
-      });
-    }
-
-    return {
-      persona: 'site_director',
-      personaLabel: NEXUS_DECISION_PERSONA_META.site_director.label,
-      scopeLabel: params.scopeLabel,
-      signalLevel,
-      signalLabel,
-      soWhatHeadline:
-        stopWorkCases.length > 0
-          ? `타설·인양 전 작업중지 ${stopWorkCases.length}건 해제 확인 및 보완 ${revisionEquip.length}건 처리 필수`
-          : openCases.length + unackedVisits.length + revisionEquip.length > 0
-            ? `현장 미결 ${openCases.length}건 · 본사 순회/보완 ${unackedVisits.length + revisionEquip.length}건 확인 후 작업 진행`
-            : '등록된 우선 업무 없음 · 교대 기록을 확인하세요',
-      soWhatSubline: `소장 확인 포인트: ${stopWorkCases.length > 0 ? '위험구간 선조치 후 작업 재개 승인' : '근로자 서명 및 장비 반입 사진 유지'}`,
-      whyReasons: reasons.slice(0, 2),
-      previewPhotoUrl: sampleEquipPhoto?.photoDataUrl,
-      previewPhotoCaption: sampleEquipPhoto
-        ? `${sampleEquipPhoto.equipmentLabel} · ${sampleEquipPhoto.workActivity}`.slice(0, 48)
-        : undefined,
-      howActions: [
-        {
-          id: 'how-dir-stopwork',
-          label: '작업중지·미결 확인',
-          targetAction: 'open_stopwork',
-          tone: stopWorkCases.length > 0 ? 'danger' : 'primary',
-        },
-        {
-          id: 'how-dir-visit',
-          label: '본사 순회 준비 확인',
-          targetAction: 'open_visit_ack',
-          tone: unackedVisits.length > 0 ? 'primary' : 'neutral',
-        },
-        {
-          id: 'how-dir-handover',
-          label: '교대 지시 5줄 복사',
-          targetAction: 'copy_handover',
-          tone: 'neutral',
-        },
-      ],
-      outcomeMetrics: [
-        {
-          id: 'dir-out-close',
-          label: '현장 조치 종결',
-          value: `${closedCases.length}/${params.pipelineCases.length}건`,
-          deltaNote: params.pipelineCases.length ? `종결률 ${closureRatePct}%` : '기록 없음',
-        },
-        {
-          id: 'dir-out-eq',
-          label: '보완 해결 완료',
-          value: `${verifiedOrReportedEquip.length}/${params.equipmentReports.length}건`,
-          deltaNote: revisionEquip.length > 0 ? `보완 대기 ${revisionEquip.length}건` : '보완 대기 0건',
-        },
-        {
-          id: 'dir-out-sign',
-          label: '모국어 서명 완료',
-          value: signature,
-          deltaNote: `${totalConfirmedWorkers}명 서명 확인`,
-        },
-      ],
-      outcomeProofLine: `현장 통제 결과: 미결 잔여 ${openCases.length}건 · 본사 순회 접수 ${params.visitPlans.length - unackedVisits.length}/${params.visitPlans.length}건`,
-    };
-  }
-
-  // Field Safety Manager ('field_manager')
+  // One field brief retains both supervisor and manager actions.
   const totalRevision = revisionEquip.length + revInvestigations.length;
-  const fieldActionNeeded = totalRevision + stopWorkCases.length + unackedVisits.length;
+  const fieldActionNeeded = totalRevision + openCases.length + unackedVisits.length;
   const signalLevel: NexusDecisionSignalLevel =
     stopWorkCases.length > 0 || totalRevision > 0
       ? 'critical'
@@ -385,6 +282,7 @@ export const buildNexusDecisionBrief = (params: {
       summary: `${openCases[0].locationLabel} — ${openCases[0].observationNote}`.slice(0, 72),
     });
   }
+  if (unackedVisits.length) reasons.push({id:'dir-hq',tag:'본사 순회 미접수',summary:unackedVisits[0].visitDate+' · 순회 접수 필요'});
   if (reasons.length === 0) {
     reasons.push({
       id: 'fld-clean',
@@ -404,10 +302,12 @@ export const buildNexusDecisionBrief = (params: {
     soWhatHeadline:
       totalRevision > 0 || stopWorkCases.length > 0
         ? `지금 바로 처리: 본사 보완 재촬영 ${totalRevision}건 · 작업중지·미결 ${openCases.length}건 우선 실행`
+        : openCases.length || unackedVisits.length
+          ? '현장 미결 '+openCases.length+'건 · 본사 순회 미접수 '+unackedVisits.length+'건'
         : remainingWorkers > 0
           ? `현장 보완 없음 · 잔여 모국어 근로자 서명 ${remainingWorkers}명 수합 필요`
           : '오늘 본사 보완요청 0건 · 모든 현장 점검·교육 증빙 제출 완료',
-    soWhatSubline: '이동 중 한손 엄지 바로가기 또는 아래 실행 버튼으로 즉시 전송하세요.',
+    soWhatSubline: '현장 미결 '+openCases.length+'건 · 순회 접수 '+(params.visitPlans.length-unackedVisits.length)+'/'+params.visitPlans.length+'건 · 장비 사진 적합·전송 '+verifiedOrReportedEquip.length+'건',
     whyReasons: reasons.slice(0, 2),
     previewPhotoUrl: sampleEquipPhoto?.photoDataUrl,
     previewPhotoCaption: sampleEquipPhoto
@@ -432,6 +332,9 @@ export const buildNexusDecisionBrief = (params: {
         targetAction: 'open_training_qr',
         tone: 'neutral',
       },
+      {id:'how-dir-stopwork',label:'작업중지·미결 확인',targetAction:'open_stopwork',tone:stopWorkCases.length?'danger':'neutral'},
+      {id:'how-dir-visit',label:'본사 순회 준비 확인',targetAction:'open_visit_ack',tone:unackedVisits.length?'primary':'neutral'},
+      {id:'how-dir-handover',label:'교대 지시 5줄 복사',targetAction:'copy_handover',tone:'neutral'},
     ],
     outcomeMetrics: [
       {

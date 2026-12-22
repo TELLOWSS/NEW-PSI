@@ -83,6 +83,7 @@ try {
         await page.goto(base.href, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => document.documentElement.dataset.psiMounted === '1');
         await seedRecord(page);
+        await page.evaluate(()=>localStorage.setItem('psi_user_role_preset_v1','hq'));
         await page.reload();
         await openAnalysis(page, width);
 
@@ -90,7 +91,16 @@ try {
         const panel=page.locator('.lr-panel');
         const enter=async()=>{
             await page.locator('.lr-entry>button').click();
-            await panel.getByText('확인 등록',{exact:true}).click();
+            assert.equal(await panel.getAttribute('data-learning-view'),'hq');
+            assert.equal(await panel.getByText('확인 등록',{exact:true}).count(),0);
+            assert.ok(!(await panel.innerText()).includes(record.name));
+            assert.ok(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth+1),'HQ width '+width);
+            await panel.getByRole('button',{name:'답변 언어별'}).click();
+            await panel.getByRole('button',{name:'현장소장·관리자'}).click();
+            assert.equal(await panel.getAttribute('data-learning-view'),'field');
+            assert.ok(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth+1),'field width '+width);
+            const queue=panel.locator('[data-learning-queue] button').first();
+            await queue.click();
             await panel.locator('.lr-content>section>label>select').selectOption(recordId);
             await panel.locator('.lr-check>summary').click();
         };
@@ -138,10 +148,46 @@ try {
         await openAnalysis(page,width);
         await enter();
         await answer('transfer');
+        await panel.getByText('배움과 변화',{exact:true}).click();
+        await panel.locator('[data-learning-chain]').getByText(/후속 관찰 미확인 1건/).waitFor();
+        await page.clock.setFixedTime(new Date(Date.now()+86400000+60000));
+        await panel.getByRole('button',{name:/실천 관찰 1건/}).click();
+        await panel.locator('.lr-content>section>label>select').selectOption(recordId);
+        await panel.locator('.le-history').getByText('다음 작업 확인 후 관찰').waitFor();
+        await practice.getByLabel('확인 단계').selectOption('field_check');
+        await practice.getByLabel(/이 관찰을 연결/).check();
+        await practice.getByLabel('확인 관리자').fill('합성관리');
+        await practice.getByLabel(/현장 관찰 증빙/).fill('TEST-LATER');
+        await practice.locator('textarea').fill('합성 다음 작업 관찰 사례 입력');
+        await practice.locator('button[type=submit]').click();
+        await panel.getByText('누적 이력 3회').waitFor();
+        await panel.getByText('배움과 변화',{exact:true}).click();
+        await panel.locator('[data-learning-chain]').getByText(/1 \/ 1건 · 100.0%/).waitFor();
+        await panel.getByRole('button',{name:'위험과 원인'}).click();
+        await panel.getByRole('button',{name:'작성 목적'}).click();
+        await panel.getByText('직후부터 유지',{exact:true}).waitFor();
+        await panel.getByRole('button',{name:'경영진·본사'}).click();
+        assert.ok(!(await panel.innerText()).includes(record.name));
+        assert.ok(await panel.evaluate(p=>p.scrollWidth<=p.clientWidth+1),'completed width '+width);
+        if(process.env.PSI_LAYOUT_DIR)await panel.screenshot({path:process.env.PSI_LAYOUT_DIR+'/learning-'+width+'.png'});
         await panel.getByText('교육 전후와 실천',{exact:true}).click();
         await panel.getByText(/1 \/ 1건 · 100.0%/).first().waitFor();
         assert.match(await panel.innerText(),/현장 관찰도 긍정적인 사례\s+1 \/ 1건/);
         assert.equal((await selectedRecord(page)).learningChecks.length,3);
+        await page.evaluate(()=>{
+            localStorage.setItem('psi_user_role_preset_v1','site-chief');
+            window.dispatchEvent(new Event('psi:userRolePresetChanged'));
+        });
+        await page.locator('[data-learning-view="field"]').waitFor();
+        await page.evaluate(()=>{
+            localStorage.setItem('psi_nexus_workspace_authority_v1','field');
+            window.dispatchEvent(new Event('psi-nexus-authority-updated'));
+        });
+        await page.locator('[data-learning-view="field"]').waitFor();
+        await panel.getByText(/담당 현장 ·/).waitFor();
+        assert.equal(await panel.getByRole('button',{name:'경영진·본사'}).count(),0);
+        assert.equal(await panel.getByLabel('확인 현장').count(),0);
+        assert.ok(!(await panel.innerText()).includes(record.name));
         assert.deepEqual(errors,[]);
         await context.close();
         console.log('PASS',width,'education, observation, reload, transfer');

@@ -1,5 +1,5 @@
 import type { WorkerRecord } from '../types';
-import { voiceResponseType, formOf } from './psiEvidence';
+import { voiceResponseType, formOf, writtenCause } from './psiEvidence';
 import { getWorkerUuidValues } from './workerIdentity';
 import { isNonSubmittedRecord } from './nonSubmissionGuidance';
 import { dimensions, independent, readCycle, held } from './learningCycle';
@@ -38,7 +38,7 @@ export function learningRows(records: readonly WorkerRecord[]) {
         const keys=getWorkerUuidValues(record);
         const key=site && (!str(m?.siteId) || str(m?.siteId)===site) && keys.length===1 ? JSON.stringify([site,keys[0]]) : '';
         const cycle=readCycle(record);
-        return {record,key,label,form:formOf(record),lang:languageOf(record),month:monthKey(record),cycle,
+        return {record,key,label,cause:writtenCause(record),form:formOf(record),lang:languageOf(record),month:monthKey(record),cycle,
             reason:label==='원문 확인'?reviewReason(record):'',trade:str(record.jobField),phase:str(m?.projectPhase)};
     });
     return {rows,blocked:records.length-usable.length,absent:usable.length-rows.length};
@@ -84,6 +84,18 @@ function writing(rows:LearningRow[]){
         planOnly:count(classified,r=>r.label==='대책에만'),pledge:count(classified,pledge),
         both:count(classified,r=>r.label==='두 답 모두'),requests:count(rows,r=>r.label==='현장 요청 기재')};
 }
+function writingSeries(rows:LearningRow[]) {
+    return (['FORM-1','PSI-RA-01'] as const).map(form=>{
+        const submitted=rows.filter(r=>r.form===form && r.month!=='월 미확인');
+        return {form,months:[...by(submitted,r=>r.month)].map(([month,g])=>{
+            const classified=g.filter(r=>r.cause!==undefined && !r.reason);
+            return {month,total:g.length,n:classified.length,cause:count(classified,r=>r.cause),
+                plan:count(classified,r=>r.label==='대책에만'||r.label==='두 답 모두'),
+                pledge:count(classified,pledge),both:count(classified,r=>r.cause && pledge(r))};
+        }).sort((a,b)=>a.month.localeCompare(b.month))};
+    });
+}
+
 export function learningSummary(rows:LearningRow[]) {
     const all=writing(rows);
     const active=rows.flatMap(r=>r.cycle?.accepted.length?[r.cycle]:[]);
@@ -97,7 +109,7 @@ export function learningSummary(rows:LearningRow[]) {
     const initiallyGuided=count(confirmed,c=>!independent(c.before!));
     const rate=(list:typeof complete,stage:'before'|'transfer')=>count(list,c=>independent(c[stage]!));
     return {
-        ...all,
+        ...all,writingSeries:writingSeries(rows),
         byLanguage:[...by(rows,r=>r.lang).entries()].map(([code,g])=>({code,...writing(g)})).sort((a,b)=>b.total-a.total),
         languageGroups:['KO','other','UNKNOWN'].map(code=>({code,...writing(rows.filter(r=>code==='other'?!['KO','UNKNOWN'].includes(r.lang):r.lang===code))})),
         reasons:[...by(rows.filter(r=>r.reason),r=>r.reason)].map(([reason,g])=>({reason,n:g.length})).sort((a,b)=>b.n-a.n),

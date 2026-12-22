@@ -1876,6 +1876,7 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'survey-intelligence' && (
                             <SurveyIntelligence
+                                fieldSiteId={nexusView?.workspaceRole==='field'?nexusView.siteScope:undefined}
                                 savedRecords={workerRecords}
                                 onSaveLearning={handleUpdateRecord}
                                 onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}

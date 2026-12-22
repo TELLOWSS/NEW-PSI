@@ -7,8 +7,8 @@ import { seedMultiSiteOperationalSimulation } from '../utils/nexusHqCommandLoop'
 
 describe('Mobile Decision-First Brief (So What · Why · How · Outcome)', () => {
   it('restricts field authority from accessing executive persona while allowing HQ executive view', () => {
-    expect(getAllowedDecisionPersonas('hq')).toEqual(['executive', 'site_director']);
-    expect(getAllowedDecisionPersonas('field')).toEqual(['field_manager', 'site_director']);
+    expect(getAllowedDecisionPersonas('hq')).toEqual(['executive']);
+    expect(getAllowedDecisionPersonas('field')).toEqual(['field_manager']);
 
     const seeded = seedMultiSiteOperationalSimulation('2026-11-25T09:00:00Z');
     const clampedField = buildNexusDecisionBrief({
@@ -33,7 +33,7 @@ describe('Mobile Decision-First Brief (So What · Why · How · Outcome)', () =>
 
     for (const roleSpec of [
       { role: 'hq' as const, persona: 'executive' as const },
-      { role: 'hq' as const, persona: 'site_director' as const },
+      { role: 'field' as const, persona: 'site_director' as const },
       { role: 'field' as const, persona: 'field_manager' as const },
     ]) {
       const vm = buildNexusDecisionBrief({
@@ -47,6 +47,8 @@ describe('Mobile Decision-First Brief (So What · Why · How · Outcome)', () =>
         investigations: seeded.investigations,
       });
 
+      expect(vm.personaLabel).toBe(roleSpec.role==='field'?'현장소장·관리자':'경영진·본사');
+      if(roleSpec.role==='field')expect(vm.howActions.map(a=>a.targetAction)).toEqual(expect.arrayContaining(['open_visit_ack','copy_handover','open_stopwork','open_training_qr']));
       expect(vm.soWhatHeadline.length).toBeGreaterThan(8);
       expect(vm.whyReasons.length).toBeGreaterThanOrEqual(1);
       expect(vm.howActions.length).toBeGreaterThanOrEqual(3);

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkerRecord, WorkerLearningCheck, WorkerPracticeVerificationEvent } from '../types';
+import { mapUserRolePresetToDashboardAudience } from '../utils/userRolePresetUtils';
+import { assessmentSite, evidenceStats, nextStep, repeatAssessments } from '../utils/learningEvidence';
 import { readCycle, recordCheck } from '../utils/learningCycle';
 import { learningRows, learningSummary } from '../utils/learningSummary';
 import { appendPracticeVerificationEvent } from '../utils/practiceVerification';
@@ -27,6 +29,77 @@ const summary=(records:WorkerRecord[])=>learningSummary(learningRows(records).ro
 describe('Learning follow-up',()=>{
     beforeAll(()=>{vi.useFakeTimers();vi.setSystemTime(new Date(time(240)));});
     afterAll(()=>vi.useRealTimers());
+    it('distinguishes early observations, later practice, correction and ambiguous evidence',()=>{
+        const event:WorkerPracticeVerificationEvent={...lesson,id:'safe',stage:'field_check',result:'observed_safe',
+            timestamp:time(26),evidenceReference:'ref',learningCheckId:after.id};
+        const row=(...events:WorkerPracticeVerificationEvent[])=>learningRows([{...complete('one'),practiceVerificationEvents:[lesson,...events]}]).rows[0];
+        const early=row({...event,timestamp:time(3)});
+        expect(nextStep(early)).toBe('observe');
+        expect(evidenceStats([early])).toMatchObject({complete:1,prompted:1,gained:1,pending:1,positive:0});
+        const ok=row(event);
+        expect(nextStep(ok)).toBe('done');
+        expect(evidenceStats([ok])).toMatchObject({positive:1,followup:0,languages:[{name:'VI',positive:1}]});
+        expect(JSON.stringify(evidenceStats([ok]))).not.toContain('합성관리');
+        const correction={...event,id:'late',timestamp:time(28),result:'correction_required' as const,nextCheckDueDate:'2026-10-05'};
+        expect(nextStep(row(event,correction))).toBe('correct');
+        expect(evidenceStats([row(event,correction)])).toMatchObject({correction:1,positive:0});
+        for(const alt of [{timestamp:time(24)},{questionNumber:5 as const},{evidenceReference:''},{learningCheckId:'other'}]){
+            expect(evidenceStats([row({...event,...alt})]).positive).toBe(0);
+        }
+        expect(evidenceStats([row(event,{...event,id:'tie'})]).positive).toBe(0);
+    });
+    it('partitions each learning item and separates initially independent, incomplete and held cases',()=>{
+        const changed=(id:string,a:'guided'|'independent',t:'guided'|'independent',prompt=true)=>
+            recordCheck(recordCheck(start(id,prompt),{...after,purpose:a}),{...transfer,purpose:t});
+        const group=[complete('a'),changed('b','guided','independent'),changed('c','independent','guided'),
+            changed('d','guided','guided'),changed('e','independent','guided',false),start('f'),recordCheck(record('g'),{...before,action:'unknown'})];
+        const rows=learningRows(group).rows;
+        const stats=evidenceStats(rows);
+        expect(stats).toMatchObject({started:7,complete:5,prompted:4,gained:1,positive:0});
+        expect(stats.items[0]).toMatchObject({base:4,gained:1,late:1,lost:1,guided:1,slipped:1});
+        expect(nextStep(rows[2])).toBe('explain');
+        expect(nextStep(rows[6])).toBe('retry');
+        expect(stats.queue.reduce((n,q)=>n+q.total,0)).toBe(7);
+    });
+    it('uses one first/latest pre-training comparison per verified person and rejects mismatches',()=>{
+        const cycle=(i:number,prompt:boolean)=>{
+            const r=complete(String(i),prompt);
+            const shift=(stamp:string)=>new Date(Date.parse(stamp)+i*48*3600000).toISOString();
+            return {...r,workerUuid:'synthetic-only',date:'2026-10-0'+(i*2+1),
+                learningChecks:r.learningChecks!.map(c=>({...c,timestamp:shift(c.timestamp)})),
+                practiceVerificationEvents:r.practiceVerificationEvents!.map(e=>({...e,timestamp:shift(e.timestamp)}))};
+        };
+        const a=cycle(0,true), b=cycle(1,false), c=cycle(2,true);
+        const compare=(...records:WorkerRecord[])=>repeatAssessments(learningRows(records).rows);
+        expect(compare(b,a).up).toBe(1);
+        expect(compare(b,c).down).toBe(1);
+        expect(compare(b,c,a)).toMatchObject({up:0,guided:1});
+        for(const alt of [{date:a.date},{jobField:'기타'},{workerUuid:undefined},{siteId:'other'},{worker_uuid:'conflict'},
+            {psiBigDataMeta:{...b.psiBigDataMeta!,formCode:'PSI-RA-01' as const}},
+            {practiceVerificationEvents:[{...b.practiceVerificationEvents[0],questionNumber:3 as const}]}]){
+            expect(compare(a,{...b,...alt} as WorkerRecord).pairs).toHaveLength(0);
+        }
+        expect(assessmentSite({...a,psiBigDataMeta:{...a.psiBigDataMeta!,siteId:'conflict'}})).toBe('');
+    });
+    it('groups site chiefs and managers in the same field view',()=>{
+        expect(mapUserRolePresetToDashboardAudience('site-chief')).toBe('manager');
+        expect(mapUserRolePresetToDashboardAudience('manager')).toBe('manager');
+        expect(mapUserRolePresetToDashboardAudience('hq')).toBe('executive');
+    });
+    it('compares the same readable items within one form and month only',()=>{
+        const a=record('one');
+        a.handwrittenAnswers![1].answerText='난간 미설치';
+        const b=record('two','02');
+        b.handwrittenAnswers![1].answerText='';
+        const c=record('three','01');
+        c.psiBigDataMeta!.formCode='PSI-RA-01';
+        const third=record('four');
+        third.psiBigDataMeta!.formCode='PSI-RA-02';
+        const result=summary([a,b,c,third]).writingSeries;
+        expect(result[0].months).toMatchObject([{month:'2026-01',total:1,n:1,cause:1,plan:1,pledge:1,both:1},
+            {month:'2026-02',total:1,n:0,cause:0,pledge:0}]);
+        expect(result[1].months).toMatchObject([{n:1,cause:0}]);
+    });
     it('requires the same participant, education in order and a later new task',()=>{
         expect(()=>recordCheck(record('a'),{...before,participantConfirmed:false})).toThrow();
         expect(()=>recordCheck({...record('a'),worker_uuid:'one',workerUuid:'two'},before)).toThrow();
