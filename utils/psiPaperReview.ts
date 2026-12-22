@@ -23,6 +23,7 @@ export type PaperWorkerSummary = {
     formCode: string;
     projectPhase: string;
     pageIndex: string;
+    signatureMatchNote: string;
 };
 
 const str=(a:unknown)=>typeof a==='string'?a.trim():'';
@@ -32,6 +33,7 @@ export function rosterMatchStatusLabel(status?: string): string {
     switch (str(status)) {
         case 'exact': return '출력부 일치';
         case 'alias': return '유사명 보정';
+        case 'signature_verified': return '서명·필체 일치';
         case 'unmatched': return '출력부 미일치';
         case 'not_submitted': return '미제출';
         default: return '확인 전';
@@ -73,6 +75,7 @@ export async function paperContent(r:WorkerRecord) {
         formCode: str(m.formCode || r.ocrDocumentValidation?.formCode),
         projectPhase: str(m.projectPhase),
         pageIndex: Number.isInteger(m.pageIndex) ? String(m.pageIndex) : str(m.pageIndex),
+        signatureMatchNote: str((m.signatureMatchEvidence as Record<string, unknown> | undefined)?.evidence),
     };
     return {key,image,answers,worker};
 }

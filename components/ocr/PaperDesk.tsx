@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {WorkerRecord} from '../../types';
 import type {Evidence} from '../../utils/psiEvidence';
@@ -13,6 +13,24 @@ import {
     type Verdict,
 } from '../../utils/psiPaperReview';
 import {formatWorkerLabelByPrivacy, type PrivacyExportMode} from '../../utils/rolePrivacyGate';
+import {
+    rankSignatureCandidates,
+    type SignatureBankIndex,
+    type SignatureReferenceEntry,
+} from '../../utils/signatureReferenceBank';
+
+function SignatureThumb({thumbFile,thumbDataUri,alt}:{thumbFile?:File;thumbDataUri?:string;alt:string}){
+    const [url,setUrl]=useState('');
+    useEffect(()=>{
+        if(thumbDataUri||!thumbFile){setUrl('');return;}
+        const next=URL.createObjectURL(thumbFile);
+        setUrl(next);
+        return ()=>URL.revokeObjectURL(next);
+    },[thumbFile,thumbDataUri]);
+    const src=thumbDataUri||url;
+    if(!src)return <span className="pw-sig-empty">미등록</span>;
+    return <img src={src} alt={alt} draggable={false} loading="lazy"/>;
+}
 
 type Props={
     rows:Evidence[];
@@ -21,6 +39,9 @@ type Props={
     decisions:Decisions;
     corrections?:PaperCorrections;
     onCorrectionChange?:(next:PaperCorrections)=>void;
+    signatureBank?:SignatureBankIndex;
+    notSubmittedNames?:ReadonlySet<string>;
+    notSubmittedTradesByName?:Readonly<Record<string,string>>;
     editorName?:string;
     onChange:(next:Decisions)=>void;
     onSave:()=>void;
@@ -34,17 +55,23 @@ export function PaperDesk({
     decisions,
     corrections,
     onCorrectionChange,
+    signatureBank,
+    notSubmittedNames,
+    notSubmittedTradesByName,
     editorName='현장 관리자',
     onChange,
     onSave,
     onClose,
 }:Props){
     const dialog=useRef<HTMLDialogElement>(null);
+    const scanRef=useRef<HTMLDivElement>(null);
     const cache=useRef<{file:File;records:WorkerRecord[]}|undefined>(undefined);
     const [index,setIndex]=useState(start);
     const [zoom,setZoom]=useState(0);
     const [hidden,setHidden]=useState(false);
     const [privacyMode,setPrivacyMode]=useState<PrivacyExportMode>('internal-realname');
+    const [sigSearch,setSigSearch]=useState('');
+    const [sigLimit,setSigLimit]=useState(6);
     const [editing,setEditing]=useState(false);
     const [draftName,setDraftName]=useState('');
     const [draftJob,setDraftJob]=useState('');
@@ -80,11 +107,11 @@ export function PaperDesk({
 
     useEffect(()=>{
         if(!paper){
-            setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);
+            setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);setSigSearch('');setSigLimit(6);
             return;
         }
         let disposed=false;
-        setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);
+        setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);setSigSearch('');setSigLimit(6);
         async function open(){
             const file=files[paper.file];
             if(!file)throw Error('missing-file');
@@ -151,6 +178,52 @@ export function PaperDesk({
         onCorrectionChange(nextMap);
         setEditing(false);
         setMessage(`인라인 보정을 적용했습니다. (감사이력 ${audit.length}건)`);
+    };
+
+    const sigCandidates=useMemo(()=>rankSignatureCandidates(signatureBank,{
+        currentName:effectiveName,
+        rawName:content?.worker.rawName,
+        trade:effectiveJob,
+        notSubmittedNames,
+        notSubmittedTradesByName,
+        searchText:sigSearch,
+        limit:sigLimit,
+    }),[signatureBank,effectiveName,content?.worker.rawName,effectiveJob,notSubmittedNames,notSubmittedTradesByName,sigSearch,sigLimit]);
+
+    const applySignatureCandidate=(entry:SignatureReferenceEntry)=>{
+        if(!paper||!content||!onCorrectionChange)return;
+        const now=new Date().toISOString();
+        const prevName=effectiveName;
+        const prevJob=effectiveJob;
+        const nextJob=entry.standardTrade&&entry.standardTrade!=='미확인'?entry.standardTrade:prevJob;
+        const audit:PaperCorrectionAuditEntry[]=[...(savedCorrection?.audit||[])];
+        if(prevName.trim()!==entry.workerName.trim()){
+            audit.push({field:'성명(서명·필체 대조)',before:prevName,after:entry.workerName,editedAt:now,editedBy:editorName});
+        }
+        if(prevJob.trim()!==nextJob.trim()){
+            audit.push({field:'공종(서명·필체 대조)',before:prevJob,after:nextJob,editedAt:now,editedBy:editorName});
+        }
+        const nextEntry:PaperRecordCorrection={
+            name:entry.workerName,
+            jobField:nextJob,
+            nationality:effectiveNat,
+            date:effectiveDate,
+            answers:effectiveAnswers.map(([q,a,ko])=>[q,a,ko]),
+            editedAt:now,
+            editedBy:editorName,
+            audit,
+        };
+        const nextMap=new Map(corrections||[]);
+        nextMap.set(paper.key,nextEntry);
+        onCorrectionChange(nextMap);
+        setMessage(`서명·필체 대조 확정: ${entry.workerName} (${nextJob})`);
+    };
+
+    const zoomToNameAndSig=()=>{
+        setZoom(2.2);
+        requestAnimationFrame(()=>{
+            scanRef.current?.scrollTo({top:0,behavior:'smooth'});
+        });
     };
 
     const go=useCallback((n:number)=>{
@@ -234,9 +307,10 @@ export function PaperDesk({
                     <div className="pw-sub"><b>수기 원본</b>
                         <button type="button" onClick={()=>setZoom(0)}>한 장</button>
                         <button type="button" onClick={()=>setZoom(1)}>폭 맞춤</button>
+                        <button type="button" onClick={zoomToNameAndSig}>이름·서명 확대</button>
                         <button type="button" aria-label="축소" onClick={()=>setZoom(v=>v<=1?0:v-.5)}>−</button>
                         <button type="button" aria-label="확대" onClick={()=>setZoom(v=>Math.min(5,(v||1)+.5))}>＋</button></div>
-                    <div className="pw-scan" tabIndex={0}>
+                    <div className="pw-scan" ref={scanRef} tabIndex={0}>
                         {failed?<p>이미지를 열 수 없습니다. 최종본을 다시 선택해 주세요.</p>:!content?<p>원본을 여는 중입니다…</p>:
                             content.image?<img alt="수기 원본 기록지" draggable={false} src={content.image}
                                 style={{width:zoom?zoom*100+'%':'100%',height:zoom?'auto':'100%'}}
@@ -305,6 +379,31 @@ export function PaperDesk({
                                     ?'현장·본사 원문 대조용 실명·공종 정보입니다. 외부 보고·인쇄물 저장 시에는 자동 제외됩니다.'
                                     :'발표 마스킹 활성화됨: 회의실 시연용으로 성명·출력부 번호를 가려 표시합니다.'}
                             </p>
+                        </section>}
+                        {content?.worker&&signatureBank&&signatureBank.totalWorkers>0&&<section className="pw-sig-panel" aria-label="기준 이름·서명 필체 대조">
+                            <div className="pw-sig-head">
+                                <strong>기준 이름·서명 필체 대조 ({signatureBank.totalWorkers.toLocaleString()}명 DB)</strong>
+                                {privacyMode==='internal-realname'&&<input type="search" value={sigSearch} onChange={e=>{setSigSearch(e.target.value);setSigLimit(6);}} placeholder="전체 이름·공종 검색…" aria-label="서명 DB 검색"/>}
+                            </div>
+                            {privacyMode==='external-masked'?<p className="pw-sig-masked">발표 마스킹 중에는 서명·필체 기준 카드가 숨겨집니다. (M 키로 해제)</p>:<>
+                                {sigCandidates.length>0?<div className="pw-sig-grid">
+                                    {sigCandidates.map((cand)=><div key={cand.entry.id} className={`pw-sig-card${cand.isAssignedMatch?' is-assigned':cand.isNotSubmittedCandidate?' is-nonsub':''}`}>
+                                        <div className="pw-sig-card-head">
+                                            <b>{cand.entry.workerName}</b>
+                                            <span>{cand.entry.standardTrade}{cand.entry.rawFolder&&cand.entry.rawFolder!==cand.entry.standardTrade?` · ${cand.entry.rawFolder}`:''}</span>
+                                        </div>
+                                        {cand.reasonTags.length>0&&<div className="pw-sig-tags">{cand.reasonTags.map((t)=><small key={t}>{t}</small>)}</div>}
+                                        <div className="pw-sig-imgs">
+                                            <figure><figcaption>_1 자필이름</figcaption><SignatureThumb thumbFile={cand.entry.nameFile} thumbDataUri={cand.entry.nameDataUri} alt={`${cand.entry.workerName} 자필이름`}/></figure>
+                                            <figure><figcaption>_2 자필서명</figcaption><SignatureThumb thumbFile={cand.entry.sigFile} thumbDataUri={cand.entry.sigDataUri} alt={`${cand.entry.workerName} 자필서명`}/></figure>
+                                        </div>
+                                        {onCorrectionChange&&<button type="button" className="pw-sig-apply" onClick={()=>applySignatureCandidate(cand.entry)}>
+                                            이 근로자로 확정
+                                        </button>}
+                                    </div>)}
+                                </div>:<p className="pw-sig-masked">조건에 맞는 서명 후보가 없습니다. 상단 검색창으로 전체 {signatureBank.totalWorkers.toLocaleString()}명을 조회하세요.</p>}
+                                {!sigSearch&&sigCandidates.length>=sigLimit&&sigLimit<20&&<button type="button" className="pw-sig-more" onClick={()=>setSigLimit((v)=>v+6)}>후보 더 보기</button>}
+                            </>}
                         </section>}
                         {(paper.review||row.suspect||row.blank)&&<p>{[paper.review?'판독기 검토 표시':'',row.suspect?'오역 의심':'',row.blank?'백지 판독':''].filter(Boolean).join(' · ')}</p>}
                         {editing?<>

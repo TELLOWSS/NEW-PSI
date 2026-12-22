@@ -22,6 +22,11 @@ import {
 } from '../../utils/psiPaperReview';
 import type { WorkerRecord } from '../../types';
 import { compute, exclusion, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
+import {
+    parseSignatureBankFiles,
+    parseSignaturePackJson,
+    type SignatureBankIndex,
+} from '../../utils/signatureReferenceBank';
 import { escapeSpreadsheetCsvCell } from '../../utils/spreadsheetCsv';
 
 export type PaperWorkspaceSyncPayload = {
@@ -183,6 +188,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     const [decisions,setDecisions]=useState<Decisions>(() => new Map(savedSession.decisions));
     const [corrections,setCorrections]=useState<PaperCorrections>(() => new Map(savedSession.corrections));
     const [smartSort,setSmartSort]=useState(savedSession.smartSort);
+    const [signatureBank,setSignatureBank]=useState<SignatureBankIndex|undefined>(savedSession.signatureBank);
     const [workspaceRecords,setWorkspaceRecords]=useState<WorkerRecord[]>(savedSession.workspaceRecords);
     const [paperKeyByRecordId,setPaperKeyByRecordId]=useState<Record<string,string>>(savedSession.paperKeyByRecordId);
     const [importingToPsi,setImportingToPsi]=useState(false);
@@ -286,8 +292,9 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
             reviewFilter,
             smartSort,
             onlyOk,
+            signatureBank,
         });
-    }, [files, archive, decisions, corrections, workspaceRecords, paperKeyByRecordId, reviewFilter, smartSort, onlyOk]);
+    }, [files, archive, decisions, corrections, workspaceRecords, paperKeyByRecordId, reviewFilter, smartSort, onlyOk, signatureBank]);
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
     const [filters,setFilters] = useState<Filters>({});
@@ -392,10 +399,50 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         return [...filtered].sort((a,b)=>computePaperReviewPriority(b).score-computePaperReviewPriority(a).score);
     },[rows,reviewFilter,decisions,smartSort]);
     const combinedGuidanceRecords=useMemo(()=>offline&&workspaceRecords.length?workspaceRecords:records,[offline,workspaceRecords,records]);
+    const {notSubmittedNames,notSubmittedTradesByName}=useMemo(()=>{
+        const names=new Set<string>();
+        const trades:Record<string,string>={};
+        for(const r of combinedGuidanceRecords){
+            if(r.psiBigDataMeta?.rosterMatchStatus==='not_submitted'&&r.name){
+                names.add(r.name);
+                trades[r.name]=r.jobField||'';
+            }
+        }
+        return {notSubmittedNames:names,notSubmittedTradesByName:trades};
+    },[combinedGuidanceRecords]);
+    const loadSignatureFolder=(input:File[])=>{
+        if(!input.length)return;
+        setError('');
+        const next=parseSignatureBankFiles(input,'로컬 서명 기준 폴더');
+        if(!next.totalWorkers){
+            setError('서명 기준 이미지({실명}_1.png / _2.png)를 찾지 못했습니다.');
+            return;
+        }
+        setSignatureBank(next);
+        setNotice(`서명 기준 DB ${next.totalWorkers.toLocaleString()}명(짝 완료 ${next.pairCompleteCount.toLocaleString()}명)을 연결했습니다. 기기 내부에서만 대조합니다.`);
+    };
+    const loadSignaturePack=async(file?:File)=>{
+        if(!file)return;
+        setError('');
+        try{
+            const next=parseSignaturePackJson(await file.text(),file.name);
+            setSignatureBank(next);
+            setNotice(`서명 팩 ${next.totalWorkers.toLocaleString()}명을 불러왔습니다. 기기 내부에서만 대조합니다.`);
+        }catch(e){
+            setError((e as Error).message||'서명 팩 JSON을 읽지 못했습니다.');
+        }
+    };
     const reviewControls=offline&&<div className="pw-transfers">
         <label className="pe-tool pe-file">판정 불러오기<input type="file" accept=".json" data-paper-input="decisions" disabled={!!busy||restoring}
             onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';void restore(f);}}/></label>
         <button type="button" className="pe-tool" disabled={!decisions.size&&!corrections.size||restoring} onClick={save}>판정 저장 {decisions.size}건{corrections.size?` · 보정 ${corrections.size}`:''}</button>
+        <label className="pe-tool pe-file">서명 기준 폴더 선택<input type="file" multiple {...({webkitdirectory:''} as Record<string,string>)} data-paper-input="signature-folder" disabled={!!busy||restoring}
+            onChange={e=>{const batch=Array.from<File>(e.currentTarget.files||[]);e.currentTarget.value='';loadSignatureFolder(batch);}}/></label>
+        <label className="pe-tool pe-file">서명 팩 JSON<input type="file" accept="application/json,.json" data-paper-input="signature-pack" disabled={!!busy||restoring}
+            onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';void loadSignaturePack(f);}}/></label>
+        {signatureBank&&<button type="button" className="pe-tool" onClick={()=>{setSignatureBank(undefined);setNotice('서명 기준 DB 연결을 해제했습니다.');}}>
+            서명 DB 해제 ({signatureBank.totalWorkers.toLocaleString()}명)
+        </button>}
     </div>;
     const items = mode==='check'?reviewRows:mode==='work' ? choice?.items || [] : segment ? sample.filter(x=>{
         const excluded = exclusion(x,activeMetric);
@@ -476,7 +523,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         {notice && <p role="status">{notice}</p>}
         {dirty && <div className="pw-dirty"><p>이 화면을 떠나기 전에 판정 파일을 저장하세요.</p>
             <button type="button" className="pe-tool" onClick={save}>지금 저장</button></div>}
-        {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} corrections={corrections} onCorrectionChange={changeCorrections} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
+        {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} corrections={corrections} onCorrectionChange={changeCorrections} signatureBank={signatureBank} notSubmittedNames={notSubmittedNames} notSubmittedTradesByName={notSubmittedTradesByName} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
         {offline && <div className="pe-workspace-banner" role="status">
@@ -515,6 +562,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
                 {reviewControls}</div>
             {offline && <>
                 <p>이름과 서명이 보일 수 있습니다. 개인 화면에서 확인하세요. 판정 파일에는 대조용 식별값과 선택만 담깁니다.</p>
+                {signatureBank&&<p className="pe-sig-chip" role="status">서명 기준 DB: <b>{signatureBank.totalWorkers.toLocaleString()}명</b> 연동 (짝 완료 {signatureBank.pairCompleteCount.toLocaleString()}명 · 기기 내 로컬 대조)</p>}
                 <div className="pw-progress">
                     <div><strong>{reviewed.toLocaleString()} / {rows.length.toLocaleString()}건</strong><span>일치 {matched} · 수정 필요 {rows.filter(r=>decisions.get(r.paper!.key)==='flag').length} · 보류 {rows.filter(r=>decisions.get(r.paper!.key)==='hold').length}</span></div>
                     <progress max={rows.length} value={reviewed} aria-label="판정 진행률"/>

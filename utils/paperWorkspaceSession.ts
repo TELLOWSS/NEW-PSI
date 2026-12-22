@@ -1,6 +1,7 @@
 import type { WorkerRecord } from '../types';
 import type { readEvidence } from './psiEvidence';
 import type { Decisions, PaperCorrections } from './psiPaperReview';
+import type { SignatureBankIndex } from './signatureReferenceBank';
 
 export type PaperWorkspaceStep = 'import' | 'check' | 'stats' | 'work' | 'report';
 export type PaperArchiveState = Awaited<ReturnType<typeof readEvidence>> | undefined;
@@ -17,6 +18,7 @@ export interface PaperWorkspaceSessionSnapshot {
     reviewFilter: string;
     smartSort: boolean;
     onlyOk: boolean;
+    signatureBank?: SignatureBankIndex;
 }
 
 const createEmptySession = (): PaperWorkspaceSessionSnapshot => ({
@@ -31,6 +33,7 @@ const createEmptySession = (): PaperWorkspaceSessionSnapshot => ({
     reviewFilter: 'all',
     smartSort: true,
     onlyOk: false,
+    signatureBank: undefined,
 });
 
 let activeSession: PaperWorkspaceSessionSnapshot = createEmptySession();
