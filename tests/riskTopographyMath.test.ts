@@ -28,7 +28,7 @@ describe('riskTopographyMath', () => {
         expect(model.surface.flat().every((v) => v === 0)).toBe(true);
     });
 
-    it('computes normalized 2D KDE surface, dominant peak, shadow risk metrics, and supports all 3 axis modes', () => {
+    it('computes normalized cell heights, count ranks and submitted language totals across axes', () => {
         const records = [
             mk('c1', '형틀', '베트남', 'VI', '2026-09-29', 'fall', '상'),
             mk('c2', '형틀', '베트남', 'VI', '2026-10-28', 'fall', '상'),

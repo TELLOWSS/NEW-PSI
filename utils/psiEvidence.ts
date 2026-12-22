@@ -32,6 +32,21 @@ const place = /(?:지하|지상|제)?[0-9]+(?:동|층|구역|공구|블록)|b[1-
 const cause = /미설치|미체결|미착용|미고정|미흡|미비|불량|누락|파손|훼손|균열|부식|이탈|결함|미확인|미준수|젖어|젖은|빗물|물기|얼음|결빙|강풍|돌풍|시야.{0,4}(?:가리|가려|확보안)|사각지대|(?:난간|덮개|발판|고리|통로|조명|방호망|안전대|신호수|고정장치|지지대)(?:이|가|은|는)?(?:없|부족|빠|흔들|불안)|(?:착용|체결|걸|고정|설치)(?:하지|지)않/;
 const action = /(?:안전모|안전대(?!책|비|상)|안전장비|안전화|안전띠|보호구|안전벨트|고리|하네스|보안경|장갑|마스크|귀마개|난간|발판|생명줄|통로|통행로|동선|장비|전선|전원|누전차단기|작업대|소화기|불티|가연물|자재|작업구역|작업장|주변|주위|바닥|개구부|덮개|로프|와이어|결속|슬링|줄걸이|샤클|중심|차량|후방|운전자|신호수|작업반경|위험구역|위험시|이상시|위험하면|관리자|공구|배선|비계|사다리|안전거리|헬멧|기계|유도원|통행차량|이동경로|이동통로|가설통로|받침대|장구|보호장구).{0,8}(?:착용|체결|확인|점검|체크|정리|청소|걸기|걸고|걸겠|걸어|고정|결속|설치|제거|배치|교체|분리|유도|차단|통제|중지|멈추|보고|신고|물어|요청|확보|유지|준수|사용|부착|비우|접지|정돈|장착|살피|살펴|맞추|소통|공유|잠그)/;
 
+export function voiceResponseType(r: WorkerRecord): string {
+    const d = describe(r);
+    if (d.suspect || d.blank !== false) return '원문 확인';
+    if (d.third) {
+        if (d.requestText) return '현장 요청 기재';
+        return str(r.ra02Metadata?.q4PersonalAction) ? '개인 행동 기재' : '원문 확인';
+    }
+    if (!d.legacy || d.language === '미확인') return '원문 확인';
+    const match = (n: number, text: string) => (r.handwrittenAnswers || []).some(a =>
+        voiceQuestionNumber(a.questionNumber) === n && str(a.answerText)) && /[가-힣]/.test(text) ? action.test(text) : undefined;
+    const plan = match(4, d.q4), pledge = match(5, d.q5);
+    if (plan === undefined || pledge === undefined) return '원문 확인';
+    return plan ? (pledge ? '두 답 모두' : '대책에만') : (pledge ? '다짐에만' : '둘 다 미탐지');
+}
+
 function describe(r: WorkerRecord) {
     const m = r.psiBigDataMeta || {};
     const a = r.ra02Metadata;

@@ -215,13 +215,13 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
 }) => {
     const uiAudienceMode = useUiAudienceMode();
     const { cycle: assessmentCycle, copy: assessmentCycleCopy } = useAssessmentCycle();
-    const [timeRange, setTimeRange] = useState<PerformanceTimeRange>('최근 6개월');
+    const [timeRange, setTimeRange] = useState<PerformanceTimeRange>(embeddedInHub ? '전체 기간' : '최근 6개월');
     const [compareMode, setCompareMode] = useState<'field' | 'team'>('field'); // New state for Radar Chart
     const [viewportWidth, setViewportWidth] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1440));
     const [isViewModeManual, setIsViewModeManual] = useState<boolean>(() => getStoredPerformanceViewModeManual());
     const viewMetricSessionRef = useRef<string>(createMetricSessionId('performance-analysis'));
     const viewMetricStartRef = useRef<number>(Date.now());
-    const prevTimeRangeRef = useRef<PerformanceTimeRange>('최근 6개월');
+    const prevTimeRangeRef = useRef<PerformanceTimeRange>(timeRange);
     const prevCompareModeRef = useRef<'field' | 'team'>('field');
     const [viewMode, setViewMode] = useState<PerformanceViewMode>(() => {
         const storedMode = getStoredPerformanceViewMode();
@@ -581,6 +581,15 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                 )}
             </div>
 
+            {uiAudienceMode !== 'worker' && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-300 p-4 text-sm dark:text-slate-200" role="status">
+                    <strong>{timeRange} · 실무 제출 {submittedBaseRecords.length.toLocaleString()}건</strong>
+                    <span>미제출 {(filteredBaseRecords.length - submittedBaseRecords.length).toLocaleString()}건 · 관리 직군 제외</span>
+                    {!filteredBaseRecords.length && timeRange !== '전체 기간' &&
+                        <button className="font-bold underline" type="button" onClick={() => handleTimeRangeChange('전체 기간')}>기간 내 자료 없음 · 전체 기간 보기</button>}
+                    {workspaceLinkedCount > 0 && <span>작업대 자료는 현재 세션에서만 분석합니다.</span>}
+                </div>
+            )}
             {uiAudienceMode !== 'worker' && (
                 <RiskTopographyBlueprint
                     records={filteredBaseRecords}

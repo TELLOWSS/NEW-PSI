@@ -1795,6 +1795,11 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'accident-bigdata' && (
                             <UnifiedEvidenceReportHub
+                                analyticsRecords={analyticsWorkerRecords}
+                                loadState={workerRecordsLoadState}
+                                paperDecisions={paperReviewDecisions}
+                                paperKeyByRecordId={paperKeyByRecordId}
+                                workspaceLinkedCount={paperWorkspaceRecords.length}
                                 key={remountKey}
                                 onPositionChange={reportWorkspacePosition}
                                 initialTab={restored?.hub === 'evidence' ? restored.tab : undefined}
@@ -1868,6 +1873,7 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'survey-intelligence' && (
                             <SurveyIntelligence
+                                onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                                 workerRecords={analyticsWorkerRecords}
                                 paperDecisions={paperReviewDecisions}
                                 paperKeyByRecordId={paperKeyByRecordId}
@@ -1877,6 +1883,7 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'predictive-analysis' && (
                             <PredictiveAnalysis
+                                onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                                 workerRecords={analyticsWorkerRecords}
                                 paperDecisions={paperReviewDecisions}
                                 paperKeyByRecordId={paperKeyByRecordId}

@@ -169,7 +169,12 @@ body:has(.pw-desk[open]){overflow:hidden}
  .pw-sub button,.pw-desk button{font-size:13px;padding:6px 9px}
  .pw-judge{display:grid;grid-template-columns:1fr auto;gap:6px;padding-bottom:max(env(safe-area-inset-bottom),8px)}
  .pw-judge>div:nth-child(2){grid-column:1/-1;grid-row:1}
- .pw-judge button[data-choice]{flex:1}
+ .pw-judge button[data-choice]{flex:1;min-width:0;padding:9px 4px;letter-spacing:-.04em}
+ .pw-judge>div:nth-child(2){gap:4px}
+ .pw-judge>div:first-child span{display:none}
+ .pw-sheet header{flex-wrap:wrap;gap:5px}
+ .pw-sheet header>div{flex:1 1 100%}
+ .pw-sheet header button{flex:auto}
  .pw-judge strong{font-size:12px}
  .pw-judge span{font-size:11px}
  .pw-answers article{padding:9px 0}

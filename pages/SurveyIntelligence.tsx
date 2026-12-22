@@ -75,6 +75,7 @@ interface Props {
     workerRecords: WorkerRecord[];
     paperDecisions?: Record<string, Verdict>;
     paperKeyByRecordId?: Record<string, string>;
+    onOpenRecord?: (record: WorkerRecord) => void;
     workspaceLinkedCount?: number;
     workspaceSourceLabel?: string;
 }
@@ -456,6 +457,7 @@ const SurveyIntelligence: React.FC<Props> = ({
     workerRecords,
     paperDecisions,
     paperKeyByRecordId,
+    onOpenRecord,
     workspaceLinkedCount = 0,
     workspaceSourceLabel = '',
 }) => {
@@ -959,6 +961,8 @@ const SurveyIntelligence: React.FC<Props> = ({
                 </div>
 
                 <RiskTopographyBlueprint
+                    lens="voice"
+                    onOpenRecord={onOpenRecord}
                     records={filteredRecords}
                     paperDecisions={paperDecisions}
                     paperKeyByRecordId={paperKeyByRecordId}
