@@ -1,3 +1,5 @@
+import { LearningPanel } from '../components/analytics/LearningPanel';
+import { useUiAudienceMode } from '../hooks/useUiAudienceMode';
 /**
  * 설문 인텔리전스 대시보드
  * ─────────────────────────────────────────────────────────────────────────────
@@ -76,6 +78,8 @@ interface Props {
     paperDecisions?: Record<string, Verdict>;
     paperKeyByRecordId?: Record<string, string>;
     onOpenRecord?: (record: WorkerRecord) => void;
+    savedRecords?: WorkerRecord[];
+    onSaveLearning?: (next:WorkerRecord, previous:WorkerRecord)=>Promise<boolean>;
     workspaceLinkedCount?: number;
     workspaceSourceLabel?: string;
 }
@@ -458,9 +462,12 @@ const SurveyIntelligence: React.FC<Props> = ({
     paperDecisions,
     paperKeyByRecordId,
     onOpenRecord,
+    savedRecords, onSaveLearning,
     workspaceLinkedCount = 0,
     workspaceSourceLabel = '',
 }) => {
+    const audience=useUiAudienceMode();
+    const [learningOpen,setLearningOpen]=useState(false);
     const [verificationFilter, setVerificationFilter] = useState<AnalyticsVerificationFilter>('all');
     const [selectedTrade, setSelectedTrade] = useState<string>(() => {
         if (typeof window === 'undefined') return ALL_TRADES;
@@ -878,7 +885,7 @@ const SurveyIntelligence: React.FC<Props> = ({
                             위험성평가 설문 분석 대시보드
                         </h1>
                         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                            근로자 자필 응답(Q1~Q5)에서 추출한 3개 핵심 지표 · 용인 푸르지오 현장
+                            근로자의 자필 답변과 교육 이후의 변화를 함께 확인합니다.
                         </p>
                         <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
                             필터 결과: 총 {filteredRecords.length}건
@@ -936,6 +943,15 @@ const SurveyIntelligence: React.FC<Props> = ({
                     </div>
                 </div>
 
+                {audience!=='worker' && <div className="lr-entry">
+                    <button type="button" aria-expanded={learningOpen} onClick={()=>setLearningOpen(open=>!open)}>
+                        <strong>위험인지 성장과 계도 효과</strong>
+                        <span>작성 목적 · 위험과 원인 · 예방 행동을 스스로 설명하는지 확인하세요.</span>
+                        <b>{learningOpen?'접기  −':'분석 및 확인 등록  ＋'}</b>
+                    </button>
+                    {learningOpen && <LearningPanel records={filteredRecords} saved={savedRecords} save={onSaveLearning}
+                        scope={selectedTrade+' · '+selectedMonth}/>}
+                </div>}
                 {/* ── 상단 KPI 3개 ────────────────────────────────────────── */}
                 <div data-psi-survey="metrics" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <KpiCard

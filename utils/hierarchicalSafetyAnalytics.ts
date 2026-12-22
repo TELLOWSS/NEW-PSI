@@ -305,7 +305,7 @@ export const isNonSubmittedCoachingRecord = (record: Partial<WorkerRecord>): boo
         : [];
     if (record.safetyScore === 0 && nonEmptyAnswers.length === 0) {
         const combined = `${record.fullText || ''} ${record.aiInsights || ''} ${record.score_reason || ''}`;
-        if (/미제출|계도/.test(combined)) return true;
+        if (/미제출/.test(combined)) return true;
     }
     return false;
 };
@@ -434,7 +434,7 @@ const judgeSite = (
             tier: 'intervene',
             label: '집중 개입 필요',
             rationale: `${reasons.join(' · ')} 상태입니다.`,
-            action: '미제출자 계도 교육과 주요 취약 공종 대상 특별 TBM을 즉시 편성하세요.',
+            action: '미제출 사유를 확인하고 필요한 언어·작성 지원을 안내하세요.',
         };
     }
 
@@ -464,7 +464,7 @@ const judgeSite = (
 
     return {
         tier: 'stable',
-        label: '안정 · 상향 평준화',
+        label: '점수 분포 안정',
         rationale: `평균 ${stats.averageScore}점, 참여율 ${stats.participationRate}%, 편차 σ=${stats.stdDev}로 균형 있게 유지되고 있습니다.`,
         action: '현재 교육 환류 주기를 유지하며 우수 사례를 타 현장·신규 인력에 확산하세요.',
     };
@@ -512,7 +512,7 @@ const judgeTrade = (
     }
     return {
         tier: 'leveled_up',
-        label: '상향 평준화 모범',
+        label: '점수 분포 안정',
         diagnosis: `평균 ${stats.mean}점 · 편차 σ=${stats.stdDev}로 고르게 안정화되어 있습니다.`,
         action: stats.participationRate < 90
             ? `현재 이해도를 유지하고 미제출(${round1(100 - stats.participationRate)}%) 보완 안내만 마무리하세요.`
@@ -533,7 +533,7 @@ const classifyWorkerCohort = (
     if (!stats.latestSubmitted) {
         return {
             cohort: 'coaching_unsubmitted',
-            label: '미제출 계도',
+            label: '미제출 사유 확인',
             diagnosis: `최근 기록이 미제출 상태입니다 (누적 미제출 ${stats.nonSubmittedCount}회).`,
             supportAction: '모국어 작성 가이드를 안내하고 다음 작업 전 참여 확인을 진행하세요.',
         };
@@ -922,7 +922,7 @@ export const buildHierarchicalSafetyAnalysis = (
         keyFindings.push('선택한 기간과 필터에 해당하는 실무 기록이 없습니다.');
     } else {
         keyFindings.push(
-            `전체 상향 평준화 지수 ${overallUli}점 (평균 ${overallMean}점 · 제출자 ${overallSubmittedMean}점 · 편차 σ=${overallStdDev})`,
+            `전체 점수 분포 지수 ${overallUli}점 (평균 ${overallMean}점 · 제출자 ${overallSubmittedMean}점 · 편차 σ=${overallStdDev})`,
         );
         if (monthlyOverview.length >= 2 && overallDelta !== null) {
             keyFindings.push(
@@ -937,7 +937,7 @@ export const buildHierarchicalSafetyAnalysis = (
         }
         if (cohortCounts.immediate_care + cohortCounts.drop_alert + cohortCounts.coaching_unsubmitted > 0) {
             keyFindings.push(
-                `보호·계도 지원 대상: 즉시 보호 ${cohortCounts.immediate_care}명 · 급락 주의 ${cohortCounts.drop_alert}명 · 미제출 계도 ${cohortCounts.coaching_unsubmitted}명`,
+                `보호·계도 지원 대상: 즉시 보호 ${cohortCounts.immediate_care}명 · 급락 주의 ${cohortCounts.drop_alert}명 · 미제출 사유 확인 ${cohortCounts.coaching_unsubmitted}명`,
             );
         }
     }
@@ -979,7 +979,7 @@ export const buildHierarchicalSafetyAnalysis = (
             id: 'cohort-unsubmitted',
             tone: 'amber',
             scope: 'worker',
-            title: `미제출 계도 대상 ${cohortCounts.coaching_unsubmitted}명`,
+            title: `미제출 사유 확인 대상 ${cohortCounts.coaching_unsubmitted}명`,
             detail: '모국어 작성 안내와 현장 참여 확인을 통해 다음 주기 누락을 줄이세요.',
             targetCohort: 'coaching_unsubmitted',
         });
@@ -997,7 +997,7 @@ export const buildHierarchicalSafetyAnalysis = (
     const headline = filteredRecords.length === 0
         ? '분석할 실무 기록이 아직 없습니다.'
         : overallJudge.tier === 'stable'
-            ? `전반적으로 상향 평준화 흐름이 안정적입니다 (지수 ${overallUli}점)`
+            ? `현재 기록의 점수 분포가 안정 구간입니다 (지수 ${overallUli}점)`
             : overallJudge.tier === 'watch'
                 ? `보강 구간이 감지되었습니다 · ${topIssueTrade ? `${topIssueTrade.trade} 공종 중심 점검 권장` : '편차 축소에 집중하세요'}`
                 : `우선 개입이 필요한 상태입니다 · ${topIssueTrade ? `${topIssueTrade.trade} 공종` : '저득점·미제출 구간'}부터 조치하세요`;
@@ -1034,7 +1034,7 @@ export const buildHierarchicalSafetyAnalysis = (
         verdict: domesticWorkers === 0 || foreignWorkers === 0
             ? '내·외국인 비교 표본이 아직 충분하지 않습니다.'
             : Math.abs(dfGap) <= 5
-                ? `내·외국인 격차가 ${dfGap >= 0 ? `+${dfGap}` : dfGap}점으로 상향 평준화 균형 구간입니다.`
+                ? `내·외국인 격차가 ${dfGap >= 0 ? `+${dfGap}` : dfGap}점으로 기록 점수 차이가 작습니다.`
                 : dfGap < 0
                     ? `외국인 평균이 내국인 대비 ${dfGap}점 낮습니다. 모국어 시각 교육자료 보강이 권장됩니다.`
                     : `외국인 평균이 내국인 대비 +${dfGap}점 높아 모범 사례를 전체에 공유할 수 있습니다.`,
@@ -1114,7 +1114,7 @@ export const buildHierarchicalAnalyticsCsv = (analysis: HierarchicalSafetyAnalys
     };
 
     pushRow(['[요약]', '구분', '값']);
-    pushRow(['평준화지수', analysis.executiveVerdict.overallLabel, analysis.executiveVerdict.upwardLevelingIndex]);
+    pushRow(['점수분포지수', analysis.executiveVerdict.overallLabel, analysis.executiveVerdict.upwardLevelingIndex]);
     pushRow(['전체기록수', '건', analysis.totalRecords]);
     pushRow(['근로자수', '명', analysis.totalWorkers]);
     pushRow(['평균점수', '전체/제출자', `${analysis.executiveVerdict.averageScore} / ${analysis.executiveVerdict.submittedAverageScore}`]);
@@ -1122,25 +1122,25 @@ export const buildHierarchicalAnalyticsCsv = (analysis: HierarchicalSafetyAnalys
     pushRow(['내외국인격차', '외국인-내국인', analysis.domesticVsForeignSummary.gap]);
     lines.push('');
 
-    pushRow(['[현장별]', '현장명', '기록수', '근로자수', '참여율(%)', '평균', '제출평균', '편차(σ)', '우선지원(%)', '평준화지수', '판정']);
+    pushRow(['[현장별]', '현장명', '기록수', '근로자수', '참여율(%)', '평균', '제출평균', '편차(σ)', '우선지원(%)', '점수분포지수', '판정']);
     for (const s of analysis.sites) {
         pushRow(['현장', s.siteName, s.recordCount, s.workerCount, s.participationRate, s.averageScore, s.submittedAverageScore, s.stdDev, s.highRiskRate, s.upwardLevelingIndex, s.verdictLabel]);
     }
     lines.push('');
 
-    pushRow(['[공종별]', '공종명', '기록수', '근로자수', '평균', '중앙', 'P25', 'P75', '편차(σ)', '우선지원(%)', '평준화지수', '판정']);
+    pushRow(['[공종별]', '공종명', '기록수', '근로자수', '평균', '중앙', 'P25', 'P75', '편차(σ)', '우선지원(%)', '점수분포지수', '판정']);
     for (const t of analysis.trades) {
         pushRow(['공종', t.trade, t.recordCount, t.workerCount, t.mean, t.median, t.p25, t.p75, t.stdDev, t.highRiskRate, t.upwardLevelingIndex, t.verdictLabel]);
     }
     lines.push('');
 
-    pushRow(['[국적별]', '국적', '기록수', '근로자수', '참여율(%)', '평균', '내국인대비격차', '편차(σ)', '우선지원(%)', '평준화지수']);
+    pushRow(['[국적별]', '국적', '기록수', '근로자수', '참여율(%)', '평균', '내국인대비격차', '편차(σ)', '우선지원(%)', '점수분포지수']);
     for (const n of analysis.nationalities) {
         pushRow(['국적', n.nationality, n.recordCount, n.workerCount, n.participationRate, n.mean, n.gapVsDomestic ?? '-', n.stdDev, n.highRiskRate, n.upwardLevelingIndex]);
     }
     lines.push('');
 
-    pushRow(['[보호코호트]', '즉시보호·면담', '급락주의', '미제출계도', '성장상승형', '안정정착']);
+    pushRow(['[보호코호트]', '즉시보호·면담', '급락주의', '미제출사유확인', '성장상승형', '안정정착']);
     pushRow(['인원(명)', analysis.cohortCounts.immediate_care, analysis.cohortCounts.drop_alert, analysis.cohortCounts.coaching_unsubmitted, analysis.cohortCounts.rising_growth, analysis.cohortCounts.steady_stable]);
 
     return `\uFEFF${lines.join('\n')}`;
@@ -1151,7 +1151,7 @@ export const buildExecutiveAnalyticsMarkdown = (analysis: HierarchicalSafetyAnal
     const df = analysis.domesticVsForeignSummary;
     const lines: string[] = [
         '## 현장·공종·근로자 자율 판단 통계 요약',
-        `- **종합 판정:** ${ev.overallLabel} (상향 평준화 지수 ${ev.upwardLevelingIndex}점 · 표본 ${ev.sampleConfidence})`,
+        `- **종합 판정:** ${ev.overallLabel} (점수 분포 지수 ${ev.upwardLevelingIndex}점 · 표본 ${ev.sampleConfidence})`,
         `- **핵심 지표:** ${analysis.totalRecords.toLocaleString()}건 / ${analysis.totalWorkers.toLocaleString()}명 · 평균 ${ev.averageScore}점(제출자 ${ev.submittedAverageScore}점) · 편차 σ=${ev.stdDev} · 참여율 ${ev.participationRate}% · 우선지원 ${ev.highRiskRate}%`,
         `- **내·외국인 격차:** 내국인 ${df.domesticMean}점 vs 외국인 ${df.foreignMean}점 (차이 ${df.gap >= 0 ? `+${df.gap}` : df.gap}점 · 외국인 비중 ${df.foreignShareRate}%)`,
         '',
@@ -1159,7 +1159,7 @@ export const buildExecutiveAnalyticsMarkdown = (analysis: HierarchicalSafetyAnal
         ...ev.priorityActions.map((a, i) => `${i + 1}. **${a.title}** — ${a.detail}`),
         '',
         '### 보호 코호트 분포',
-        `- 즉시 보호·면담 ${analysis.cohortCounts.immediate_care}명 / 급락 주의 ${analysis.cohortCounts.drop_alert}명 / 미제출 계도 ${analysis.cohortCounts.coaching_unsubmitted}명 / 성장 상승형 ${analysis.cohortCounts.rising_growth}명 / 안정 정착 ${analysis.cohortCounts.steady_stable}명`,
+        `- 즉시 보호·면담 ${analysis.cohortCounts.immediate_care}명 / 급락 주의 ${analysis.cohortCounts.drop_alert}명 / 미제출 사유 확인 ${analysis.cohortCounts.coaching_unsubmitted}명 / 성장 상승형 ${analysis.cohortCounts.rising_growth}명 / 안정 정착 ${analysis.cohortCounts.steady_stable}명`,
     ];
     return lines.join('\n');
 };

@@ -91,6 +91,8 @@ export const appendPracticeVerificationEvent = (
     const errors = validatePracticeVerificationEvent(item, previous, existingFollowups);
     if (errors.length) throw new Error(errors.join('\n'));
     const event: WorkerPracticeVerificationEvent = {
+        ...(item.learningCheckId && (item.stage === 'field_check' || item.stage === 'recheck') ?
+            { learningCheckId: item.learningCheckId } : {}),
         id: item.id.trim(),
         timestamp: item.timestamp,
         questionNumber: item.questionNumber,

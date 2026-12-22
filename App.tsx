@@ -1335,11 +1335,14 @@ const App: React.FC = () => {
         return true;
     }, []);
 
-    const handleUpdateRecord = useCallback((updatedRecord: WorkerRecord): Promise<boolean> => {
+    const handleUpdateRecord = useCallback((updatedRecord: WorkerRecord, expected?: WorkerRecord): Promise<boolean> => {
         const previousTask = recordUpdateQueuesRef.current.get(updatedRecord.id) || Promise.resolve(true);
         const queuedTask = previousTask
             .catch(() => false)
-            .then(() => performRecordUpdate(updatedRecord))
+            .then(() => {
+                if (expected && (updatedRecord.id !== expected.id || workerRecordsRef.current.find(r=>r.id===expected.id) !== expected)) return false;
+                return performRecordUpdate(updatedRecord);
+            })
             .catch((error) => {
                 console.error('[PSI][Storage] 기록 수정 처리 실패:', error);
                 setStorageNotice('수정 내용을 준비하거나 저장하지 못했습니다. 기존 기록은 유지되며, 화면을 다시 확인한 뒤 재시도해 주세요.');
@@ -1873,6 +1876,8 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'survey-intelligence' && (
                             <SurveyIntelligence
+                                savedRecords={workerRecords}
+                                onSaveLearning={handleUpdateRecord}
                                 onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                                 workerRecords={analyticsWorkerRecords}
                                 paperDecisions={paperReviewDecisions}

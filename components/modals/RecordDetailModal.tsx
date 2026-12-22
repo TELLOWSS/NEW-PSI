@@ -3742,7 +3742,7 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                                                         hasPendingEdits={hasChanges}
                                                         onPersist={async nextRecord => Boolean(await persistRecordSilently(nextRecord))}
                                                     />
-                                                    <WorkerPracticeVerificationPanel
+                                                    <WorkerPracticeVerificationPanel key={record.id} allowLearning={!!allRecords?.some(r=>r.id===record.id)}
                                                         record={record}
                                                         hasPendingEdits={hasChanges}
                                                         onPersist={async nextRecord => Boolean(await persistRecordSilently(nextRecord))}

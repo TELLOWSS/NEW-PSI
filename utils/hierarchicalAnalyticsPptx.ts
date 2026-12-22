@@ -83,7 +83,7 @@ export const buildHierarchicalAnalyticsDeckSpec = (
             title: '현장·공종·근로자 자율 판단 통계 경영진 보고',
             subtitle: `기준일 ${asOfDate} · 보고: ${reporterLabel} · 표본 신뢰도: ${ev.sampleConfidence} (${analysis.totalRecords.toLocaleString()}건 / ${analysis.totalWorkers.toLocaleString()}명)`,
             kpiCards: [
-                { label: '종합 판정', value: ev.overallLabel, sub: `상향 평준화 지수 ${ev.upwardLevelingIndex}` },
+                { label: '종합 판정', value: ev.overallLabel, sub: `점수 분포 지수 ${ev.upwardLevelingIndex}` },
                 { label: '평균 / 제출자', value: `${ev.averageScore} / ${ev.submittedAverageScore}`, sub: `편차 σ=${ev.stdDev}` },
                 { label: '참여율', value: `${ev.participationRate}%`, sub: `우선지원 비중 ${ev.highRiskRate}%` },
                 { label: '내·외국인 격차', value: gapText, sub: `내국인 ${df.domesticMean} vs 외국인 ${df.foreignMean}` },
@@ -94,8 +94,8 @@ export const buildHierarchicalAnalyticsDeckSpec = (
             slideNumber: 2,
             kind: 'site_comparison',
             title: '현장별 종합 진단 비교',
-            subtitle: `대상 현장 ${analysis.sites.length}개소 · 편차·참여율·평준화지수 기준 자율 판정`,
-            tableHeaders: ['현장명', '기록 / 인원', '참여율', '평균', '편차', '평준화지수', '판정'],
+            subtitle: `대상 현장 ${analysis.sites.length}개소 · 편차·참여율·점수분포지수 기준 자율 판정`,
+            tableHeaders: ['현장명', '기록 / 인원', '참여율', '평균', '편차', '점수분포지수', '판정'],
             tableRows: siteRows.length > 0 ? siteRows : [['데이터 없음', '-', '-', '-', '-', '-', '-']],
         },
         {
@@ -117,7 +117,7 @@ export const buildHierarchicalAnalyticsDeckSpec = (
             kpiCards: [
                 { label: '즉시 보호·면담', value: `${analysis.cohortCounts.immediate_care}명`, sub: '우선 안전 조치' },
                 { label: '급락 주의', value: `${analysis.cohortCounts.drop_alert}명`, sub: '최근 추세 하락' },
-                { label: '미제출 계도', value: `${analysis.cohortCounts.coaching_unsubmitted}명`, sub: '참여 유도 교육' },
+                { label: '미제출 사유 확인', value: `${analysis.cohortCounts.coaching_unsubmitted}명`, sub: '참여 유도 교육' },
                 { label: '성장 상승형', value: `${analysis.cohortCounts.rising_growth}명`, sub: `안정 정착 ${analysis.cohortCounts.steady_stable}명` },
             ],
             bullets: [

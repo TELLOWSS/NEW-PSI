@@ -473,7 +473,27 @@ export type WorkerPracticeResult =
     | 'correction_required'
     | 'unable_to_verify';
 
+export type LearningPhase = 'before' | 'after' | 'transfer';
+export type LearningAnswer = 'independent' | 'guided' | 'unknown';
+export interface WorkerLearningCheck {
+    id: string;
+    timestamp: string;
+    phase: LearningPhase;
+    language: string;
+    channel: 'speech' | 'writing' | 'drawing';
+    interpreter: boolean;
+    participantConfirmed: boolean;
+    newTask: boolean;
+    purpose: LearningAnswer;
+    hazard: LearningAnswer;
+    action: LearningAnswer;
+    actor: string;
+    evidence: string;
+    educationId?: string;
+}
+
 export interface WorkerPracticeVerificationEvent {
+    learningCheckId?: string;
     id: string;
     timestamp: string;
     questionNumber: 1 | 2 | 3 | 4 | 5;
@@ -626,6 +646,7 @@ export interface WorkerRecord {
     workerVoiceEvents?: WorkerVoiceEvent[];
     /** 교육전달/이해/현장 관찰/재점검을 혼동하지 않는 추가형 증빙 이력 */
     practiceVerificationEvents?: WorkerPracticeVerificationEvent[];
+    learningChecks?: WorkerLearningCheck[];
     approvalHistory?: ApprovalEntry[];
     auditTrail?: AuditTrailEntry[];
     evidenceHash?: string;
