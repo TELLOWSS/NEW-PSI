@@ -199,13 +199,11 @@ export function applyPaperCorrection(
             {
                 timestamp: correction.editedAt,
                 actor: correction.editedBy,
+                changedFields: correction.audit.map((a) => a.field),
                 reason: `원문 대조 인라인 보정 (${correction.audit.map((a) => a.field).join(', ')})`,
-                fieldChanges: correction.audit.map((a) => ({
-                    field: a.field,
-                    before: a.before,
-                    after: a.after,
-                })),
-            } as NonNullable<WorkerRecord['correctionHistory']>[number],
+                previousValues: Object.fromEntries(correction.audit.map((a) => [a.field, a.before])),
+                nextValues: Object.fromEntries(correction.audit.map((a) => [a.field, a.after])),
+            },
         ];
     }
     return next;

@@ -22,6 +22,7 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
     privacyMode = 'internal-realname',
     defaultOpen = false,
 }) => {
+    const resolvedPrivacyMode: PrivacyExportMode = privacyMode === 'external-masked' ? 'external-masked' : 'internal-realname';
     const [guidanceMap, setGuidanceMap] = useState<NonSubmissionGuidanceMap>(() => readNonSubmissionGuidanceMap());
     const [tradeFilter, setTradeFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'unguided' | 'guided'>('all');
@@ -124,7 +125,7 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
                                     key={alert.workerKey}
                                     className="rounded-full border border-rose-300 bg-white px-2.5 py-1 font-bold text-rose-900 dark:border-rose-700 dark:bg-slate-900 dark:text-rose-200"
                                 >
-                                    {formatWorkerLabelByPrivacy(alert.workerName, privacyMode, idx)} · {alert.trade} · {alert.missCount}회
+                                    {formatWorkerLabelByPrivacy(alert.workerName, resolvedPrivacyMode, idx)} · {alert.trade} · {alert.missCount}회
                                     {alert.unguidedCount > 0 ? ` (미계도 ${alert.unguidedCount})` : ' (계도 완료)'}
                                 </span>
                             ))}
@@ -217,7 +218,7 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
                             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs">
                                 <div className="min-w-0">
                                     <p className="font-black">
-                                        {formatWorkerLabelByPrivacy(r.name, privacyMode, idx)}
+                                        {formatWorkerLabelByPrivacy(r.name, resolvedPrivacyMode, idx)}
                                         <span className="ml-1.5 font-bold text-slate-500">· {r.jobField || '미확인'} · {r.nationality || '미확인'}</span>
                                     </p>
                                     <p className="text-[11px] text-slate-500">
