@@ -86,6 +86,61 @@ describe('analyticsVerificationScope', () => {
         expect(filterRecordsByVerificationScope(merged, 'verified').map((r) => r.id)).toEqual(['a']);
     });
 
+    it('preserves newer inline PaperDesk corrections from workspace over older saved record while retaining saved review status', () => {
+        const saved = [
+            makeRecord('a', {
+                name: '기존이름',
+                jobField: '미확인',
+                reviewStatus: 'APPROVED',
+                handwrittenAnswers: [{ questionNumber: '1', answerText: '원본', koreanTranslation: '기존번역' }],
+                correctionHistory: [
+                    {
+                        timestamp: '2026-12-20T01:00:00Z',
+                        actor: '초기관리자',
+                        changedFields: ['공종'],
+                        reason: '초기보정',
+                        previousValues: { 공종: '' },
+                        nextValues: { 공종: '미확인' },
+                    },
+                ],
+            }),
+        ];
+        const workspace = [
+            makeRecord('a', {
+                name: '보정이름',
+                jobField: '형틀',
+                reviewStatus: 'PENDING',
+                handwrittenAnswers: [{ questionNumber: '1', answerText: '수정원본', koreanTranslation: '수정번역' }],
+                correctionHistory: [
+                    {
+                        timestamp: '2026-12-20T01:00:00Z',
+                        actor: '초기관리자',
+                        changedFields: ['공종'],
+                        reason: '초기보정',
+                        previousValues: { 공종: '' },
+                        nextValues: { 공종: '미확인' },
+                    },
+                    {
+                        timestamp: '2026-12-22T02:00:00Z',
+                        actor: '현장소장',
+                        changedFields: ['성명', '공종'],
+                        reason: '원문 대조 인라인 보정 (성명, 공종)',
+                        previousValues: { 성명: '기존이름', 공종: '미확인' },
+                        nextValues: { 성명: '보정이름', 공종: '형틀' },
+                    },
+                ],
+            }),
+        ];
+
+        const merged = mergeAnalyticsWorkerRecords(saved, workspace);
+        expect(merged).toHaveLength(1);
+        expect(merged[0].reviewStatus).toBe('APPROVED');
+        expect(merged[0].name).toBe('보정이름');
+        expect(merged[0].jobField).toBe('형틀');
+        expect(merged[0].handwrittenAnswers[0].koreanTranslation).toBe('수정번역');
+        expect(merged[0].correctionHistory).toHaveLength(2);
+    });
+
     it('extracts standard hazard keywords and infers risk labels for unverified records with sparse weakAreas', () => {
         const r1 = makeRecord('h1', {
             psiBigDataMeta: { standardHazards: ['fall', 'falling-object'] },

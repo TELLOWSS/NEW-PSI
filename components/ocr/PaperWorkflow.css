@@ -146,6 +146,7 @@ body:has(.pw-desk[open]){overflow:hidden}
 .pe-priority-tag.is-high{background:#fef3c7;color:#92400e}
 .dark .pe-priority-tag.is-urgent{background:#4c1d24;color:#fca5a5}
 .dark .pe-priority-tag.is-high{background:#453016;color:#fcd34d}
+.psi-nonsub-summary{display:flex!important;width:100%;justify-content:space-between;align-items:center}
 @media(max-width:650px){
  .pw-worker-grid,.pw-inline-grid{grid-template-columns:1fr}
 }

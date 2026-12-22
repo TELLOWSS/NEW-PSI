@@ -2009,9 +2009,10 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
         return `${workflowChip?.label}: ${workflowChip?.value || '-'} · ${historyChip?.label}: ${historyChip?.value || '-'}`;
     }, [reviewMetaChips]);
     const answerComparisonSummary = useMemo(() => {
-        const total = record.handwrittenAnswers.length;
-        const translated = record.handwrittenAnswers.filter((answer) => answer.koreanTranslation.trim().length > 0).length;
-        const originalReady = record.handwrittenAnswers.filter((answer) => answer.answerText.trim().length > 0).length;
+        const answers = Array.isArray(record.handwrittenAnswers) ? record.handwrittenAnswers : [];
+        const total = answers.length;
+        const translated = answers.filter((answer) => String(answer?.koreanTranslation || '').trim().length > 0).length;
+        const originalReady = answers.filter((answer) => String(answer?.answerText || '').trim().length > 0).length;
         return {
             total,
             translated,

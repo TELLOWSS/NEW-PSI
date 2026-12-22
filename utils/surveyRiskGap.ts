@@ -1,4 +1,5 @@
 import type { WorkerRecord } from '../types';
+import { isNonSubmittedRecord } from './nonSubmissionGuidance';
 
 export type SurveyRiskLevel = '상' | '중' | '하';
 export type BaselineSeverity = 'minor' | 'serious' | 'fatal';
@@ -278,6 +279,7 @@ export const appendManagerRiskBaselineHistory = (
 };
 
 export const getWorkerRiskLevel = (record: WorkerRecord): SurveyRiskLevel | null => {
+    if (isNonSubmittedRecord(record)) return null;
     if (['상', '중', '하'].includes(String(record.selfAssessedRiskLevel))) {
         return record.selfAssessedRiskLevel;
     }
@@ -305,10 +307,11 @@ export const buildSurveyRiskGapRows = (
     baselines: ManagerRiskBaselineMap,
     normalizeTrade: (trade: string) => string = trade => trade.trim() || '기타',
 ): SurveyRiskGapRow[] => {
-    const trades = Array.from(new Set(records.map(record => normalizeTrade(record.jobField || '기타')))).sort();
+    const submittedRecords = records.filter(record => !isNonSubmittedRecord(record));
+    const trades = Array.from(new Set(submittedRecords.map(record => normalizeTrade(record.jobField || '기타')))).sort();
 
     return trades.map((trade) => {
-        const tradeRecords = records.filter(record => normalizeTrade(record.jobField || '기타') === trade);
+        const tradeRecords = submittedRecords.filter(record => normalizeTrade(record.jobField || '기타') === trade);
         const managerScores: number[] = [];
         const workerScores: number[] = [];
         let workerResponseCount = 0;

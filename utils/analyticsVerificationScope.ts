@@ -60,18 +60,50 @@ export function resolveRecordVerificationState(
     return 'unverified';
 }
 
+function getCorrectionFreshness(record: WorkerRecord): { count: number; latestTs: number } {
+    const history = Array.isArray(record.correctionHistory) ? record.correctionHistory : [];
+    let latestTs = 0;
+    for (const entry of history) {
+        const parsed = Date.parse(String(entry?.timestamp || ''));
+        if (Number.isFinite(parsed) && parsed > latestTs) latestTs = parsed;
+    }
+    return { count: history.length, latestTs };
+}
+
 export function mergeAnalyticsWorkerRecords(
     savedRecords: WorkerRecord[],
     workspaceRecords: WorkerRecord[],
 ): WorkerRecord[] {
     if (!workspaceRecords.length) return savedRecords;
+    const workspaceById = new Map<string, WorkerRecord>();
     const merged = new Map<string, WorkerRecord>();
     for (const record of workspaceRecords) {
-        if (record?.id) merged.set(record.id, record);
+        if (record?.id) {
+            workspaceById.set(record.id, record);
+            merged.set(record.id, record);
+        }
     }
-    // Saved PSI records take precedence when the same ID exists in both.
+    // Saved PSI records stay authoritative unless the local workspace has strictly newer inline corrections.
     for (const record of savedRecords) {
-        if (record?.id) merged.set(record.id, record);
+        if (!record?.id) continue;
+        const existingWorkspace = workspaceById.get(record.id);
+        if (existingWorkspace) {
+            const wsFresh = getCorrectionFreshness(existingWorkspace);
+            const savedFresh = getCorrectionFreshness(record);
+            if (wsFresh.count > savedFresh.count || (wsFresh.latestTs > savedFresh.latestTs && wsFresh.count > 0)) {
+                merged.set(record.id, {
+                    ...record,
+                    name: existingWorkspace.name,
+                    jobField: existingWorkspace.jobField,
+                    nationality: existingWorkspace.nationality,
+                    date: existingWorkspace.date,
+                    handwrittenAnswers: existingWorkspace.handwrittenAnswers,
+                    correctionHistory: existingWorkspace.correctionHistory,
+                });
+                continue;
+            }
+        }
+        merged.set(record.id, record);
     }
     return Array.from(merged.values());
 }

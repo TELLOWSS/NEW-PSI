@@ -67,6 +67,7 @@ import {
 } from '../utils/analyticsVerificationScope';
 import type { Verdict } from '../utils/psiPaperReview';
 import { voiceQuestionNumber } from '../utils/workerVoiceReview';
+import { isNonSubmittedRecord } from '../utils/nonSubmissionGuidance';
 import { RiskTopographyBlueprint } from '../components/charts/RiskTopographyBlueprint';
 
 // ─── 타입 ────────────────────────────────────────────────────────────────────
@@ -259,7 +260,7 @@ function useSurveyData(records: WorkerRecord[], managerBaselines: ManagerRiskBas
         const responseCountFor = (trade: string) => records
             .filter(record => normalizeSurveyTrade(record.jobField) === trade)
             .flatMap(record => record.handwrittenAnswers || [])
-            .filter(answer => ['4', '5', 'Q4', 'Q5'].includes(answer.questionNumber)
+            .filter(answer => [4, 5].includes(voiceQuestionNumber(answer.questionNumber) || 0)
                 && Boolean((answer.koreanTranslation || answer.answerText || '').trim())).length;
         const topTrades = [...trades].filter(trade => responseCountFor(trade) > 0)
             .sort((left, right) => responseCountFor(right) - responseCountFor(left) || left.localeCompare(right))
@@ -272,7 +273,7 @@ function useSurveyData(records: WorkerRecord[], managerBaselines: ManagerRiskBas
                 });
                 const scores = recs.flatMap(r =>
                     (r.handwrittenAnswers || [])
-                        .filter(a => ['4', '5', 'Q4', 'Q5'].includes(a.questionNumber))
+                        .filter(a => [4, 5].includes(voiceQuestionNumber(a.questionNumber) || 0))
                         .map(a => (a.koreanTranslation || a.answerText || '').trim())
                         .filter(Boolean)
                         .map(specificityScore)
@@ -481,21 +482,30 @@ const SurveyIntelligence: React.FC<Props> = ({
     const [activeKeywords] = useState<string[]>(['추락', '끼임', '감전', '충돌']);
     const currentAdminActor = useMemo(() => getCurrentAdminActorName(), []);
 
+    const nonSubmittedCount = useMemo(
+        () => workerRecords.filter(isNonSubmittedRecord).length,
+        [workerRecords],
+    );
+    const submittedWorkerRecords = useMemo(
+        () => workerRecords.filter((record) => !isNonSubmittedRecord(record)),
+        [workerRecords],
+    );
+
     const monthOptions = useMemo(() => {
         const months = Array.from(new Set([
             getCurrentMonthKey(),
-            ...(workerRecords.map(record => getRecordMonthKey(record.date)).filter(Boolean) as string[]),
+            ...(submittedWorkerRecords.map(record => getRecordMonthKey(record.date)).filter(Boolean) as string[]),
         ])).sort((left, right) => right.localeCompare(left));
         return [ALL_MONTHS, ...months];
-    }, [workerRecords]);
+    }, [submittedWorkerRecords]);
 
     const tradeOptions = useMemo(() => {
         const trades = Array.from(new Set([
             ...BASELINE_TRADE_OPTIONS,
-            ...workerRecords.map((record) => normalizeSurveyTrade(record.jobField)),
+            ...submittedWorkerRecords.map((record) => normalizeSurveyTrade(record.jobField)),
         ])).sort();
         return [ALL_TRADES, ...trades];
-    }, [workerRecords]);
+    }, [submittedWorkerRecords]);
 
     useEffect(() => {
         let cancelled = false;
@@ -558,13 +568,13 @@ const SurveyIntelligence: React.FC<Props> = ({
     }, [selectedTrade, selectedMonth]);
 
     const scopedRecords = useMemo(
-        () => filterRecordsByVerificationScope(workerRecords, verificationFilter, paperDecisions, paperKeyByRecordId),
-        [workerRecords, verificationFilter, paperDecisions, paperKeyByRecordId],
+        () => filterRecordsByVerificationScope(submittedWorkerRecords, verificationFilter, paperDecisions, paperKeyByRecordId),
+        [submittedWorkerRecords, verificationFilter, paperDecisions, paperKeyByRecordId],
     );
 
     const verificationSummary = useMemo(
-        () => summarizeVerificationScope(workerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount),
-        [workerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount],
+        () => summarizeVerificationScope(submittedWorkerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount),
+        [submittedWorkerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount],
     );
 
     const filteredRecords = useMemo(() => {
@@ -588,8 +598,8 @@ const SurveyIntelligence: React.FC<Props> = ({
     }, [filteredRecords, selectedTrade]);
 
     const selectedMonthRecords = useMemo(() => (
-        workerRecords.filter((record) => getRecordMonthKey(record.date) === selectedMonth)
-    ), [selectedMonth, workerRecords]);
+        submittedWorkerRecords.filter((record) => getRecordMonthKey(record.date) === selectedMonth)
+    ), [selectedMonth, submittedWorkerRecords]);
 
     const selectedMonthRecordsByTrade = useMemo(() => {
         const recordsByTrade = new Map<string, WorkerRecord[]>();
@@ -851,6 +861,11 @@ const SurveyIntelligence: React.FC<Props> = ({
                                     대조 전 {verificationSummary.unverified}건 포함 · 확정 {verificationSummary.verified}건
                                 </span>
                             )}
+                            {nonSubmittedCount > 0 && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                                    미제출 {nonSubmittedCount}건 별도 관리
+                                </span>
+                            )}
                             {workspaceLinkedCount > 0 && (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
                                     로컬 파일 연동 {workspaceLinkedCount}건{workspaceSourceLabel ? ' (' + workspaceSourceLabel + ')' : ''}
@@ -907,6 +922,7 @@ const SurveyIntelligence: React.FC<Props> = ({
                             <button
                                 type="button"
                                 onClick={() => {
+                                    setVerificationFilter('all');
                                     setSelectedTrade(ALL_TRADES);
                                     setSelectedMonth(ALL_MONTHS);
                                 }}

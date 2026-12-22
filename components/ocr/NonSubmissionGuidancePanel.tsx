@@ -25,6 +25,7 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
     const resolvedPrivacyMode: PrivacyExportMode = privacyMode === 'external-masked' ? 'external-masked' : 'internal-realname';
     const [guidanceMap, setGuidanceMap] = useState<NonSubmissionGuidanceMap>(() => readNonSubmissionGuidanceMap());
     const [tradeFilter, setTradeFilter] = useState('all');
+    const [monthFilter, setMonthFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState<'all' | 'unguided' | 'guided'>('all');
     const [educatorName, setEducatorName] = useState('현장 안전관리자');
     const [noteDraft, setNoteDraft] = useState('미제출 개별 계도교육 실시');
@@ -35,10 +36,30 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
         [records, guidanceMap],
     );
 
+    const monthOptions = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const r of analytics.nonSubmittedRecords) {
+            const month = (r.date || '').slice(0, 7) || '미확인';
+            counts.set(month, (counts.get(month) || 0) + 1);
+        }
+        return Array.from(counts.entries()).sort((a, b) => {
+            if (a[0] === '미확인') return 1;
+            if (b[0] === '미확인') return -1;
+            return b[0].localeCompare(a[0]);
+        });
+    }, [analytics.nonSubmittedRecords]);
+
+    const tradeOptions = useMemo(
+        () => analytics.byTrade.filter((t) => t.notSubmitted > 0),
+        [analytics.byTrade],
+    );
+
     if (analytics.notSubmittedTotal === 0) return null;
 
     const visibleList = analytics.nonSubmittedRecords.filter((r) => {
         if (tradeFilter !== 'all' && (r.jobField || '미확인') !== tradeFilter) return false;
+        const recordMonth = (r.date || '').slice(0, 7) || '미확인';
+        if (monthFilter !== 'all' && recordMonth !== monthFilter) return false;
         const guided = Boolean(guidanceMap[r.id]);
         if (statusFilter === 'unguided' && guided) return false;
         if (statusFilter === 'guided' && !guided) return false;
@@ -80,7 +101,7 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
             className="mt-4 rounded-2xl border border-amber-300 bg-amber-50/60 p-4 text-slate-900 dark:border-amber-700/70 dark:bg-amber-950/25 dark:text-slate-100"
             data-psi-nonsubmission-panel="true"
         >
-            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-black">
+            <summary className="psi-nonsub-summary flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-black">
                 <span>
                     출력부 미제출자 추적 · 계도교육 루프
                     <span className="ml-2 rounded-full bg-amber-200 px-2 py-0.5 text-xs font-extrabold text-amber-900 dark:bg-amber-800 dark:text-amber-100">
@@ -166,8 +187,21 @@ export const NonSubmissionGuidancePanel: React.FC<Props> = ({
                             className="mt-0.5 block rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold dark:border-slate-600 dark:bg-slate-800"
                         >
                             <option value="all">전체 공종</option>
-                            {analytics.byTrade.map((t) => (
+                            {tradeOptions.map((t) => (
                                 <option key={t.trade} value={t.trade}>{t.trade} ({t.notSubmitted})</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        작성월
+                        <select
+                            value={monthFilter}
+                            onChange={(e) => { setMonthFilter(e.target.value); setLimit(12); }}
+                            className="mt-0.5 block rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold dark:border-slate-600 dark:bg-slate-800"
+                        >
+                            <option value="all">전체 월</option>
+                            {monthOptions.map(([month, count]) => (
+                                <option key={month} value={month}>{month} ({count})</option>
                             ))}
                         </select>
                     </label>

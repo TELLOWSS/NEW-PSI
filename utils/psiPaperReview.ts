@@ -46,7 +46,7 @@ export function finalExports(files:File[]){
 // PSI-review-v1 is shared with the offline desk. Bind both the scan and the exact displayed answers.
 export async function paperContent(r:WorkerRecord) {
     const m=(r.psiBigDataMeta||{}) as Record<string,unknown>;
-    const answers=r.handwrittenAnswers.map(a=>[str(String(a.questionNumber??'')),str(a.answerText),str(a.koreanTranslation)]);
+    const answers=(Array.isArray(r.handwrittenAnswers)?r.handwrittenAnswers:[]).map(a=>[str(String(a?.questionNumber??'')),str(a?.answerText),str(a?.koreanTranslation)]);
     const src=str(r.originalImage);
     const text=JSON.stringify([r.id,r.siteId,r.date,r.jobField,m.pageIndex,m.formCode,m.languageCode,answers,src]);
     const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
@@ -93,7 +93,7 @@ export async function extractWorkspaceAnalyticsRecords(files: File[]): Promise<{
         if (!Array.isArray(parsed?.records)) continue;
         for (const raw of parsed.records as WorkerRecord[]) {
             const id = str(raw?.id);
-            if (!id || seenIds.has(id) || !raw.psiBigDataMeta || !Array.isArray(raw.handwrittenAnswers)) continue;
+            if (!id || seenIds.has(id) || !raw.psiBigDataMeta) continue;
             seenIds.add(id);
             const { key } = await paperContent(raw);
             paperKeyByRecordId[id] = key;
@@ -101,6 +101,7 @@ export async function extractWorkspaceAnalyticsRecords(files: File[]): Promise<{
             void _dropImage;
             records.push({
                 ...lightweight,
+                handwrittenAnswers: Array.isArray(raw.handwrittenAnswers) ? raw.handwrittenAnswers : [],
                 originalImage: '',
             } as WorkerRecord);
         }
@@ -177,6 +178,7 @@ export function applyPaperCorrection(
     correction?: PaperRecordCorrection,
 ): WorkerRecord {
     if (!correction) return record;
+    const existingAnswers = Array.isArray(record.handwrittenAnswers) ? record.handwrittenAnswers : [];
     const next: WorkerRecord = {
         ...record,
         name: correction.name !== undefined ? correction.name : record.name,
@@ -185,12 +187,12 @@ export function applyPaperCorrection(
         date: correction.date !== undefined ? correction.date : record.date,
         handwrittenAnswers: Array.isArray(correction.answers)
             ? correction.answers.map(([q, a, ko], idx) => ({
-                ...(record.handwrittenAnswers[idx] || {}),
+                ...(existingAnswers[idx] || {}),
                 questionNumber: q || String(idx + 1),
                 answerText: a,
                 koreanTranslation: ko,
             }))
-            : record.handwrittenAnswers,
+            : existingAnswers,
     };
     if (correction.audit.length > 0) {
         const existingHistory = Array.isArray(record.correctionHistory) ? record.correctionHistory : [];

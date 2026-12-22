@@ -4,6 +4,7 @@ import {
     buildSurveyRiskGapRows,
     getManagerRiskBaselineKey,
     getTopComparableGap,
+    getWorkerRiskLevel,
     parseSurveyRiskLevel,
     type ManagerRiskBaselineMap,
 } from '../utils/surveyRiskGap';
@@ -139,5 +140,33 @@ describe('survey risk gap', () => {
         expect(row.trade).toBe('바닥미장');
         expect(row.comparableCount).toBe(3);
         expect(row.signedGap).toBe(66.7);
+    });
+
+    it('excludes not_submitted roster records even if they carry a default selfAssessedRiskLevel', () => {
+        const baselines: ManagerRiskBaselineMap = {
+            [getManagerRiskBaselineKey('2026-10', '직영')]: {
+                trade: '직영',
+                monthKey: '2026-10',
+                level: '상',
+                updatedAt: '2026-10-28T00:00:00.000Z',
+            },
+        };
+        const submitted = record('sub-1', '상', '2026-10-28', '직영');
+        const absent = {
+            ...record('ns-1', '중', '2026-10-28', '직영'),
+            psiBigDataMeta: {
+                rosterMatchStatus: 'not_submitted',
+                submissionCompleteness: 'not_submitted',
+            },
+        } as WorkerRecord;
+
+        expect(getWorkerRiskLevel(absent)).toBeNull();
+        expect(getWorkerRiskLevel(submitted)).toBe('상');
+
+        const rows = buildSurveyRiskGapRows([submitted, absent], baselines);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].workerResponseCount).toBe(1);
+        expect(rows[0].comparableCount).toBe(1);
+        expect(rows[0].workerScore).toBe(100);
     });
 });

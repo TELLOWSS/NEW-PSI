@@ -23,6 +23,7 @@ import { groupRecordsByAssessmentPeriod } from '../utils/assessmentCycle';
 import { HierarchicalSafetyIntelligenceStudio } from '../components/analytics/HierarchicalSafetyIntelligenceStudio';
 import { RiskTopographyBlueprint } from '../components/charts/RiskTopographyBlueprint';
 import type { Verdict } from '../utils/psiPaperReview';
+import { isNonSubmittedRecord } from '../utils/nonSubmissionGuidance';
 
 interface PerformanceAnalysisProps {
     workerRecords: WorkerRecord[];
@@ -304,24 +305,28 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
         });
     };
 
-    // 1. 순수 근로자 데이터만 추출
+    // 1. 순수 근로자 데이터만 추출 (미제출 0점 레코드는 점수 평균 차트에서 분리해 왜곡 방지)
     const filteredBaseRecords = useMemo(() => {
         const nonManagementRecords = workerRecords.filter((record) => !isManagementRole(record.jobField));
         return filterPerformanceRecordsByTimeRange(nonManagementRecords, timeRange);
     }, [timeRange, workerRecords]);
-    const harnessSummary = useMemo(() => summarizeHarnessRecords(filteredBaseRecords), [filteredBaseRecords]);
+    const submittedBaseRecords = useMemo(
+        () => filteredBaseRecords.filter((record) => !isNonSubmittedRecord(record)),
+        [filteredBaseRecords],
+    );
+    const harnessSummary = useMemo(() => summarizeHarnessRecords(submittedBaseRecords), [submittedBaseRecords]);
     const cycleTrendDashboards = useMemo(() => {
         if (assessmentCycle.cadence === 'monthly' && assessmentCycle.monthlyDueDay === 1) {
-            return buildMonthlyTrendDashboards(filteredBaseRecords);
+            return buildMonthlyTrendDashboards(submittedBaseRecords);
         }
 
-        return Array.from(groupRecordsByAssessmentPeriod<WorkerRecord>(filteredBaseRecords, assessmentCycle).values())
+        return Array.from(groupRecordsByAssessmentPeriod<WorkerRecord>(submittedBaseRecords, assessmentCycle).values())
             .sort((left, right) => left.period.startDate.localeCompare(right.period.startDate))
             .map(({ period, records }) => {
                 const metrics = calculateCoreMetricSnapshot(records);
                 const risks = new Map<string, number>();
                 records.forEach((record) => {
-                    (record.weakAreas || []).forEach((risk) => {
+                    (Array.isArray(record.weakAreas) ? record.weakAreas : []).forEach((risk) => {
                         risks.set(risk, (risks.get(risk) || 0) + 1);
                     });
                 });
@@ -339,19 +344,19 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                         .map(([risk]) => risk),
                 };
             });
-    }, [assessmentCycle, filteredBaseRecords]);
+    }, [assessmentCycle, submittedBaseRecords]);
     const cycleMetricSeries = useMemo(() => {
         if (assessmentCycle.cadence === 'monthly' && assessmentCycle.monthlyDueDay === 1) {
-            return buildMonthlyCoreMetricSeries(filteredBaseRecords);
+            return buildMonthlyCoreMetricSeries(submittedBaseRecords);
         }
 
-        return Array.from(groupRecordsByAssessmentPeriod<WorkerRecord>(filteredBaseRecords, assessmentCycle).values())
+        return Array.from(groupRecordsByAssessmentPeriod<WorkerRecord>(submittedBaseRecords, assessmentCycle).values())
             .sort((left, right) => left.period.startDate.localeCompare(right.period.startDate))
             .map(({ period, records }) => ({
                 month: period.label,
                 ...calculateCoreMetricSnapshot(records),
             }));
-    }, [assessmentCycle, filteredBaseRecords]);
+    }, [assessmentCycle, submittedBaseRecords]);
     const latestCycleTrend = cycleTrendDashboards[cycleTrendDashboards.length - 1];
 
     const kpiData = useMemo(() => {
@@ -359,15 +364,15 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
         if(!current?.validScoreRecordCount)return null;
         const previous=cycleMetricSeries[cycleMetricSeries.length-2];
         const trend=previous?.validScoreRecordCount?current.averageScore-previous.averageScore:null;
-        const validScores=getValidPerformanceScores(filteredBaseRecords);
+        const validScores=getValidPerformanceScores(submittedBaseRecords);
         const volatility=calculateValidScoreDeviation(validScores.map(r=>r.safetyScore));
-        const topField=getBestPerformanceTrade(filteredBaseRecords);
+        const topField=getBestPerformanceTrade(submittedBaseRecords);
         return {currentAvg:current.averageScore,trend,volatility,topField,sampleCount:validScores.length};
-    },[cycleMetricSeries,filteredBaseRecords]);
+    },[cycleMetricSeries,submittedBaseRecords]);
 
     const matrixData = useMemo(() => {
-        const fields = Array.from(new Set(filteredBaseRecords.map(r => r.jobField || '미분류'))).sort();
-        const uniqueMonths = Array.from(new Set(filteredBaseRecords.map(r => r.date.substring(0, 7)))).sort();
+        const fields = Array.from(new Set(submittedBaseRecords.map(r => r.jobField || '미분류'))).sort();
+        const uniqueMonths: string[] = Array.from<string>(new Set<string>(submittedBaseRecords.map(r => String(r.date || '').substring(0, 7)).filter(m => m.length > 0))).sort();
         
         return {
             fields,
@@ -375,8 +380,8 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
             data: fields.map(field => {
                 return {
                     field,
-                    scores: uniqueMonths.map(month => {
-                        const records = filteredBaseRecords.filter(r => (r.jobField || '미분류') === field && r.date.startsWith(month));
+                    scores: uniqueMonths.map((month: string) => {
+                        const records = submittedBaseRecords.filter(r => (r.jobField || '미분류') === field && String(r.date || '').startsWith(month));
                         if(!records.length)return null;
                         const metric=calculateCoreMetricSnapshot(records);
                         return metric.validScoreRecordCount?metric.averageScore:null;
@@ -384,21 +389,21 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                 };
             })
         };
-    }, [filteredBaseRecords]);
+    }, [submittedBaseRecords]);
 
     const safetyTeamSignals = useMemo(
-        () => getReliablePerformanceTeamSignals(filteredBaseRecords),
-        [filteredBaseRecords],
+        () => getReliablePerformanceTeamSignals(submittedBaseRecords),
+        [submittedBaseRecords],
     );
 
     const riskKeywords = useMemo(() => {
         const counts: Record<string, number> = {};
-        filteredBaseRecords.flatMap(r => r.weakAreas || []).forEach(w => {
+        submittedBaseRecords.flatMap(r => Array.isArray(r.weakAreas) ? r.weakAreas : []).forEach(w => {
             const keyword = w.split(' ')[0]; // 첫 단어만 추출 (예: 추락, 감전)
             if(keyword.length > 1) counts[keyword] = (counts[keyword] || 0) + 1;
         });
         return Object.entries(counts).sort((a,b) => b[1] - a[1]).slice(0, 15);
-    }, [filteredBaseRecords]);
+    }, [submittedBaseRecords]);
 
     const getScoreColorClass = (score: number | null) => {
         if (score === null) return 'bg-slate-100 text-slate-300';

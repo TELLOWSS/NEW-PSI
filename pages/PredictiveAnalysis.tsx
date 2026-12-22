@@ -34,6 +34,7 @@ import {
     type RecordVerificationState,
 } from '../utils/analyticsVerificationScope';
 import type { Verdict } from '../utils/psiPaperReview';
+import { isNonSubmittedRecord } from '../utils/nonSubmissionGuidance';
 
 const PREDICTIVE_STATUS_COPY = {
     syncReady: '현재 데이터 기준으로 AI 리스크 결과를 다시 정리할 수 있습니다.',
@@ -349,25 +350,35 @@ const clampRiskScore = (value: number) => Math.max(0, Math.min(100, Math.round(v
 
 const inferRiskKeyword = (text: string) => {
     if (text.includes('추락') || text.includes('고소')) return '추락 위험';
+    if (text.includes('낙하') || text.includes('비래')) return '낙하물 위험';
+    if (text.includes('충돌') || text.includes('부딪')) return '충돌 위험';
+    if (text.includes('붕괴') || text.includes('무너')) return '붕괴 위험';
+    if (text.includes('미끄러') || text.includes('넘어') || text.includes('전도')) return '전도/미끄러짐';
     if (text.includes('전기') || text.includes('감전')) return '감전 위험';
     if (text.includes('화재') || text.includes('용접')) return '화재 위험';
     if (text.includes('보호구') || text.includes('미착용')) return '보호구 미흡';
-    if (text.includes('협착') || text.includes('끼임')) return '협착 위험';
+    if (text.includes('협착') || text.includes('끼임') || text.includes('절단')) return '협착 위험';
     return '작업 절차 미준수';
 };
 
 const getActionByRisk = (riskLabel: string) => {
     if (riskLabel === '추락 위험') return '안전대 체결 확인 및 고소작업 전 점검';
+    if (riskLabel === '낙하물 위험') return '상부 인양·해체 하부 출입통제 및 낙하물방지망 점검';
+    if (riskLabel === '충돌 위험') return '장비 이동동선 분리 및 유도원 배치 확인';
+    if (riskLabel === '붕괴 위험') return '동바리·지지대 체결 상태 및 편하중 점검';
+    if (riskLabel === '전도/미끄러짐') return '보행로 정리정돈·결빙/물기 제거 및 안전화 확인';
     if (riskLabel === '화재 위험') return '화기작업 허가서 재점검 및 소화기 배치';
     if (riskLabel === '감전 위험') return '전선 피복·누전차단기 점검';
     if (riskLabel === '보호구 미흡') return '작업 전 보호구 상호점검 및 착용 확인';
-    if (riskLabel === '협착 위험') return '신호수 배치 및 협착구간 접근 통제';
+    if (riskLabel === '협착 위험' || riskLabel === '절단/베임') return '신호수 배치 및 협착구간 접근 통제';
     return '표준 작업절차 재교육 및 현장 확인';
 };
 
 const getOwnerByRisk = (riskLabel: string, jobField: string) => {
     if (riskLabel === '감전 위험') return `전기안전 담당 · ${jobField} 반장`;
     if (riskLabel === '화재 위험') return `화기관리 책임자 · ${jobField} 반장`;
+    if (riskLabel === '충돌 위험') return `장비 신호수 · ${jobField} 팀장`;
+    if (riskLabel === '낙하물 위험' || riskLabel === '붕괴 위험') return `안전관리자 · ${jobField} 반장`;
     if (riskLabel === '추락 위험') return `안전관리자 · ${jobField} 팀장`;
     return `${jobField} 팀장 · 안전담당`;
 };
@@ -662,10 +673,18 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
         nextDate.setUTCDate(nextDate.getUTCDate() + 1);
         return resolveAssessmentPeriod(nextDate, cycle);
     }, [currentCyclePeriod.endDate, cycle]);
-    // 1. 순수 근로자 필터링 + 대조 상태 범위 (기본: 대조 전 포함 전체)
-    const workerOnlyRecords = useMemo(() =>
+    // 1. 순수 근로자 제출본 필터링 (미제출 0점 레코드는 별도 계도 대상으로 분리하여 고위험 우선순위 왜곡 방지)
+    const nonManagementRecords = useMemo(() =>
         workerRecords.filter(r => !isManagementRole(r.jobField))
     , [workerRecords]);
+    const nonSubmittedCount = useMemo(
+        () => nonManagementRecords.filter(isNonSubmittedRecord).length,
+        [nonManagementRecords],
+    );
+    const workerOnlyRecords = useMemo(
+        () => nonManagementRecords.filter(r => !isNonSubmittedRecord(r)),
+        [nonManagementRecords],
+    );
     const verificationSummary = useMemo(
         () => summarizeVerificationScope(workerOnlyRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount),
         [workerOnlyRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount],
@@ -946,9 +965,15 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
             }
             links.push({ source: w.id, target: jobId, value: 1 });
 
-            // Risk Nodes & Links
-            w.weakAreas.forEach(weak => {
-                const riskLabel = inferRiskKeyword(weak);
+            // Risk Nodes & Links (null-safe weakAreas + standardHazards fallback)
+            const weakList = Array.isArray(w.weakAreas) ? w.weakAreas.filter(Boolean) : [];
+            const derivedRiskLabels = weakList.length > 0
+                ? weakList.map(weak => inferRiskKeyword(weak))
+                : [inferStandardHazardRiskLabel(w) || '작업 절차 미준수'];
+            derivedRiskLabels.forEach(rawLabel => {
+                const riskLabel = rawLabel === '작업 절차 미준수'
+                    ? (inferStandardHazardRiskLabel(w) || rawLabel)
+                    : rawLabel;
                 const riskId = `risk-${riskLabel}`;
                 
                 if (!nodeMap.has(riskId)) {
@@ -961,10 +986,14 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
                 // Ontology inference: risk -> action for the next configured cycle.
                 let actionLabel = '';
                 if (riskLabel === '추락 위험') actionLabel = '안전대 체결 확인';
+                if (riskLabel === '낙하물 위험') actionLabel = '하부 출입통제/방지망';
+                if (riskLabel === '충돌 위험') actionLabel = '동선 분리/유도원 배치';
+                if (riskLabel === '붕괴 위험') actionLabel = '지지대·동바리 점검';
+                if (riskLabel === '전도/미끄러짐') actionLabel = '보행로 정리정돈';
                 if (riskLabel === '화재 위험') actionLabel = '소화기 비치/감시자';
                 if (riskLabel === '감전 위험') actionLabel = '전선 피복/접지 확인';
                 if (riskLabel === '보호구 미흡') actionLabel = '보호구 상호점검';
-                if (riskLabel === '협착 위험') actionLabel = '신호수 배치 필수';
+                if (riskLabel === '협착 위험' || riskLabel === '절단/베임') actionLabel = '신호수 배치 필수';
                 
                 if (actionLabel) {
                     const actionId = `action-${actionLabel}`;
@@ -2012,6 +2041,11 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-2.5 text-xs">
                 <div className="flex flex-wrap items-center gap-2 font-bold text-teal-900">
                     <span>분석 범위: 대조 전 {verificationSummary.unverified}건 포함 · 대조 확정 {verificationSummary.verified}건</span>
+                    {nonSubmittedCount > 0 && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                            미제출 계도 대상 {nonSubmittedCount}건 별도 분리
+                        </span>
+                    )}
                     {workspaceLinkedCount > 0 && (
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
                             로컬 파일 연동 {workspaceLinkedCount}건{workspaceSourceLabel ? ` (${workspaceSourceLabel})` : ''}

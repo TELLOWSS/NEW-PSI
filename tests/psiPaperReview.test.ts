@@ -129,4 +129,35 @@ describe('local paper review',()=>{
         expect(urgent.score).toBeGreaterThan(normal.score);
         expect(normal.level).toBe('normal');
     });
+    it('safely handles missing handwrittenAnswers without throwing',async()=>{
+        const missingAns={...example,handwrittenAnswers:undefined} as unknown as WorkerRecord;
+        const result=await paperContent(missingAns);
+        expect(result.answers).toEqual([]);
+        expect(result.key).toMatch(/^[a-f0-9]{64}$/);
+
+        const corrected=applyPaperCorrection(missingAns,{
+            name:'미제출근로자',
+            answers:[['1','원문','번역']],
+            editedAt:'2026-12-22T02:00:00Z',
+            editedBy:'현장소장',
+            audit:[],
+        });
+        expect(corrected.handwrittenAnswers[0]).toMatchObject({questionNumber:'1',answerText:'원문',koreanTranslation:'번역'});
+
+        const sparseFile={
+            webkitRelativePath:'demo/psi_import_ready.json',
+            text:async()=>JSON.stringify({
+                records:[{
+                    ...example,
+                    id:'not-submitted-sparse',
+                    handwrittenAnswers:undefined,
+                    psiBigDataMeta:{...example.psiBigDataMeta,rosterMatchStatus:'not_submitted'},
+                }],
+            }),
+        } as File;
+        const extracted=await extractWorkspaceAnalyticsRecords([sparseFile]);
+        expect(extracted.records).toHaveLength(1);
+        expect(extracted.records[0].id).toBe('not-submitted-sparse');
+        expect(extracted.records[0].handwrittenAnswers).toEqual([]);
+    });
 });

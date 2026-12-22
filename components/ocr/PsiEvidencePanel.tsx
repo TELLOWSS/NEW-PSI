@@ -4,6 +4,8 @@ import './PaperWorkflow.css';
 import {PaperDesk} from './PaperDesk';
 import {PaperReport} from './PaperReport';
 import {NonSubmissionGuidancePanel} from './NonSubmissionGuidancePanel';
+import {requestPsiConfirm} from '../../utils/psiConfirm';
+import {getPaperWorkspaceSession, updatePaperWorkspaceSession} from '../../utils/paperWorkspaceSession';
 import {
     applyPaperCorrection,
     computePaperReviewPriority,
@@ -121,14 +123,21 @@ function StepBar({mode,go,offline}:{mode?:Step;go:(step:Step)=>void;offline?:boo
 }
 
 export function PsiEvidencePanel(props:Props) {
-    const [step,setStep] = useState<Step>();
-    const [dirty,setDirty]=useState(false);
+    const initialSession = React.useMemo(() => getPaperWorkspaceSession(), []);
+    const [step,setStep] = useState<Step | undefined>(initialSession.step);
+    const [dirty,setDirty]=useState(initialSession.dirty);
     const header = React.useRef<HTMLButtonElement>(null);
     const id = React.useId();
+    React.useEffect(() => {
+        updatePaperWorkspaceSession({ step, dirty });
+    }, [step, dirty]);
     function toggle(){
-        if(step && dirty && !window.confirm('내려받지 않은 판정이 있습니다. 저장하지 않고 자료를 닫을까요?'))return;
-        setDirty(false);
-        setStep(step?undefined:props.records.length?'work':'import');
+        if(step){
+            setStep(undefined);
+            return;
+        }
+        const session = getPaperWorkspaceSession();
+        setStep(session.archive ? 'check' : (props.records.length ? 'work' : 'import'));
     }
     return <section className="psi-evidence" aria-label="참여 근거 분석">
         <button type="button" ref={header} className="pe-banner" aria-expanded={!!step} aria-controls={id} onClick={toggle}>
@@ -169,16 +178,17 @@ type Filters = Partial<Record<Axis,string>>;
 function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
     mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
 }) {
-    const [files,setFiles]=useState<File[]>([]);
-    const [decisions,setDecisions]=useState<Decisions>(new Map());
-    const [corrections,setCorrections]=useState<PaperCorrections>(new Map());
-    const [smartSort,setSmartSort]=useState(true);
-    const [workspaceRecords,setWorkspaceRecords]=useState<WorkerRecord[]>([]);
-    const [paperKeyByRecordId,setPaperKeyByRecordId]=useState<Record<string,string>>({});
+    const savedSession = React.useMemo(() => getPaperWorkspaceSession(), []);
+    const [files,setFiles]=useState<File[]>(savedSession.files);
+    const [decisions,setDecisions]=useState<Decisions>(() => new Map(savedSession.decisions));
+    const [corrections,setCorrections]=useState<PaperCorrections>(() => new Map(savedSession.corrections));
+    const [smartSort,setSmartSort]=useState(savedSession.smartSort);
+    const [workspaceRecords,setWorkspaceRecords]=useState<WorkerRecord[]>(savedSession.workspaceRecords);
+    const [paperKeyByRecordId,setPaperKeyByRecordId]=useState<Record<string,string>>(savedSession.paperKeyByRecordId);
     const [importingToPsi,setImportingToPsi]=useState(false);
     const [desk,setDesk]=useState<{rows:Evidence[];start:number}>();
-    const [reviewFilter,setReviewFilter]=useState('all');
-    const [onlyOk,setOnlyOk]=useState(false);
+    const [reviewFilter,setReviewFilter]=useState(savedSession.reviewFilter);
+    const [onlyOk,setOnlyOk]=useState(savedSession.onlyOk);
     const [notice,setNotice]=useState('');
     const [restoring,setRestoring]=useState(false);
     const emitWorkspaceSync = React.useCallback((nextRecords: WorkerRecord[], nextDecisions: Decisions, nextKeyMap: Record<string,string>, label: string, nextCorrections?: PaperCorrections) => {
@@ -197,7 +207,16 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
             sourceLabel: label,
         });
     }, [onWorkspaceSync]);
-    const safeToReplace=()=>!dirty||window.confirm('내려받지 않은 판정이 있습니다. 지금 선택한 자료와 판정을 지울까요?');
+    const safeToReplace=async()=>{
+        if(!dirty)return true;
+        return requestPsiConfirm({
+            title: '미저장 판정 교체 확인',
+            message: '내려받지 않은 판정·보정이 있습니다. 지금 선택한 자료와 판정을 지우고 새로 불러올까요?',
+            confirmLabel: '교체 진행',
+            cancelLabel: '취소',
+            tone: 'warning',
+        });
+    };
     React.useEffect(()=>{
         if(!dirty)return;
         const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
@@ -255,7 +274,20 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         }
     }
 
-    const [archive,setArchive] = useState<Awaited<ReturnType<typeof readEvidence>>>();
+    const [archive,setArchive] = useState<Awaited<ReturnType<typeof readEvidence>>>(savedSession.archive);
+    React.useEffect(() => {
+        updatePaperWorkspaceSession({
+            files,
+            archive,
+            decisions,
+            corrections,
+            workspaceRecords,
+            paperKeyByRecordId,
+            reviewFilter,
+            smartSort,
+            onlyOk,
+        });
+    }, [files, archive, decisions, corrections, workspaceRecords, paperKeyByRecordId, reviewFilter, smartSort, onlyOk]);
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
     const [filters,setFilters] = useState<Filters>({});
@@ -304,6 +336,19 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     const clearDetail = ()=>{setSegment(undefined);setMonth('');setLimit(8);};
     const filter = (next:Filters)=>{setFilters(next);setQueue(undefined);setKey('');clearDetail();};
     const reset = (file?:typeof archive,source:File[]=[],next:Step='work',wsRecords:WorkerRecord[]=[],wsKeys:Record<string,string>={})=>{
+        if (!file && source.length === 0) {
+            updatePaperWorkspaceSession({
+                files: [],
+                archive: undefined,
+                decisions: new Map(),
+                corrections: new Map(),
+                workspaceRecords: [],
+                paperKeyByRecordId: {},
+                reviewFilter: 'all',
+                onlyOk: false,
+                dirty: false,
+            });
+        }
         setFiles(source);setDecisions(new Map());setCorrections(new Map());setDirty(false);setNotice('');setOnlyOk(false);
         setWorkspaceRecords(wsRecords);setPaperKeyByRecordId(wsKeys);
         emitWorkspaceSync(wsRecords, new Map(), wsKeys, source.length ? `${source.length}개 월별 파일 연동` : '', new Map());
@@ -313,7 +358,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         if (!input.length || busy || restoring) return;
         const source=folder?finalExports(input):input;
         if(!source.length){setError('월별 최종본을 찾지 못했습니다. psi_converted_output 폴더 또는 월별 JSON을 선택하세요.');return;}
-        if(!safeToReplace())return;
+        if(!(await safeToReplace()))return;
         setError('');
         try {
             const parsed=await readEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'),true);
@@ -418,13 +463,13 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
                 <p>여러 달을 한 번에 보려면 <b>psi_converted_output</b> 폴더를 선택하세요. 월별 최종본만 골라 읽습니다.</p>
                 <div className="pw-transfers">{picker(true)}{picker(false)}</div>
                 <p>한 달만 볼 때는 psi_import_ready.json을 선택하세요. 선택한 파일은 이 기기에서만 열립니다.</p>
-                <button type="button" className="pw-link" onClick={()=>{if(!offline||safeToReplace())reset(undefined,[],'check');}}
+                <button type="button" className="pw-link" onClick={async()=>{if(!offline||(await safeToReplace()))reset(undefined,[],'check');}}
                     disabled={!!busy||restoring}>PSI에 저장된 기록 보기 · {records.length}건 <Icon name="arrow"/></button>
             </div>
         </div>:<div className="pe-toolbar">
             <strong><Icon name="sheets"/>{offline?'월별 파일 · 읽기 전용':'PSI 기록'} <span>{scope.rows.length.toLocaleString()}건</span></strong>
             <div>
-                {offline && <button type="button" className="pe-tool" disabled={!!busy||restoring} onClick={()=>{if(safeToReplace())reset();}}><Icon name="back"/> PSI 기록으로 복귀</button>}
+                {offline && <button type="button" className="pe-tool" disabled={!!busy||restoring} onClick={async()=>{if(await safeToReplace())reset();}}><Icon name="back"/> PSI 기록으로 복귀</button>}
                 {picker(false)}
             </div>
         </div>}

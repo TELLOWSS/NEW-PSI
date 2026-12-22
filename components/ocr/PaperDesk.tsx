@@ -56,31 +56,38 @@ export function PaperDesk({
     const [decoded,setDecoded]=useState('');
     const [undo,setUndo]=useState<{index:number;old?:Verdict}>();
     const [message,setMessage]=useState('');
-    const row=rows[index],paper=row.paper!;
-    const content=current?.key===paper.key?current:undefined;
-    const savedCorrection=corrections?.get(paper.key);
-    const status=decisions.get(paper.key);
-    const verified=rows.filter(r=>decisions.has(r.paper!.key)).length;
+    const safeIndex=rows.length>0?Math.min(Math.max(0,index),rows.length-1):0;
+    const row=rows[safeIndex],paper=row?.paper;
+    const content=paper&&current?.key===paper.key?current:undefined;
+    const savedCorrection=paper?corrections?.get(paper.key):undefined;
+    const status=paper?decisions.get(paper.key):undefined;
+    const verified=rows.filter(r=>r.paper&&decisions.has(r.paper.key)).length;
 
     const effectiveName=savedCorrection?.name!==undefined?savedCorrection.name:(content?.worker.name||'');
     const effectiveJob=savedCorrection?.jobField!==undefined?savedCorrection.jobField:(content?.worker.jobField||'');
     const effectiveNat=savedCorrection?.nationality!==undefined?savedCorrection.nationality:(content?.worker.nationality||'');
-    const effectiveDate=savedCorrection?.date!==undefined?savedCorrection.date:(content?.worker.date||row.day);
+    const effectiveDate=savedCorrection?.date!==undefined?savedCorrection.date:(content?.worker.date||row?.day||'');
     const effectiveAnswers=savedCorrection?.answers||content?.answers||[];
 
     useEffect(()=>{
-        const el=dialog.current!;
-        el.showModal();
+        const el=dialog.current;
+        if(!el)return;
+        if(!el.open)el.showModal();
         const obscure=()=>{if(document.hidden)setHidden(true);};
         document.addEventListener('visibilitychange',obscure);
-        return ()=>{el.close();document.removeEventListener('visibilitychange',obscure);};
+        return ()=>{if(el.open)el.close();document.removeEventListener('visibilitychange',obscure);};
     },[]);
 
     useEffect(()=>{
+        if(!paper){
+            setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);
+            return;
+        }
         let disposed=false;
         setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);
         async function open(){
             const file=files[paper.file];
+            if(!file)throw Error('missing-file');
             if(cache.current?.file!==file){
                 cache.current=undefined;
                 const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
@@ -88,6 +95,7 @@ export function PaperDesk({
                 cache.current={file,records:data.records};
             }
             const record=cache.current!.records[paper.row];
+            if(!record)throw Error('missing-record');
             const next=await paperContent(record);
             if(next.key!==paper.key)throw Error();
             if(!disposed)setCurrent(next);
@@ -107,7 +115,7 @@ export function PaperDesk({
     },[content,savedCorrection]);
 
     const saveInlineEdit=()=>{
-        if(!content||!onCorrectionChange)return;
+        if(!paper||!content||!onCorrectionChange)return;
         const now=new Date().toISOString();
         const prevName=savedCorrection?.name!==undefined?savedCorrection.name:content.worker.name;
         const prevJob=savedCorrection?.jobField!==undefined?savedCorrection.jobField:content.worker.jobField;
@@ -150,45 +158,52 @@ export function PaperDesk({
     },[rows.length]);
 
     const decide=useCallback((v:Verdict)=>{
-        if(!content || (v==='ok' && (decoded!==paper.key || !content.answers.length || failed)))return;
-        setUndo({index,old:status});
+        if(!paper || !content || (v==='ok' && (decoded!==paper.key || !effectiveAnswers.length || failed)))return;
+        setUndo({index:safeIndex,old:status});
         onChange(new Map(decisions).set(paper.key,v));
-        const last=index===rows.length-1;
-        if(!last)setIndex(index+1);
-        setMessage((index+1)+'번째 · '+verdictLabels[v]+(last?' · 마지막 기록입니다':''));
-    },[content,decoded,paper.key,failed,index,status,onChange,decisions,rows.length]);
+        const last=safeIndex===rows.length-1;
+        if(!last)setIndex(safeIndex+1);
+        setMessage((safeIndex+1)+'번째 · '+verdictLabels[v]+(last?' · 마지막 기록입니다':''));
+    },[paper,content,decoded,effectiveAnswers.length,failed,safeIndex,status,onChange,decisions,rows.length]);
 
     const revert=useCallback(()=>{
         if(!undo)return;
-        const next=new Map(decisions),key=rows[undo.index].paper!.key;
+        const next=new Map(decisions),key=rows[undo.index]?.paper?.key;
+        if(!key)return;
         if(undo.old)next.set(key,undo.old);else next.delete(key);
         onChange(next);go(undo.index);setUndo(undefined);setMessage('직전 판정을 취소했습니다.');
     },[undo,decisions,rows,onChange,go]);
 
-    const handleKeyDown=(e:React.KeyboardEvent<HTMLDialogElement>)=>{
-        e.stopPropagation();
-        if(hidden)return;
-        const tag=(e.target as HTMLElement)?.tagName;
-        if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
-        if(e.ctrlKey||e.metaKey||e.altKey)return;
-        const k=e.key;
-        if(k==='1'){e.preventDefault();decide('ok');}
-        else if(k==='2'){e.preventDefault();decide('flag');}
-        else if(k==='3'){e.preventDefault();decide('hold');}
-        else if(k==='ArrowLeft'){e.preventDefault();go(index-1);}
-        else if(k==='ArrowRight'){e.preventDefault();go(index+1);}
-        else if(k==='z'||k==='Z'){e.preventDefault();revert();}
-        else if(k==='+'||k==='='){e.preventDefault();setZoom(v=>Math.min(5,(v||1)+0.5));}
-        else if(k==='-'){e.preventDefault();setZoom(v=>v<=1?0:v-0.5);}
-        else if(k==='0'){e.preventDefault();setZoom(0);}
-        else if((k==='e'||k==='E')&&onCorrectionChange){e.preventDefault();if(editing)setEditing(false);else openInlineEdit();}
-        else if(k==='m'||k==='M'){e.preventDefault();setPrivacyMode(p=>p==='internal-realname'?'external-masked':'internal-realname');}
-    };
+    useEffect(()=>{
+        const onWindowKeyDown=(e:KeyboardEvent)=>{
+            if(hidden)return;
+            const target=e.target as HTMLElement|null;
+            const tag=target?.tagName;
+            if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||target?.isContentEditable)return;
+            if(e.ctrlKey||e.metaKey||e.altKey)return;
+            const k=e.key;
+            if(k==='1'){e.preventDefault();decide('ok');}
+            else if(k==='2'){e.preventDefault();decide('flag');}
+            else if(k==='3'){e.preventDefault();decide('hold');}
+            else if(k==='ArrowLeft'){e.preventDefault();go(safeIndex-1);}
+            else if(k==='ArrowRight'){e.preventDefault();go(safeIndex+1);}
+            else if(k==='z'||k==='Z'){e.preventDefault();revert();}
+            else if(k==='+'||k==='='){e.preventDefault();setZoom(v=>Math.min(5,(v||1)+0.5));}
+            else if(k==='-'){e.preventDefault();setZoom(v=>v<=1?0:v-0.5);}
+            else if(k==='0'){e.preventDefault();setZoom(0);}
+            else if((k==='e'||k==='E')&&onCorrectionChange){e.preventDefault();if(editing)setEditing(false);else openInlineEdit();}
+            else if(k==='m'||k==='M'){e.preventDefault();setPrivacyMode(p=>p==='internal-realname'?'external-masked':'internal-realname');}
+        };
+        window.addEventListener('keydown',onWindowKeyDown);
+        return ()=>window.removeEventListener('keydown',onWindowKeyDown);
+    },[hidden,decide,go,safeIndex,revert,onCorrectionChange,editing,openInlineEdit]);
 
-    const displayName=formatWorkerLabelByPrivacy(effectiveName,privacyMode,index);
+    if(!row||!paper)return null;
+
+    const displayName=formatWorkerLabelByPrivacy(effectiveName,privacyMode,safeIndex);
 
     return createPortal(<dialog ref={dialog} className="pw-desk" aria-label="수기 원본 검증"
-        onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={handleKeyDown}>
+        onCancel={e=>{e.preventDefault();onClose();}}>
         {hidden?<div className="pw-cover"><strong>개인정보 보호를 위해 화면을 가렸습니다</strong>
             <button type="button" onClick={()=>{setHidden(false);setDecoded('');}}>다시 보기</button>
             <button type="button" onClick={onClose}>닫기</button></div>:
@@ -316,7 +331,7 @@ export function PaperDesk({
                     <span role="status">{message||'단축키: 1 일치 · 2 수정필요 · 3 보류 · ←/→ 이동 · E 보정 · M 마스킹 · Z 취소'}</span>
                 </div>
                 <div>{(['ok','flag','hold'] as Verdict[]).map((v,vi)=><button type="button" key={v} data-choice={v} aria-pressed={v===status}
-                    disabled={!content||(v==='ok'&&(failed||decoded!==paper.key||!content.answers.length))}
+                    disabled={!content||(v==='ok'&&(failed||decoded!==paper.key||!effectiveAnswers.length))}
                     onClick={()=>decide(v)}>{verdictLabels[v]} ({vi+1})</button>)}</div>
                 <div><button type="button" disabled={!undo} onClick={revert}>직전 취소 (Z)</button>
                 <button type="button" disabled={!decisions.size&&!(corrections&&corrections.size)} onClick={()=>{onSave();setMessage('판정·보정 파일을 다운로드했습니다.');}}>판정 저장</button></div>
