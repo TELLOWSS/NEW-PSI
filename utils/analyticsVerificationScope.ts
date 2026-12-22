@@ -1,0 +1,143 @@
+import type { WorkerRecord } from '../types';
+import type { Verdict } from './psiPaperReview';
+import { voiceQuestionNumber } from './workerVoiceReview';
+
+export type AnalyticsVerificationFilter = 'all' | 'verified' | 'unverified';
+export type RecordVerificationState = 'verified' | 'unverified';
+
+const HAZARD_CODE_TO_RISK_LABEL: Record<string, string> = {
+    fall: '추락 위험',
+    'falling-object': '낙하물 위험',
+    caught: '협착 위험',
+    collision: '충돌 위험',
+    electric: '감전 위험',
+    fire: '화재 위험',
+    collapse: '붕괴 위험',
+    'slip-trip': '전도/미끄러짐',
+    cut: '절단/베임',
+};
+
+const HAZARD_CODE_TO_KEYWORD: Record<string, string> = {
+    fall: '추락',
+    'falling-object': '낙하',
+    caught: '끼임',
+    collision: '충돌',
+    electric: '감전',
+    fire: '화재',
+    collapse: '붕괴',
+    'slip-trip': '전도',
+    cut: '절단',
+};
+
+export function resolveRecordVerificationState(
+    record: WorkerRecord,
+    paperDecisions?: Record<string, Verdict>,
+    paperKeyByRecordId?: Record<string, string>,
+): RecordVerificationState {
+    const paperKey = paperKeyByRecordId?.[record.id];
+    const localVerdict = paperKey ? paperDecisions?.[paperKey] : undefined;
+    if (localVerdict === 'ok') return 'verified';
+    if (localVerdict === 'flag' || localVerdict === 'hold') return 'unverified';
+
+    if (
+        record.reviewStatus === 'APPROVED'
+        || record.approvalStatus === 'APPROVED'
+        || record.secondPassStatus === 'DONE'
+    ) {
+        return 'verified';
+    }
+
+    const meta = record.psiBigDataMeta as Record<string, unknown> | undefined;
+    if (
+        meta?.needsHumanReview === false
+        && record.reviewStatus !== 'PENDING'
+        && record.reviewStatus !== 'REJECTED'
+        && record.approvalStatus !== 'PENDING'
+    ) {
+        return 'verified';
+    }
+
+    return 'unverified';
+}
+
+export function mergeAnalyticsWorkerRecords(
+    savedRecords: WorkerRecord[],
+    workspaceRecords: WorkerRecord[],
+): WorkerRecord[] {
+    if (!workspaceRecords.length) return savedRecords;
+    const merged = new Map<string, WorkerRecord>();
+    for (const record of workspaceRecords) {
+        if (record?.id) merged.set(record.id, record);
+    }
+    // Saved PSI records take precedence when the same ID exists in both.
+    for (const record of savedRecords) {
+        if (record?.id) merged.set(record.id, record);
+    }
+    return Array.from(merged.values());
+}
+
+export function summarizeVerificationScope(
+    records: WorkerRecord[],
+    paperDecisions?: Record<string, Verdict>,
+    paperKeyByRecordId?: Record<string, string>,
+    workspaceLinkedCount = 0,
+): { total: number; verified: number; unverified: number; workspaceLinked: number } {
+    let verified = 0;
+    let unverified = 0;
+    for (const record of records) {
+        if (resolveRecordVerificationState(record, paperDecisions, paperKeyByRecordId) === 'verified') {
+            verified += 1;
+        } else {
+            unverified += 1;
+        }
+    }
+    return { total: records.length, verified, unverified, workspaceLinked: workspaceLinkedCount };
+}
+
+export function extractStandardHazardKeywords(record: WorkerRecord): string[] {
+    const meta = record.psiBigDataMeta as Record<string, unknown> | undefined;
+    const rawHazards = Array.isArray(meta?.standardHazards) ? meta.standardHazards : [];
+    const keywords: string[] = [];
+    for (const code of rawHazards) {
+        const kw = HAZARD_CODE_TO_KEYWORD[String(code).trim().toLowerCase()];
+        if (kw && !keywords.includes(kw)) keywords.push(kw);
+    }
+    return keywords;
+}
+
+export function inferStandardHazardRiskLabel(record: WorkerRecord): string | null {
+    const meta = record.psiBigDataMeta as Record<string, unknown> | undefined;
+    const rawHazards = Array.isArray(meta?.standardHazards) ? meta.standardHazards : [];
+    for (const code of rawHazards) {
+        const label = HAZARD_CODE_TO_RISK_LABEL[String(code).trim().toLowerCase()];
+        if (label) return label;
+    }
+
+    const q2 = (record.handwrittenAnswers || [])
+        .filter((a) => voiceQuestionNumber(a.questionNumber) === 2)
+        .map((a) => `${a.koreanTranslation || ''} ${a.answerText || ''}`)
+        .join(' ');
+    const combined = `${q2} ${record.koreanTranslation || ''} ${record.fullText || ''}`.trim();
+    if (!combined) return null;
+    if (/추락|떨어|개구부|단부|고소/.test(combined)) return '추락 위험';
+    if (/협착|끼임|말림|절단/.test(combined)) return '협착 위험';
+    if (/감전|누전|전기|피복|접지/.test(combined)) return '감전 위험';
+    if (/화재|용접|불티|폭발|흡연/.test(combined)) return '화재 위험';
+    if (/낙하|비래|떨어지/.test(combined)) return '낙하물 위험';
+    if (/충돌|부딪|차량|장비/.test(combined)) return '충돌 위험';
+    if (/붕괴|무너|도괴|전도/.test(combined)) return '붕괴 위험';
+    if (/미끄러|넘어/.test(combined)) return '전도/미끄러짐';
+    return null;
+}
+
+export function filterRecordsByVerificationScope(
+    records: WorkerRecord[],
+    filter: AnalyticsVerificationFilter,
+    paperDecisions?: Record<string, Verdict>,
+    paperKeyByRecordId?: Record<string, string>,
+): WorkerRecord[] {
+    if (filter === 'all') return records;
+    return records.filter(
+        (record) => resolveRecordVerificationState(record, paperDecisions, paperKeyByRecordId) === filter,
+    );
+}

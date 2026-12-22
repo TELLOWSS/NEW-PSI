@@ -124,7 +124,7 @@ const classified = (value: unknown, yes: unknown, ...others: unknown[]) =>
     value === yes ? true : others.includes(value) ? false : undefined;
 
 function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:Paper) {
-    const m = r.psiBigDataMeta || {};
+    const m = (r.psiBigDataMeta || {}) as Record<string, unknown>;
     const a = r.ra02Metadata;
     const d = describe(r);
     const {form,legacy,third,language,absent,blank,suspect,pair,mentions,matched,candidate,decision} = d;
@@ -142,10 +142,20 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
     const day = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
         new Date(date).toISOString().slice(0,10) === date ? date : '미확인';
     const tracked = actions && actions.length > 0;
+    const reviewReasons = Array.isArray(m.reviewReasons) ? m.reviewReasons.map(str).filter(Boolean) : [];
     return {
         id: r.id, source, paper, page, hazards, provenance, form, legacy, third, language, absent, blank, suspect, pair, mentions, matched,
         site: siteOf(r) || '미지정', month: day.slice(0,7), phase: str(m.projectPhase) || '미확인',
         trade: str(r.jobField) || '미확인', day,
+        workerName: str(r.name),
+        rawName: str(m.rawName),
+        nationality: str(r.nationality),
+        rosterNo: str(m.rosterNo),
+        rosterRawRole: str(m.rosterRawRole),
+        rosterMatchStatus: str(m.rosterMatchStatus),
+        nameConfidence: typeof r.ocrFieldConfidences?.name === 'number' && Number.isFinite(r.ocrFieldConfidences.name)
+            ? r.ocrFieldConfidences.name : null,
+        reviewReasons,
         av: bool(m.actionableVoice), cp: bool(m.isTemplateCopy), sp: classified(m.specificityLevel,3,1,2),
         al: classified(m.hazardActionAlignment,'aligned','partial','misaligned'), high: classified(m.legacyRiskLevel,'상','중','하'),
         location: d.q1 ? place.test(d.q1) : undefined, cause: d.q2 ? cause.test(d.q2) : undefined,

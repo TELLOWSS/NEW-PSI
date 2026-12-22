@@ -21,9 +21,14 @@ import {getValidPerformanceScores,getBestPerformanceTrade,getReliablePerformance
 import { SAFETY_SIGNAL_COPY } from '../utils/safetyLevelUtils';
 import { groupRecordsByAssessmentPeriod } from '../utils/assessmentCycle';
 import { HierarchicalSafetyIntelligenceStudio } from '../components/analytics/HierarchicalSafetyIntelligenceStudio';
+import { RiskTopographyBlueprint } from '../components/charts/RiskTopographyBlueprint';
+import type { Verdict } from '../utils/psiPaperReview';
 
 interface PerformanceAnalysisProps {
     workerRecords: WorkerRecord[];
+    paperDecisions?: Record<string, Verdict>;
+    paperKeyByRecordId?: Record<string, string>;
+    workspaceLinkedCount?: number;
     onOpenRecord?: (record: WorkerRecord) => void;
     onCommitWorkerUuidLinks?: (updatedRecords: WorkerRecord[]) => Promise<number>;
     embeddedInHub?: boolean;
@@ -198,7 +203,15 @@ const summarizeHarnessRecords = (records: WorkerRecord[]) => {
     });
 };
 
-const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords, onOpenRecord, onCommitWorkerUuidLinks, embeddedInHub = false }) => {
+const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
+    workerRecords,
+    paperDecisions,
+    paperKeyByRecordId,
+    workspaceLinkedCount = 0,
+    onOpenRecord,
+    onCommitWorkerUuidLinks,
+    embeddedInHub = false,
+}) => {
     const uiAudienceMode = useUiAudienceMode();
     const { cycle: assessmentCycle, copy: assessmentCycleCopy } = useAssessmentCycle();
     const [timeRange, setTimeRange] = useState<PerformanceTimeRange>('최근 6개월');
@@ -562,6 +575,17 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({ workerRecords
                     </div>
                 )}
             </div>
+
+            {uiAudienceMode !== 'worker' && (
+                <RiskTopographyBlueprint
+                    records={filteredBaseRecords}
+                    paperDecisions={paperDecisions}
+                    paperKeyByRecordId={paperKeyByRecordId}
+                    scopeLabel={`${timeRange}${workspaceLinkedCount > 0 ? ` · 로컬 연동 ${workspaceLinkedCount}건` : ''}`}
+                    onOpenRecord={onOpenRecord}
+                    compact={isEssentialMode || embeddedInHub}
+                />
+            )}
 
             {uiAudienceMode !== 'worker' && (
                 <HierarchicalSafetyIntelligenceStudio

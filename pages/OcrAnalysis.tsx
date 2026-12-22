@@ -7,7 +7,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredVa
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
 import { collectPsiRa02ReviewFlags, isFourQuestionRa02Form } from '../utils/psiRa02V22';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
-import { PsiEvidencePanel } from '../components/ocr/PsiEvidencePanel';
+import { PsiEvidencePanel, type PaperWorkspaceSyncPayload } from '../components/ocr/PsiEvidencePanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
 import { voiceQuestionNumber } from '../utils/workerVoiceReview';
 import { FileUpload } from '../components/FileUpload';
@@ -1619,6 +1619,8 @@ interface OcrAnalysisProps {
     onUpdateRecord: (record: WorkerRecord) => boolean | void | Promise<boolean | void>;
     onNavigateToPredictive?: () => void;
     onNavigateToEducation?: () => void;
+    onPaperWorkspaceSync?: (payload: PaperWorkspaceSyncPayload) => void;
+    paperWorkspaceCount?: number;
     isStartChecklistIncomplete?: boolean;
 }
 
@@ -1669,6 +1671,8 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     onUpdateRecord,
     onNavigateToPredictive,
     onNavigateToEducation,
+    onPaperWorkspaceSync,
+    paperWorkspaceCount: _paperWorkspaceCount,
     isStartChecklistIncomplete = false,
 }) => {
     const { isDevMode } = useDevMode();
@@ -6841,7 +6845,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </button>
                 </div>
             </section>
-            <PsiEvidencePanel records={existingRecords} onOpen={onViewDetails} />
+            <PsiEvidencePanel records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
             {workflowIntent === 'board-review' && reviewScope && (
                 <section id="ocr-board-review" tabIndex={-1} aria-labelledby="ocr-board-review-title" className="scroll-mt-24 rounded-2xl border border-teal-200 bg-white p-4 dark:border-teal-800 dark:bg-slate-900">
                     <div className="flex flex-wrap items-start justify-between gap-2">

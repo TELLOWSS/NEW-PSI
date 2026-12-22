@@ -1,7 +1,18 @@
 import {describe,expect,it} from 'vitest';
 import type {WorkerRecord} from '../types';
 import {readEvidence} from '../utils/psiEvidence';
-import {encodeDecisions,finalExports,mergeDecisions,paperContent} from '../utils/psiPaperReview';
+import {
+    applyPaperCorrection,
+    computePaperReviewPriority,
+    encodeDecisions,
+    encodeReviewBundle,
+    extractWorkspaceAnalyticsRecords,
+    finalExports,
+    mergeDecisions,
+    mergeReviewBundle,
+    paperContent,
+    rosterMatchStatusLabel,
+} from '../utils/psiPaperReview';
 const example={
     id:'synthetic-record',siteId:'site-demo',date:'2026-08-01',jobField:'합성 공종',
     psiBigDataMeta:{pageIndex:2,formCode:'FORM-1',languageCode:'VI',needsHumanReview:true},
@@ -36,5 +47,86 @@ describe('local paper review',()=>{
         expect(mergeDecisions(data,new Map(),new Set([changed.key])).skipped).toBe(1);
         expect(mergeDecisions(data,new Map([[key,'hold']]),new Set([key])).next.get(key)).toBe('hold');
         expect(()=>mergeDecisions(data.replace('"ok"','"fake"'),new Map(),new Set([key]))).toThrow();
+    });
+    it('exposes worker metadata for field review without altering the hash key or leaking images into analytics sync',async()=>{
+        const rich={
+            ...example,
+            name:'원반넛',
+            nationality:'베트남',
+            ocrFieldConfidences:{name:0.9,jobField:0.9,date:1,nationality:0.95,handwrittenAnswers:0.85},
+            psiBigDataMeta:{
+                ...example.psiBigDataMeta,
+                rawName:'밧낫',
+                rawJobField:'합성 원공종',
+                rosterRawRole:'알폼 공연주팀',
+                rosterNo:'74',
+                rosterMatchStatus:'alias',
+                reviewReasons:['출력부성명보정(밧낫→원반넛)'],
+            },
+        } as unknown as WorkerRecord;
+        const result=await paperContent(rich);
+        expect(result.worker).toMatchObject({
+            name:'원반넛',
+            rawName:'밧낫',
+            jobField:'합성 공종',
+            rawJobField:'합성 원공종',
+            rosterRawRole:'알폼 공연주팀',
+            nationality:'베트남',
+            rosterNo:'74',
+            rosterMatchStatus:'alias',
+            nameConfidence:0.9,
+            reviewReasons:['출력부성명보정(밧낫→원반넛)'],
+        });
+        expect(rosterMatchStatusLabel(result.worker.rosterMatchStatus)).toBe('유사명 보정');
+        expect(rosterMatchStatusLabel('exact')).toBe('출력부 일치');
+        expect(rosterMatchStatusLabel('unmatched')).toBe('출력부 미일치');
+
+        // Hash key stays 100% bound to the original v1 array order
+        const parts=[rich.id,rich.siteId,rich.date,rich.jobField,rich.psiBigDataMeta!.pageIndex,rich.psiBigDataMeta!.formCode,rich.psiBigDataMeta!.languageCode,result.answers,rich.originalImage];
+        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts)));
+        expect(result.key).toBe(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''));
+
+        const f={webkitRelativePath:'demo/psi_import_ready.json',text:async()=>JSON.stringify({records:[rich]})} as File;
+        const extracted=await extractWorkspaceAnalyticsRecords([f]);
+        expect(extracted.records).toHaveLength(1);
+        expect(extracted.records[0].originalImage).toBe('');
+        expect(extracted.records[0].name).toBe('원반넛');
+        expect(extracted.records[0].handwrittenAnswers[0].koreanTranslation).toBe('검사용 번역');
+        expect(extracted.paperKeyByRecordId[rich.id]).toBe(result.key);
+    });
+    it('supports inline corrections with audit trail, v1/v2 review bundle compatibility, and smart priority scoring',async()=>{
+        const {key}=await paperContent(example);
+        const corr={
+            name:'보정이름',
+            jobField:'형틀',
+            answers:[['1','수정원문','수정번역'] as [string,string,string]],
+            editedAt:'2026-12-22T01:00:00Z',
+            editedBy:'현장소장',
+            audit:[{field:'성명',before:'',after:'보정이름',editedAt:'2026-12-22T01:00:00Z',editedBy:'현장소장'}],
+        };
+        const updated=applyPaperCorrection(example,corr);
+        expect(updated.name).toBe('보정이름');
+        expect(updated.jobField).toBe('형틀');
+        expect(updated.handwrittenAnswers[0].koreanTranslation).toBe('수정번역');
+        expect(updated.correctionHistory).toHaveLength(1);
+
+        const v2=encodeReviewBundle(new Map([[key,'flag']]),new Map([[key,corr]]));
+        expect(v2).toContain('psi-local-review-v2');
+        const merged=mergeReviewBundle(v2,new Map(),new Map(),new Set([key]));
+        expect(merged.next.get(key)).toBe('flag');
+        expect(merged.correctionCount).toBe(1);
+        expect(merged.nextCorrections.get(key)?.name).toBe('보정이름');
+
+        // v1 backward compatibility
+        const v1=encodeDecisions(new Map([[key,'ok']]));
+        const mergedV1=mergeReviewBundle(v1,new Map(),new Map(),new Set([key]));
+        expect(mergedV1.next.get(key)).toBe('ok');
+        expect(mergedV1.correctionCount).toBe(0);
+
+        const urgent=computePaperReviewPriority({rosterMatchStatus:'unmatched',nameConfidence:0.6});
+        const normal=computePaperReviewPriority({rosterMatchStatus:'exact',nameConfidence:0.98});
+        expect(urgent.level).toBe('urgent');
+        expect(urgent.score).toBeGreaterThan(normal.score);
+        expect(normal.level).toBe('normal');
     });
 });

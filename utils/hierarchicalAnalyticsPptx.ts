@@ -1,15 +1,26 @@
 import type { HierarchicalSafetyAnalysis } from './hierarchicalSafetyAnalytics';
 import { buildPsiExportFileName } from './exportFileNaming';
 
+export interface HierarchicalAnalyticsTopographySlideInput {
+    imageDataUrl?: string;
+    title?: string;
+    scopeText?: string;
+    volumeText?: string;
+    shadowRiskText?: string;
+    peakLabel?: string;
+}
+
 export interface HierarchicalAnalyticsDeckSlide {
     slideNumber: number;
-    kind: 'cover_summary' | 'site_comparison' | 'trade_nationality' | 'worker_cohorts';
+    kind: 'cover_summary' | 'site_comparison' | 'trade_nationality' | 'worker_cohorts' | 'risk_topography';
     title: string;
     subtitle: string;
     kpiCards?: ReadonlyArray<{ label: string; value: string; sub: string }>;
     tableHeaders?: readonly string[];
     tableRows?: ReadonlyArray<readonly string[]>;
     bullets?: readonly string[];
+    imageDataUrl?: string;
+    narrativeCards?: ReadonlyArray<{ title: string; text: string }>;
 }
 
 export interface HierarchicalAnalyticsDeckSpec {
@@ -22,7 +33,11 @@ export interface HierarchicalAnalyticsDeckSpec {
 
 export const buildHierarchicalAnalyticsDeckSpec = (
     analysis: HierarchicalSafetyAnalysis,
-    options?: { asOfDate?: string; reporterLabel?: string },
+    options?: {
+        asOfDate?: string;
+        reporterLabel?: string;
+        topography?: HierarchicalAnalyticsTopographySlideInput;
+    },
 ): HierarchicalAnalyticsDeckSpec => {
     const asOfDate = options?.asOfDate || new Date().toISOString().slice(0, 10);
     const reporterLabel = String(options?.reporterLabel || '').trim() || '본사 CSO · 안전보건실';
@@ -112,6 +127,22 @@ export const buildHierarchicalAnalyticsDeckSpec = (
         },
     ];
 
+    if (options?.topography) {
+        const topo = options.topography;
+        slides.push({
+            slideNumber: slides.length + 1,
+            kind: 'risk_topography',
+            title: topo.title || `${analysis.totalRecords.toLocaleString()}건의 수기 기록이 보여주는 현장의 실체`,
+            subtitle: `건축 도면형 3D 위험 밀도 지형도 (2D 가우시안 KDE)${topo.peakLabel ? ` · 최다 밀집: ${topo.peakLabel}` : ''}`,
+            imageDataUrl: topo.imageDataUrl,
+            narrativeCards: [
+                { title: '[ 시야의 확장 ]', text: topo.scopeText || '한 사람의 기록에서 현장 전체의 위험 지형도로 시선을 확장했습니다.' },
+                { title: '[ 데이터 볼륨 ]', text: topo.volumeText || `수기 기록 ${analysis.totalRecords.toLocaleString()}건 / ${analysis.totalWorkers.toLocaleString()}명 반영` },
+                { title: '[ 그림자 리스크 ]', text: topo.shadowRiskText || '대조 전·외국어·예시 복사 의심 등 집중 검수 대상 표시' },
+            ],
+        });
+    }
+
     return {
         asOfDate,
         reporterLabel,
@@ -126,7 +157,11 @@ export const buildHierarchicalAnalyticsDeckSpec = (
 
 export const exportHierarchicalAnalyticsPptx = async (
     analysis: HierarchicalSafetyAnalysis,
-    options?: { asOfDate?: string; reporterLabel?: string },
+    options?: {
+        asOfDate?: string;
+        reporterLabel?: string;
+        topography?: HierarchicalAnalyticsTopographySlideInput;
+    },
 ): Promise<string> => {
     const spec = buildHierarchicalAnalyticsDeckSpec(analysis, options);
     const { default: PptxGenJS } = await import('pptxgenjs');
@@ -238,6 +273,34 @@ export const exportHierarchicalAnalyticsPptx = async (
                     valign: 'top',
                 },
             );
+        }
+
+        if (slideSpec.kind === 'risk_topography') {
+            if (slideSpec.imageDataUrl) {
+                slide.addImage({
+                    data: slideSpec.imageDataUrl,
+                    x: 0.55,
+                    y: 1.3,
+                    w: 8.15,
+                    h: 4.96,
+                });
+            }
+            if (slideSpec.narrativeCards && slideSpec.narrativeCards.length > 0) {
+                slideSpec.narrativeCards.forEach((nc, ni) => {
+                    const ny = 1.3 + ni * 1.72;
+                    const accent = ni === 0 ? 'EA580C' : ni === 1 ? '0284C7' : 'B45309';
+                    slide.addShape(pptx.ShapeType.roundRect, {
+                        x: 8.95,
+                        y: ny,
+                        w: 3.83,
+                        h: 1.54,
+                        fill: { color: ni === 2 ? 'FFFBEB' : 'FFFFFF' },
+                        line: { color: ni === 2 ? 'FCD34D' : 'CBD5E1', width: 1 },
+                    });
+                    slide.addText(nc.title, { x: 9.15, y: ny + 0.14, w: 3.43, h: 0.3, fontSize: 11.5, bold: true, color: accent });
+                    slide.addText(nc.text, { x: 9.15, y: ny + 0.48, w: 3.43, h: 0.94, fontSize: 10, color: '1E293B', valign: 'top' });
+                });
+            }
         }
     }
 

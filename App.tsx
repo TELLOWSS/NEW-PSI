@@ -1,6 +1,6 @@
 import { getOcrReviewEntry, getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
 import { nextNexusEntryView } from './utils/nexusEntryView';
-import React, { useState, useEffect, useRef, useCallback, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
 import { preserveEvidenceText } from './utils/evidenceText';
 import type { NexusViewState } from './pages/SafetyNexus';
 import type { OperationsViewState } from './components/dashboard/PrecisionOperationsBoard';
@@ -45,6 +45,9 @@ import {
 import { purgeAllRegisteredAppStorage } from './utils/storageRegistry';
 import { emitPsiToast } from './utils/psiToast';
 import { requestPsiConfirm } from './utils/psiConfirm';
+import { mergeAnalyticsWorkerRecords } from './utils/analyticsVerificationScope';
+import type { PaperWorkspaceSyncPayload } from './components/ocr/PsiEvidencePanel';
+import type { Verdict } from './utils/psiPaperReview';
 // Removed checklist imports
 
 const DYNAMIC_IMPORT_RELOAD_KEY = 'psi_dynamic_import_reload_once';
@@ -824,6 +827,20 @@ const App: React.FC = () => {
     const [adminUnlockError, setAdminUnlockError] = useState('');
     const [isUnlockSubmitting, setIsUnlockSubmitting] = useState(false);
     const [workerRecords, setWorkerRecords] = useState<WorkerRecord[]>([]);
+    const [paperWorkspaceRecords, setPaperWorkspaceRecords] = useState<WorkerRecord[]>([]);
+    const [paperReviewDecisions, setPaperReviewDecisions] = useState<Record<string, Verdict>>({});
+    const [paperKeyByRecordId, setPaperKeyByRecordId] = useState<Record<string, string>>({});
+    const [paperWorkspaceSourceLabel, setPaperWorkspaceSourceLabel] = useState('');
+    const handlePaperWorkspaceSync = useCallback((payload: PaperWorkspaceSyncPayload) => {
+        setPaperWorkspaceRecords(payload.records);
+        setPaperReviewDecisions(payload.decisions);
+        setPaperKeyByRecordId(payload.paperKeyByRecordId);
+        setPaperWorkspaceSourceLabel(payload.sourceLabel);
+    }, []);
+    const analyticsWorkerRecords = useMemo(
+        () => mergeAnalyticsWorkerRecords(workerRecords, paperWorkspaceRecords),
+        [workerRecords, paperWorkspaceRecords],
+    );
     const [nexusInitialTrade, setNexusInitialTrade] = useState('');
     const [nexusView, setNexusView] = useState<NexusViewState|null>(null);
     const nexusViewRef = useRef<NexusViewState | null>(null);
@@ -1809,6 +1826,8 @@ const App: React.FC = () => {
                                 onUpdateRecord={handleUpdateRecord}
                                 onNavigateToPredictive={() => navigateToPage('predictive-analysis')}
                                 onNavigateToEducation={() => navigateToPage('a4-education-material')}
+                                onPaperWorkspaceSync={handlePaperWorkspaceSync}
+                                paperWorkspaceCount={paperWorkspaceRecords.length}
                                 isStartChecklistIncomplete={false}
                             />
                         )}
@@ -1847,11 +1866,31 @@ const App: React.FC = () => {
                                 </div>
                             )
                         )}
-                        {currentPage === 'survey-intelligence' && <SurveyIntelligence workerRecords={workerRecords} />}
-                        {currentPage === 'predictive-analysis' && <PredictiveAnalysis workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
+                        {currentPage === 'survey-intelligence' && (
+                            <SurveyIntelligence
+                                workerRecords={analyticsWorkerRecords}
+                                paperDecisions={paperReviewDecisions}
+                                paperKeyByRecordId={paperKeyByRecordId}
+                                workspaceLinkedCount={paperWorkspaceRecords.length}
+                                workspaceSourceLabel={paperWorkspaceSourceLabel}
+                            />
+                        )}
+                        {currentPage === 'predictive-analysis' && (
+                            <PredictiveAnalysis
+                                workerRecords={analyticsWorkerRecords}
+                                paperDecisions={paperReviewDecisions}
+                                paperKeyByRecordId={paperKeyByRecordId}
+                                workspaceLinkedCount={paperWorkspaceRecords.length}
+                                workspaceSourceLabel={paperWorkspaceSourceLabel}
+                                onNavigateToPage={navigateToPage}
+                            />
+                        )}
                         {currentPage === 'performance-analysis' && (
                             <PerformanceAnalysis
-                                workerRecords={workerRecords}
+                                workerRecords={analyticsWorkerRecords}
+                                paperDecisions={paperReviewDecisions}
+                                paperKeyByRecordId={paperKeyByRecordId}
+                                workspaceLinkedCount={paperWorkspaceRecords.length}
                                 onOpenRecord={(record) => setModalState({ type: 'recordDetail', record, source: 'ocr-analysis' })}
                                 onCommitWorkerUuidLinks={handleCommitWorkerUuidLinks}
                             />

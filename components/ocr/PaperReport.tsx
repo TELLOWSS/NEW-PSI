@@ -1,10 +1,11 @@
 import React from 'react';
 import {compute,metrics,RULE,type Evidence} from '../../utils/psiEvidence';
 import {downloadText,type Decisions} from '../../utils/psiPaperReview';
+import {PRIVACY_MODE_GUIDE} from '../../utils/rolePrivacyGate';
 
-type Props={rows:Evidence[];offline:boolean;decisions:Decisions;filterText:string;onlyOk:boolean;exportCsv:()=>void};
+type Props={rows:Evidence[];offline:boolean;decisions:Decisions;correctionCount?:number;filterText:string;onlyOk:boolean;exportCsv:()=>void};
 
-export function PaperReport({rows,offline,decisions,filterText,onlyOk,exportCsv}:Props){
+export function PaperReport({rows,offline,decisions,correctionCount=0,filterText,onlyOk,exportCsv}:Props){
     const months=[...new Set(rows.map(r=>r.month))].sort();
     const third=rows.filter(r=>r.third).length;
     const old=rows.filter(r=>r.legacy).length;
@@ -23,7 +24,7 @@ export function PaperReport({rows,offline,decisions,filterText,onlyOk,exportCsv}
         return {label:m.label,definition:m.definition,...compute(rows,m)};
     })}));
     const summary='제출 '+rows.length+'건 · 1·2세대 '+old+'건 · 3세대 '+third+'건 · 기타 '+(rows.length-third-old)+'건';
-    const validation=offline?'판정 '+reviewed+'건 · 대조 일치 '+matches+'건 · 대조 전 '+(rows.length-reviewed)+'건':'조회 시점의 기록과 후속 조치 기준';
+    const validation=offline?'판정 '+reviewed+'건 · 대조 일치 '+matches+'건 · 대조 전 '+(rows.length-reviewed)+'건'+(correctionCount>0?' · 인라인 보정 '+correctionCount+'건':''):'조회 시점의 기록과 후속 조치 기준';
     const note='기록 한 장을 한 건으로 집계합니다. 판독 표현은 실제 행동이나 재해 감소를 증명하지 않습니다.';
     function save(){
         // Build the offline report exclusively from aggregate text nodes.
@@ -79,7 +80,8 @@ p,article small,footer{font-size:13px;color:#465d70;margin:2px 0}footer{backgrou
                 <p>{s.definition} · {s.reasons||'제외 없음'}</p></details>)}
         </section>)}</div>
         <p>{note} 지표 이름을 누르면 산식과 제외 사유를 볼 수 있습니다.</p>
-        <div className="pw-transfers"><button type="button" className="pw-primary" onClick={save}>보고서 저장 · 인쇄용</button>
-            <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장</button></div>
+        <p className="pe-note" role="note"><b>{PRIVACY_MODE_GUIDE['external-masked'].shortBadge} 적용:</b> {PRIVACY_MODE_GUIDE['external-masked'].description}</p>
+        <div className="pw-transfers"><button type="button" className="pw-primary" onClick={save}>보고서 저장 · 인쇄용 (비식별)</button>
+            <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장 (비식별)</button></div>
     </div>;
 }

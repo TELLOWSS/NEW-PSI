@@ -59,10 +59,23 @@ import {
     type BaselineSeverity,
     type ManagerBaselineWizardAnswers,
 } from '../utils/managerRiskBaselineWizard';
+import {
+    extractStandardHazardKeywords,
+    filterRecordsByVerificationScope,
+    summarizeVerificationScope,
+    type AnalyticsVerificationFilter,
+} from '../utils/analyticsVerificationScope';
+import type { Verdict } from '../utils/psiPaperReview';
+import { voiceQuestionNumber } from '../utils/workerVoiceReview';
+import { RiskTopographyBlueprint } from '../components/charts/RiskTopographyBlueprint';
 
 // ─── 타입 ────────────────────────────────────────────────────────────────────
 interface Props {
     workerRecords: WorkerRecord[];
+    paperDecisions?: Record<string, Verdict>;
+    paperKeyByRecordId?: Record<string, string>;
+    workspaceLinkedCount?: number;
+    workspaceSourceLabel?: string;
 }
 
 // ─── 위험어 사전 ──────────────────────────────────────────────────────────────
@@ -163,7 +176,11 @@ const specificityScore = (text: string): number => {
 // ─── 데이터 처리 훅 ───────────────────────────────────────────────────────────
 function useSurveyData(records: WorkerRecord[], managerBaselines: ManagerRiskBaselineMap) {
     return useMemo(() => {
-        const hasData = records.some(r => (r.handwrittenAnswers || []).length > 0);
+        const hasData = records.some(r => (
+            (r.handwrittenAnswers || []).length > 0
+            || Boolean(getWorkerRiskLevel(r))
+            || extractStandardHazardKeywords(r).length > 0
+        ));
 
         if (!hasData) {
             return {
@@ -210,11 +227,14 @@ function useSurveyData(records: WorkerRecord[], managerBaselines: ManagerRiskBas
             const monthRecords = records.filter(r => {
                 return getRecordMonthKey(r.date) === month;
             });
-            const texts = monthRecords.flatMap(r =>
-                (r.handwrittenAnswers || [])
-                    .filter(a => a.questionNumber === '1' || a.questionNumber === '2')
-                    .map(a => a.koreanTranslation || a.answerText)
-            ).join(' ');
+            const texts = [
+                ...monthRecords.flatMap(r =>
+                    (r.handwrittenAnswers || [])
+                        .filter(a => [1, 2].includes(voiceQuestionNumber(a.questionNumber) || 0))
+                        .map(a => a.koreanTranslation || a.answerText)
+                ),
+                ...monthRecords.flatMap(extractStandardHazardKeywords),
+            ].join(' ');
             const obj: Record<string, number | string> = { month: formatSurveyMonthShort(month) };
             RISK_KEYWORDS.slice(0, 4).forEach(kw => {
                 obj[kw] = (texts.match(new RegExp(kw, 'g')) || []).length;
@@ -222,11 +242,14 @@ function useSurveyData(records: WorkerRecord[], managerBaselines: ManagerRiskBas
             return obj;
         });
 
-        const allTexts = records.flatMap(r =>
-            (r.handwrittenAnswers || [])
-                .filter(a => a.questionNumber === '1' || a.questionNumber === '2')
-                .map(a => a.koreanTranslation || a.answerText)
-        ).join(' ');
+        const allTexts = [
+            ...records.flatMap(r =>
+                (r.handwrittenAnswers || [])
+                    .filter(a => [1, 2].includes(voiceQuestionNumber(a.questionNumber) || 0))
+                    .map(a => a.koreanTranslation || a.answerText)
+            ),
+            ...records.flatMap(extractStandardHazardKeywords),
+        ].join(' ');
         const wordData = RISK_KEYWORDS.map(kw => ({
             word: kw,
             count: (allTexts.match(new RegExp(kw, 'g')) || []).length,
@@ -428,7 +451,14 @@ const formatGapScore = (value: number | null): string => value === null ? '-' : 
 const formatRiskScore = (value: number | null): string => value === null ? '-' : `${value}점`;
 
 // ─── 메인 컴포넌트 ────────────────────────────────────────────────────────────
-const SurveyIntelligence: React.FC<Props> = ({ workerRecords }) => {
+const SurveyIntelligence: React.FC<Props> = ({
+    workerRecords,
+    paperDecisions,
+    paperKeyByRecordId,
+    workspaceLinkedCount = 0,
+    workspaceSourceLabel = '',
+}) => {
+    const [verificationFilter, setVerificationFilter] = useState<AnalyticsVerificationFilter>('all');
     const [selectedTrade, setSelectedTrade] = useState<string>(() => {
         if (typeof window === 'undefined') return ALL_TRADES;
         return new URLSearchParams(window.location.search).get(QUERY_TRADE_KEY) || ALL_TRADES;
@@ -527,15 +557,25 @@ const SurveyIntelligence: React.FC<Props> = ({ workerRecords }) => {
         window.history.replaceState(null, '', nextUrl);
     }, [selectedTrade, selectedMonth]);
 
+    const scopedRecords = useMemo(
+        () => filterRecordsByVerificationScope(workerRecords, verificationFilter, paperDecisions, paperKeyByRecordId),
+        [workerRecords, verificationFilter, paperDecisions, paperKeyByRecordId],
+    );
+
+    const verificationSummary = useMemo(
+        () => summarizeVerificationScope(workerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount),
+        [workerRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount],
+    );
+
     const filteredRecords = useMemo(() => {
-        return workerRecords.filter((record) => {
+        return scopedRecords.filter((record) => {
             const trade = normalizeSurveyTrade(record.jobField);
             const month = getRecordMonthKey(record.date);
             const tradeMatch = selectedTrade === ALL_TRADES || trade === selectedTrade;
             const monthMatch = selectedMonth === ALL_MONTHS || month === selectedMonth;
             return tradeMatch && monthMatch;
         });
-    }, [workerRecords, selectedTrade, selectedMonth]);
+    }, [scopedRecords, selectedTrade, selectedMonth]);
 
     const baselineTradeOptions = useMemo(() => {
         const sourceTrades = selectedTrade === ALL_TRADES
@@ -806,6 +846,16 @@ const SurveyIntelligence: React.FC<Props> = ({ workerRecords }) => {
                                     관리자 기준 등록 대기
                                 </span>
                             ) : null}
+                            {verificationSummary.total > 0 && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
+                                    대조 전 {verificationSummary.unverified}건 포함 · 확정 {verificationSummary.verified}건
+                                </span>
+                            )}
+                            {workspaceLinkedCount > 0 && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                                    로컬 파일 연동 {workspaceLinkedCount}건{workspaceSourceLabel ? ' (' + workspaceSourceLabel + ')' : ''}
+                                </span>
+                            )}
                         </div>
                         <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100">
                             위험성평가 설문 분석 대시보드
@@ -822,6 +872,16 @@ const SurveyIntelligence: React.FC<Props> = ({ workerRecords }) => {
                             조회 기준: {selectedMonth === ALL_MONTHS ? '전체 누적 기간' : formatSurveyMonth(selectedMonth)}
                         </p>
                         <div data-psi-survey="filters" className="flex flex-wrap items-center gap-2">
+                            <select
+                                aria-label="대조 상태 필터"
+                                value={verificationFilter}
+                                onChange={(event) => setVerificationFilter(event.target.value as AnalyticsVerificationFilter)}
+                                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-teal-200 bg-teal-50 text-teal-800 dark:bg-teal-900/40 dark:border-teal-700 dark:text-teal-200"
+                            >
+                                <option value="all">전체 (대조 전 포함)</option>
+                                <option value="unverified">대조 전·검토 대기만</option>
+                                <option value="verified">대조 일치·확정만</option>
+                            </select>
                             <select
                                 aria-label="분석 공종 선택"
                                 value={selectedTrade}
@@ -881,6 +941,13 @@ const SurveyIntelligence: React.FC<Props> = ({ workerRecords }) => {
                         color="bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-900/20 dark:border-emerald-700 dark:text-emerald-300"
                     />
                 </div>
+
+                <RiskTopographyBlueprint
+                    records={filteredRecords}
+                    paperDecisions={paperDecisions}
+                    paperKeyByRecordId={paperKeyByRecordId}
+                    scopeLabel={verificationFilter === 'all' ? '전체 (대조 전 포함)' : verificationFilter === 'unverified' ? '대조 전·검토 대기만' : '대조 확정만'}
+                />
 
                 {/* R81: show the denominator behind every risk perception comparison. */}
                 <section data-psi-survey="coverage" aria-label="차트 표본 및 비교 기준">

@@ -3,12 +3,37 @@ import './PsiEvidencePanel.css';
 import './PaperWorkflow.css';
 import {PaperDesk} from './PaperDesk';
 import {PaperReport} from './PaperReport';
-import {downloadText, encodeDecisions, finalExports, mergeDecisions, verdictLabels, type Decisions} from '../../utils/psiPaperReview';
+import {NonSubmissionGuidancePanel} from './NonSubmissionGuidancePanel';
+import {
+    applyPaperCorrection,
+    computePaperReviewPriority,
+    downloadText,
+    encodeReviewBundle,
+    extractWorkspaceAnalyticsRecords,
+    finalExports,
+    mergeReviewBundle,
+    rosterMatchStatusLabel,
+    verdictLabels,
+    type Decisions,
+    type PaperCorrections,
+    type Verdict,
+} from '../../utils/psiPaperReview';
 import type { WorkerRecord } from '../../types';
 import { compute, exclusion, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
 import { escapeSpreadsheetCsvCell } from '../../utils/spreadsheetCsv';
 
-type Props = {records: WorkerRecord[]; onOpen: (record: WorkerRecord)=>void};
+export type PaperWorkspaceSyncPayload = {
+    records: WorkerRecord[];
+    decisions: Record<string, Verdict>;
+    paperKeyByRecordId: Record<string, string>;
+    sourceLabel: string;
+};
+type Props = {
+    records: WorkerRecord[];
+    onOpen: (record: WorkerRecord)=>void;
+    onWorkspaceSync?: (payload: PaperWorkspaceSyncPayload) => void;
+    onImportRecords?: (records: WorkerRecord[]) => void | WorkerRecord[] | Promise<void | WorkerRecord[]>;
+};
 const axes = {site:'현장', month:'작성월', form:'양식', phase:'공정 단계', trade:'공종', language:'작성 언어',provenance:'위험 분류 출처',hazard:'위험 항목'};
 type Axis = keyof typeof axes;
 const axisKeys = Object.keys(axes) as Axis[];
@@ -141,16 +166,37 @@ const segments = ['분모','분자','제외'] as const;
 type Segment = typeof segments[number];
 type Filters = Partial<Record<Axis,string>>;
 
-function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
+function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
     mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
 }) {
     const [files,setFiles]=useState<File[]>([]);
     const [decisions,setDecisions]=useState<Decisions>(new Map());
+    const [corrections,setCorrections]=useState<PaperCorrections>(new Map());
+    const [smartSort,setSmartSort]=useState(true);
+    const [workspaceRecords,setWorkspaceRecords]=useState<WorkerRecord[]>([]);
+    const [paperKeyByRecordId,setPaperKeyByRecordId]=useState<Record<string,string>>({});
+    const [importingToPsi,setImportingToPsi]=useState(false);
     const [desk,setDesk]=useState<{rows:Evidence[];start:number}>();
     const [reviewFilter,setReviewFilter]=useState('all');
     const [onlyOk,setOnlyOk]=useState(false);
     const [notice,setNotice]=useState('');
     const [restoring,setRestoring]=useState(false);
+    const emitWorkspaceSync = React.useCallback((nextRecords: WorkerRecord[], nextDecisions: Decisions, nextKeyMap: Record<string,string>, label: string, nextCorrections?: PaperCorrections) => {
+        if (!onWorkspaceSync) return;
+        const effectiveRecords = nextCorrections && nextCorrections.size > 0
+            ? nextRecords.map((rec) => {
+                const pk = nextKeyMap[rec.id];
+                const corr = pk ? nextCorrections.get(pk) : undefined;
+                return corr ? applyPaperCorrection(rec, corr) : rec;
+            })
+            : nextRecords;
+        onWorkspaceSync({
+            records: effectiveRecords,
+            decisions: Object.fromEntries(nextDecisions.entries()),
+            paperKeyByRecordId: nextKeyMap,
+            sourceLabel: label,
+        });
+    }, [onWorkspaceSync]);
     const safeToReplace=()=>!dirty||window.confirm('내려받지 않은 판정이 있습니다. 지금 선택한 자료와 판정을 지울까요?');
     React.useEffect(()=>{
         if(!dirty)return;
@@ -158,10 +204,21 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
         window.addEventListener('beforeunload',warn);
         return ()=>window.removeEventListener('beforeunload',warn);
     },[dirty]);
-    const change=(d:Decisions)=>{setDecisions(d);setDirty(true);setNotice('');};
+    const change=(d:Decisions)=>{
+        setDecisions(d);
+        setDirty(true);
+        setNotice('');
+        emitWorkspaceSync(workspaceRecords, d, paperKeyByRecordId, files.length ? `${files.length}개 월별 파일 연동` : '', corrections);
+    };
+    const changeCorrections=(nextCorr:PaperCorrections)=>{
+        setCorrections(nextCorr);
+        setDirty(true);
+        setNotice('');
+        emitWorkspaceSync(workspaceRecords, decisions, paperKeyByRecordId, files.length ? `${files.length}개 월별 파일 연동` : '', nextCorr);
+    };
     function save(){
-        downloadText(encodeDecisions(decisions),'PSI-review-'+Date.now()+'.json','application/json');
-        setDirty(false);setNotice('판정 파일을 내려받았습니다. 다음에 이어서 볼 때 이 파일을 불러오세요.');
+        downloadText(encodeReviewBundle(decisions, corrections),'PSI-review-'+Date.now()+'.json','application/json');
+        setDirty(false);setNotice('판정·보정 파일을 내려받았습니다. 다음에 이어서 볼 때 이 파일을 불러오세요.');
     }
     async function restore(file?:File){
         if(!file||restoring)return;
@@ -169,11 +226,33 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
         try{
             if(file.size>10*1024*1024)throw Error();
             const valid=new Set<string>(scope.rows.flatMap(x=>x.paper?[x.paper.key]:[]));
-            const {next,skipped,conflicts}=mergeDecisions(await file.text(),decisions,valid);
+            const {next,skipped,conflicts,nextCorrections,correctionCount}=mergeReviewBundle(await file.text(),decisions,corrections,valid);
             setDecisions(next);
-            setNotice('판정 '+(next.size-decisions.size)+'건 추가 · 원본 불일치 또는 다른 자료 '+skipped+'건 제외 · 기존 판정과 다른 '+conflicts+'건은 기존 선택 유지');
+            setCorrections(nextCorrections);
+            emitWorkspaceSync(workspaceRecords, next, paperKeyByRecordId, files.length ? `${files.length}개 월별 파일 연동` : '', nextCorrections);
+            setNotice('판정 '+(next.size-decisions.size)+'건 · 보정 '+correctionCount+'건 추가 · 원본 불일치 또는 다른 자료 '+skipped+'건 제외 · 기존 판정과 다른 '+conflicts+'건은 기존 선택 유지');
         }catch{setError('PSI에서 저장한 판정 파일을 선택해 주세요.');}
         finally{setRestoring(false);}
+    }
+    async function persistWorkspaceToPsi(){
+        if (!onImportRecords || !workspaceRecords.length || importingToPsi) return;
+        setImportingToPsi(true);
+        setError('');
+        try {
+            const toSave = corrections.size > 0
+                ? workspaceRecords.map((rec) => {
+                    const pk = paperKeyByRecordId[rec.id];
+                    const corr = pk ? corrections.get(pk) : undefined;
+                    return corr ? applyPaperCorrection(rec, corr) : rec;
+                })
+                : workspaceRecords;
+            await onImportRecords(toSave);
+            setNotice(`로컬 월별 파일 ${toSave.length}건을 PSI 기록에 저장했습니다.${corrections.size > 0 ? ` (인라인 보정 ${corrections.size}건 반영)` : ''}`);
+        } catch {
+            setError('PSI 기록에 저장하지 못했습니다. 저장 공간과 파일 형식을 확인해 주세요.');
+        } finally {
+            setImportingToPsi(false);
+        }
     }
 
     const [archive,setArchive] = useState<Awaited<ReturnType<typeof readEvidence>>>();
@@ -224,8 +303,10 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
     });
     const clearDetail = ()=>{setSegment(undefined);setMonth('');setLimit(8);};
     const filter = (next:Filters)=>{setFilters(next);setQueue(undefined);setKey('');clearDetail();};
-    const reset = (file?:typeof archive,source:File[]=[],next:Step='work')=>{
-        setFiles(source);setDecisions(new Map());setDirty(false);setNotice('');setOnlyOk(false);
+    const reset = (file?:typeof archive,source:File[]=[],next:Step='work',wsRecords:WorkerRecord[]=[],wsKeys:Record<string,string>={})=>{
+        setFiles(source);setDecisions(new Map());setCorrections(new Map());setDirty(false);setNotice('');setOnlyOk(false);
+        setWorkspaceRecords(wsRecords);setPaperKeyByRecordId(wsKeys);
+        emitWorkspaceSync(wsRecords, new Map(), wsKeys, source.length ? `${source.length}개 월별 파일 연동` : '', new Map());
         setReviewFilter('all');setArchive(file);filter({});setError('');setMode(next);
     };
     const load = async (input:File[],folder=false) => {
@@ -236,7 +317,14 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
         setError('');
         try {
             const parsed=await readEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'),true);
-            reset(parsed,source,folder||mode==='import'||mode==='check'?'check':'stats');
+            let wsRecords: WorkerRecord[] = [];
+            let wsKeys: Record<string, string> = {};
+            if (onWorkspaceSync || onImportRecords) {
+                const extracted = await extractWorkspaceAnalyticsRecords(source);
+                wsRecords = extracted.records;
+                wsKeys = extracted.paperKeyByRecordId;
+            }
+            reset(parsed,source,folder||mode==='import'||mode==='check'?'check':'stats',wsRecords,wsKeys);
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
     };
@@ -251,13 +339,18 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
     </label>;
     const reviewed=rows.filter(x=>x.paper&&decisions.has(x.paper.key)).length;
     const matched=rows.filter(x=>x.paper&&decisions.get(x.paper.key)==='ok').length;
-    const reviewRows=rows.filter(r=>reviewFilter==='all'||(r.paper&&(
-        reviewFilter==='pending'?!decisions.has(r.paper.key):reviewFilter==='human'?r.paper.review:
-        decisions.get(r.paper.key)===reviewFilter)));
+    const reviewRows=useMemo(()=>{
+        const filtered=rows.filter(r=>reviewFilter==='all'||(r.paper&&(
+            reviewFilter==='pending'?!decisions.has(r.paper.key):reviewFilter==='human'?r.paper.review:
+            decisions.get(r.paper.key)===reviewFilter)));
+        if(!smartSort)return filtered;
+        return [...filtered].sort((a,b)=>computePaperReviewPriority(b).score-computePaperReviewPriority(a).score);
+    },[rows,reviewFilter,decisions,smartSort]);
+    const combinedGuidanceRecords=useMemo(()=>offline&&workspaceRecords.length?workspaceRecords:records,[offline,workspaceRecords,records]);
     const reviewControls=offline&&<div className="pw-transfers">
         <label className="pe-tool pe-file">판정 불러오기<input type="file" accept=".json" data-paper-input="decisions" disabled={!!busy||restoring}
             onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';void restore(f);}}/></label>
-        <button type="button" className="pe-tool" disabled={!decisions.size||restoring} onClick={save}>판정 저장 {decisions.size}건</button>
+        <button type="button" className="pe-tool" disabled={!decisions.size&&!corrections.size||restoring} onClick={save}>판정 저장 {decisions.size}건{corrections.size?` · 보정 ${corrections.size}`:''}</button>
     </div>;
     const items = mode==='check'?reviewRows:mode==='work' ? choice?.items || [] : segment ? sample.filter(x=>{
         const excluded = exclusion(x,activeMetric);
@@ -283,9 +376,22 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
         <ol>{items.slice(0,limit).map((x,i)=><li key={x.id}>
             <div className="pe-line">
                 <span className="pe-index">{String(i+1).padStart(2,'0')}</span>
-                <div><strong>{x.trade} · {x.language}</strong>
-                    <small>{x.day}　{ x.form }</small>
-                    {offline && <small>{x.source}{x.page && ' · 페이지 인덱스 '+x.page}</small>}
+                <div><strong>{(() => {
+                    const corr = x.paper ? corrections.get(x.paper.key) : undefined;
+                    const nm = corr?.name !== undefined ? corr.name : x.workerName;
+                    const tr = corr?.jobField !== undefined ? corr.jobField : x.trade;
+                    const nat = corr?.nationality !== undefined ? corr.nationality : (x.nationality || x.language);
+                    const prio = computePaperReviewPriority(x);
+                    return <>
+                        {nm || '성명 미확인'} · {tr} · {nat}
+                        {x.rosterMatchStatus && <span className={`pe-roster-tag is-${x.rosterMatchStatus}`}>{rosterMatchStatusLabel(x.rosterMatchStatus)}{x.rosterNo?` #${x.rosterNo}`:''}</span>}
+                        {prio.level !== 'normal' && <span className={`pe-priority-tag is-${prio.level}`}>{prio.level==='urgent'?'우선검토':'주의'}</span>}
+                        {corr && <span className="pe-roster-tag is-exact">보정됨</span>}
+                    </>;
+                })()}</strong>
+                    <small>{x.day}　{x.form}{x.rosterRawRole && x.rosterRawRole !== x.trade ? ` · 출력부: ${x.rosterRawRole}` : ''}</small>
+                    {offline && <small>{x.source}{x.page && ' · 페이지 인덱스 '+x.page}{x.rawName && x.rawName !== x.workerName ? ` · 원판독: ${x.rawName}` : ''}</small>}
+                    {x.reviewReasons && x.reviewReasons.length > 0 && <small>검토 사유: {x.reviewReasons.join(' · ')}</small>}
                     {x.deferred && <em>판정 보류</em>}
                     {x.requestHint && x.third && <em>요청란에 내용 있음</em>}
                     {mode==='stats' && segment==='제외' && <em>{exclusion(x,activeMetric)}</em>}
@@ -325,9 +431,17 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
         {notice && <p role="status">{notice}</p>}
         {dirty && <div className="pw-dirty"><p>이 화면을 떠나기 전에 판정 파일을 저장하세요.</p>
             <button type="button" className="pe-tool" onClick={save}>지금 저장</button></div>}
-        {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
+        {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} corrections={corrections} onCorrectionChange={changeCorrections} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
+        {offline && <div className="pe-workspace-banner" role="status">
+            <span>대조 전 기록도 <b>근로자 의견 분석 · 선행 위험신호</b>에 자동 연동됩니다. ({workspaceRecords.length.toLocaleString()}건 연동 · 원본 이미지는 기기에서만 열람)</span>
+            {onImportRecords && workspaceRecords.length > 0 && (
+                <button type="button" className="pe-tool" disabled={importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
+                    {importingToPsi ? '저장 중…' : 'PSI 기록에 영구 저장'}
+                </button>
+            )}
+        </div>}
         {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정은 원본을 바꾸지 않습니다. 접으면 자료가 닫힙니다.</p>}
         {mode!=='import'&&<>
         {offline && ['stats','report'].includes(mode)&&<label className="pw-verified">
@@ -360,18 +474,23 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
                     <div><strong>{reviewed.toLocaleString()} / {rows.length.toLocaleString()}건</strong><span>일치 {matched} · 수정 필요 {rows.filter(r=>decisions.get(r.paper!.key)==='flag').length} · 보류 {rows.filter(r=>decisions.get(r.paper!.key)==='hold').length}</span></div>
                     <progress max={rows.length} value={reviewed} aria-label="판정 진행률"/>
                 </div>
-                <div className="pw-section"><select aria-label="원본 검토 상태" value={reviewFilter} onChange={e=>{setReviewFilter(e.target.value);setLimit(8);}}>
-                    <option value="all">전체 제출</option><option value="pending">대조 전</option><option value="human">판독기 검토 표시</option>
-                    <option value="flag">수정 필요</option><option value="hold">보류</option><option value="ok">대조 일치</option>
-                </select>
+                <div className="pw-section">
+                    <div className="pw-transfers">
+                        <select aria-label="원본 검토 상태" value={reviewFilter} onChange={e=>{setReviewFilter(e.target.value);setLimit(8);}}>
+                            <option value="all">전체 제출</option><option value="pending">대조 전</option><option value="human">판독기 검토 표시</option>
+                            <option value="flag">수정 필요</option><option value="hold">보류</option><option value="ok">대조 일치</option>
+                        </select>
+                        <label className="pw-verified"><input type="checkbox" checked={smartSort} onChange={e=>setSmartSort(e.target.checked)}/>스마트 우선 정렬</label>
+                    </div>
                 <button type="button" className="pw-primary" disabled={!reviewRows.length||!!busy||restoring}
                     onClick={()=>setDesk({rows:reviewRows,start:Math.max(0,reviewRows.findIndex(r=>!decisions.has(r.paper!.key)))})}>
                     {reviewed?'이어서 대조':'대조 시작'}<Icon name="arrow"/></button></div>
             </>}
             {recordList}
+            <NonSubmissionGuidancePanel records={combinedGuidanceRecords}/>
             <button type="button" className="pw-primary" onClick={()=>go('stats')}>위험인지 분석 보기 <Icon name="arrow"/></button>
         </div>}
-        {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} onlyOk={onlyOk}
+        {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} correctionCount={corrections.size} onlyOk={onlyOk}
             filterText={selectedFilters.map(k=>axes[k]+' '+filters[k]).join(' · ')}
             exportCsv={()=>download(rows,offline,filters,onlyOk)}/>}
         {(mode==='work'||mode==='stats')&&<>
@@ -404,6 +523,7 @@ function Analysis({records,onOpen,mode,setMode,dirty,setDirty}: Props & {
                 </div>
                 {recordList}
             </div>
+            <NonSubmissionGuidancePanel records={combinedGuidanceRecords}/>
         </> : <div className="pe-empty"><Icon name="check"/><h3>지금 표시할 검토 항목이 없습니다</h3>
             <p>{offline?'판정과 조치 이력은 PSI 기록에서 확인하세요.':'선택한 범위와 현재 판독값을 기준으로 표시합니다.'}</p>
             <button type="button" className="pe-tool" onClick={()=>choose(fallback)}>월별 분석 보기<Icon name="arrow"/></button>

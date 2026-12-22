@@ -7,6 +7,7 @@ import { extractMessage, toVercelFriendlyMessage } from '../utils/errorUtils';
 import { InterpretationCardGrid, type InterpretationCardItem } from '../components/shared/InterpretationCardGrid';
 import { EmptyStatePanel } from '../components/shared/EmptyStatePanel';
 import { NoticeCallout } from '../components/shared/NoticeCallout';
+import { RiskTopographyBlueprint } from '../components/charts/RiskTopographyBlueprint';
 import { SummaryMetricGrid } from '../components/shared/SummaryMetricGrid';
 import { MOBILE_CARD_GRID_COMPACT_CLASS, MOBILE_CARD_GRID_ITEM_CLASS, MOBILE_CARD_PANEL_CLASS, MOBILE_CARD_PANEL_COMPACT_CLASS } from '../components/shared/cardTokens';
 import { BRAND_TONE } from '../utils/brandToneTokens';
@@ -24,6 +25,15 @@ import {
     upsertSafetyCase,
 } from '../utils/safetyCase';
 import { saveSafetyCaseToServer } from '../services/safetyCaseService';
+import {
+    filterRecordsByVerificationScope,
+    inferStandardHazardRiskLabel,
+    resolveRecordVerificationState,
+    summarizeVerificationScope,
+    type AnalyticsVerificationFilter,
+    type RecordVerificationState,
+} from '../utils/analyticsVerificationScope';
+import type { Verdict } from '../utils/psiPaperReview';
 
 const PREDICTIVE_STATUS_COPY = {
     syncReady: '현재 데이터 기준으로 AI 리스크 결과를 다시 정리할 수 있습니다.',
@@ -157,6 +167,7 @@ interface WorkerRiskInsight {
     teamLeader?: string;
     reasonLabels: string[];
     latestRecord: WorkerRecord;
+    verificationState: RecordVerificationState;
 }
 
 interface ActionExecutionPlan {
@@ -626,10 +637,22 @@ const OntologyGraph: React.FC<{ nodes: Node[], links: Link[]; spacingStrength: n
 
 interface PredictiveAnalysisProps {
     workerRecords: WorkerRecord[];
+    paperDecisions?: Record<string, Verdict>;
+    paperKeyByRecordId?: Record<string, string>;
+    workspaceLinkedCount?: number;
+    workspaceSourceLabel?: string;
     onNavigateToPage?: (page: Page) => void;
 }
 
-const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, onNavigateToPage }) => {
+const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
+    workerRecords,
+    paperDecisions,
+    paperKeyByRecordId,
+    workspaceLinkedCount = 0,
+    workspaceSourceLabel = '',
+    onNavigateToPage,
+}) => {
+    const [verificationFilter, setVerificationFilter] = useState<AnalyticsVerificationFilter>('all');
     const uiAudienceMode = useUiAudienceMode();
     const { cycle, copy: cycleCopy } = useAssessmentCycle();
     const isDevMode = uiAudienceMode === 'developer';
@@ -639,10 +662,18 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
         nextDate.setUTCDate(nextDate.getUTCDate() + 1);
         return resolveAssessmentPeriod(nextDate, cycle);
     }, [currentCyclePeriod.endDate, cycle]);
-    // 1. 순수 근로자 필터링
-    const sourceRecords = useMemo(() => 
+    // 1. 순수 근로자 필터링 + 대조 상태 범위 (기본: 대조 전 포함 전체)
+    const workerOnlyRecords = useMemo(() =>
         workerRecords.filter(r => !isManagementRole(r.jobField))
     , [workerRecords]);
+    const verificationSummary = useMemo(
+        () => summarizeVerificationScope(workerOnlyRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount),
+        [workerOnlyRecords, paperDecisions, paperKeyByRecordId, workspaceLinkedCount],
+    );
+    const sourceRecords = useMemo(
+        () => filterRecordsByVerificationScope(workerOnlyRecords, verificationFilter, paperDecisions, paperKeyByRecordId),
+        [workerOnlyRecords, verificationFilter, paperDecisions, paperKeyByRecordId],
+    );
     const harnessSummary = useMemo(() => summarizeHarnessRecords(sourceRecords), [sourceRecords]);
 
     const [todayDate, setTodayDate] = useState('');
@@ -740,9 +771,20 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
             const recentRecords = sortedRecords.slice(-3);
             const weaknessMap = new Map<string, number>();
             for (const rec of recentRecords) {
-                for (const area of rec.weakAreas || []) {
+                const rawWeakAreas = Array.isArray(rec.weakAreas) ? rec.weakAreas.filter(Boolean) : [];
+                let matchedAny = false;
+                for (const area of rawWeakAreas) {
                     const risk = inferRiskKeyword(area);
-                    weaknessMap.set(risk, (weaknessMap.get(risk) || 0) + 1);
+                    if (risk && risk !== '작업 절차 미준수') {
+                        weaknessMap.set(risk, (weaknessMap.get(risk) || 0) + 1);
+                        matchedAny = true;
+                    }
+                }
+                if (!matchedAny) {
+                    const inferred = inferStandardHazardRiskLabel(rec);
+                    if (inferred) {
+                        weaknessMap.set(inferred, (weaknessMap.get(inferred) || 0) + 1);
+                    }
                 }
             }
 
@@ -776,6 +818,7 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
 
             const reasonLabels = reasons.sort((a, b) => b.score - a.score).slice(0, 3).map((item) => item.label);
 
+            const verificationState = resolveRecordVerificationState(latestRecord, paperDecisions, paperKeyByRecordId);
             insights.push({
                 key: workerKey,
                 name: latestRecord.name,
@@ -789,11 +832,12 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
                 teamLeader: latestRecord.teamLeader,
                 reasonLabels,
                 latestRecord,
+                verificationState,
             });
         }
 
         return insights.sort((a, b) => b.riskScore - a.riskScore);
-    }, [sourceRecords]);
+    }, [sourceRecords, paperDecisions, paperKeyByRecordId]);
 
     const summary = useMemo(() => {
         if (riskInsights.length === 0) {
@@ -1965,6 +2009,27 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
                 />
             )}
 
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2 font-bold text-teal-900">
+                    <span>분석 범위: 대조 전 {verificationSummary.unverified}건 포함 · 대조 확정 {verificationSummary.verified}건</span>
+                    {workspaceLinkedCount > 0 && (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-800">
+                            로컬 파일 연동 {workspaceLinkedCount}건{workspaceSourceLabel ? ` (${workspaceSourceLabel})` : ''}
+                        </span>
+                    )}
+                </div>
+                <select
+                    aria-label="선행 위험신호 대조 상태 필터"
+                    value={verificationFilter}
+                    onChange={(event) => setVerificationFilter(event.target.value as AnalyticsVerificationFilter)}
+                    className="rounded-lg border border-teal-300 bg-white px-2.5 py-1.5 text-xs font-bold text-teal-900"
+                >
+                    <option value="all">전체 (대조 전 포함)</option>
+                    <option value="unverified">대조 전·검토 대기만</option>
+                    <option value="verified">대조 일치·확정만</option>
+                </select>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div className={`${MOBILE_CARD_GRID_ITEM_CLASS} bg-white border-rose-100`}>
                     <p className="text-[11px] font-black text-rose-600">보호 우선 대상</p>
@@ -1979,6 +2044,13 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
                     <p className="mt-1 text-xl font-black text-slate-900">{summary.topRiskLabel}</p>
                 </div>
             </div>
+
+            <RiskTopographyBlueprint
+                records={sourceRecords}
+                paperDecisions={paperDecisions}
+                paperKeyByRecordId={paperKeyByRecordId}
+                scopeLabel={verificationFilter === 'all' ? '전체 (대조 전 포함)' : verificationFilter === 'unverified' ? '대조 전·검토 대기만' : '대조 확정만'}
+            />
 
             <div key={`predictive-risk-panel-${predictiveRefreshTick}`} className={`${MOBILE_CARD_PANEL_CLASS} bg-white border-slate-100`}>
                 <div className="flex items-center justify-between mb-3">
@@ -2004,7 +2076,16 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({ workerRecords, 
                             <div key={item.key} className={`${MOBILE_CARD_GRID_COMPACT_CLASS} border-slate-200 bg-slate-50`}>
                                 <div className="flex items-start justify-between gap-2">
                                     <div>
-                                        <p className="text-sm font-black text-slate-900">{index + 1}. {item.name} · {item.jobField}</p>
+                                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900">
+                                            <span>{index + 1}. {item.name} · {item.jobField}</span>
+                                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                                item.verificationState === 'verified'
+                                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                                    : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                            }`}>
+                                                {item.verificationState === 'verified' ? '대조 확정' : '대조 전'}
+                                            </span>
+                                        </p>
                                         <p className="text-[11px] font-bold text-slate-500">{item.nationality} · 최신점수 {item.latestScore}점 {item.scoreDelta !== null ? `(${item.scoreDelta >= 0 ? '+' : ''}${item.scoreDelta})` : ''}</p>
                                     </div>
                                     <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-black">{item.riskScore}</span>

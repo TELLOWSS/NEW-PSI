@@ -1,25 +1,56 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {WorkerRecord} from '../../types';
 import type {Evidence} from '../../utils/psiEvidence';
-import {paperContent, verdictLabels, type Decisions, type Verdict} from '../../utils/psiPaperReview';
+import {
+    paperContent,
+    rosterMatchStatusLabel,
+    verdictLabels,
+    type Decisions,
+    type PaperCorrectionAuditEntry,
+    type PaperCorrections,
+    type PaperRecordCorrection,
+    type Verdict,
+} from '../../utils/psiPaperReview';
+import {formatWorkerLabelByPrivacy, type PrivacyExportMode} from '../../utils/rolePrivacyGate';
 
 type Props={
     rows:Evidence[];
     files:File[];
     start:number;
     decisions:Decisions;
+    corrections?:PaperCorrections;
+    onCorrectionChange?:(next:PaperCorrections)=>void;
+    editorName?:string;
     onChange:(next:Decisions)=>void;
     onSave:()=>void;
     onClose:()=>void;
 };
 
-export function PaperDesk({rows,files,start,decisions,onChange,onSave,onClose}:Props){
+export function PaperDesk({
+    rows,
+    files,
+    start,
+    decisions,
+    corrections,
+    onCorrectionChange,
+    editorName='현장 관리자',
+    onChange,
+    onSave,
+    onClose,
+}:Props){
     const dialog=useRef<HTMLDialogElement>(null);
     const cache=useRef<{file:File;records:WorkerRecord[]}|undefined>(undefined);
     const [index,setIndex]=useState(start);
     const [zoom,setZoom]=useState(0);
     const [hidden,setHidden]=useState(false);
+    const [privacyMode,setPrivacyMode]=useState<PrivacyExportMode>('internal-realname');
+    const [editing,setEditing]=useState(false);
+    const [draftName,setDraftName]=useState('');
+    const [draftJob,setDraftJob]=useState('');
+    const [draftNat,setDraftNat]=useState('');
+    const [draftDate,setDraftDate]=useState('');
+    const [draftAnswers,setDraftAnswers]=useState<Array<[string,string,string]>>([]);
     const [current,setCurrent]=useState<Awaited<ReturnType<typeof paperContent>>>();
     const [failed,setFailed]=useState(false);
     const [decoded,setDecoded]=useState('');
@@ -27,8 +58,16 @@ export function PaperDesk({rows,files,start,decisions,onChange,onSave,onClose}:P
     const [message,setMessage]=useState('');
     const row=rows[index],paper=row.paper!;
     const content=current?.key===paper.key?current:undefined;
+    const savedCorrection=corrections?.get(paper.key);
     const status=decisions.get(paper.key);
     const verified=rows.filter(r=>decisions.has(r.paper!.key)).length;
+
+    const effectiveName=savedCorrection?.name!==undefined?savedCorrection.name:(content?.worker.name||'');
+    const effectiveJob=savedCorrection?.jobField!==undefined?savedCorrection.jobField:(content?.worker.jobField||'');
+    const effectiveNat=savedCorrection?.nationality!==undefined?savedCorrection.nationality:(content?.worker.nationality||'');
+    const effectiveDate=savedCorrection?.date!==undefined?savedCorrection.date:(content?.worker.date||row.day);
+    const effectiveAnswers=savedCorrection?.answers||content?.answers||[];
+
     useEffect(()=>{
         const el=dialog.current!;
         el.showModal();
@@ -36,12 +75,12 @@ export function PaperDesk({rows,files,start,decisions,onChange,onSave,onClose}:P
         document.addEventListener('visibilitychange',obscure);
         return ()=>{el.close();document.removeEventListener('visibilitychange',obscure);};
     },[]);
+
     useEffect(()=>{
         let disposed=false;
-        setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);
+        setCurrent(undefined);setDecoded('');setFailed(false);setZoom(0);setEditing(false);
         async function open(){
             const file=files[paper.file];
-            // Retain one month only while the private work surface is open.
             if(cache.current?.file!==file){
                 cache.current=undefined;
                 const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
@@ -56,36 +95,121 @@ export function PaperDesk({rows,files,start,decisions,onChange,onSave,onClose}:P
         void open().catch(()=>{if(!disposed)setFailed(true);});
         return ()=>{disposed=true;};
     },[paper,files]);
-    function go(n:number){
+
+    const openInlineEdit=useCallback(()=>{
+        if(!content)return;
+        setDraftName(savedCorrection?.name!==undefined?savedCorrection.name:content.worker.name);
+        setDraftJob(savedCorrection?.jobField!==undefined?savedCorrection.jobField:content.worker.jobField);
+        setDraftNat(savedCorrection?.nationality!==undefined?savedCorrection.nationality:content.worker.nationality);
+        setDraftDate(savedCorrection?.date!==undefined?savedCorrection.date:content.worker.date);
+        setDraftAnswers((savedCorrection?.answers||content.answers).map(([q,a,ko])=>[q,a,ko]));
+        setEditing(true);
+    },[content,savedCorrection]);
+
+    const saveInlineEdit=()=>{
+        if(!content||!onCorrectionChange)return;
+        const now=new Date().toISOString();
+        const prevName=savedCorrection?.name!==undefined?savedCorrection.name:content.worker.name;
+        const prevJob=savedCorrection?.jobField!==undefined?savedCorrection.jobField:content.worker.jobField;
+        const prevNat=savedCorrection?.nationality!==undefined?savedCorrection.nationality:content.worker.nationality;
+        const prevDate=savedCorrection?.date!==undefined?savedCorrection.date:content.worker.date;
+        const prevAns=savedCorrection?.answers||content.answers;
+        const audit:PaperCorrectionAuditEntry[]=[...(savedCorrection?.audit||[])];
+        const push=(field:string,before:string,after:string)=>{
+            if(before.trim()!==after.trim())audit.push({field,before,after,editedAt:now,editedBy:editorName});
+        };
+        push('성명',prevName,draftName);
+        push('공종',prevJob,draftJob);
+        push('국적',prevNat,draftNat);
+        push('작성일',prevDate,draftDate);
+        draftAnswers.forEach(([q,a,ko],qi)=>{
+            const [,,pko]=prevAns[qi]||['','',''];
+            const pa=(prevAns[qi]||['','',''])[1];
+            push(`문항${q||qi+1} 원문`,pa,a);
+            push(`문항${q||qi+1} 번역`,pko,ko);
+        });
+        const nextEntry:PaperRecordCorrection={
+            name:draftName.trim(),
+            jobField:draftJob.trim(),
+            nationality:draftNat.trim(),
+            date:draftDate.trim(),
+            answers:draftAnswers.map(([q,a,ko])=>[q,a,ko]),
+            editedAt:now,
+            editedBy:editorName,
+            audit,
+        };
+        const nextMap=new Map(corrections||[]);
+        nextMap.set(paper.key,nextEntry);
+        onCorrectionChange(nextMap);
+        setEditing(false);
+        setMessage(`인라인 보정을 적용했습니다. (감사이력 ${audit.length}건)`);
+    };
+
+    const go=useCallback((n:number)=>{
         if(n>=0&&n<rows.length){setIndex(n);setMessage('');}
-    }
-    function decide(v:Verdict){
+    },[rows.length]);
+
+    const decide=useCallback((v:Verdict)=>{
         if(!content || (v==='ok' && (decoded!==paper.key || !content.answers.length || failed)))return;
         setUndo({index,old:status});
         onChange(new Map(decisions).set(paper.key,v));
         const last=index===rows.length-1;
         if(!last)setIndex(index+1);
         setMessage((index+1)+'번째 · '+verdictLabels[v]+(last?' · 마지막 기록입니다':''));
-    }
-    function revert(){
+    },[content,decoded,paper.key,failed,index,status,onChange,decisions,rows.length]);
+
+    const revert=useCallback(()=>{
         if(!undo)return;
         const next=new Map(decisions),key=rows[undo.index].paper!.key;
         if(undo.old)next.set(key,undo.old);else next.delete(key);
         onChange(next);go(undo.index);setUndo(undefined);setMessage('직전 판정을 취소했습니다.');
-    }
+    },[undo,decisions,rows,onChange,go]);
+
+    const handleKeyDown=(e:React.KeyboardEvent<HTMLDialogElement>)=>{
+        e.stopPropagation();
+        if(hidden)return;
+        const tag=(e.target as HTMLElement)?.tagName;
+        if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return;
+        if(e.ctrlKey||e.metaKey||e.altKey)return;
+        const k=e.key;
+        if(k==='1'){e.preventDefault();decide('ok');}
+        else if(k==='2'){e.preventDefault();decide('flag');}
+        else if(k==='3'){e.preventDefault();decide('hold');}
+        else if(k==='ArrowLeft'){e.preventDefault();go(index-1);}
+        else if(k==='ArrowRight'){e.preventDefault();go(index+1);}
+        else if(k==='z'||k==='Z'){e.preventDefault();revert();}
+        else if(k==='+'||k==='='){e.preventDefault();setZoom(v=>Math.min(5,(v||1)+0.5));}
+        else if(k==='-'){e.preventDefault();setZoom(v=>v<=1?0:v-0.5);}
+        else if(k==='0'){e.preventDefault();setZoom(0);}
+        else if((k==='e'||k==='E')&&onCorrectionChange){e.preventDefault();if(editing)setEditing(false);else openInlineEdit();}
+        else if(k==='m'||k==='M'){e.preventDefault();setPrivacyMode(p=>p==='internal-realname'?'external-masked':'internal-realname');}
+    };
+
+    const displayName=formatWorkerLabelByPrivacy(effectiveName,privacyMode,index);
+
     return createPortal(<dialog ref={dialog} className="pw-desk" aria-label="수기 원본 검증"
-        onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={e=>e.stopPropagation()}>
+        onCancel={e=>{e.preventDefault();onClose();}} onKeyDown={handleKeyDown}>
         {hidden?<div className="pw-cover"><strong>개인정보 보호를 위해 화면을 가렸습니다</strong>
             <button type="button" onClick={()=>{setHidden(false);setDecoded('');}}>다시 보기</button>
             <button type="button" onClick={onClose}>닫기</button></div>:
         <div className="pw-sheet">
             <header><div><small>PSI　/　원본 검증</small><strong>수기와 판독문 대조</strong></div>
+                <button type="button"
+                    className={privacyMode==='external-masked'?'pw-privacy-active':''}
+                    onClick={()=>setPrivacyMode(p=>p==='internal-realname'?'external-masked':'internal-realname')}>
+                    {privacyMode==='internal-realname'?'실명 대조 중 (M)':'발표 마스킹 중 (M)'}
+                </button>
                 <button type="button" onClick={()=>setHidden(true)}>화면 가리기</button>
                 <button type="button" onClick={onClose}>닫기</button></header>
             <div className="pw-page">
                 <button type="button" disabled={!index} onClick={()=>go(index-1)}>‹ 이전</button>
                 <select aria-label="대조할 기록" value={index} onChange={e=>go(+e.target.value)}>
-                    {rows.map((r,i)=><option key={r.id} value={i}>{i+1} / {rows.length} · {r.day} · {r.page||'?'}쪽 · {r.paper!.row+1}행</option>)}
+                    {rows.map((r,i)=>{
+                        const corr=r.paper?corrections?.get(r.paper.key):undefined;
+                        const nm=formatWorkerLabelByPrivacy(corr?.name!==undefined?corr.name:r.workerName,privacyMode,i);
+                        const tr=corr?.jobField!==undefined?corr.jobField:r.trade;
+                        return <option key={r.id} value={i}>{i+1} / {rows.length} · {nm} ({tr}) · {r.nationality||r.language} · {r.day} · {r.page||'?'}쪽</option>;
+                    })}
                 </select>
                 <button type="button" disabled={index===rows.length-1} onClick={()=>go(index+1)}>다음 ›</button>
                 <span>{row.form} · {row.language} · {row.source}</span>
@@ -106,24 +230,96 @@ export function PaperDesk({rows,files,start,decisions,onChange,onSave,onClose}:P
                     </div>
                 </section>
                 <section>
-                    <div className="pw-sub"><b>판독문과 한국어 번역</b><span>{status?verdictLabels[status]:'대조 전'}</span></div>
+                    <div className="pw-sub">
+                        <b>판독문과 한국어 번역</b>
+                        {onCorrectionChange&&content&&<button type="button" onClick={()=>editing?setEditing(false):openInlineEdit()}>
+                            {editing?'보정 취소':'인라인 보정 (E)'}
+                        </button>}
+                        <span>{status?verdictLabels[status]:'대조 전'}</span>
+                    </div>
                     <div className="pw-answers" tabIndex={0}>
+                        {content?.worker&&<section className="pw-worker-card" aria-label="근로자 및 현장 식별 대조 정보">
+                            <div className="pw-worker-head">
+                                <strong>근로자 · 현장 식별 정보</strong>
+                                <div className="pw-worker-badges">
+                                    <span className={`pw-badge is-${content.worker.rosterMatchStatus||'unknown'}`}>
+                                        {rosterMatchStatusLabel(content.worker.rosterMatchStatus)}
+                                        {privacyMode==='internal-realname'&&content.worker.rosterNo?` #${content.worker.rosterNo}`:''}
+                                    </span>
+                                    {content.worker.nameConfidence!==null&&<span className="pw-badge is-neutral">이름 신뢰도 {Math.round(content.worker.nameConfidence*100)}%</span>}
+                                    {content.worker.signaturePresent!==null&&<span className={`pw-badge ${content.worker.signaturePresent?'is-exact':'is-unmatched'}`}>{content.worker.signaturePresent?'서명 확인':'서명 미확인'}</span>}
+                                    {savedCorrection&&<span className="pw-badge is-exact">보정됨 · {savedCorrection.audit.length}건</span>}
+                                </div>
+                            </div>
+                            {editing?<div className="pw-inline-grid">
+                                <label>성명<input value={draftName} onChange={e=>setDraftName(e.target.value)}/></label>
+                                <label>공종<input value={draftJob} onChange={e=>setDraftJob(e.target.value)}/></label>
+                                <label>국적<input value={draftNat} onChange={e=>setDraftNat(e.target.value)}/></label>
+                                <label>작성일<input value={draftDate} onChange={e=>setDraftDate(e.target.value)} placeholder="YYYY-MM-DD"/></label>
+                            </div>:<dl className="pw-worker-grid">
+                                <div>
+                                    <dt>성명</dt>
+                                    <dd>
+                                        <b>{displayName}</b>
+                                        {privacyMode==='internal-realname'&&content.worker.rawName&&content.worker.rawName!==effectiveName&&<small>원판독: {content.worker.rawName} → 보정: {effectiveName||'미확인'}</small>}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>공종</dt>
+                                    <dd>
+                                        <b>{effectiveJob||'공종 미확인'}</b>
+                                        {(content.worker.rosterRawRole||content.worker.rawJobField)&&<small>
+                                            {[content.worker.rosterRawRole&&`출력부: ${content.worker.rosterRawRole}`,content.worker.rawJobField&&content.worker.rawJobField!==effectiveJob&&`원판독: ${content.worker.rawJobField}`].filter(Boolean).join(' · ')}
+                                        </small>}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>국적 / 언어</dt>
+                                    <dd><b>{effectiveNat||'국적 미확인'}</b><small>작성 언어: {content.worker.languageCode||row.language}</small></dd>
+                                </div>
+                                <div>
+                                    <dt>작성일 / 현장 / 단계</dt>
+                                    <dd><b>{effectiveDate||row.day}</b><small>{[content.worker.siteName||row.site,content.worker.projectPhase||row.phase,privacyMode==='internal-realname'&&content.worker.teamLeader&&`반장: ${content.worker.teamLeader}`].filter(Boolean).join(' · ')}</small></dd>
+                                </div>
+                            </dl>}
+                            {content.worker.reviewReasons.length>0&&<div className="pw-worker-reasons">
+                                {content.worker.reviewReasons.map((reason,ri)=><span key={ri}>{reason}</span>)}
+                            </div>}
+                            <p className="pw-worker-note">
+                                {privacyMode==='internal-realname'
+                                    ?'현장·본사 원문 대조용 실명·공종 정보입니다. 외부 보고·인쇄물 저장 시에는 자동 제외됩니다.'
+                                    :'발표 마스킹 활성화됨: 회의실 시연용으로 성명·출력부 번호를 가려 표시합니다.'}
+                            </p>
+                        </section>}
                         {(paper.review||row.suspect||row.blank)&&<p>{[paper.review?'판독기 검토 표시':'',row.suspect?'오역 의심':'',row.blank?'백지 판독':''].filter(Boolean).join(' · ')}</p>}
-                        {content?.answers.map(([q,a,ko],i)=><article key={i}>
+                        {editing?<>
+                            {draftAnswers.map(([q,a,ko],i)=><article key={i} className="pw-edit-article">
+                                <small>문항 {q||i+1}</small>
+                                <label>원문<textarea rows={2} value={a} onChange={e=>setDraftAnswers(prev=>prev.map((x,xi)=>xi===i?[x[0],e.target.value,x[2]]:x))}/></label>
+                                <label>한국어 번역<textarea rows={2} value={ko} onChange={e=>setDraftAnswers(prev=>prev.map((x,xi)=>xi===i?[x[0],x[1],e.target.value]:x))}/></label>
+                            </article>)}
+                            <div className="pw-edit-actions">
+                                <button type="button" data-choice="ok" onClick={saveInlineEdit}>보정 적용 (감사이력 기록)</button>
+                                <button type="button" onClick={()=>setEditing(false)}>취소</button>
+                            </div>
+                        </>:effectiveAnswers.map(([q,a,ko],i)=><article key={i}>
                             <small>문항 {q||i+1}</small><div dir="auto">{a||'판독문 없음'}</div>
                             {ko&&ko!==a?<p>한국어　{ko}</p>:!ko&&row.language!=='KO'&&a?<p>한국어 번역 없음</p>:null}
                         </article>)}
-                        {content&&!content.answers.length&&<p>문항 정보가 없습니다.</p>}
+                        {content&&!effectiveAnswers.length&&<p>문항 정보가 없습니다.</p>}
                     </div>
                 </section>
             </div>
             <div className="pw-judge">
-                <div><strong>{verified} / {rows.length}건 판정</strong><span role="status">{message||'판정하면 다음 장으로 이동합니다.'}</span></div>
-                <div>{(['ok','flag','hold'] as Verdict[]).map(v=><button type="button" key={v} data-choice={v} aria-pressed={v===status}
+                <div>
+                    <strong>{verified} / {rows.length}건 판정</strong>
+                    <span role="status">{message||'단축키: 1 일치 · 2 수정필요 · 3 보류 · ←/→ 이동 · E 보정 · M 마스킹 · Z 취소'}</span>
+                </div>
+                <div>{(['ok','flag','hold'] as Verdict[]).map((v,vi)=><button type="button" key={v} data-choice={v} aria-pressed={v===status}
                     disabled={!content||(v==='ok'&&(failed||decoded!==paper.key||!content.answers.length))}
-                    onClick={()=>decide(v)}>{verdictLabels[v]}</button>)}</div>
-                <div><button type="button" disabled={!undo} onClick={revert}>직전 취소</button>
-                <button type="button" disabled={!decisions.size} onClick={()=>{onSave();setMessage('판정 파일을 다운로드했습니다.');}}>판정 저장</button></div>
+                    onClick={()=>decide(v)}>{verdictLabels[v]} ({vi+1})</button>)}</div>
+                <div><button type="button" disabled={!undo} onClick={revert}>직전 취소 (Z)</button>
+                <button type="button" disabled={!decisions.size&&!(corrections&&corrections.size)} onClick={()=>{onSave();setMessage('판정·보정 파일을 다운로드했습니다.');}}>판정 저장</button></div>
             </div>
         </div>}
     </dialog>,document.body);

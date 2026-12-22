@@ -18,6 +18,7 @@ import {
 import { emitPsiToast } from '../../utils/psiToast';
 import { requestPsiConfirm } from '../../utils/psiConfirm';
 import { exportHierarchicalAnalyticsPptx } from '../../utils/hierarchicalAnalyticsPptx';
+import { renderRiskTopographyPngDataUrl } from '../charts/RiskTopographyBlueprint';
 
 type StudioTab = 'site' | 'trade' | 'nationality' | 'worker' | 'all';
 type WorkerSortMode = 'priority' | 'recent' | 'growth';
@@ -532,10 +533,21 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
         if (isExportingPptx) return;
         setIsExportingPptx(true);
         try {
-            const fileName = await exportHierarchicalAnalyticsPptx(analysis);
+            const topo = renderRiskTopographyPngDataUrl(records, 'trade-hazard', { isDark: false });
+            const peak0 = topo?.model.peaks[0];
+            const fileName = await exportHierarchicalAnalyticsPptx(analysis, topo ? {
+                topography: {
+                    imageDataUrl: topo.dataUrl,
+                    title: topo.model.title,
+                    scopeText: topo.model.narrative.scopeText,
+                    volumeText: topo.model.narrative.volumeText,
+                    shadowRiskText: topo.model.narrative.shadowText,
+                    peakLabel: peak0 ? `${peak0.xLabel} × ${peak0.yLabel} (${peak0.count}건)` : undefined,
+                },
+            } : undefined);
             emitPsiToast({
                 title: '경영진 보고 PPTX를 저장했습니다',
-                detail: fileName,
+                detail: `${fileName} (위험 밀도 지형도 슬라이드 포함)`,
                 tone: 'success',
                 durationMs: 5000,
             });
