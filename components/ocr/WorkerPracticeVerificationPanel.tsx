@@ -1,3 +1,6 @@
+import { LearningCheckPanel } from './LearningCheckPanel';
+import { readCycle } from '../../utils/learningCycle';
+import { formOf } from '../../utils/psiEvidence';
 import React, { useMemo, useState } from 'react';
 import type { WorkerRecord, WorkerPracticeStage, WorkerPracticeResult } from '../../types';
 import {
@@ -10,16 +13,22 @@ interface Props {
     record: WorkerRecord;
     onPersist: (record: WorkerRecord) => Promise<boolean>;
     hasPendingEdits?: boolean;
+    allowLearning?: boolean;
 }
 
 const createId = (): string => typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : 'practice-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 
-export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPersist, hasPendingEdits = false }) => {
+export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPersist, allowLearning = true, hasPendingEdits = false }) => {
     const events = record.practiceVerificationEvents || [];
     const cases = useMemo(() => collectWorkerRiskFollowupCases(record.riskFollowupEvents || []), [record.riskFollowupEvents]);
-    const [questionNumber, setQuestionNumber] = useState<1 | 2 | 3 | 4 | 5>(5);
+    const four = ['PSI-RA-02','V2.1'].includes(formOf(record));
+    const [questionNumber, setQuestionNumber] = useState<1 | 2 | 3 | 4 | 5>(four ? 4 : 5);
+    const cycle = readCycle(record);
+    const [linkObservation, setLinkObservation] = useState(false);
+    const canLink = (stageValue:WorkerPracticeStage) => (stageValue==='field_check'||stageValue==='recheck') &&
+        allowLearning && !!cycle?.after && cycle?.lesson?.questionNumber === questionNumber;
     const [stage, setStage] = useState<WorkerPracticeStage>('education');
     const [result, setResult] = useState<WorkerPracticeResult>('delivered');
     const [actor, setActor] = useState('');
@@ -33,6 +42,7 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
     const selectableCases = cases.filter(x => x.opened.questionNumber === questionNumber);
 
     const chooseStage = (next: WorkerPracticeStage) => {
+        setLinkObservation(false);
         setStage(next);
         setResult(PRACTICE_ALLOWED_RESULTS[next][0]);
         setNotice('');
@@ -50,6 +60,7 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
             const next = appendPracticeVerificationEvent(events, {
                 id: createId(), timestamp, questionNumber, stage, result,
                 actor, evidenceNote, sessionReference,
+                ...(linkObservation && canLink(stage) ? {learningCheckId:cycle?.after?.id}:{}),
                 relatedFollowupCaseId, evidenceReference, nextCheckDueDate,
             }, record.riskFollowupEvents || []);
             const nextRecord: WorkerRecord = {
@@ -72,6 +83,7 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
                 return;
             }
             setNotice('검증 이력을 저장했습니다. 교육 확인과 실제 현장 조치 완료는 별개로 관리됩니다.');
+            setLinkObservation(false);
             setEvidenceNote('');
             setEvidenceReference('');
             setNextCheckDueDate('');
@@ -108,12 +120,13 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
                     ))}
                 </div>
             )}
+            {allowLearning && <LearningCheckPanel key={record.id} record={record} disabled={saving || hasPendingEdits} onPersist={onPersist}/>}
             <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <label className="text-xs font-bold text-slate-700">연결 문항
-                        <select value={questionNumber} onChange={event => { setQuestionNumber(Number(event.target.value) as 1 | 2 | 3 | 4 | 5); setRelatedFollowupCaseId(''); }}
+                        <select value={questionNumber} onChange={event => { setQuestionNumber(Number(event.target.value) as 1 | 2 | 3 | 4 | 5); setRelatedFollowupCaseId(''); setLinkObservation(false); }}
                             className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm">
-                            {[1,2,3,4,5].map(n=><option value={n} key={n}>Q{n}</option>)}
+                            {(four?[1,2,3,4]:[1,2,3,4,5]).map(n=><option value={n} key={n}>Q{n}</option>)}
                         </select>
                     </label>
                     <label className="text-xs font-bold text-slate-700">확인 단계
@@ -158,6 +171,10 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
                         </label>
                     )}
                 </div>
+                {(stage==='field_check'||stage==='recheck') && cycle?.after && <div className="rounded-xl border p-3 text-sm text-slate-800">
+                    {canLink(stage) ? <label><input type="checkbox" checked={linkObservation} onChange={e=>setLinkObservation(e.target.checked)}/> 교육 {cycle.lesson?.sessionReference}에서 설명한 행동을 같은 근로자에게 확인했습니다. 이 관찰을 연결합니다.</label>
+                        : <p>교육과 연결하려면 연결 문항을 Q{cycle.lesson?.questionNumber}로 바꾸세요.</p>}
+                </div>}
                 <label className="block text-xs font-bold text-slate-700">실제 확인 방법·근거 (필수)
                     <textarea required value={evidenceNote} onChange={event => setEvidenceNote(event.target.value)} maxLength={1200}
                         rows={3} placeholder="예: TBM 후 해당 작업자가 작업 전 체결 위치를 직접 설명했는지 확인. 직접 관찰하지 않았다면 현장 실천 확인으로 입력하지 않습니다."

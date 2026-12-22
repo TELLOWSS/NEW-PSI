@@ -69,7 +69,7 @@ function describe(r: WorkerRecord) {
     const absent = m.rosterMatchStatus === 'not_submitted' || m.submissionCompleteness === 'not_submitted';
     const blank = reasons.includes('전체백지제출') || m.submissionCompleteness === 'full_blank' ? true :
         ['full','partial_blank'].includes(str(m.submissionCompleteness)) ||
-        rows.some(x => str(x.answerText)) || str(a?.q4SiteRequest) || a?.q2SelectedHazards?.length ? false : undefined;
+        rows.some(x => str(x.answerText)) || str(a?.q4SiteRequest) || str(a?.q4PersonalAction) || str(m.siteImprovementRequest) || a?.q2SelectedHazards?.length ? false : undefined;
     const suspect = m.mistranslatedFormFlag === true || reasons.includes('구양식오역영향의심');
     const pair = Boolean(q2 && (q4 || q5));
     const mentions = fall.test(q2);

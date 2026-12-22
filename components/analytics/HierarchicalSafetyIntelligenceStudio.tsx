@@ -93,7 +93,7 @@ const COHORT_META: Record<WorkerCohort, { label: string; color: string; pill: st
         bar: 'bg-orange-500',
     },
     coaching_unsubmitted: {
-        label: '미제출 계도',
+        label: '미제출 사유 확인',
         color: '#eab308',
         pill: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200',
         bar: 'bg-amber-400',
@@ -139,7 +139,7 @@ const UliRingGauge: React.FC<{ value: number; tier: SiteVerdictTier }> = ({ valu
                 />
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">평준화 지수</span>
+                <span className="text-[10px] font-black text-slate-500 dark:text-slate-400">점수 분포 지수</span>
                 <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">{clamped.toFixed(1)}</span>
             </div>
         </div>
@@ -194,7 +194,7 @@ const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }>
             </div>
 
             <div className="overflow-x-auto">
-                <svg viewBox={`0 0 ${width} ${upperHeight + lowerHeight}`} className="w-full min-w-[540px]" role="img" aria-label="월별 상향 평준화 추이 및 참여율 그래프">
+                <svg viewBox={`0 0 ${width} ${upperHeight + lowerHeight}`} className="w-full min-w-[540px]" role="img" aria-label="월별 점수 분포 추이 및 참여율 그래프">
                     <defs>
                         <linearGradient id="psi-uli-area" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="#6366f1" stopOpacity="0.28" />
@@ -308,7 +308,7 @@ const TradeQuadrantBubbleChart: React.FC<{
                     <line x1={padL} y1={midY} x2={width - padR} y2={midY} stroke="#94a3b8" strokeDasharray="4 4" />
 
                     {/* Zone Labels positioned cleanly outside bubble range */}
-                    <text x={width - padR - 4} y={padT - 10} textAnchor="end" className="fill-emerald-700 dark:fill-emerald-300 text-[10px] font-black">상향 평준화 모범</text>
+                    <text x={width - padR - 4} y={padT - 10} textAnchor="end" className="fill-emerald-700 dark:fill-emerald-300 text-[10px] font-black">점수 분포 안정</text>
                     <text x={width - padR - 4} y={padT + plotH - 8} textAnchor="end" className="fill-amber-700 dark:fill-amber-300 text-[10px] font-black">격차 해소 필요</text>
                     <text x={padL + 4} y={padT - 10} textAnchor="start" className="fill-sky-700 dark:fill-sky-300 text-[10px] font-black">역량 보강 필요</text>
                     <text x={padL + 4} y={padT + plotH - 8} textAnchor="start" className="fill-rose-700 dark:fill-rose-300 text-[10px] font-black">즉시 TBM 개입</text>
@@ -661,6 +661,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                             </h3>
                             <p className="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 leading-5">
                                 {ev.subheadline}
+                                <span className="block mt-1">점수 분포 지수는 평균과 편차의 요약입니다. 같은 사람의 변화와 실제 행동은 별도로 확인하세요.</span>
                             </p>
                         </div>
                     </div>
@@ -938,7 +939,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                         </div>
                                         <div className="mt-3">
                                             <div className="flex items-center justify-between text-[11px] font-bold">
-                                                <span className="text-slate-500 dark:text-slate-400">상향 평준화 지수</span>
+                                                <span className="text-slate-500 dark:text-slate-400">점수 분포 지수</span>
                                                 <span className="text-slate-900 dark:text-white tabular-nums">{site.upwardLevelingIndex}점</span>
                                             </div>
                                             <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -1044,7 +1045,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                 <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <h4 className="text-base font-black text-slate-900 dark:text-white">국적별 상향 평준화 격차 분석</h4>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white">국적별 기록 점수 차이</h4>
                             <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                                 {df.verdict}
                             </p>
@@ -1109,7 +1110,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                         <div>
                             <h4 className="text-base font-black text-slate-900 dark:text-white">3. 근로자별 궤적 · 보호 코호트</h4>
                             <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                징계성 서열화가 아닌 지원·보호·성장 관점으로 분류하여 필요한 인원에게 맞춤 면담과 계도 교육을 연결합니다.
+                                기록 점수는 면담을 위한 참고값입니다. 원문과 작업 여건을 확인하고, 미제출 사유와 교육 필요성을 구분하세요.
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
