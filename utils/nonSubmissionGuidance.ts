@@ -55,7 +55,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export function isNonSubmittedRecord(record: WorkerRecord): boolean {
     const meta = (record.psiBigDataMeta || {}) as Record<string, unknown>;
-    return meta.rosterMatchStatus === 'not_submitted' || meta.submissionCompleteness === 'not_submitted';
+    return meta.submitted === false || str(record.id).startsWith('raw-psi-nonsub-') || meta.rosterMatchStatus === 'not_submitted' || meta.submissionCompleteness === 'not_submitted';
 }
 
 export function getNonSubmissionWorkerKey(record: WorkerRecord): string {

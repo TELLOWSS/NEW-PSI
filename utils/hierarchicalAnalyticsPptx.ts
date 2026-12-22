@@ -133,12 +133,12 @@ export const buildHierarchicalAnalyticsDeckSpec = (
             slideNumber: slides.length + 1,
             kind: 'risk_topography',
             title: topo.title || `${analysis.totalRecords.toLocaleString()}건의 수기 기록이 보여주는 현장의 실체`,
-            subtitle: `건축 도면형 3D 위험 밀도 지형도 (2D 가우시안 KDE)${topo.peakLabel ? ` · 최다 밀집: ${topo.peakLabel}` : ''}`,
+            subtitle: `공종별 위험 언급 건수 (복수 응답 포함)${topo.peakLabel ? ` · 최다 밀집: ${topo.peakLabel}` : ''}`,
             imageDataUrl: topo.imageDataUrl,
             narrativeCards: [
                 { title: '[ 시야의 확장 ]', text: topo.scopeText || '한 사람의 기록에서 현장 전체의 위험 지형도로 시선을 확장했습니다.' },
                 { title: '[ 데이터 볼륨 ]', text: topo.volumeText || `수기 기록 ${analysis.totalRecords.toLocaleString()}건 / ${analysis.totalWorkers.toLocaleString()}명 반영` },
-                { title: '[ 그림자 리스크 ]', text: topo.shadowRiskText || '대조 전·외국어·예시 복사 의심 등 집중 검수 대상 표시' },
+                { title: '[ 원문 확인 ]', text: topo.shadowRiskText || '대조 전 또는 예시 복사 의심 기록은 원문 확인 필요' },
             ],
         });
     }

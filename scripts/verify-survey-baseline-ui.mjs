@@ -71,7 +71,7 @@ try {
         '현재 사이드바의 위험성평가 분석으로 진입',
     );
 
-    const monthSelect = page.locator('select').nth(1);
+    const monthSelect = page.getByLabel('분석 기간 선택', { exact: true });
     await page.getByRole('button', { name: '이번 달 기준 등록 시작' }).click();
     const monthKey = await monthSelect.inputValue();
     if (!/^\d{4}-\d{2}$/.test(monthKey)) throw new Error('이번 달 자동 선택에 실패했습니다.');

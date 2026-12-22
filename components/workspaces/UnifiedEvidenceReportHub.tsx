@@ -13,6 +13,11 @@ export type UnifiedEvidenceTab = 'bigdata' | 'guidance' | 'reports' | 'analytics
 
 interface UnifiedEvidenceReportHubProps {
     workerRecords: WorkerRecord[];
+    analyticsRecords?: WorkerRecord[];
+    loadState?: 'loading' | 'ready' | 'error';
+    paperDecisions?: Record<string, import('../../utils/psiPaperReview').Verdict>;
+    paperKeyByRecordId?: Record<string, string>;
+    workspaceLinkedCount?: number;
     briefingData: BriefingData | null;
     setBriefingData: React.Dispatch<React.SetStateAction<BriefingData | null>>;
     forecastData: RiskForecastData | null;
@@ -26,6 +31,7 @@ interface UnifiedEvidenceReportHubProps {
 
 export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> = ({
     workerRecords,
+    analyticsRecords = workerRecords, loadState = "ready", paperDecisions, paperKeyByRecordId, workspaceLinkedCount = 0,
     briefingData,
     setBriefingData,
     forecastData,
@@ -119,10 +125,20 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
             </header>
 
             <div className="psi-glass-hub-body">
+                {(activeTab === 'bigdata' || activeTab === 'analytics') && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:text-slate-200" role="status">
+                        <span>{loadState === 'loading' ? '저장 기록을 불러오는 중입니다.' : loadState === 'error'
+                            ? '저장 기록 읽기 실패 · 현재 연결한 자료만 표시합니다. 브라우저 저장소를 확인해 주세요.'
+                            : '저장 기록 ' + workerRecords.length.toLocaleString() + '건 · 수기 작업대 ' + workspaceLinkedCount.toLocaleString() + '건 · 중복 ID 통합 후 ' + analyticsRecords.length.toLocaleString() + '건'}</span>
+                        {analyticsRecords.length === 0 && loadState !== 'loading' ?
+                            <button type="button" className="font-bold underline" onClick={() => onNavigateToPage('ocr-analysis')}>수기 분석에서 월별 자료 연결</button>
+                            : activeTab === 'bigdata' && <button type="button" className="font-bold underline" onClick={() => selectTab('analytics')}>위험성평가 통계 보기 →</button>}
+                    </div>
+                )}
                 <Suspense fallback={<div className="min-h-[260px] flex items-center justify-center"><Spinner /></div>}>
                     {activeTab === 'bigdata' && (
                         <AccidentBigDataHub
-                            workerRecords={workerRecords}
+                            workerRecords={analyticsRecords}
                             onNavigateToPage={handleHubNavigation}
                             embeddedInHub={true}
                         />
@@ -147,9 +163,12 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                     )}
                     {activeTab === 'analytics' && (
                         <PerformanceAnalysis
-                            workerRecords={workerRecords}
+                            workerRecords={analyticsRecords}
+                            paperDecisions={paperDecisions}
+                            paperKeyByRecordId={paperKeyByRecordId}
+                            workspaceLinkedCount={workspaceLinkedCount}
                             onOpenRecord={onOpenRecord}
-                            onCommitWorkerUuidLinks={onCommitWorkerUuidLinks}
+                            onCommitWorkerUuidLinks={workspaceLinkedCount ? undefined : onCommitWorkerUuidLinks}
                             embeddedInHub={true}
                         />
                     )}

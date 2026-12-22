@@ -1,3 +1,4 @@
+import { isNonSubmittedRecord } from '../utils/nonSubmissionGuidance';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
     AccidentBigDataRecord,
@@ -211,7 +212,7 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
     const [storageWarning, setStorageWarning] = useState(initialStore.warning);
 
     const [activeTab, setActiveTab] = useState<HubTab>(() => (
-        initialStore.items.length > 0 ? 'dashboard' : 'import'
+        !initialStore.safe || initialStore.items.length > 0 ? 'dashboard' : 'import'
     ));
 
     // Step 1: AI Prompt Builder State
@@ -1680,7 +1681,13 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
                         )}
                     </section>
 
-                    {records.length === 0 ? (
+                    {storageWarning && !records.length ? (
+                        <p role="alert" className="psi-ab-card p-5">사고 사례 저장소를 확인할 수 없어 통계를 표시하지 않습니다. {storageWarning}</p>
+                    ) : records.length > 0 && !dashboardFilteredRecords.length ? (
+                        <div className="psi-ab-card p-5" role="status">조건에 맞는 사고 사례 0건 / 저장 {records.length}건
+                            <button type="button" className="ml-3 font-bold underline" onClick={() => setDashboardFilters(DEFAULT_HUB_FILTERS)}>조건 초기화</button>
+                        </div>
+                    ) : records.length === 0 ? (
                         <section className="psi-ab-card psi-ab-rise flex flex-col items-center justify-center gap-4 py-12 text-center">
                             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-teal-600/10 text-teal-700 dark:bg-teal-400/15 dark:text-teal-300">
                                 <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -1692,7 +1699,7 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
                                     아직 축적된 사고 빅데이터가 없습니다
                                 </h2>
                                 <p className="text-sm text-slate-600 dark:text-slate-300">
-                                    유료 Gemini · ChatGPT로 변환한 원도급사 사고보고서를 가져오거나, 상단의 체험 예시 6건을 불러와 빅데이터 분석 화면을 바로 확인해 보세요.
+                                    검수한 사고보고서를 등록하면 사례 통계가 표시됩니다. 위험성평가에 적힌 위험은 사고 건수에 포함하지 않습니다. 위의 현장·공종·근로자 통계에서 확인하세요.
                                 </p>
                             </div>
                             <div className="flex flex-wrap justify-center gap-2.5">
@@ -2043,7 +2050,7 @@ export const AccidentBigDataHub: React.FC<AccidentBigDataHubProps> = ({
                                                 위험성평가 기록지 동종재해 교차 경보
                                             </h2>
                                             <p className="text-xs text-slate-600 dark:text-slate-300">
-                                                원도급사 사고 DB와 현재 현장 근로자 위험성평가 점수(총 {workerRecords.length}건)를 자동 대조한 결과입니다.
+                                                사고 사례와 동일 공종의 제출 평가를 대조합니다. 전체 평가 중 점수가 있는 제출 {workerRecords.filter(w => !isNonSubmittedRecord(w) && Number.isFinite(w.safetyScore)).length}건이 비교 대상입니다.
                                             </p>
                                         </div>
                                         {onNavigateToPage && (

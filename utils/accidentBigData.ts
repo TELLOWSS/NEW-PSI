@@ -1,3 +1,4 @@
+import { isNonSubmittedRecord } from './nonSubmissionGuidance';
 import {
     PSI_STANDARD_JOB_FIELDS,
     PSI_WORKER_JOB_FIELDS,
@@ -1381,6 +1382,7 @@ export const computeAccidentBigDataAnalytics = (
     // NEW-PSI 근로자 위험성평가 기록과 공종 단위 교차 경보 생성
     const workerByJob = new Map<string, { totalScore: number; count: number; beginnerCount: number }>();
     for (const w of workerRecords) {
+        if (isNonSubmittedRecord(w) || w.safetyScore == null || !Number.isFinite(w.safetyScore)) continue;
         const stdJob = standardizeAccidentJobField(w.jobField);
         const prev = workerByJob.get(stdJob) || { totalScore: 0, count: 0, beginnerCount: 0 };
         prev.totalScore += Number(w.safetyScore) || 0;
@@ -1407,7 +1409,7 @@ export const computeAccidentBigDataAnalytics = (
             }
             const topHazard = Array.from(hazardCount.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || '추락';
             const reasonSummary = workerStats
-                ? `${jobBucket.label} 공종 누적 사고 ${jobBucket.count}건 · 현재 현장 평가 평균 ${avgSafetyScore}점(초급·주의 ${beginnerCount}명)`
+                ? `${jobBucket.label} 공종 누적 사고 ${jobBucket.count}건 · 현재 현장 평가 평균 ${avgSafetyScore}점(초급·주의 ${beginnerCount}건)`
                 : `${jobBucket.label} 공종 누적 사고 ${jobBucket.count}건(장기·중대 ${jobBucket.severeCount}건) — 작업 전 선행 점검 필요`;
 
             return {

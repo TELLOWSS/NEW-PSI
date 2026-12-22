@@ -428,14 +428,14 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
                     const nat = corr?.nationality !== undefined ? corr.nationality : (x.nationality || x.language);
                     const prio = computePaperReviewPriority(x);
                     return <>
-                        {nm || '성명 미확인'} · {tr} · {nat}
-                        {x.rosterMatchStatus && <span className={`pe-roster-tag is-${x.rosterMatchStatus}`}>{rosterMatchStatusLabel(x.rosterMatchStatus)}{x.rosterNo?` #${x.rosterNo}`:''}</span>}
+                        {(!offline || mode==='check') && (nm || '성명 미확인')+' · '}{tr} · {nat}
+                        {x.rosterMatchStatus && <span className={`pe-roster-tag is-${x.rosterMatchStatus}`}>{rosterMatchStatusLabel(x.rosterMatchStatus)}{(!offline || mode==='check') && x.rosterNo?` #${x.rosterNo}`:''}</span>}
                         {prio.level !== 'normal' && <span className={`pe-priority-tag is-${prio.level}`}>{prio.level==='urgent'?'우선검토':'주의'}</span>}
                         {corr && <span className="pe-roster-tag is-exact">보정됨</span>}
                     </>;
                 })()}</strong>
                     <small>{x.day}　{x.form}{x.rosterRawRole && x.rosterRawRole !== x.trade ? ` · 출력부: ${x.rosterRawRole}` : ''}</small>
-                    {offline && <small>{x.source}{x.page && ' · 페이지 인덱스 '+x.page}{x.rawName && x.rawName !== x.workerName ? ` · 원판독: ${x.rawName}` : ''}</small>}
+                    {offline && <small>{x.source}{x.page && ' · 페이지 인덱스 '+x.page}{mode==='check' && x.rawName && x.rawName !== x.workerName ? ` · 원판독: ${x.rawName}` : ''}</small>}
                     {x.reviewReasons && x.reviewReasons.length > 0 && <small>검토 사유: {x.reviewReasons.join(' · ')}</small>}
                     {x.deferred && <em>판정 보류</em>}
                     {x.requestHint && x.third && <em>요청란에 내용 있음</em>}

@@ -650,6 +650,7 @@ interface PredictiveAnalysisProps {
     workerRecords: WorkerRecord[];
     paperDecisions?: Record<string, Verdict>;
     paperKeyByRecordId?: Record<string, string>;
+    onOpenRecord?: (record: WorkerRecord) => void;
     workspaceLinkedCount?: number;
     workspaceSourceLabel?: string;
     onNavigateToPage?: (page: Page) => void;
@@ -659,6 +660,7 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
     workerRecords,
     paperDecisions,
     paperKeyByRecordId,
+    onOpenRecord,
     workspaceLinkedCount = 0,
     workspaceSourceLabel = '',
     onNavigateToPage,
@@ -2080,6 +2082,8 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
             </div>
 
             <RiskTopographyBlueprint
+                lens="hazard"
+                onOpenRecord={onOpenRecord}
                 records={sourceRecords}
                 paperDecisions={paperDecisions}
                 paperKeyByRecordId={paperKeyByRecordId}

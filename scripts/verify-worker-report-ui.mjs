@@ -161,10 +161,13 @@ recordCheck('공식 발행 정보 표시', frontText.includes('PSI-20260620-') &
     hasDocumentId: frontText.includes('PSI-20260620-'),
 });
 await frontPage.screenshot({ path: resolve(outputDir, 'khmer-certificate.png') });
-page.once('dialog', (dialog) => dialog.accept());
-const downloadPromise = page.waitForEvent('download');
 await page.getByRole('button', { name: '현재 보고서 내보내기' }).click();
-const download = await downloadPromise;
+const exportDialog = page.getByRole('alertdialog', { name: '개별 보고서 PDF 내보내기' });
+await exportDialog.waitFor({ state: 'visible' });
+const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    exportDialog.getByRole('button', { name: 'PDF 내보내기', exact: true }).click(),
+]);
 const pdfPath = resolve(outputDir, 'khmer-manager-report-sample.pdf');
 await download.saveAs(pdfPath);
 recordCheck('실제 PDF 생성 완료', Boolean(await download.path()), { file: 'khmer-manager-report-sample.pdf' });
