@@ -61,7 +61,7 @@ export const SafetyNoticeTicker: React.FC<SafetyNoticeTickerProps> = ({ onOpenNo
           : 'border-amber-200/90 bg-white/88 text-slate-900 dark:border-amber-500/30 dark:bg-slate-900/88 dark:text-slate-100'
       }`}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-0 basis-full md:flex-1 items-center gap-2.5">
         <span
           className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-black ${
             isEmergency
@@ -82,13 +82,13 @@ export const SafetyNoticeTicker: React.FC<SafetyNoticeTickerProps> = ({ onOpenNo
           className="psi-notice-roll-enter min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-500"
           title={`${active.title} — ${active.body}`}
         >
-          <span className="block truncate text-xs font-extrabold sm:text-[13px]">
+          <span className="block [overflow-wrap:anywhere] md:truncate text-xs font-extrabold sm:text-[13px]">
             {active.title}
           </span>
         </button>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex max-w-full flex-wrap items-center gap-1.5">
         <span
           className={`hidden rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums sm:inline-flex ${
             isEmergency

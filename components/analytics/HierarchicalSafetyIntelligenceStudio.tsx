@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import './EvidenceStudio.css';
 import type { WorkerRecord } from '../../types';
 import {
     applyConfirmedWorkerUuidGroups,
@@ -146,16 +147,51 @@ const UliRingGauge: React.FC<{ value: number; tier: SiteVerdictTier }> = ({ valu
     );
 };
 
+// Measure the card itself. A two-column desktop panel can be narrower than a tablet.
+function useChartWidth() {
+    const ref = React.useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(320);
+    React.useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        const resize = () => setWidth(Math.min(820, Math.max(210, el.clientWidth)));
+        resize();
+        const observer = new ResizeObserver(resize);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+    return {ref, width};
+}
+
+function ChartPicker({label, options, index, choose}:{
+    label: string; options: string[]; index: number; choose: (index: number) => void;
+}) {
+    return <div className="psi-chart-picker">
+        <button type="button" aria-label={'이전 '+label} disabled={index===0} onClick={()=>choose(index-1)}>‹</button>
+        <div className="psi-chart-option">
+            <span aria-hidden="true">{options[index]}</span>
+            <small aria-hidden="true">{index+1} / {options.length}　⌄</small>
+            <select aria-label={label+' 선택'} value={index} onChange={e=>choose(Number(e.target.value))}>
+                {options.map((text,i)=><option key={text} value={i}>{text} ({i+1}/{options.length})</option>)}
+            </select>
+        </div>
+        <button type="button" aria-label={'다음 '+label} disabled={index>=options.length-1} onClick={()=>choose(index+1)}>›</button>
+    </div>;
+}
+
 const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }> = ({ series }) => {
-    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+    const {ref,width} = useChartWidth();
+    const [picked, pick] = useState('');
+    const [hover, setHover] = useState('');
     if (series.length === 0) {
-        return <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">시계열 추이를 표시할 월별 기록이 없습니다.</div>;
+        return <div ref={ref} className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">시계열 추이를 표시할 월별 기록이 없습니다.</div>;
     }
 
-    const width = 760;
+    const match = series.findIndex(p=>p.month===(hover||picked));
+    const hoverIndex = match<0 ? series.length-1 : match;
     const upperHeight = 190;
     const lowerHeight = 68;
-    const padL = 44;
+    const padL = 32;
     const padR = 24;
     const padT = 18;
     const padB = 22;
@@ -174,27 +210,32 @@ const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }>
         ? `${meanLine} L ${meanPts[meanPts.length - 1].x.toFixed(1)} ${(padT + upperPlotH).toFixed(1)} L ${meanPts[0].x.toFixed(1)} ${(padT + upperPlotH).toFixed(1)} Z`
         : '';
 
-    const active = hoverIndex !== null ? series[hoverIndex] : series[series.length - 1];
-    const barW = Math.min(34, Math.max(10, (plotW / Math.max(1, series.length)) * 0.48));
+    const active = series[hoverIndex];
+    const slot = plotW / Math.max(1,series.length-1);
+    const barW = Math.min(32, slot * .6);
+    const skip = Math.max(1, Math.ceil(52/slot));
 
     return (
-        <div className="space-y-3">
+        <div ref={ref} className="space-y-3 psi-month-trend">
+            <ChartPicker label="분석 월" options={series.map(p=>p.month)} index={hoverIndex}
+                choose={i=>{setHover('');pick(series[i].month)}}/>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3 font-bold text-slate-600 dark:text-slate-300">
                     <span className="inline-flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-indigo-600" />전체 평균</span>
                     <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-emerald-500" />제출자 평균</span>
                     <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded bg-indigo-500/20" />편차 범위 (±0.5σ)</span>
                     <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500/75" />우선지원 비중</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />참여율</span>
                 </div>
                 {active && (
-                    <div className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-bold text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200 tabular-nums">
+                    <div role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-800 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-200 tabular-nums">
                         {active.month} · 평균 {active.mean}점 (제출 {active.submittedMean}점) · σ={active.stdDev} · 참여율 {active.participationRate}% · 우선지원 {active.highRiskRate}%
                     </div>
                 )}
             </div>
 
-            <div className="overflow-x-auto">
-                <svg viewBox={`0 0 ${width} ${upperHeight + lowerHeight}`} className="w-full min-w-[540px]" role="img" aria-label="월별 점수 분포 추이 및 참여율 그래프">
+            <div>
+                <svg onPointerLeave={()=>setHover('')} viewBox={`0 0 ${width} ${upperHeight + lowerHeight}`} className="psi-fit-plot" role="img" aria-label="월별 점수 분포 추이 및 참여율 그래프">
                     <defs>
                         <linearGradient id="psi-uli-area" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stopColor="#6366f1" stopOpacity="0.28" />
@@ -226,11 +267,11 @@ const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }>
                         return (
                             <g
                                 key={pt.p.month}
-                                onMouseEnter={() => setHoverIndex(idx)}
-                                onMouseLeave={() => setHoverIndex(null)}
+                                onPointerEnter={e=>{if(e.pointerType==='mouse')setHover(pt.p.month)}}
+                                onClick={()=>{pick(pt.p.month);setHover('')}}
                                 className="cursor-pointer"
                             >
-                                <rect x={pt.x - Math.max(18, barW)} y={padT} width={Math.max(36, barW * 2)} height={upperHeight + lowerHeight - padT} fill="transparent" />
+                                <rect x={pt.x - Math.min(24, slot/2)} y={padT} width={Math.min(48,slot)} height={upperHeight + lowerHeight - padT} fill="transparent" />
                                 {isHovered && (
                                     <line x1={pt.x} y1={padT} x2={pt.x} y2={upperHeight + lowerHeight - 18} stroke="#6366f1" strokeOpacity="0.3" strokeDasharray="3 3" />
                                 )}
@@ -256,9 +297,9 @@ const DualLayerProgressionChart: React.FC<{ series: MonthlyProgressionPoint[] }>
                                     fill="#f43f5e"
                                     fillOpacity={0.85}
                                 />
-                                <text x={pt.x} y={upperHeight + 56} textAnchor="middle" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-bold">
+                                {(idx===series.length-1 || (idx%skip===0 && idx+skip<series.length)) && <text x={pt.x} y={upperHeight + 56} textAnchor="middle" className="fill-slate-500 dark:fill-slate-400 text-[10px] font-bold">
                                     {pt.p.month.slice(2)}
-                                </text>
+                                </text>}
                             </g>
                         );
                     })}
@@ -274,100 +315,90 @@ const TradeQuadrantBubbleChart: React.FC<{
     onSelectTrade: (trade: string) => void;
     intermediateMin: number;
 }> = ({ trades, activeTradeFilter, onSelectTrade, intermediateMin }) => {
-    const [hovered, setHovered] = useState<TradeAnalyticsSummary | null>(null);
-    if (trades.length === 0) {
-        return <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-slate-300 text-xs font-bold text-slate-400 dark:border-slate-700">표시할 공종 데이터가 없습니다.</div>;
+    const {ref,width} = useChartWidth();
+    const [picked, pick] = useState(activeTradeFilter);
+    const [hover, setHover] = useState('');
+    const activeIndex = Math.max(0,trades.findIndex(t=>t.trade===(hover || picked)));
+    const selected = trades[activeIndex];
+    if (!selected) return <div ref={ref} className="py-8 text-center text-sm">표시할 공종 데이터가 없습니다.</div>;
+
+    const height = Math.round(Math.max(216, Math.min(366, width * .73)));
+    const padL = 42, padR = 24, padT = 24, padB = 42;
+    const plotW = width - padL - padR, plotH = height - padT - padB;
+    const maxWorkers = Math.max(1, ...trades.map(t=>t.workerCount));
+    const xAt = (mean:number) => padL + Math.min(100, Math.max(0, mean)) / 100 * plotW;
+    const yAt = (stab:number) => padT + plotH - Math.min(100, Math.max(0, stab)) / 100 * plotH;
+    const midX = xAt(Math.max(55, intermediateMin)), midY = yAt(52);
+    const marked = TRADE_TIER_STYLE[selected.verdictTier];
+    const zones: Array<[number, number, number, number, string]> = [
+        [padL,padT,midX,midY,'#3b82f6'], [midX,padT,xAt(100),midY,'#10b981'],
+        [padL,midY,midX,yAt(0),'#f43f5e'], [midX,midY,xAt(100),yAt(0),'#f59e0b'],
+    ];
+    const radius = (t:TradeAnalyticsSummary) => Math.max(5,Math.sqrt(t.workerCount/maxWorkers)*Math.min(18,width/20));
+    // Paint the focused point last. Coincident points retain their real coordinates.
+    const ordered = [...trades.filter(t=>t!==selected).sort((a,b)=>b.workerCount-a.workerCount),selected];
+    // Labels may move to a free slot, the measured data points never move.
+    const labels:{name:string;x:number;y:number;half:number;active:boolean}[]=[];
+    const points=ordered.map(t=>({x:xAt(t.mean),y:yAt(t.stabilityIndex),r:radius(t)+(t===selected?5:1)}));
+    for (const trade of [...ordered].reverse()) {
+        const active=trade===selected;
+        const half=Array.from(trade.trade).length*6.5+5;
+        if(half>plotW*.37) continue; // long names are shown in full in the readout
+        const x=Math.max(padL+half,Math.min(width-padR-half,xAt(trade.mean)));
+        for (const dir of [-1,1]){
+            const y=yAt(trade.stabilityIndex)+dir*(radius(trade)+17);
+            if(y<11 || y>height-39)continue;
+            if(labels.some(l=>Math.abs(x-l.x)<half+l.half && Math.abs(y-l.y)<21))continue;
+            if(points.some(p=>Math.abs(p.x-x)<half+p.r && Math.abs(p.y-y)<10+p.r))continue;
+            labels.push({name:trade.trade,x,y,half,active});
+            break;
+        }
     }
-
-    const width = 640;
-    const height = 340;
-    const padL = 48;
-    const padR = 28;
-    const padT = 30;
-    const padB = 42;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
-    const maxWorkers = Math.max(1, ...trades.map((t) => t.workerCount));
-    const xAt = (mean: number) => padL + (Math.min(100, Math.max(0, mean)) / 100) * plotW;
-    const yAt = (stab: number) => padT + plotH - (Math.min(100, Math.max(0, stab)) / 100) * plotH;
-    const midX = xAt(Math.max(55, intermediateMin));
-    const midY = yAt(52);
-
-    return (
-        <div className="space-y-2">
-            <div className="overflow-x-auto">
-                <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[460px]" role="img" aria-label="공종별 평균 및 편차 안정성 4분면 버블 차트">
-                    {/* 4 Quadrant Soft Zones */}
-                    <rect x={midX} y={padT} width={width - padR - midX} height={midY - padT} fill="#10b981" fillOpacity="0.06" />
-                    <rect x={midX} y={midY} width={width - padR - midX} height={padT + plotH - midY} fill="#f59e0b" fillOpacity="0.07" />
-                    <rect x={padL} y={padT} width={midX - padL} height={midY - padT} fill="#3b82f6" fillOpacity="0.05" />
-                    <rect x={padL} y={midY} width={midX - padL} height={padT + plotH - midY} fill="#f43f5e" fillOpacity="0.07" />
-
-                    {/* Quadrant Dividers */}
-                    <line x1={midX} y1={padT} x2={midX} y2={padT + plotH} stroke="#94a3b8" strokeDasharray="4 4" />
-                    <line x1={padL} y1={midY} x2={width - padR} y2={midY} stroke="#94a3b8" strokeDasharray="4 4" />
-
-                    {/* Zone Labels positioned cleanly outside bubble range */}
-                    <text x={width - padR - 4} y={padT - 10} textAnchor="end" className="fill-emerald-700 dark:fill-emerald-300 text-[10px] font-black">점수 분포 안정</text>
-                    <text x={width - padR - 4} y={padT + plotH - 8} textAnchor="end" className="fill-amber-700 dark:fill-amber-300 text-[10px] font-black">격차 해소 필요</text>
-                    <text x={padL + 4} y={padT - 10} textAnchor="start" className="fill-sky-700 dark:fill-sky-300 text-[10px] font-black">역량 보강 필요</text>
-                    <text x={padL + 4} y={padT + plotH - 8} textAnchor="start" className="fill-rose-700 dark:fill-rose-300 text-[10px] font-black">즉시 TBM 개입</text>
-
-                    {/* Axes */}
-                    {[0, 25, 50, 75, 100].map((v) => (
-                        <g key={v}>
-                            <text x={xAt(v)} y={height - 20} textAnchor="middle" className="fill-slate-400 text-[10px] font-bold">{v}</text>
-                            <text x={padL - 8} y={yAt(v) + 4} textAnchor="end" className="fill-slate-400 text-[10px] font-bold">{v}</text>
-                        </g>
-                    ))}
-                    <text x={padL + plotW / 2} y={height - 4} textAnchor="middle" className="fill-slate-500 text-[11px] font-black">평균 위험인식 신호 (점 →)</text>
-                    <text x={14} y={padT + plotH / 2} textAnchor="middle" transform={`rotate(-90 14 ${padT + plotH / 2})`} className="fill-slate-500 text-[11px] font-black">편차 안정성 (높을수록 균일 ↑)</text>
-
-                    {trades.map((trade) => {
-                        const cx = xAt(trade.mean);
-                        const cy = yAt(trade.stabilityIndex);
-                        const r = 8 + Math.sqrt(trade.workerCount / maxWorkers) * 18;
-                        const style = TRADE_TIER_STYLE[trade.verdictTier];
-                        const isSelected = activeTradeFilter === trade.trade;
-                        const isHovered = hovered?.trade === trade.trade;
-
-                        return (
-                            <g
-                                key={trade.trade}
-                                onClick={() => onSelectTrade(trade.trade)}
-                                onMouseEnter={() => setHovered(trade)}
-                                onMouseLeave={() => setHovered(null)}
-                                className="cursor-pointer"
-                            >
-                                <circle
-                                    cx={cx}
-                                    cy={cy}
-                                    r={isSelected || isHovered ? r + 3 : r}
-                                    fill={style.fill}
-                                    fillOpacity={isSelected ? 0.92 : isHovered ? 0.85 : 0.65}
-                                    stroke={isSelected ? '#0f172a' : style.stroke}
-                                    strokeWidth={isSelected ? 2.6 : 1.4}
-                                    style={{ transition: 'all 180ms ease' }}
-                                />
-                                <text x={cx} y={cy + 3.5} textAnchor="middle" className="pointer-events-none fill-white text-[10px] font-black">
-                                    {trade.trade.slice(0, 4)}
-                                </text>
-                            </g>
-                        );
-                    })}
-                </svg>
-            </div>
-            <div className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
-                {hovered ? (
-                    <span>
-                        <strong className="text-slate-900 dark:text-white">{hovered.trade}</strong> ({hovered.verdictLabel}) · 근로자 {hovered.workerCount}명 · 평균 {hovered.mean}점 · 편차 σ={hovered.stdDev} · 우선지원 {hovered.highRiskRate}% — {hovered.diagnosis}
-                    </span>
-                ) : (
-                    <span>버블에 마우스를 올리면 자동 진단이 표시되며, 버블을 클릭하면 해당 공종의 근로자 궤적으로 바로 이동합니다.</span>
-                )}
-            </div>
+    return <div ref={ref} className="psi-matrix">
+        <ChartPicker label="비교 공종" options={trades.map(t=>t.trade)} index={activeIndex}
+            choose={i=>{setHover('');pick(trades[i].trade)}}/>
+        <div className="psi-matrix-caption"><b>편차 안정성 ↑</b><span>원 크기 · 근로자 수</span></div>
+        <svg viewBox={`0 0 ${width} ${height}`} className="psi-fit-plot" role="img"
+            aria-label="공종별 평균 및 편차 안정성 4분면 버블 차트" onPointerLeave={()=>setHover('')}>
+            {zones.map(([x,y,end,bottom,color])=>
+                <rect key={color} x={x} y={y} width={end-x} height={bottom-y} fill={color} fillOpacity=".085"/>)}
+            {[0,25,50,75,100].map(v=><g key={v}>
+                <path d={`M${xAt(v)},${padT}v${plotH} M${padL},${yAt(v)}h${plotW}`} stroke="currentColor" opacity=".1"/>
+                <text x={xAt(v)} y={height-13} textAnchor="middle">{v}</text>
+                <text x={padL-20} y={yAt(v)+4} textAnchor="middle">{v}</text>
+            </g>)}
+            <path d={`M${midX},${padT}v${plotH} M${padL},${midY}h${plotW}`} stroke="currentColor" opacity=".48" strokeDasharray="4 4"/>
+            <path d={`M${padL},${yAt(selected.stabilityIndex)}H${xAt(selected.mean)}V${yAt(0)}`} stroke={marked.stroke} strokeDasharray="2 3" fill="none"/>
+            {ordered.map(t=>{
+                const style=TRADE_TIER_STYLE[t.verdictTier], active=t===selected, r=radius(t);
+                return <g key={t.trade} transform={`translate(${xAt(t.mean)} ${yAt(t.stabilityIndex)})`}
+                    className="cursor-pointer" onClick={()=>{pick(t.trade);setHover('')}}
+                    onPointerEnter={e=>{if(e.pointerType==='mouse')setHover(t.trade)}}>
+                    {active && <circle r={r+4} fill="none" stroke="currentColor" strokeWidth="1.6" pointerEvents="none"/>}
+                    <circle r={r} fill={style.fill} fillOpacity={active?1:.44} stroke={style.stroke} strokeWidth="1.4"/>
+                    {active && <circle r="2.8" fill="white" pointerEvents="none"/>}
+                    <title>{t.trade} · 평균 {t.mean} · 안정성 {t.stabilityIndex} · {t.workerCount}명</title>
+                </g>;
+            })}
+            {labels.map(l=><g key={l.name} pointerEvents="none">
+                {l.active && <rect x={l.x-l.half} y={l.y-10} width={l.half*2} height={20} rx={6} fill="var(--plot-text)"/>}
+                <text x={l.x} y={l.y+4} textAnchor="middle" style={{fill:l.active?'var(--plot-base)':'var(--plot-muted)',fontWeight:800}}>{l.name}</text>
+            </g>)}
+        </svg>
+        <p className="text-center text-xs font-bold">평균 위험인식 신호 (점) →</p>
+        <div className="psi-matrix-readout" aria-live="polite" aria-atomic="true">
+            <div><strong>{selected.trade}</strong><span>{selected.workerCount}명 · {selected.recordCount}건</span></div>
+            <dl>{[['평균',selected.mean],['안정성',selected.stabilityIndex],['표준편차',selected.stdDev]].map(([label,n])=>
+                <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>
+            <b className={marked.text}>{selected.verdictLabel}</b>
+            <p>{selected.recommendedAction}</p>
+            <button type="button" onClick={()=>onSelectTrade(selected.trade)}>선택 공종 근로자 보기 →</button>
         </div>
-    );
+        <details className="psi-plot-guide"><summary>그래프 읽는 법</summary>
+            <p>오른쪽일수록 평균 점수가 높고, 위로 갈수록 점수가 고르게 분포합니다. 점선 기준은 평균 {Math.max(55,intermediateMin)}점과 안정성 52입니다.</p>
+            <p>원이나 위 목록에서 공종을 고르세요. 같은 위치에 겹친 공종도 화살표로 하나씩 확인할 수 있습니다.</p>
+        </details>
+    </div>;
 };
 
 const MiniSparkline: React.FC<{ values: number[]; color: string }> = ({ values, color }) => {
@@ -430,6 +461,19 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
     const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
     const [isCommittingLinks, setIsCommittingLinks] = useState(false);
     const [isExportingPptx, setIsExportingPptx] = useState(false);
+    const [showEveryTrade,setShowEveryTrade] = useState(false);
+    const workerPanel = React.useRef<HTMLDivElement>(null);
+    const openTrade = (name:string) => {
+        setTradeFilter(name);
+        setCohortFilter('all');
+        setWorkerSearch('');
+        setWorkerLimit(24);
+        setActiveTab('worker');
+        requestAnimationFrame(()=>{
+            workerPanel.current?.focus({preventScroll:true});
+            workerPanel.current?.scrollIntoView({block:'start'});
+        });
+    };
     const [workerSearch, setWorkerSearch] = useState('');
     const [workerSort, setWorkerSort] = useState<WorkerSortMode>('priority');
     const [workerLimit, setWorkerLimit] = useState(24);
@@ -581,7 +625,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
 
     const { executiveVerdict: ev } = analysis;
     const overallStyle = SITE_TIER_STYLE[ev.overallTier];
-    const hasActiveFilter = siteFilter !== 'all' || tradeFilter !== 'all' || cohortFilter !== 'all';
+    const hasActiveFilter = workerSearch!=='' || siteFilter !== 'all' || tradeFilter !== 'all' || cohortFilter !== 'all';
 
     const handlePriorityAction = (action: typeof ev.priorityActions[number]) => {
         if (action.targetSite) {
@@ -735,7 +779,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                             ? `다월 추적 후보 연결 켜짐: 이름·국적 기준 ${ld.candidateMultiMonthWorkerCount}명의 연속 궤적을 연결했습니다. (동명이인 가능성이 있어 확정 신원은 관리자 확인이 필요합니다.)`
                             : `구형 기록지(확정 ID 미부여)에서 다월 추적 후보 ${ld.candidateMultiMonthWorkerCount}명이 감지되었습니다.`}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="psi-link-actions">
                         <button
                             type="button"
                             onClick={() => setIdentityLinkMode((prev) => (prev === 'confirmed' ? 'candidate_name_nationality' : 'confirmed'))}
@@ -827,7 +871,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                     />
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="text-xs font-black text-slate-900 dark:text-slate-100">{group.name}</span>
+                                            <span className="block w-full text-xs font-black text-slate-900 dark:text-slate-100">{group.name}</span>
                                             <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{group.nationality}</span>
                                             {group.hasTradeVariation && (
                                                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
@@ -838,7 +882,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                         <p className="mt-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                                             {group.jobFields.join(' → ') || '미분류'} · {group.recordCount}건 ({group.monthCount}개월)
                                         </p>
-                                        <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
+                                        <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
                                             {group.months.join(', ')}
                                         </p>
                                     </div>
@@ -850,7 +894,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
             )}
 
             {/* Scope Filter Bar + Tabs */}
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="psi-studio-scope">
                 <div role="tablist" aria-label="통계 분석 축 선택" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1 sm:inline-flex dark:border-slate-700 dark:bg-slate-800">
                     {tabs.map((tab) => (
                         <button
@@ -859,7 +903,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                             type="button"
                             aria-selected={activeTab === tab.id}
                             onClick={() => setActiveTab(tab.id)}
-                            className={`rounded-xl px-3 py-2 text-xs font-black transition-all whitespace-nowrap ${activeTab === tab.id
+                            className={`rounded-xl px-3 py-2 text-xs font-black transition-all ${activeTab === tab.id
                                 ? 'bg-white text-indigo-700 shadow-sm dark:bg-slate-950 dark:text-indigo-300'
                                 : 'text-slate-600 hover:bg-white/60 dark:text-slate-300 dark:hover:bg-slate-900/50'
                             }`}
@@ -895,18 +939,21 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                     {hasActiveFilter && (
                         <button
                             type="button"
-                            onClick={() => { setSiteFilter('all'); setTradeFilter('all'); setCohortFilter('all'); }}
+                            onClick={() => { setSiteFilter('all'); setTradeFilter('all'); setCohortFilter('all'); setWorkerSearch(''); setWorkerLimit(24); }}
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
                         >
                             필터 초기화
                         </button>
                     )}
                 </div>
+                {(tradeFilter !== 'all' || siteFilter !== 'all') && <p className="w-full text-sm font-bold text-indigo-700 dark:text-indigo-200" role="status">
+                    선택 범위　{siteFilter==='all'?'전체 현장':siteFilter} · {tradeFilter==='all'?'전체 공종':tradeFilter}
+                </p>}
             </div>
 
             {/* 1. SITE PANEL */}
             {showSite && (
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="psi-studio-block space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div>
                         <h4 className="text-base font-black text-slate-900 dark:text-white">1. 현장별 자율 진단 · 장기 추이</h4>
                         <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -928,7 +975,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                     >
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
-                                                <p className="truncate text-sm font-black text-slate-900 dark:text-white">{site.siteName}</p>
+                                                <p className="text-sm font-black text-slate-900 dark:text-white">{site.siteName}</p>
                                                 <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                                     {site.recordCount.toLocaleString()}건 · {site.workerCount.toLocaleString()}명 · {site.monthCount}개월 · {site.tradeCount}개 공종
                                                 </p>
@@ -975,28 +1022,27 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
 
             {/* 2. TRADE PANEL */}
             {showTrade && (
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="psi-studio-block space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div>
                         <h4 className="text-base font-black text-slate-900 dark:text-white">2. 공종별 4분면 매트릭스 · 편차 분포</h4>
                         <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                            평균이 높아도 편차(σ)가 크면 사고 위험이 남습니다. 버블 차트와 사분위 분포 막대로 공종별 숙련 격차를 진단합니다.
+                            원을 눌러 공종별 평균과 기록 점수의 편차를 비교하세요. 실제 작업 조건은 현장에서 별도로 확인합니다.
                         </p>
                     </div>
 
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+                    <div className="psi-trade-layout">
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                             <TradeQuadrantBubbleChart
                                 trades={analysis.trades}
                                 activeTradeFilter={tradeFilter}
                                 intermediateMin={analysis.thresholds.intermediateMin}
-                                onSelectTrade={(trade) => {
-                                    setTradeFilter(trade);
-                                    setActiveTab('worker');
-                                }}
+                                onSelectTrade={openTrade}
                             />
                         </div>
 
-                        <div className="max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
+                        <div className="psi-distributions" data-expanded={showEveryTrade}>
+                            <h5>공종별 점수 분포</h5>
+                            <p>◆ 평균　│ 중앙값　▰ 가운데 50% 범위</p>
                             {analysis.trades.map((trade) => {
                                 const style = TRADE_TIER_STYLE[trade.verdictTier];
                                 return (
@@ -1005,8 +1051,8 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <button
                                                     type="button"
-                                                    onClick={() => { setTradeFilter(trade.trade); setActiveTab('worker'); }}
-                                                    className="truncate text-sm font-black text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
+                                                    onClick={() => openTrade(trade.trade)} aria-label={trade.trade+' 근로자 보기'}
+                                                    className="text-sm font-black text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300"
                                                 >
                                                     {trade.trade}
                                                 </button>
@@ -1017,17 +1063,17 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                             </span>
                                         </div>
 
-                                        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                        <div className="psi-trade-stats">
                                             <div className="flex-1">
                                                 <BoxWhiskerBar trade={trade} />
                                                 <p className="mt-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                                                    평균 {trade.mean} · 중앙 {trade.median} · 사분위 {trade.p25}~{trade.p75} · σ={trade.stdDev}
+                                                    평균 {trade.mean} · 중앙값 {trade.median}<br/>사분위 {trade.p25}~{trade.p75} · 표준편차 {trade.stdDev}
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
-                                                <MiniSparkline values={trade.monthlySeries.map((m) => m.mean)} color={style.fill} />
+                                                {trade.monthlySeries.length>1 && <MiniSparkline values={trade.monthlySeries.map((m) => m.mean)} color={style.fill} />}
                                                 <span className={`text-xs font-black tabular-nums ${style.text}`}>
-                                                    {trade.recentDelta !== null ? `${trade.recentDelta >= 0 ? '+' : ''}${trade.recentDelta}` : `지 ${trade.upwardLevelingIndex}`}
+                                                    {trade.recentDelta !== null ? `최근 변화 ${trade.recentDelta >= 0 ? '+' : ''}${trade.recentDelta}` : `점수 분포 지수 ${trade.upwardLevelingIndex}`}
                                                 </span>
                                             </div>
                                         </div>
@@ -1035,6 +1081,10 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                     </div>
                                 );
                             })}
+                            {analysis.trades.length>3 && <button type="button" className="psi-trade-more" aria-expanded={showEveryTrade}
+                                onClick={()=>setShowEveryTrade(!showEveryTrade)}>
+                                {showEveryTrade?'공종 목록 접기':`공종 ${analysis.trades.length}개 모두 보기`}
+                            </button>}
                         </div>
                     </div>
                 </div>
@@ -1042,10 +1092,10 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
 
             {/* 3. NATIONALITY GAP PANEL */}
             {showNationality && (
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="psi-studio-block space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <h4 className="text-base font-black text-slate-900 dark:text-white">국적별 기록 점수 차이</h4>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white">3. 국적별 기록 점수 차이</h4>
                             <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                                 {df.verdict}
                             </p>
@@ -1105,20 +1155,20 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
 
             {/* 4. WORKER PANEL */}
             {showWorker && (
-                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
+                <div ref={workerPanel} tabIndex={-1} aria-label="근로자별 궤적" className="psi-studio-block space-y-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 dark:border-slate-700 dark:bg-slate-800/40">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <h4 className="text-base font-black text-slate-900 dark:text-white">3. 근로자별 궤적 · 보호 코호트</h4>
+                            <h4 className="text-base font-black text-slate-900 dark:text-white">4. 근로자별 궤적 · 보호 코호트</h4>
                             <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                                 기록 점수는 면담을 위한 참고값입니다. 원문과 작업 여건을 확인하고, 미제출 사유와 교육 필요성을 구분하세요.
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="psi-worker-search">
                             <input
                                 type="search"
                                 value={workerSearch}
                                 onChange={(e) => { setWorkerSearch(e.target.value); setWorkerLimit(24); }}
-                                placeholder="이름·공종·국적 검색"
+                                aria-label="이름·공종·국적 검색" placeholder="이름·공종·국적 검색"
                                 className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                             />
                             <select
@@ -1145,7 +1195,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                     <button
                                         key={key}
                                         type="button"
-                                        title={`${COHORT_META[key].label} ${count}명 (${pct.toFixed(1)}%)`}
+                                        aria-label={COHORT_META[key].label+' 필터'} title={`${COHORT_META[key].label} ${count}명 (${pct.toFixed(1)}%)`}
                                         onClick={() => setCohortFilter(cohortFilter === key ? 'all' : key)}
                                         className={`h-full transition-opacity hover:opacity-85 ${COHORT_META[key].bar}`}
                                         style={{ width: `${pct}%` }}
@@ -1195,8 +1245,8 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                             <div>
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div className="min-w-0">
-                                                        <p className="truncate text-sm font-black text-slate-900 dark:text-white">{worker.name}</p>
-                                                        <p className="truncate text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                        <p className="text-sm font-black text-slate-900 dark:text-white">{worker.name}</p>
+                                                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                                             {worker.jobField} · {worker.nationality} · {worker.assessmentCount}회
                                                         </p>
                                                     </div>
@@ -1224,7 +1274,7 @@ export const HierarchicalSafetyIntelligenceStudio: React.FC<HierarchicalSafetyIn
                                             </div>
 
                                             <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-                                                <span className="truncate text-[10px] font-bold text-slate-400">최근 {worker.latestDate || '-'}</span>
+                                                <span className="text-[10px] font-bold text-slate-400">최근 {worker.latestDate || '-'}</span>
                                                 {onOpenRecord && (
                                                     <button
                                                         type="button"

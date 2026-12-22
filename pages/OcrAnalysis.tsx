@@ -8451,6 +8451,19 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                                 </button>
                             )}
                         </div>
+                        {recordMonthOptions.length>1 && <select aria-label="기록 월 바로 선택" value={recordMonthFilter}
+                            className="mt-2 w-full min-w-0 max-w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 md:hidden"
+                            onChange={e=>{
+                                setRecordMonthFilter(e.target.value);
+                                setFocusedWorkerGroupKey(null);
+                                setSelectedIds([]);
+                                setShowAllWorkerAccumulations(false);
+                                const list=e.currentTarget.nextElementSibling;
+                                const item=list?.children[e.target.selectedIndex];
+                                if(list && item) list.scrollBy({left:item.getBoundingClientRect().left-list.getBoundingClientRect().left});
+                            }}>
+                            {recordMonthOptions.map(o=><option key={o.key} value={o.key}>{o.label} · {o.count}건</option>)}
+                        </select>}
                         <div className="mt-2 flex gap-2 overflow-x-auto pb-1 custom-scrollbar" data-ocr-record-view="month-tabs">
                             {recordMonthOptions.map((option) => (
                                 <button

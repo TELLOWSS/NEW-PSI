@@ -14,7 +14,7 @@ export function getOcrReviewEntry(entry?: FieldFlowEntry): OcrReviewEntry | unde
 }
 
 export type HomeEntry = 'home-today' | 'home-work' | 'home-review' | 'home-quick';
-export type FieldFlowEntry = HomeEntry | 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | WorkerListEntry;
+export type FieldFlowEntry = HomeEntry | 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | 'evidence-reports' | WorkerListEntry;
 
 export function getWorkerListEntry(entry?: FieldFlowEntry): WorkerListEntry | undefined {
     return entry && typeof entry === 'object' && entry.kind === 'worker-list' ? entry : undefined;
@@ -25,6 +25,7 @@ export type FieldFlowNavigate = (page: Page, entry?: FieldFlowEntry) => void;
 export function resolveFieldFlowEntry(page: Page, entry?: FieldFlowEntry): FieldFlowEntry | undefined {
     if (page === 'safety-nexus' && (entry === 'home-today' || entry === 'home-work' || entry === 'home-review' || entry === 'home-quick')) return entry;
     if (page === 'safety-compliance-hub' && (entry === 'inspection-ledger' || entry === 'inspection-photo')) return entry;
+    if (page === 'accident-bigdata' && entry === 'evidence-reports') return entry;
     if (page === 'education-return' && (entry === 'education-feedback' || entry === 'education-qr')) return entry;
     if (page === 'ocr-analysis') return entry === 'ocr-capture' ? entry : getOcrReviewEntry(entry);
     return page === 'worker-management' ? getWorkerListEntry(entry) : undefined;
