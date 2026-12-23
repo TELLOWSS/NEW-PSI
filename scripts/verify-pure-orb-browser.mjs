@@ -69,7 +69,8 @@ try {
         dock?.getBoundingClientRect().bottom === height && buttons?.length === 5 &&
         Array.from(buttons).every(button => {
           const r = button.getBoundingClientRect();
-          return button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+          return r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= height &&
+            button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
         });
     }, page.viewportSize(), {timeout: 4000});
     const rects = await orb.locator('[data-pure-orb-btn]').evaluateAll(buttons => buttons.map(b => {

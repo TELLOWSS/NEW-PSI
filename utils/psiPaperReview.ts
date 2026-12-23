@@ -1,3 +1,4 @@
+import {voiceQuestionNumber} from './workerVoiceReview';
 import type {WorkerRecord} from '../types';
 
 export const verdictLabels = {ok:'대조 일치',flag:'수정 필요',hold:'보류'} as const;
@@ -84,32 +85,39 @@ export async function paperContent(r:WorkerRecord) {
  * Strip heavy base64 scan images while preserving all analysis & worker identity fields
  * so unverified local monthly exports immediately populate SurveyIntelligence & PredictiveAnalysis.
  */
-export async function extractWorkspaceAnalyticsRecords(files: File[]): Promise<{
-    records: WorkerRecord[];
-    paperKeyByRecordId: Record<string, string>;
-}> {
-    const records: WorkerRecord[] = [];
-    const paperKeyByRecordId: Record<string, string> = {};
-    const seenIds = new Set<string>();
+export function createWorkspaceCollector() {
+    const byId = new Map<string,WorkerRecord|null>();
+    const keys = new Map<string,string>();
+    function add(raw:WorkerRecord,key:string) {
+        const id = str(raw.id);
+        if (byId.has(id)) {
+            // Every occurrence is ambiguous, including the first one.
+            byId.set(id,null);
+            keys.delete(id);
+            return;
+        }
+        byId.set(id,{...raw,originalImage:'',
+            handwrittenAnswers:Array.isArray(raw.handwrittenAnswers)?raw.handwrittenAnswers:[]});
+        keys.set(raw.id,key);
+    }
+    function result() {
+        const records = Array.from(byId.values()).filter((r):r is WorkerRecord=>r!==null);
+        return {records,paperKeyByRecordId:Object.fromEntries(records.map(r=>[r.id,keys.get(r.id)!]))};
+    }
+    return {add,result};
+}
+
+export async function extractWorkspaceAnalyticsRecords(files: File[]) {
+    const collector = createWorkspaceCollector();
     for (const file of files) {
         const parsed = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
         if (!Array.isArray(parsed?.records)) continue;
         for (const raw of parsed.records as WorkerRecord[]) {
-            const id = str(raw?.id);
-            if (!id || seenIds.has(id) || !raw.psiBigDataMeta) continue;
-            seenIds.add(id);
-            const { key } = await paperContent(raw);
-            paperKeyByRecordId[id] = key;
-            const { originalImage: _dropImage, ...lightweight } = raw;
-            void _dropImage;
-            records.push({
-                ...lightweight,
-                handwrittenAnswers: Array.isArray(raw.handwrittenAnswers) ? raw.handwrittenAnswers : [],
-                originalImage: '',
-            } as WorkerRecord);
+            if (!str(raw?.id) || !raw.psiBigDataMeta) continue;
+            collector.add(raw,(await paperContent(raw)).key);
         }
     }
-    return { records, paperKeyByRecordId };
+    return collector.result();
 }
 
 export type PaperCorrectionAuditEntry = {
@@ -197,6 +205,16 @@ export function applyPaperCorrection(
             }))
             : existingAnswers,
     };
+    if (correction.answers) {
+        const pending = new Set(record.pendingStructuredQuestions || []);
+        const value = (rows:typeof existingAnswers, question:number) => JSON.stringify(rows
+            .filter(x=>voiceQuestionNumber(x.questionNumber)===question)
+            .map(x=>[str(x.answerText),str(x.koreanTranslation)]));
+        for (const q of [2,3,4]) {
+            if (value(existingAnswers,q)!==value(next.handwrittenAnswers || [],q)) pending.add(q);
+        }
+        if (pending.size) next.pendingStructuredQuestions = [...pending];
+    }
     if (correction.audit.length > 0) {
         const existingHistory = Array.isArray(record.correctionHistory) ? record.correctionHistory : [];
         next.correctionHistory = [

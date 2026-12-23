@@ -1,4 +1,5 @@
 
+import { RecordPreview } from '../components/analytics/InstantAnalysis';
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import type { WorkerRecord, Page } from '../types';
 import { isAdminAuthenticated } from '../utils/adminGuard';
@@ -2042,7 +2043,7 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-2.5 text-xs">
                 <div className="flex flex-wrap items-center gap-2 font-bold text-teal-900">
-                    <span>분석 범위: 대조 전 {verificationSummary.unverified}건 포함 · 대조 확정 {verificationSummary.verified}건</span>
+                    <span>전체 자료 중 대조 전 {verificationSummary.unverified}건 · 대조·승인 {verificationSummary.verified}건</span>
                     {nonSubmittedCount > 0 && (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
                             미제출 계도 대상 {nonSubmittedCount}건 별도 분리
@@ -2066,6 +2067,8 @@ const PredictiveAnalysis: React.FC<PredictiveAnalysisProps> = ({
                 </select>
             </div>
 
+            {uiAudienceMode !== 'worker' && <RecordPreview records={sourceRecords} title="선택 범위 · 선행 위험신호"
+                paperDecisions={paperDecisions} paperKeyByRecordId={paperKeyByRecordId}/>}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div className={`${MOBILE_CARD_GRID_ITEM_CLASS} bg-white border-rose-100`}>
                     <p className="text-[11px] font-black text-rose-600">보호 우선 대상</p>

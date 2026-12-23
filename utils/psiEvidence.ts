@@ -1,4 +1,6 @@
-import {paperContent, type Paper} from './psiPaperReview';
+import { isNonSubmittedRecord } from './nonSubmissionGuidance';
+import { isReviewRejected, resolveRecordVerificationState } from './analyticsVerificationScope';
+import {createWorkspaceCollector, paperContent, type Paper} from './psiPaperReview';
 import type { HandwrittenAnswer, WorkerRecord } from '../types';
 import { voiceQuestionNumber, voiceReviewBinding } from './workerVoiceReview';
 import { collectWorkerRiskFollowupCases } from './workerRiskFollowup';
@@ -34,7 +36,10 @@ const action = /(?:안전모|안전대(?!책|비|상)|안전장비|안전화|안
 
 // Only interpretable, single Q2 responses from the two open-answer forms.
 export function writtenCause(r:WorkerRecord) {
-    const d=describe(r);
+    return detectCause(r,describe(r));
+}
+
+function detectCause(r:WorkerRecord, d:ReturnType<typeof describe>) {
     if(!d.legacy || d.suspect || d.blank!==false || d.language==='미확인' || !/[가-힣]/.test(d.q2)) return;
     const original=(r.handwrittenAnswers||[]).find(a=>voiceQuestionNumber(a.questionNumber)===2);
     if(!str(original?.answerText)) return;
@@ -42,7 +47,10 @@ export function writtenCause(r:WorkerRecord) {
 }
 
 export function voiceResponseType(r: WorkerRecord): string {
-    const d = describe(r);
+    return classifyResponse(r,describe(r));
+}
+
+function classifyResponse(r:WorkerRecord, d:ReturnType<typeof describe>): string {
     if (d.suspect || d.blank !== false) return '원문 확인';
     if (d.third) {
         if (d.requestText) return '현장 요청 기재';
@@ -75,7 +83,7 @@ function describe(r: WorkerRecord) {
         return norm(language === 'KO' ? row?.answerText : row?.koreanTranslation);
     });
     const reasons = Array.isArray(m.reviewReasons) ? m.reviewReasons : [];
-    const absent = m.rosterMatchStatus === 'not_submitted' || m.submissionCompleteness === 'not_submitted';
+    const absent = isNonSubmittedRecord(r);
     const blank = reasons.includes('전체백지제출') || m.submissionCompleteness === 'full_blank' ? true :
         ['full','partial_blank'].includes(str(m.submissionCompleteness)) ||
         rows.some(x => str(x.answerText)) || str(a?.q4SiteRequest) || str(a?.q4PersonalAction) || str(m.siteImprovementRequest) || a?.q2SelectedHazards?.length ? false : undefined;
@@ -152,9 +160,17 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
     const a = r.ra02Metadata;
     const d = describe(r);
     const {form,legacy,third,language,absent,blank,suspect,pair,mentions,matched,candidate,decision} = d;
+    const written = legacy ? classifyResponse(r,d) : undefined;
+    const causeSignal = legacy ? detectCause(r,d) : undefined;
+    const readablePair = legacy && written !== '원문 확인';
+    const failed = !!r.ocrErrorType && r.ocrErrorType !== 'QUALITY';
     const request = classified(decision,'request','no-request');
-    const selected = a?.q2SelectedHazards || [];
-    const valid = a?.q2ValidationStatus === 'valid' && validatePsiRa02Q2Selection(selected).status === 'valid';
+    const selected = Array.isArray(a?.q2SelectedHazards) ? a.q2SelectedHazards : [];
+    const stale = (n:number) => third && !!r.pendingStructuredQuestions?.includes(n);
+    const mergedAction = !!d.requestText && !!str(a?.q4PersonalAction)
+        && str(a?.q4PersonalAction) === d.requestText;
+    const unresolved = stale(4) || !!a?.q4Unseparated;
+    const valid = !stale(2) && a?.q2ValidationStatus === 'valid' && validatePsiRa02Q2Selection(selected).status === 'valid';
     const rawHazards = legacy && Array.isArray(m.standardHazards) ? m.standardHazards : [];
     const hazards = PSI_RA_02_Q2_OPTIONS.filter(opt => third ? valid && selected.includes(opt.key) :
         rawHazards.includes(opt.key)).map(opt=>opt.labelKo);
@@ -168,6 +184,15 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
     const tracked = actions && actions.length > 0;
     const reviewReasons = Array.isArray(m.reviewReasons) ? m.reviewReasons.map(str).filter(Boolean) : [];
     return {
+        failed, rejected:isReviewRejected(r), qualityWarning:r.ocrErrorType==='QUALITY', approved: resolveRecordVerificationState(r)==='verified',
+        causeAndAction: readablePair && causeSignal !== undefined ? causeSignal && written !== '둘 다 미탐지' : undefined,
+        pledgeAction: readablePair ? written === '다짐에만' || written === '두 답 모두' : undefined,
+        personalHint: !unresolved && !mergedAction && !!str(a?.q4PersonalAction),
+        q4NeedsReview: third && (unresolved || mergedAction),
+        hasRequestField: !unresolved && (!!d.requestText || a?.q4Status==='provided' || a?.q4Status==='unrecorded'
+            || typeof m.siteImprovementRequest==='string'),
+        hasActionField: !unresolved && !mergedAction && (!!str(a?.q4PersonalAction)
+            || a?.q4Status==='provided' || a?.q4Status==='unrecorded'),
         id: r.id, source, paper, page, hazards, provenance, form, legacy, third, language, absent, blank, suspect, pair, mentions, matched,
         site: siteOf(r) || '미지정', month: day.slice(0,7), phase: str(m.projectPhase) || '미확인',
         trade: str(r.jobField) || '미확인', day,
@@ -185,7 +210,7 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
         location: d.q1 ? place.test(d.q1) : undefined, cause: d.q2 ? cause.test(d.q2) : undefined,
         action: d.q4 || d.q5 ? action.test(d.q4) || action.test(d.q5) : undefined,
         candidate: candidate && decision !== 'checked', deferred: decision === 'defer',
-        request, requestHint: !!d.requestText, checkNeeded: classified(a?.q3SiteCheckNeed || m.siteCheckNeed,'needed','not_needed'),
+        request, requestHint: !unresolved && !!d.requestText, checkNeeded: stale(3) ? undefined : classified(a?.q3SiteCheckNeed || m.siteCheckNeed,'needed','not_needed'),
         q2Conflict: third && !valid, tracked, done: tracked && actions.every(x=>x.done),
         heard: tracked && actions.every(x=>x.heard), rechecked: tracked && actions.every(x=>x.rechecked),
         owners: actions?.map(x => x.owner).filter(id => id !== r.id) || [],
@@ -193,10 +218,19 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
 }
 export type Evidence = ReturnType<typeof snapshot>;
 
+// Keep the source binding used by PaperDesk while refreshing editable fields and answer metrics.
+export function correctedEvidence(record:WorkerRecord, original:Evidence) {
+    return snapshot(record,original.source,undefined,original.paper);
+}
+
+export function previewEvidence(records:WorkerRecord[]) {
+    return partition(records.map(record=>snapshot(record,'')));
+}
+
 function partition<T extends {id:string; absent:boolean}>(items:T[]) {
     const counts = new Map<string,number>();
-    for (const row of items) counts.set(row.id, 1 + (counts.get(row.id) || 0));
-    const unique = items.filter(row => str(row.id) && counts.get(row.id) === 1);
+    for (const row of items) counts.set(str(row.id), 1 + (counts.get(str(row.id)) || 0));
+    const unique = items.filter(row => str(row.id) && counts.get(str(row.id)) === 1);
     const rows = unique.filter(row => !row.absent);
     return { rows, held: items.length - unique.length, absent: unique.length - rows.length };
 }
@@ -207,8 +241,10 @@ export function liveEvidence(records: WorkerRecord[]) {
     return {...scope, rows:scope.rows.map(({record}) => snapshot(record,'',index.get(record.id) || []))};
 }
 
-// Read one monthly converter export at a time. Never retain images, names, free text or event history.
-async function readMonth(json: string, fileIndex: number, indexPapers:boolean) {
+// Parse and index one monthly file at a time. A workspace keeps the lightweight
+// record for inline edits, never a second copy of the scan.
+type Collector=ReturnType<typeof createWorkspaceCollector>;
+async function readMonth(json: string, fileIndex: number, indexPapers:boolean, collector?:Collector) {
     const data = JSON.parse(json.replace(/^\uFEFF/,''));
     if (!Array.isArray(data?.records) || !data.records.length) throw Error();
     const rows:Evidence[]=[];
@@ -218,19 +254,20 @@ async function readMonth(json: string, fileIndex: number, indexPapers:boolean) {
         let paper:Paper|undefined;
         if(indexPapers){
             const {key,image}=await paperContent(r);
+            collector?.add(r,key);
             paper={key,file:fileIndex-1,row:i,review:r.psiBigDataMeta.needsHumanReview===true,hasImage:!!image};
         }
         rows.push(snapshot(r, fileIndex + '번 파일 · ' + (i+1) + '행',undefined,paper));
     }
     return rows;
 }
-export async function readEvidence(files: File[], progress: (i:number) => void,indexPapers=false) {
+export async function readEvidence(files: File[], progress: (i:number) => void,indexPapers=false,collector?:Collector) {
     const rows: Evidence[] = [];
     for (const [i,file] of files.entries()) {
         progress(i+1);
         if (file.size > 96 * 1024 * 1024) throw Error((i+1)+'번 파일이 96MB를 넘습니다. 월별로 분할해 주세요.');
         try {
-            for (const item of await readMonth(await file.text(), i+1,indexPapers)) rows.push(item);
+            for (const item of await readMonth(await file.text(), i+1,indexPapers,collector)) rows.push(item);
         } catch {
             throw Error((i+1)+'번 파일을 읽을 수 없습니다. psi_import_ready.json 형식을 확인해 주세요. 이번 선택은 반영하지 않았습니다.');
         }
@@ -238,9 +275,19 @@ export async function readEvidence(files: File[], progress: (i:number) => void,i
     return partition(rows);
 }
 
+export async function readWorkspaceEvidence(files:File[], progress:(i:number)=>void) {
+    const collector=createWorkspaceCollector();
+    const scope=await readEvidence(files,progress,true,collector);
+    return {scope,...collector.result()};
+}
+
 type Base = 'all'|'valid'|'depth'|'legacy'|'oldDepth'|'third'|'confirmed'|'fall';
 type Metric = { key: string; label: string; definition: string; base: Base; value:(x:Evidence)=>boolean|undefined };
 export const metrics: Metric[] = [
+    {key:'requestHint',label:'개선 요청란 기재',definition:'3차 Q4 개선란 판독분 중 기재된 기록 · 요청 여부는 별도 판정',base:'third',value:x=>x.hasRequestField ? x.requestHint : undefined},
+    {key:'personalHint',label:'개인 행동란 기재',definition:'3차 Q4 개인 행동란 판독분 중 기재된 기록 · 실천 여부와 구분',base:'third',value:x=>x.hasActionField ? x.personalHint : undefined},
+    {key:'causeAction',label:'원인과 행동 함께 표현',definition:'1·2차 Q2·4·5 판독 가능 기록 중 원인과 예방 행동 표현을 함께 탐지',base:'legacy',value:x=>x.causeAndAction},
+    {key:'pledgeAction',label:'다짐의 행동 표현',definition:'1·2차 Q4·5 판독 가능 기록 중 Q5에서 대상과 행동 표현을 탐지',base:'legacy',value:x=>x.pledgeAction},
     {key:'request',label:'현장 개선요청률',definition:'3세대 Q4에서 관리자가 요청 여부를 판정한 기록 중 요청 확인',base:'third',value:x=>x.request},
     {key:'review',label:'요청 판정률',definition:'3세대 유효 제출 중 Q4 요청 또는 요청 없음으로 확인',base:'third',value:x=>x.request !== undefined},
     {key:'check',label:'현장 확인 필요',definition:'3세대 Q3 응답 중 현장 확인 필요 선택',base:'third',value:x=>x.checkNeeded},
@@ -262,6 +309,8 @@ export const metrics: Metric[] = [
 ];
 
 export function exclusion(x: Evidence, m: Metric) {
+    if (x.failed) return '분석 실패';
+    if (x.rejected) return '반려';
     const b = m.base;
     if (b !== 'all') {
         if (!x.third && !x.legacy || (['legacy','oldDepth','fall'].includes(b) && !x.legacy) ||

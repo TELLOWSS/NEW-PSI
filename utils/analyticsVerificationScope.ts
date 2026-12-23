@@ -29,35 +29,27 @@ const HAZARD_CODE_TO_KEYWORD: Record<string, string> = {
     cut: '절단',
 };
 
+export function isReviewRejected(record:WorkerRecord) {
+    return record.reviewStatus==='REJECTED' || record.approvalState==='REJECTED';
+}
+
 export function resolveRecordVerificationState(
     record: WorkerRecord,
     paperDecisions?: Record<string, Verdict>,
     paperKeyByRecordId?: Record<string, string>,
 ): RecordVerificationState {
+    if (isReviewRejected(record)) return 'unverified';
     const paperKey = paperKeyByRecordId?.[record.id];
     const localVerdict = paperKey ? paperDecisions?.[paperKey] : undefined;
     if (localVerdict === 'ok') return 'verified';
     if (localVerdict === 'flag' || localVerdict === 'hold') return 'unverified';
 
-    if (
-        record.reviewStatus === 'APPROVED'
-        || record.approvalStatus === 'APPROVED'
-        || record.secondPassStatus === 'DONE'
-    ) {
-        return 'verified';
-    }
-
-    const meta = record.psiBigDataMeta as Record<string, unknown> | undefined;
-    if (
-        meta?.needsHumanReview === false
-        && record.reviewStatus !== 'PENDING'
-        && record.reviewStatus !== 'REJECTED'
-        && record.approvalStatus !== 'PENDING'
-    ) {
-        return 'verified';
-    }
-
-    return 'unverified';
+    // A second AI pass or an automatic quality flag is not a human decision.
+    if (record.approvalState === 'PENDING' || record.approvalState === 'REQUIRED'
+        || record.reviewStatus === 'PENDING'
+        || record.approvalStatus === 'PENDING') return 'unverified';
+    return record.reviewStatus === 'APPROVED' || record.approvalStatus === 'APPROVED'
+        ? 'verified' : 'unverified';
 }
 
 function getCorrectionFreshness(record: WorkerRecord): { count: number; latestTs: number } {
@@ -98,6 +90,7 @@ export function mergeAnalyticsWorkerRecords(
                     nationality: existingWorkspace.nationality,
                     date: existingWorkspace.date,
                     handwrittenAnswers: existingWorkspace.handwrittenAnswers,
+                    pendingStructuredQuestions: existingWorkspace.pendingStructuredQuestions,
                     correctionHistory: existingWorkspace.correctionHistory,
                 });
                 continue;

@@ -1,4 +1,5 @@
 
+import { RecordPreview } from '../components/analytics/InstantAnalysis';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkerRecord } from '../types';
 import { MonthlyTrendChart } from '../components/charts/MonthlyTrendChart';
@@ -590,6 +591,8 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                     {workspaceLinkedCount > 0 && <span>작업대 자료는 현재 세션에서만 분석합니다.</span>}
                 </div>
             )}
+            {uiAudienceMode !== 'worker' && <RecordPreview records={submittedBaseRecords}
+                title="선택 기간 · 평가 기록" paperDecisions={paperDecisions} paperKeyByRecordId={paperKeyByRecordId}/>}
             {uiAudienceMode !== 'worker' && (
                 <RiskTopographyBlueprint
                     records={filteredBaseRecords}

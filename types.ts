@@ -259,6 +259,7 @@ export interface PsiRa02RecordMetadata {
     q2ValidationStatus: PsiRa02Q2ValidationStatus;
     q3ExperienceSource: PsiRa02ExperienceSource;
     q3SiteCheckNeed: PsiRa02SiteCheckNeed;
+    q4Unseparated?: boolean;
     q4PersonalAction?: string;
     q4SiteRequest?: string;
     q4Status: 'provided' | 'unrecorded';
@@ -554,6 +555,8 @@ export type HarnessApprovalState =
     | 'REJECTED';
 
 export interface WorkerRecord {
+    /** 원문 보정 후 구조화 판독을 다시 확인해야 하는 문항. */
+    pendingStructuredQuestions?: number[];
     /** 월별 변환본의 원본 판독값. 누락 또는 미지원 값은 집계 시 미확인으로 둔다. */
     psiBigDataMeta?: Partial<Record<
         'siteId' | 'projectPhase' | 'formCode' | 'languageCode' | 'pageIndex' |

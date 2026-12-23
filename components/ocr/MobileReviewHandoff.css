@@ -1,0 +1,17 @@
+.psi-transfer {margin:12px 0; padding:16px; background:#eff8f5; color:#143c3d; border:1px solid #bbdbd4; border-radius:16px; font-size:14px; line-height:1.55; overflow-wrap:anywhere; word-break:keep-all}
+.psi-transfer * {box-sizing:border-box;min-width:0;max-width:100%}
+.psi-transfer h3 {font-size:18px;font-weight:800;color:inherit}
+.psi-transfer p {margin:6px 0;color:inherit}
+.psi-transfer fieldset {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:10px 0 0;padding:0;border:0}
+.psi-transfer .pt-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.psi-transfer button,.psi-transfer select,.psi-transfer input:not([type=checkbox]) {padding:9px 12px;border:1px solid #8eafa8;border-radius:10px;background:white;color:#133c3a;min-height:44px;white-space:normal;font-size:16px}
+.psi-transfer input:not([type=checkbox]),.psi-transfer select {width:100%}
+.psi-transfer button {font-size:14px;font-weight:750}
+.psi-transfer button[aria-pressed=true],.psi-transfer button[type=submit] {color:#fff;background:#086451}
+.psi-transfer button:disabled {opacity:.6}
+.psi-transfer label {display:flex;gap:8px;align-items:center;min-height:44px;white-space:normal}
+.psi-transfer input[type=checkbox] {flex:none;width:19px;height:19px}
+.psi-transfer .pt-options {max-height:230px;overflow:auto;padding:0 6px}
+.psi-transfer [role=alert] {color:#9f2518;font-weight:750}
+.dark .psi-transfer {background:#143338;color:#e9ffff}
+.dark .psi-transfer [role=alert] {color:#ffc9be}

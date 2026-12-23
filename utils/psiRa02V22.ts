@@ -316,10 +316,10 @@ export const normalizePsiRa02Metadata = (
     const answers = context.handwrittenAnswers || [];
     const q4Answer = answers.find((item) => /4/.test(String(item.questionNumber || '')));
     const q4Combined = `${String(rawMeta?.q4PersonalAction || '')}\n${String(rawMeta?.q4SiteRequest || '')}\n${String(q4Answer?.koreanTranslation || q4Answer?.answerText || '')}`;
-    const q4Check = evaluatePsiRa02Q4(
-        rawMeta?.q4PersonalAction ?? (q4Answer?.koreanTranslation || q4Answer?.answerText),
-        rawMeta?.q4SiteRequest,
-    );
+    // A combined Q4 transcription cannot identify which box the worker filled.
+    const q4Check = evaluatePsiRa02Q4(rawMeta?.q4PersonalAction, rawMeta?.q4SiteRequest);
+    const q4Unseparated = !q4Check.personalAction && !q4Check.siteRequest
+        && !!String(q4Answer?.koreanTranslation || q4Answer?.answerText || '').trim();
 
     const combinedAllText = [
         q4Combined,
@@ -359,6 +359,7 @@ export const normalizePsiRa02Metadata = (
         q2ValidationStatus: q2Check.status,
         q3ExperienceSource,
         q3SiteCheckNeed,
+        ...(q4Unseparated ? {q4Unseparated:true} : {}),
         q4PersonalAction: q4Check.personalAction || undefined,
         q4SiteRequest: q4Check.siteRequest || undefined,
         q4Status: q4Check.status,
