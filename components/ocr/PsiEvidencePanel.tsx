@@ -20,6 +20,8 @@ import {
     type Verdict,
 } from '../../utils/psiPaperReview';
 import type { WorkerRecord } from '../../types';
+import { MobileReviewHandoff } from './MobileReviewHandoff';
+import { isAdminAuthenticated } from '../../utils/adminGuard';
 import { InstantAnalysis } from '../analytics/InstantAnalysis';
 import { correctedEvidence, compute, exclusion, liveEvidence, metrics, readEvidence, readWorkspaceEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
 import {
@@ -36,6 +38,7 @@ export type PaperWorkspaceSyncPayload = {
     sourceLabel: string;
 };
 type Props = {
+    batch?:WorkerRecord[];
     records: WorkerRecord[];
     onOpen: (record: WorkerRecord)=>void;
     onWorkspaceSync?: (payload: PaperWorkspaceSyncPayload) => void;
@@ -129,6 +132,7 @@ function StepBar({mode,go,offline}:{mode?:Step;go:(step:Step)=>void;offline?:boo
 
 export function PsiEvidencePanel(props:Props) {
     const initialSession = React.useMemo(() => getPaperWorkspaceSession(), []);
+    const [transfer,setTransfer]=useState(false);
     const [step,setStep] = useState<Step | undefined>(initialSession.step);
     const [dirty,setDirty]=useState(initialSession.dirty);
     const header = React.useRef<HTMLButtonElement>(null);
@@ -151,7 +155,9 @@ export function PsiEvidencePanel(props:Props) {
             {!step && <span>수기 원본을 보고, 현장의 변화를 확인하세요.</span>}</span>
             <b>{step?'접기':'열기'} <Icon name="expand"/></b>
         </button>
-        <div id={id}>{step?<Analysis {...props} mode={step} setMode={setStep} dirty={dirty} setDirty={setDirty}/>:
+        {isAdminAuthenticated() && <button type="button" className="pe-tool" aria-expanded={transfer && step==='import'}
+            onClick={()=>{setTransfer(!(transfer && step==='import'));setStep('import')}}>휴대폰 ↔ PC · 촬영분과 서명 대조</button>}
+        <div id={id}>{step?<Analysis {...props} transfer={transfer} mode={step} setMode={setStep} dirty={dirty} setDirty={setDirty}/>:
             <StepBar go={setStep}/>}</div>
     </section>;
 }
@@ -180,11 +186,12 @@ const segments = ['분모','분자','제외'] as const;
 type Segment = typeof segments[number];
 type Filters = Partial<Record<Axis,string>>;
 
-function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
-    mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
+function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
+    transfer:boolean;mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
 }) {
     const savedSession = React.useMemo(() => getPaperWorkspaceSession(), []);
     const [files,setFiles]=useState<File[]>(savedSession.files);
+    const mobile=files.length===1 && files[0].name==='psi_mobile_review.json';
     const [decisions,setDecisions]=useState<Decisions>(() => new Map(savedSession.decisions));
     const [corrections,setCorrections]=useState<PaperCorrections>(() => new Map(savedSession.corrections));
     const [smartSort,setSmartSort]=useState(savedSession.smartSort);
@@ -197,8 +204,13 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     const [onlyOk,setOnlyOk]=useState(savedSession.onlyOk);
     const [notice,setNotice]=useState('');
     const [restoring,setRestoring]=useState(false);
-    const emitWorkspaceSync = React.useCallback((nextRecords: WorkerRecord[], nextDecisions: Decisions, nextKeyMap: Record<string,string>, label: string, nextCorrections?: PaperCorrections) => {
+    const emitWorkspaceSync = React.useCallback((nextRecords: WorkerRecord[], nextDecisions: Decisions, nextKeyMap: Record<string,string>, label: string, nextCorrections?: PaperCorrections, isolated=mobile) => {
         if (!onWorkspaceSync) return;
+        // Review copies never supply approvals or overwrite a saved record with the same ID.
+        if (isolated) {
+            onWorkspaceSync({records:[],decisions:{},paperKeyByRecordId:{},sourceLabel:''});
+            return;
+        }
         const effectiveRecords = nextCorrections && nextCorrections.size > 0
             ? nextRecords.map((rec) => {
                 const pk = nextKeyMap[rec.id];
@@ -212,7 +224,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
             paperKeyByRecordId: nextKeyMap,
             sourceLabel: label,
         });
-    }, [onWorkspaceSync]);
+    }, [onWorkspaceSync,mobile]);
     const safeToReplace=async()=>{
         if(!dirty)return true;
         return requestPsiConfirm({
@@ -241,7 +253,8 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         setNotice('');
         emitWorkspaceSync(workspaceRecords, decisions, paperKeyByRecordId, files.length ? `${files.length}개 월별 파일 연동` : '', nextCorr);
     };
-    function save(){
+    function save():void|false{
+        if(mobile && corrections.size && !window.confirm('보정한 성명과 답변이 암호화되지 않은 판정 파일에 포함될 수 있습니다. 내부 업무 기기에 저장하시겠습니까?')) return false;
         downloadText(encodeReviewBundle(decisions, corrections),'PSI-review-'+Date.now()+'.json','application/json');
         setDirty(false);setNotice('판정·보정 파일을 내려받았습니다. 다음에 이어서 볼 때 이 파일을 불러오세요.');
     }
@@ -378,7 +391,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         }
         setFiles(source);setDecisions(new Map());setCorrections(new Map());setDirty(false);setNotice('');setOnlyOk(false);
         setWorkspaceRecords(wsRecords);setPaperKeyByRecordId(wsKeys);
-        emitWorkspaceSync(wsRecords, new Map(), wsKeys, source.length ? `${source.length}개 월별 파일 연동` : '', new Map());
+        emitWorkspaceSync(wsRecords, new Map(), wsKeys, source.length ? `${source.length}개 월별 파일 연동` : '', new Map(), source.length===1 && source[0].name==='psi_mobile_review.json');
         setReviewFilter('all');setArchive(file);filter({});setError('');setMode(next);
     };
     const load = async (input:File[],folder=false) => {
@@ -394,6 +407,18 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
     };
+    async function reviewCapture(file:File) {
+        if(busy||restoring||importingToPsi) throw Error('다른 작업이 끝난 뒤 다시 시도하세요.');
+        const next=await readWorkspaceEvidence([file],()=>{});
+        if(!next.scope.rows.length||next.scope.held||next.scope.absent) throw Error('인계 대상과 중복 여부를 확인하세요.');
+        if(files.length && next.scope.rows.some(row=>paperKeyByRecordId[row.id])) {
+            throw Error('현재 대조 중인 기록이 포함되어 있습니다. 기존 판정을 유지했습니다. 원본 대조에서 이어서 확인하세요.');
+        }
+        if (files.length && (decisions.size || corrections.size)) throw Error('기존 판정을 저장하고 PSI 기록으로 복귀한 뒤 인계 파일을 여세요.');
+        if(!await safeToReplace() || !isAdminAuthenticated())return;
+        reset(next.scope,[file],'check',next.records,next.paperKeyByRecordId);
+        setNotice('촬영분 '+next.records.length+'건 · 대조 전입니다. 서명 기준을 확인하고 대조를 시작하세요.');
+    }
     React.useEffect(()=>{moveTo(navRef);},[mode]);
     const go=(step:Step)=>{setMode(step);setSegment(undefined);setLimit(8);};
     const picker=(folder:boolean)=><label className={'pe-tool pe-file'+(folder?' pw-folder':'')}>
@@ -516,6 +541,8 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     </div>;
     return <div className="pe-body" ref={bodyRef}>
         <div ref={navRef} tabIndex={-1} className="pw-nav"><StepBar mode={mode} go={go} offline={offline}/></div>
+        {mode==='import' && transfer && isAdminAuthenticated() && <MobileReviewHandoff records={records} batch={batch}
+            bank={signatureBank} onBank={setSignatureBank} onReview={reviewCapture}/>}
         {mode==='import'?<div className="pw-import">
             <div className="pw-art" aria-hidden="true">
                 <div className="pw-paper"><strong>PSI</strong><span/><i/><i/><i/><svg viewBox="0 0 150 38" fill="none" stroke="#257b81" strokeWidth="2">
@@ -530,7 +557,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
                     disabled={!!busy||restoring}>PSI에 저장된 기록 보기 · {records.length}건 <Icon name="arrow"/></button>
             </div>
         </div>:<div className="pe-toolbar">
-            <strong><Icon name="sheets"/>{offline?'월별 파일 · 읽기 전용':'PSI 기록'} <span>{scope.rows.length.toLocaleString()}건</span></strong>
+            <strong><Icon name="sheets"/>{offline?(mobile?'촬영분 · 대조용 사본':'월별 파일 · 읽기 전용'):'PSI 기록'} <span>{scope.rows.length.toLocaleString()}건</span></strong>
             <div>
                 {offline && <button type="button" className="pe-tool" disabled={!!busy||restoring} onClick={async()=>{if(await safeToReplace())reset();}}><Icon name="back"/> PSI 기록으로 복귀</button>}
                 {picker(false)}
@@ -543,8 +570,8 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
         {offline && <div className="pe-workspace-banner" role="status">
-            <span>대조 전 기록도 <b>근로자 의견 분석 · 선행 위험신호</b>에 자동 연동됩니다. ({workspaceRecords.length.toLocaleString()}건 연동 · 원본 이미지는 기기에서만 열람)</span>
-            {onImportRecords && workspaceRecords.length > 0 && (
+            {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<span>대조 전 기록도 <b>근로자 의견 분석 · 선행 위험신호</b>에 자동 연동됩니다. ({workspaceRecords.length.toLocaleString()}건 연동 · 원본 이미지는 기기에서만 열람)</span>}
+            {!mobile && onImportRecords && workspaceRecords.length > 0 && (
                 <button type="button" className="pe-tool" disabled={importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
                     {importingToPsi ? '저장 중…' : 'PSI 기록에 영구 저장'}
                 </button>
@@ -569,7 +596,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
             <button key={k} type="button" aria-label={axes[k]+' '+filters[k]+' 해제'} onClick={()=>filter({...filters,[k]:''})}>
                 {axes[k]} · {filters[k]}<Icon name="close"/></button>)}</div>}
         {['check','stats','report'].includes(mode) && <InstantAnalysis
-            title={offline?'월별 파일 · AI 분석 요약':'저장 기록 · AI 분석 요약'}
+            title={offline?(mobile?'촬영분 · AI 분석 요약':'월별 파일 · AI 분석 요약'):'저장 기록 · AI 분석 요약'}
             source={{rows:offline && onlyOk && mode!=='check'?rows:inScope}} decisions={decisions}
             onMetric={(code,form)=>{
                 if(mode==='check') setOnlyOk(false);

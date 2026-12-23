@@ -1105,7 +1105,12 @@ const App: React.FC = () => {
     }, []);
 
     const handleAdminLogout = useCallback(async () => {
-        await logoutAdmin();
+        try { await logoutAdmin(); }
+        catch { setAdminUnlockError('서버 로그아웃을 확인하지 못했습니다. 공유 기기에서는 브라우저를 닫아 주세요.'); }
+        setPaperWorkspaceRecords([]);
+        setPaperReviewDecisions({});
+        setPaperKeyByRecordId({});
+        setPaperWorkspaceSourceLabel('');
         setNexusView(null);
         setDashboardView(null);
         setFieldFlowEntry(undefined);

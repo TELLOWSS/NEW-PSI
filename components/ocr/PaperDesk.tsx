@@ -44,7 +44,7 @@ type Props={
     notSubmittedTradesByName?:Readonly<Record<string,string>>;
     editorName?:string;
     onChange:(next:Decisions)=>void;
-    onSave:()=>void;
+    onSave:()=>void|false;
     onClose:()=>void;
 };
 
@@ -433,7 +433,7 @@ export function PaperDesk({
                     disabled={!content||(v==='ok'&&(failed||decoded!==paper.key||!effectiveAnswers.length))}
                     onClick={()=>decide(v)}>{verdictLabels[v]} ({vi+1})</button>)}</div>
                 <div><button type="button" disabled={!undo} onClick={revert}>직전 취소 (Z)</button>
-                <button type="button" disabled={!decisions.size&&!(corrections&&corrections.size)} onClick={()=>{onSave();setMessage('판정·보정 파일을 다운로드했습니다.');}}>판정 저장</button></div>
+                <button type="button" disabled={!decisions.size&&!(corrections&&corrections.size)} onClick={()=>{if(onSave()!==false)setMessage('판정·보정 파일을 다운로드했습니다.');}}>판정 저장</button></div>
             </div>
         </div>}
     </dialog>,document.body);

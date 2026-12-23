@@ -6863,7 +6863,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             {!!lastBatch.length && <div ref={previewAnchor} className="scroll-mt-28">
                 <RecordPreview records={lastBatch} title="이번 AI 분석 결과"/>
             </div>}
-            <PsiEvidencePanel records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
+            <PsiEvidencePanel batch={lastBatch} records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
             {workflowIntent === 'board-review' && reviewScope && (
                 <section id="ocr-board-review" tabIndex={-1} aria-labelledby="ocr-board-review-title" className="scroll-mt-24 rounded-2xl border border-teal-200 bg-white p-4 dark:border-teal-800 dark:bg-slate-900">
                     <div className="flex flex-wrap items-start justify-between gap-2">

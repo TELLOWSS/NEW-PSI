@@ -43,6 +43,37 @@ function validateHeader(value: any): Header {
     return { format: FORMAT, cipher: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iterations: ITERATIONS, salt: value.salt, archiveId: value.archiveId };
 }
 
+// Separate authenticated context for a single in-memory device handoff.
+const handoffFormat = 'psi-paper-handoff/v1';
+const handoffLimit = 24 * 1024 * 1024;
+export async function protectPaperHandoff(content:string, password:string) {
+    const body=encoder.encode(content);
+    if (!body.length || body.length>handoffLimit) throw new Error('한 번에 24MB까지 가능합니다. 선택 수를 줄여 주세요.');
+    const header:Header={format:FORMAT,cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',iterations:ITERATIONS,
+        salt:base64(crypto.getRandomValues(new Uint8Array(32))),archiveId:crypto.randomUUID()};
+    const key=await deriveKey(password,header);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const additionalData=encoder.encode(JSON.stringify([handoffFormat,header]));
+    const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,body);
+    return JSON.stringify({format:handoffFormat,header,iv:base64(iv),ciphertext:base64(new Uint8Array(encrypted))});
+}
+
+export async function openPaperHandoff(file:Blob,password:string):Promise<unknown> {
+    if (file.size>Math.ceil((handoffLimit+16)/3)*4+2048) throw new Error('인계 파일 크기를 확인해 주세요.');
+    validateArchivePassword(password);
+    try {
+        const packet=JSON.parse(await file.text());
+        if(packet.format!==handoffFormat) throw Error();
+        const header=validateHeader(packet.header);
+        const key=await deriveKey(password,header);
+        const iv=unbase64(packet.iv,12);
+        if(iv.length!==12) throw Error();
+        const additionalData=encoder.encode(JSON.stringify([handoffFormat,header]));
+        const body=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData},key,unbase64(packet.ciphertext,handoffLimit+16));
+        return JSON.parse(new TextDecoder().decode(body));
+    } catch {throw new Error('인계 암호가 다르거나 파일이 손상되었습니다. 기존 자료는 그대로 유지됩니다.');}
+}
+
 function encryptedDirectory(folder: ArchiveDirectory, key: CryptoKey, header: Header, prefix = ''): ArchiveDirectory {
     const safeName = (name: string) => {
         if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name === '.' || name === '..') throw new Error('허용하지 않는 보관 경로입니다.');

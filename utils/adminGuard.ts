@@ -1,3 +1,5 @@
+import {clearPaperWorkspaceSession} from './paperWorkspaceSession';
+
 export const ADMIN_AUTH_STORAGE_KEY = 'isAdminAuthenticated';
 
 export const shouldBypassAdminGuardForWorkerTraining = (options: {
@@ -27,6 +29,7 @@ const setCachedAdminState = (authenticated: boolean): void => {
     if (authenticated) {
         window.sessionStorage.setItem(ADMIN_AUTH_STORAGE_KEY, 'true');
     } else {
+        clearPaperWorkspaceSession();
         window.sessionStorage.removeItem(ADMIN_AUTH_STORAGE_KEY);
     }
 };
