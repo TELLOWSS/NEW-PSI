@@ -7,6 +7,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredVa
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
 import { collectPsiRa02ReviewFlags, isFourQuestionRa02Form } from '../utils/psiRa02V22';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
+import { RecordPreview } from '../components/analytics/InstantAnalysis';
 import { PsiEvidencePanel, type PaperWorkspaceSyncPayload } from '../components/ocr/PsiEvidencePanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
 import { voiceQuestionNumber } from '../utils/workerVoiceReview';
@@ -1742,7 +1743,16 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     const [showWorkerExtraActions, setShowWorkerExtraActions] = useState(false);
     const [showAllFailureCodeCards, setShowAllFailureCodeCards] = useState(false);
     const [showMobileUtilityPanel, setShowMobileUtilityPanel] = useState(false);
+    const [lastBatchIds,setLastBatchIds]=useState<Set<string>>(()=>new Set());
+    const previewAnchor=useRef<HTMLDivElement>(null);
+    const lastBatch=useMemo(()=>lastBatchIds.size ? existingRecords.filter(r=>lastBatchIds.has(r.id)) : [],
+        [existingRecords,lastBatchIds]);
     const [showPostAnalysisCta, setShowPostAnalysisCta] = useState(false);
+    useEffect(()=>{
+        if(!lastBatchIds.size) return;
+        const frame=requestAnimationFrame(()=>previewAnchor.current?.scrollIntoView({block:'start'}));
+        return ()=>cancelAnimationFrame(frame);
+    },[lastBatchIds]);
     const [showAllWorkerAccumulations, setShowAllWorkerAccumulations] = useState(false);
     const [showRecordControlPanel, setShowRecordControlPanel] = useState(initialPosition?.controlsExpanded ?? false);
     const [showWorkflowTools, setShowWorkflowTools] = useState(false);
@@ -5315,6 +5325,8 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
         stopRef.current = false;
 
         const queueSnapshot = [...files];
+        setLastBatchIds(new Set());
+        setShowPostAnalysisCta(false);
         const results: WorkerRecord[] = [];
         const failedFiles: File[] = [];
         let resultsFlushed = false;
@@ -5545,7 +5557,6 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             if (results.length > 0) {
                 await onAnalysisComplete(results);
                 resultsFlushed = true;
-                if (onNavigateToPredictive) setShowPostAnalysisCta(true);
             }
         } finally {
             if (!resultsFlushed && results.length > 0) {
@@ -5555,6 +5566,10 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                 } catch (flushError) {
                     console.error('Failed to persist partial OCR results on exit:', flushError);
                 }
+            }
+            if (resultsFlushed) {
+                setLastBatchIds(new Set(results.map(r=>r.id)));
+                if (onNavigateToPredictive) setShowPostAnalysisCta(true);
             }
             if (stopped && !remainingFilesPreserved) {
                 preserveRemainingFiles(currentAnalyzed ? currentIndex + 1 : currentIndex);
@@ -6845,6 +6860,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     </button>
                 </div>
             </section>
+            {!!lastBatch.length && <div ref={previewAnchor} className="scroll-mt-28">
+                <RecordPreview records={lastBatch} title="이번 AI 분석 결과"/>
+            </div>}
             <PsiEvidencePanel records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
             {workflowIntent === 'board-review' && reviewScope && (
                 <section id="ocr-board-review" tabIndex={-1} aria-labelledby="ocr-board-review-title" className="scroll-mt-24 rounded-2xl border border-teal-200 bg-white p-4 dark:border-teal-800 dark:bg-slate-900">

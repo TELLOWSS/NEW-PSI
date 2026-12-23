@@ -12,11 +12,11 @@ export function PaperReport({rows,offline,decisions,correctionCount=0,filterText
     const reviewed=rows.filter(r=>r.paper && decisions.has(r.paper.key)).length;
     const matches=rows.filter(r=>r.paper && decisions.get(r.paper.key)==='ok').length;
     const period=months.length===1?months[0]:months[0]+' ~ '+months.at(-1);
-    const basis=offline?(onlyOk?'월별 파일 · 대조 일치분':'월별 파일 · 판정 전 포함'):'PSI 저장 기록';
+    const basis=offline?(onlyOk?'월별 파일 · 대조 일치분':'월별 파일 · 미대조 포함 잠정'):'PSI 저장 기록 · 미대조 포함 가능';
     const groups=[
         {name:'제출과 작성',keys:['blank','av','sp','al']},
-        ...(old?[{name:'1·2세대 위험 표현',keys:['loc','cause','action','fall']}]:[]),
-        ...(third?[{name:'3세대 요청',keys:['review','request','check']}]:[]),
+        ...(old?[{name:'1·2세대 위험 표현',keys:['causeAction','pledgeAction','loc','cause','action','fall']}]:[]),
+        ...(third?[{name:'3세대 요청',keys:['requestHint','personalHint','check','review','request']}]:[]),
         ...(third&&!offline?[{name:'현장 조치 결과',keys:['tracked','done','heard','rechecked','loop']}]:[]),
     ];
     const blocks=groups.map(g=>({name:g.name,stats:g.keys.map(k=>{

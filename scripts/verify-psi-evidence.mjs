@@ -169,13 +169,16 @@ try {
         const folder=panel.locator('[data-paper-input=folder]');
         await folder.setInputFiles(finalDir);
         await panel.locator('.pw-progress').getByText('0 / 2건').waitFor();
+        const quick=panel.locator('[data-instant-analysis]');
+        assert.match(await quick.innerText(),/대조 전 2건/);
+        assert.ok(await quick.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
         await button(panel,/대조 시작/).click();
         const desk=page.getByRole('dialog',{name:'수기 원본 검증'});
         await desk.locator('img').waitFor();
         await button(desk,/화면 가리기/).click();
         assert.equal(await desk.locator('img').count(),0);
         await button(desk,/다시 보기/).click();
-        await button(desk,/확대/).click();
+        await button(desk,/^확대$/).click();
         await button(desk,/한 장/).click();
         assert.ok(await desk.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
         await button(desk,/대조 일치/).click();
@@ -191,6 +194,8 @@ try {
         assert.equal(JSON.parse(body).decisions.length,2);
         assert.ok(!body.includes(record.name)&&!body.includes('단부 추락')&&!body.includes('data:image'));
         await button(desk,/닫기/).click();
+        assert.match(await quick.innerText(),/대조·승인 1건/);
+        assert.match(await quick.innerText(),/수정 필요·보류·반려 1건/);
         await button(panel,/자료 가져오기/).click();
         await folder.setInputFiles(finalDir);
         await panel.locator('.pw-progress').getByText('0 / 2건').waitFor();
@@ -204,6 +209,19 @@ try {
         const report=await fs.readFile(await (await reportReady).path(),'utf8');
         assert.ok(report.includes('대조 일치분')&&!report.includes(record.name)&&!report.includes('data:image'));
         await button(panel,/PSI 기록으로 복귀/).click();
+        const draft={...record,id:'draft-third',reviewStatus:'PENDING',secondPassStatus:'DONE',
+            ra02Metadata:{formCode:'PSI-RA-02',q2SelectedHazards:['fall'],q2ValidationStatus:'valid',
+                q3SiteCheckNeed:'needed',q4SiteRequest:'synthetic request',q4Status:'provided'}};
+        await button(panel,/자료 가져오기/).click();
+        await upload.setInputFiles({name:'psi_import_ready.json',mimeType:'application/json',
+            buffer:Buffer.from(JSON.stringify({records:[draft]}))});
+        await quick.getByText(/개선란 기재 중 요청 판정 대기 1건/).waitFor();
+        assert.match(await quick.innerText(),/관리자 요청 확인 0건/);
+        assert.doesNotMatch(await quick.innerText(),/synthetic request/);
+        await button(quick,/개선 요청란 기재/).click();
+        assert.match(await panel.locator('.pe-measure').innerText(),/100.0%/);
+        await panel.locator('.pe-statbar select').selectOption('request');
+        assert.match(await panel.locator('.pe-measure').innerText(),/산출 보류/);
         assert.deepEqual(errors,[]);
         console.log('PASS PSI evidence',width);
         await context.close();

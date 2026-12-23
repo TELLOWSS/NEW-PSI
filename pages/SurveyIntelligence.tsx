@@ -1,3 +1,4 @@
+import { RecordPreview } from '../components/analytics/InstantAnalysis';
 import { LearningPanel } from '../components/analytics/LearningPanel';
 import { useUiAudienceMode } from '../hooks/useUiAudienceMode';
 /**
@@ -608,8 +609,8 @@ const SurveyIntelligence: React.FC<Props> = ({
     }, [filteredRecords, selectedTrade]);
 
     const selectedMonthRecords = useMemo(() => (
-        submittedWorkerRecords.filter((record) => getRecordMonthKey(record.date) === selectedMonth)
-    ), [selectedMonth, submittedWorkerRecords]);
+        scopedRecords.filter((record) => getRecordMonthKey(record.date) === selectedMonth)
+    ), [selectedMonth, scopedRecords]);
 
     const selectedMonthRecordsByTrade = useMemo(() => {
         const recordsByTrade = new Map<string, WorkerRecord[]>();
@@ -868,7 +869,7 @@ const SurveyIntelligence: React.FC<Props> = ({
                             ) : null}
                             {verificationSummary.total > 0 && (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200">
-                                    대조 전 {verificationSummary.unverified}건 포함 · 확정 {verificationSummary.verified}건
+                                    전체 자료 중 대조 전 {verificationSummary.unverified}건 · 대조·승인 {verificationSummary.verified}건
                                 </span>
                             )}
                             {nonSubmittedCount > 0 && (
@@ -944,6 +945,8 @@ const SurveyIntelligence: React.FC<Props> = ({
                     </div>
                 </div>
 
+                {audience!=='worker' && <RecordPreview records={filteredRecords} title="선택 범위 · 근로자 의견"
+                    paperDecisions={paperDecisions} paperKeyByRecordId={paperKeyByRecordId}/>}
                 {audience!=='worker' && <div className="lr-entry">
                     <button type="button" aria-expanded={learningOpen} onClick={()=>setLearningOpen(open=>!open)}>
                         <strong>위험인지 성장과 계도 효과</strong>

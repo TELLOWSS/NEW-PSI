@@ -1,0 +1,36 @@
+.psi-instant {
+    --pi-ink:#133441; --pi-dim:#48616f; --pi-green:#086451; --pi-bg:#fff;
+    --pi-pale:#edf7f4; --pi-line:#ccdfdc; --pi-warn:#915011; --pi-tint:#fff2de;
+    display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; width:100%;
+    padding:clamp(14px,2.2vw,24px); margin:12px 0; border:1px solid var(--pi-line);
+    background:var(--pi-bg); color:var(--pi-ink); border-radius:18px;
+    text-align:left; font-size:14px; line-height:1.55; overflow-wrap:anywhere;
+    word-break:keep-all; font-variant-numeric:tabular-nums; scroll-margin-top:110px;
+}
+.dark .psi-instant {
+    --pi-ink:#ecf5ff; --pi-dim:#c0d1df; --pi-green:#83e6cb; --pi-bg:#102031;
+    --pi-pale:#16343b; --pi-line:#32545b; --pi-warn:#ffcf7d; --pi-tint:#47341b;
+}
+.psi-instant * { box-sizing:border-box; min-width:0 }
+.psi-instant header,.pi-scope,.pi-metric,.pi-hazards,.pi-compare {
+    display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px;
+}
+.psi-instant header,.pi-metric {justify-content:space-between}
+.psi-instant h3,.psi-instant h4,.psi-instant p {margin:0; color:inherit}
+.psi-instant h3 {font-size:19px; font-weight:850}
+.psi-instant header>span,.pi-hazards span {font-size:13px; font-weight:750; border-radius:10px; padding:4px 10px;background:var(--pi-pale);color:var(--pi-green)}
+.psi-instant header>span {background:var(--pi-tint);color:var(--pi-warn)}
+.pi-scope b {font-size:18px}
+.pi-scope span,.psi-instant p,.pi-compare {color:var(--pi-dim);font-size:13px}
+.pi-bar {height:7px; background:#ebaf54; border-radius:5px; overflow:hidden}
+.pi-bar i {display:block; height:100%; background:#10967a}
+.pi-forms {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr)); gap:10px}
+.pi-form {background:var(--pi-pale);border-radius:14px; padding:10px 14px}
+.psi-instant .pi-form h4,.pi-metric b,.pi-compare b {font-weight:800; color:var(--pi-green);font-size:14px}
+.pi-metric {padding:6px 0; border-bottom:1px solid var(--pi-line)}
+.pi-metric:last-child {border:0}
+.psi-instant .pi-metric button {background:none; border:none; padding:0; min-height:40px; text-align:left; font:inherit; color:inherit; white-space:normal; cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.psi-instant details {background:transparent; border:0; padding:0}
+.psi-instant summary {color:var(--pi-green); font-weight:750; cursor:pointer; padding:8px 0}
+.pi-compare {padding:10px 0; border-top:1px solid var(--pi-line)}
+.pi-compare b {flex-basis:100%}

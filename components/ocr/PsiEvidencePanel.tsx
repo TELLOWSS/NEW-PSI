@@ -11,7 +11,6 @@ import {
     computePaperReviewPriority,
     downloadText,
     encodeReviewBundle,
-    extractWorkspaceAnalyticsRecords,
     finalExports,
     mergeReviewBundle,
     rosterMatchStatusLabel,
@@ -21,7 +20,8 @@ import {
     type Verdict,
 } from '../../utils/psiPaperReview';
 import type { WorkerRecord } from '../../types';
-import { compute, exclusion, liveEvidence, metrics, readEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
+import { InstantAnalysis } from '../analytics/InstantAnalysis';
+import { correctedEvidence, compute, exclusion, liveEvidence, metrics, readEvidence, readWorkspaceEvidence, RULE, type Evidence } from '../../utils/psiEvidence';
 import {
     parseSignatureBankFiles,
     parseSignaturePackJson,
@@ -71,7 +71,7 @@ function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,
         for (const metric of metrics) {
             if (offline && metric.base==='confirmed') continue;
             const v = compute(group,metric);
-            lines.push([RULE,offline?(onlyOk?'파일 · 대조 일치만':'파일 · 전체'):'불러온 기록',month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
+            lines.push([RULE,offline?(onlyOk?'파일 · 대조 일치만':'파일 · 미대조 포함 잠정'):'저장 기록 · 미대조 포함 가능',month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
                 group.length, metric.label,metric.definition,v.total?v.yes:'',v.total,v.rate,v.missing?'판독·판정분 한정':'대상 내',v.reasons]);
         }
     }
@@ -171,9 +171,9 @@ const hints = [
     '원본의 요청란을 대조한 후 담당자에게 전달하세요.',
 ];
 const rateGroups = [
-    {name:'3세대 · 요청과 확인',keys:['request','review','check']},
+    {name:'3세대 · 요청과 확인',keys:['requestHint','personalHint','check','request','review']},
     {name:'3세대 · 조치 결과',keys:['tracked','done','heard','rechecked','loop']},
-    {name:'1·2세대 · 기록 표현',keys:['fall','loc','cause','action']},
+    {name:'1·2세대 · 기록 표현',keys:['causeAction','pledgeAction','fall','loc','cause','action']},
     {name:'제출과 판독',keys:['blank','av','cp','al','sp','high']},
 ];
 const segments = ['분모','분자','제외'] as const;
@@ -305,12 +305,32 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     const [month,setMonth] = useState('');
     const [segment,setSegment] = useState<Segment>();
     const offline = !!archive;
-    const scope = useMemo(()=>archive || liveEvidence(records),[archive,records]);
+    const scope = useMemo(()=>{
+        if (!archive) return liveEvidence(records);
+        if (!corrections.size) return archive;
+        const originals=new Map<string,WorkerRecord>(workspaceRecords.map(r=>[r.id,r] as const));
+        return {...archive,rows:archive.rows.map(row=>{
+            const correction=row.paper && corrections.get(row.paper.key);
+            const original=originals.get(row.id);
+            return correction && original ? correctedEvidence(applyPaperCorrection(original,correction),row) : row;
+        })};
+    },[archive,records,corrections,workspaceRecords]);
     const byId = useMemo(()=>new Map(records.map(r=>[r.id,r])),[records]);
-    const rows = useMemo(()=>scope.rows.filter(r=>(!offline||!onlyOk||!['stats','report'].includes(mode)||decisions.get(r.paper!.key)==='ok')&&axisKeys.every(k=>!filters[k] || (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope,onlyOk,offline,mode,decisions]);
+    const inScope = useMemo(()=>scope.rows.filter(r=>axisKeys.every(k=>!filters[k] ||
+        (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope]);
+    const rows = useMemo(()=>{
+        if (!['stats','report'].includes(mode)) return inScope;
+        return inScope.filter(row=>{
+            const decision=row.paper && decisions.get(row.paper.key);
+            if (row.failed || row.rejected || decision==='flag' || decision==='hold') return false;
+            return !onlyOk || !offline || decision==='ok';
+        });
+    },[inScope,onlyOk,offline,mode,decisions]);
     const third = rows.filter(r=>r.third).length;
     const legacy = rows.filter(r=>r.legacy).length;
-    const fallback = third?'request':legacy?'fall':'blank';
+    const hasRequestDecision=rows.some(x=>x.third && x.request!==undefined);
+    const fallback = third ? (hasRequestDecision?'request':'requestHint')
+        : legacy ? (rows.some(x=>x.causeAndAction!==undefined)?'causeAction':'fall') : 'blank';
     const groups = rateGroups.filter(g=>!offline || !g.keys.includes('loop'));
     const metric = (code:string)=>metrics.find(m=>m.key===code)!;
     const activeMetric = metric(key || fallback);
@@ -368,14 +388,8 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         if(!(await safeToReplace()))return;
         setError('');
         try {
-            const parsed=await readEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'),true);
-            let wsRecords: WorkerRecord[] = [];
-            let wsKeys: Record<string, string> = {};
-            if (onWorkspaceSync || onImportRecords) {
-                const extracted = await extractWorkspaceAnalyticsRecords(source);
-                wsRecords = extracted.records;
-                wsKeys = extracted.paperKeyByRecordId;
-            }
+            const {scope:parsed,records:wsRecords,paperKeyByRecordId:wsKeys}=
+                await readWorkspaceEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'));
             reset(parsed,source,folder||mode==='import'||mode==='check'?'check':'stats',wsRecords,wsKeys);
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
@@ -456,7 +470,9 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
     };
     const selectedFilters = axisKeys.filter(k=>filters[k]);
     const share = result.total?result.yes/result.total:0;
-    const summaryCodes = third ? ['request',offline || !rows.some(x=>x.request)?'review':'loop'] : legacy?['fall','action']:['blank'];
+    const summaryCodes = third ? [hasRequestDecision?'request':'requestHint',
+        !hasRequestDecision?'check':offline || !rows.some(x=>x.request)?'review':'loop']
+        : legacy ? [fallback,'action']:['blank'];
     const dataEmpty = !scope.rows.length;
     const recordList = <div className="pe-records">
         <h4 ref={listRef} tabIndex={-1}>{mode==='check'?'검토할 기록':mode==='work'?choice?.label:
@@ -534,7 +550,7 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
                 </button>
             )}
         </div>}
-        {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정은 원본을 바꾸지 않습니다. 접으면 자료가 닫힙니다.</p>}
+        {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정과 보정은 원본 파일을 바꾸지 않습니다. 수정 필요·보류는 통계에서 제외합니다.</p>}
         {mode!=='import'&&<>
         {offline && ['stats','report'].includes(mode)&&<label className="pw-verified">
             <input type="checkbox" checked={onlyOk} onChange={e=>{setOnlyOk(e.target.checked);clearDetail();}}/>대조 일치 기록만 집계
@@ -552,6 +568,14 @@ function Analysis({records,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,d
         {selectedFilters.length>0 && <div className="pe-tags">{selectedFilters.map(k=>
             <button key={k} type="button" aria-label={axes[k]+' '+filters[k]+' 해제'} onClick={()=>filter({...filters,[k]:''})}>
                 {axes[k]} · {filters[k]}<Icon name="close"/></button>)}</div>}
+        {['check','stats','report'].includes(mode) && <InstantAnalysis
+            title={offline?'월별 파일 · AI 분석 요약':'저장 기록 · AI 분석 요약'}
+            source={{rows:offline && onlyOk && mode!=='check'?rows:inScope}} decisions={decisions}
+            onMetric={(code,form)=>{
+                if(mode==='check') setOnlyOk(false);
+                filter({...filters,form});
+                choose(code);
+            }}/>}
         {!rows.length ? <div className="pe-empty"><Icon name={dataEmpty?'sheets':'filter'}/>
             <h3>{dataEmpty?'분석할 기록을 불러오세요':'선택한 조건에 맞는 기록이 없습니다'}</h3>
             {dataEmpty?<p>월별 JSON 선택에서 최종본 psi_import_ready.json을 여러 개 선택할 수 있습니다. 기기에서만 분석하며 PSI 기록에는 저장하지 않습니다.</p> :
