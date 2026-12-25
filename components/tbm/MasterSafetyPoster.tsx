@@ -74,7 +74,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
         {items.map((card,i)=><article key={card.id} data-photo-height={photoHeight} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
           <h3 style={{margin:0,display:'block',overflowWrap:'anywhere',fontSize:'8.5pt',lineHeight:1.2}}><span style={{...numberStyle,width:'4mm',height:'4mm',marginInlineEnd:'0.6mm'}}>{i+1}</span>{card.title}</h3>
           <div style={{position:'relative',minHeight:0,minWidth:0}}>{asset(card.assetId,index===3?'contain':'cover')}{generatedAssetIds.includes(card.assetId)&&<span style={{position:'absolute',bottom:0,right:0,maxWidth:'100%',background:'#102335',color:'#fff',fontSize:'7pt',padding:'0.4mm 0.8mm',lineHeight:1.2}}>{reenactment[language]||'AI reenactment'}</span>}</div>
-          <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm',paddingBottom:language==='my'?'3px':undefined}}>{bullet}</li>)}</ul>
+          <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',paddingTop:language==='my'?'3px':undefined,fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm',paddingBottom:language==='my'?'3px':undefined}}>{bullet}</li>)}</ul>
         </article>)}
       </div>
     </section>
