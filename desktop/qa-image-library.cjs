@@ -38,6 +38,24 @@ const fs=require('node:fs/promises');
  await page.reload();const persisted=await page.evaluate(async()=>{const {loadImageLibraries}=await import('/imageLibrary.ts');return (await loadImageLibraries())['qa-test']?.length;});
  if(persisted!==count)throw Error('reload persistence mismatch');report.push({...result,persisted});
  }
+ const thumbnails=await page.evaluate(async()=>{
+ const {saveCompanyImages,loadCompanyImage,listCompanyImageMetadata,getLibraryThumbnail,pruneOrphanThumbnails}=await import('/imageLibrary.ts');
+ const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=800;const ctx=canvas.getContext('2d');
+ ctx.fillStyle='red';ctx.fillRect(0,0,1600,800);const red=canvas.toDataURL('image/jpeg');ctx.fillStyle='blue';ctx.fillRect(0,0,1600,800);const blue=canvas.toDataURL('image/jpeg');
+ const item={id:'same',name:'QA thumbnail',url:red,generated:false};
+ await saveCompanyImages('qa-thumb',[item]);await saveCompanyImages('qa-other',[{...item,url:blue}]);
+ const first=await getLibraryThumbnail('qa-thumb','same',red);const again=await getLibraryThumbnail('qa-thumb','same',red);
+ const img=new Image();img.src=first;await img.decode();if(img.naturalWidth!==320||img.naturalHeight!==160||first!==again)throw Error('Thumbnail size/cache mismatch');
+ const meta=await listCompanyImageMetadata('qa-thumb');if(meta.length!==1||'url' in meta[0])throw Error('Metadata projection mismatch');
+ await saveCompanyImages('qa-thumb',[{...item,url:blue}]);const changed=await getLibraryThumbnail('qa-thumb','same',blue);if(changed===first)throw Error('Thumbnail stale');
+ await saveCompanyImages('qa-thumb',[]);await getLibraryThumbnail('qa-thumb','same',red);
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('psi-design-image-library-v1',3);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ const cached=await new Promise((resolve,reject)=>{const r=db.transaction('thumbnails').objectStore('thumbnails').get(['qa-thumb','same']);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});if(cached)throw Error('Deleted image cache resurrected');
+ await new Promise((resolve,reject)=>{const tx=db.transaction('thumbnails','readwrite');tx.objectStore('thumbnails').put({companyId:'qa-thumb',id:'orphan',thumbnail:first,fingerprint:'qa'});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
+ if(await pruneOrphanThumbnails()!==1)throw Error('Orphan pruning mismatch');
+ if((await loadCompanyImage('qa-other','same'))?.url!==blue)throw Error('Other company original changed');
+ return {thumbnailDimensions:true,cacheReuse:true,metadataProjection:true,replacement:true,deletedCacheNotResurrected:true,orphanPruning:true,companyIsolation:true};
+ });report.push({thumbnails});
  const heavy=await page.evaluate(async()=>{
  const {saveCompanyImages,loadImageLibraries}=await import('/imageLibrary.ts');
  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=1536;
