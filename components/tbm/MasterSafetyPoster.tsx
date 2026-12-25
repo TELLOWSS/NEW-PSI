@@ -70,6 +70,9 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
   const language = languageCode.split('-')[0];
   const rows=language==='my'?[41,15,68,71,54,13,18]:[39,19,68,73,51,12,18];
   const selected=({accidents:2,highRisks:3,focus:4} as const)[emphasis as 'accidents'|'highRisks'|'focus'];
+  const denseFocus=project.focus.some(card=>card.bullets.join(' ').length>100);
+  if(language==='my'&&denseFocus){rows[4]+=9;rows[0]-=2;rows[1]-=2;rows[3]-=5;}
+  if(language==='ru'&&denseFocus&&(selected===2||selected===3)){rows[4]+=4;rows[selected]-=4;}
   if(selected!==undefined){
     // Myanmar glyph metrics need the full balanced focus area even when another section is emphasized.
     if(language==='my'&&selected!==4){rows[selected]+=4;rows[selected===2?3:2]-=4;}
