@@ -5,6 +5,8 @@ import { CountryFlag } from '../components/shared/CountryFlag';
 import A4SafetyPoster from '../components/tbm/A4SafetyPoster';
 import { draftToMasterProject, masterCapacityWarnings, replaceMasterAsset } from '../utils/psiDesignAdapter';
 import type { MasterPosterProps } from '../components/tbm/MasterSafetyPoster';
+import { makeMasterLanguageRequest, parseMasterLanguageBundle, buildMasterLanguagePoster, masterSourceFingerprint, type MasterLanguageBundle } from '../utils/psiDesignLanguages';
+import { MASTER_TEMPLATE, type MasterLanguage } from '../utils/psiDesignMaster';
 import { parseMasterProjectFile, serializeMasterProjectFile, inspectMasterOutput } from '../utils/psiDesignProjectFile';
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
@@ -1224,6 +1226,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
     const initialWorkType = initialHandoff?.workType || initialState?.workType || DEFAULT_WORK_TYPE;
     const [activeTab, setActiveTab] = useState<StudioTab>('sources');
     const [masterDesign, setMasterDesign] = useState(false);
+    const [masterBundles,setMasterBundles] = useState<Partial<Record<MasterLanguage,MasterLanguageBundle>>>({});
     const [masterAssets, setMasterAssets] = useState<Record<string,string>>({});
     const [masterPhotoLock, setMasterPhotoLock] = useState(true);
     const [masterSite, setMasterSite] = useState('');
@@ -1379,13 +1382,18 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
     const masterProject = useMemo(() => draftToMasterProject(draft, targetPeriod.startDate.slice(0,7), masterSite), [draft,targetPeriod.startDate,masterSite]);
     const masterWarnings = masterCapacityWarnings(draft);
     // Korean preview only until all translated labels and content are validated.
-    const masterPoster: MasterPosterProps | undefined = masterDesign && previewLanguage === 'ko-KR' ? {
+    const koreanMasterPoster: MasterPosterProps = {
         project: masterProject, assets: masterAssets, languageCode: 'ko-KR',
         labels: {badge:'위험성평가 전파교육',title:draft.title,language:'한국어',educationMonth:draft.month,
             accidents:'최근 재해사례와 반복 위험',highRisks:'위험성평가 [상] 중점작업',focus:'현장 중점관리 POINT',
             notice:'공지사항',footer:['위험 인지','팀장과 공유','보호구 확인','즉시 보고','안전하게 퇴근'],
             missingAsset:'사진 등록 필요',emptySection:'등록된 항목 없음'},
-    } : undefined;
+    };
+    const masterLang = previewLanguage.split('-')[0] as MasterLanguage;
+    const activeMasterBundle = masterBundles[masterLang];
+    const masterPoster = !masterDesign ? undefined : masterLang==='ko' ? koreanMasterPoster :
+        activeMasterBundle && activeMasterBundle.sourceFingerprint===masterSourceFingerprint(masterProject)
+        ? buildMasterLanguagePoster(masterProject,masterAssets,activeMasterBundle,previewLanguage) : undefined;
     const usesVisualPoster = viewMode === 'single' || previewLanguage === 'ko-KR';
     const estimatedA4FitMode = useMemo(
         () => getA4FitMode(draft, previewLanguage, viewMode, previewTranslationText),
@@ -1812,6 +1820,11 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
     };
 
     const blockStaleTranslationExport = (): boolean => {
+        if (masterDesign) {
+            const root=sheetRef.current?.querySelector<HTMLElement>('[data-master-template]');
+            const errors=root?inspectMasterOutput(root):['프리미엄 번역 또는 미리보기 미등록'];
+            if (errors.length || masterWarnings.length) {setNotice([...errors,...masterWarnings].join(' / '));return true;}
+        }
         if (isOverflowing) {
             setNotice('현재 언어의 일부 문장이 A4 영역을 벗어납니다. 문장을 줄이거나 번역을 갱신한 뒤 다시 저장해 주세요.');
             return true;
@@ -2881,11 +2894,15 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                         모바일 미리보기는 좌우로 이동해 전체 A4를 확인하세요. 인쇄·PDF·PNG는 원래 A4 크기로 저장됩니다.
                     </p>
                     <div className="no-print rounded-xl border border-slate-300 p-3 space-y-2">
-                        <label className="flex items-center gap-2"><input type="checkbox" checked={masterDesign} onChange={e=>{setMasterDesign(e.target.checked);verifiedPngCacheRef.current=null;}}/> 프리미엄 디자인 (한국어 검증용)</label>
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={masterDesign} onChange={e=>{setMasterDesign(e.target.checked);verifiedPngCacheRef.current=null;}}/> 프리미엄 디자인 (검증용)</label>
                         {masterDesign && <div className="space-y-2">
-                            <p className="text-xs text-amber-700">시험 미리보기: 다국어 및 출력 검증 전입니다. 외국어는 기존 디자인을 사용합니다.</p>
+                            <p className="text-xs text-amber-700">시험 미리보기: 번역 JSON 등록 후 동일 디자인으로 표시됩니다. 미등록 언어는 기존 디자인으로 표시되며 프리미엄 출력은 차단됩니다.</p>
                             <input className="border rounded p-1 w-full" value={masterSite} placeholder="현장명 / 회사명" onChange={e=>{setMasterSite(e.target.value);verifiedPngCacheRef.current=null;}}/>
                             <div className="flex flex-wrap gap-2">
+                                {masterLang!=='ko' && MASTER_TEMPLATE.languages.includes(masterLang) && <>
+                                    <button type="button" className="border rounded p-2" onClick={async()=>{try{await navigator.clipboard.writeText(JSON.stringify(makeMasterLanguageRequest(masterProject,masterLang,koreanMasterPoster.labels),null,2));window.alert('번역 요청 JSON 복사 완료. translation과 labels의 문구만 번역하고 ID 및 sourceFingerprint를 유지하세요.');}catch(err){window.alert(String(err));}}}>번역 요청 복사</button>
+                                    <label className="border rounded p-2">번역 JSON 등록<input type="file" accept=".json,application/json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{const b=parseMasterLanguageBundle(await file.text(),masterProject,masterLang);setMasterBundles(old=>({...old,[masterLang]:b}));setViewMode('single');verifiedPngCacheRef.current=null;}catch(err){window.alert(String(err));}}}/></label>
+                                </>}
                                 <button type="button" className="border rounded p-2" onClick={()=>{try {
                                     const json=serializeMasterProjectFile({format:'psi-design-studio',version:1,project:masterProject,assets:masterAssets,translations:{},photoLocked:masterPhotoLock});
                                     const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
