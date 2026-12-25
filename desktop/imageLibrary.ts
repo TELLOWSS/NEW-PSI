@@ -29,10 +29,10 @@ export async function saveCompanyImages(id:string,items:LibraryImage[]):Promise<
  if(!/^[a-z0-9_-]{1,64}$/.test(id)||new Set(items.map(x=>x.id)).size!==items.length)throw Error('기업 또는 이미지 ID 오류');
  const db=await openDb();
  try{await new Promise<void>((resolve,reject)=>{
-  const tx=db.transaction(['images','companyIds'],'readwrite');const store=tx.objectStore('images');const incoming=new Map(items.map((x,order)=>[x.id,{...x,companyId:id,order}]));
+  const tx=db.transaction(['images','companyIds','thumbnails'],'readwrite');const store=tx.objectStore('images');const incoming=new Map(items.map((x,order)=>[x.id,{...x,companyId:id,order}]));
   tx.objectStore('companyIds').put(true,id);
   const r=store.index('companyId').openCursor(IDBKeyRange.only(id));
-  r.onsuccess=()=>{const c=r.result;if(c){const next=incoming.get(c.value.id);if(!next)c.delete();else{if(JSON.stringify(c.value)!==JSON.stringify(next))c.update(next);incoming.delete(c.value.id);}c.continue();}else for(const item of incoming.values())store.put(item);};
+  r.onsuccess=()=>{const c=r.result;if(c){const next=incoming.get(c.value.id);if(!next){c.delete();tx.objectStore('thumbnails').delete([id,c.value.id]);}else{if(c.value.url!==next.url)tx.objectStore('thumbnails').delete([id,c.value.id]);if(JSON.stringify(c.value)!==JSON.stringify(next))c.update(next);incoming.delete(c.value.id);}c.continue();}else for(const item of incoming.values())store.put(item);};
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });}finally{db.close();}
 }
