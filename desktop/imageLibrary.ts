@@ -2,24 +2,35 @@ export type LibraryImage={id:string;name:string;url:string;generated:boolean;tra
 const DB='psi-design-image-library-v1';
 function openDb():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
-  const r=indexedDB.open(DB,1);
-  r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('companies'))r.result.createObjectStore('companies');};
-  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('이미지 DB 열기 차단'));
+  const r=indexedDB.open(DB,2);
+  r.onupgradeneeded=()=>{
+   const db=r.result;const tx=r.transaction!;
+   const legacy=db.objectStoreNames.contains('companies')?tx.objectStore('companies'):db.createObjectStore('companies');
+   const images=db.createObjectStore('images',{keyPath:['companyId','id']});images.createIndex('companyId','companyId');
+   const companies=db.createObjectStore('companyIds');
+   const cursor=legacy.openCursor();
+   cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;if(typeof c.key==='string'&&Array.isArray(c.value)){companies.put(true,c.key);c.value.forEach((item:LibraryImage,order:number)=>images.put({...item,companyId:c.key,order}));}c.continue();};
+  };
+  r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result);};r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('이미지 DB 열기 차단'));
  });
 }
 export async function loadImageLibraries():Promise<Record<string,LibraryImage[]>>{
  const db=await openDb();
  try{return await new Promise((resolve,reject)=>{
-  const tx=db.transaction('companies','readonly');const r=tx.objectStore('companies').openCursor();const out:Record<string,LibraryImage[]>=Object.create(null);
-  r.onsuccess=()=>{const c=r.result;if(c){if(typeof c.key==='string'&&Array.isArray(c.value))out[c.key]=c.value;c.continue();}};
-  tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  const tx=db.transaction(['images','companyIds'],'readonly');const out:Record<string,LibraryImage[]>=Object.create(null);
+  const keys=tx.objectStore('companyIds').openKeyCursor();keys.onsuccess=()=>{const c=keys.result;if(c){out[String(c.key)]??=[];c.continue();}};
+  const r=tx.objectStore('images').openCursor();r.onsuccess=()=>{const c=r.result;if(c){const {companyId,order,...item}=c.value;(out[companyId]??=[]).push({...item,__order:order});c.continue();}};
+  tx.oncomplete=()=>{for(const id of Object.keys(out))out[id]=out[id].sort((a:any,b:any)=>(a.__order??0)-(b.__order??0)).map(({__order,...item}:any)=>item);resolve(out);};tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });}finally{db.close();}
 }
 export async function saveCompanyImages(id:string,items:LibraryImage[]):Promise<void>{
- if(!/^[a-z0-9_-]{1,64}$/.test(id))throw Error('기업 ID 오류');
+ if(!/^[a-z0-9_-]{1,64}$/.test(id)||new Set(items.map(x=>x.id)).size!==items.length)throw Error('기업 또는 이미지 ID 오류');
  const db=await openDb();
  try{await new Promise<void>((resolve,reject)=>{
-  const tx=db.transaction('companies','readwrite');tx.objectStore('companies').put(items,id);
+  const tx=db.transaction(['images','companyIds'],'readwrite');const store=tx.objectStore('images');const incoming=new Map(items.map((x,order)=>[x.id,{...x,companyId:id,order}]));
+  tx.objectStore('companyIds').put(true,id);
+  const r=store.index('companyId').openCursor(IDBKeyRange.only(id));
+  r.onsuccess=()=>{const c=r.result;if(c){const next=incoming.get(c.value.id);if(!next)c.delete();else{if(JSON.stringify(c.value)!==JSON.stringify(next))c.update(next);incoming.delete(c.value.id);}c.continue();}else for(const item of incoming.values())store.put(item);};
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });}finally{db.close();}
 }
