@@ -58,7 +58,7 @@ export function inspectMasterOutput(root: HTMLElement): string[] {
   const boundary=owner.closest('article,header,footer,[data-overflow-check="true"]')||root;
   const b=boundary.getBoundingClientRect();
   for(const rect of Array.from(range.getClientRects())){
-   if(rect.left<b.left-1||rect.right>b.right+1||rect.top<b.top-1||rect.bottom>b.bottom+1||rect.left<page.left-1||rect.right>page.right+1||rect.top<page.top-1||rect.bottom>page.bottom+1){errors.push('문자 잘림:'+text.textContent.slice(0,40));break;}
+   if(rect.left<b.left-1||rect.right>b.right+1||rect.top<b.top-1||rect.bottom>b.bottom+1||rect.left<page.left-1||rect.right>page.right+1||rect.top<page.top-1||rect.bottom>page.bottom+1){errors.push('문자 잘림:['+owner.tagName.toLowerCase()+' / '+boundary.tagName.toLowerCase()+'] '+text.textContent.slice(0,40)+' (상 '+(rect.top-b.top).toFixed(2)+', 하 '+(b.bottom-rect.bottom).toFixed(2)+', 좌 '+(rect.left-b.left).toFixed(2)+', 우 '+(b.right-rect.right).toFixed(2)+'px)');break;}
   }
  }
  root.querySelectorAll('[data-missing-asset]').forEach(node=>errors.push('사진 누락:'+node.getAttribute('data-missing-asset')));
