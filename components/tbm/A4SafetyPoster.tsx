@@ -1,4 +1,5 @@
 import React from 'react';
+import MasterSafetyPoster, { type MasterPosterProps } from './MasterSafetyPoster';
 import {
     getHighGradeRiskShareItems,
     type TbmEducationDraft,
@@ -85,6 +86,7 @@ export interface A4SafetyPosterTranslation {
 }
 
 export interface A4SafetyPosterProps {
+    masterPoster?: MasterPosterProps;
     draft: TbmEducationDraft;
     languageCode: string;
     targetPeriodLabel: string;
@@ -1079,7 +1081,9 @@ const A4SafetyPoster: React.FC<A4SafetyPosterProps> = ({
     videoDuration,
     translation,
     className = '',
+    masterPoster,
 }) => {
+    if (masterPoster) return <MasterSafetyPoster {...masterPoster} />;
     const language = languageFamily(languageCode);
     const style = FIT_STYLE[fitMode];
     const model = buildA4SafetyPosterModel(draft, languageCode, fitMode, translation);
