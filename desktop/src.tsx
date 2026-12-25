@@ -239,6 +239,6 @@ if(import.meta.env.DEV && new URLSearchParams(location.search).has('qa')){
  p[section]=Array.from({length:section==='highRisks'?3:4},(_,i)=>{const id=section+i;assets[id]=assets.header;return {id,assetId:id,title:word,bullets:[body,body],evidenceRef:'QA synthetic only'};});
  }
  const qaLabels={...labels,badge:word,title:word,language:l,educationMonth:'2027-01',accidents:word,highRisks:word,focus:word,notice:word,footer:[word,word,word,word,word] as MasterPosterLabels['footer']};
- createRoot(document.getElementById('root')!).render(<MasterSafetyPoster project={p} assets={assets} labels={qaLabels} languageCode={l} emphasis={(['balanced','accidents','highRisks','focus'].includes(new URLSearchParams(location.search).get('layout')||'')?new URLSearchParams(location.search).get('layout'):'balanced') as 'balanced'|'accidents'|'highRisks'|'focus'}/>);
+ createRoot(document.getElementById('root')!).render(<MasterSafetyPoster incidentMode={new URLSearchParams(location.search).get('incident')==='1'} project={p} assets={assets} labels={qaLabels} languageCode={l} emphasis={(['balanced','accidents','highRisks','focus'].includes(new URLSearchParams(location.search).get('layout')||'')?new URLSearchParams(location.search).get('layout'):'balanced') as 'balanced'|'accidents'|'highRisks'|'focus'}/>);
  Object.assign(window,{psiQaInspect:()=>inspectMasterOutput(document.querySelector<HTMLElement>('[data-master-template]')!)});
 }else createRoot(document.getElementById('root')!).render(<Studio/>);
