@@ -1,3 +1,4 @@
+import {TRADE_EDUCATION_PRESETS,type TradeEducationId} from './psiTradeEducation';
 import {INCIDENT_TEMPLATES,type IncidentTemplateId} from './psiIncidentEducation';
 import {parseEnterpriseProfile,type EnterpriseProfile} from './psiEnterpriseProfile';
 import { MASTER_TEMPLATE, validateMasterProject, applyMasterTranslation, type MasterProject, type MasterTranslation, type MasterLanguage } from './psiDesignMaster';
@@ -12,6 +13,7 @@ export interface MasterProjectFile {
   photoLocked: boolean;
   enterprise?: EnterpriseProfile;
   incidentTemplate?: IncidentTemplateId;
+  tradeTemplate?: TradeEducationId;
   emphasis?: 'balanced'|'accidents'|'highRisks'|'focus';
   generatedAssetIds?: string[];
   bundles?: Partial<Record<MasterLanguage,MasterLanguageBundle>>;
@@ -21,6 +23,8 @@ export function parseMasterProjectFile(text: string): MasterProjectFile {
   const v: unknown = JSON.parse(text);
   if (!isObject(v) || v.format!=='psi-design-studio' || v.version!==1 || !isObject(v.project) || !isObject(v.assets) || !isObject(v.translations) || typeof v.photoLocked!=='boolean') throw new Error('지원하지 않는 프로젝트 형식');
   const file = v as unknown as MasterProjectFile;
+  if(file.tradeTemplate!==undefined&&!TRADE_EDUCATION_PRESETS.some(t=>t.id===file.tradeTemplate))throw Error('공종 교육 유형 오류');
+  if(file.tradeTemplate&&file.incidentTemplate)throw Error('교육 유형 중복');
   if(file.incidentTemplate!==undefined&&!INCIDENT_TEMPLATES.some(t=>t.id===file.incidentTemplate))throw Error('재해교육 유형 오류');
   if(file.enterprise!==undefined)parseEnterpriseProfile(JSON.stringify(file.enterprise));
   if(file.emphasis!==undefined&&!['balanced','accidents','highRisks','focus'].includes(file.emphasis))throw Error('레이아웃 설정 오류');
