@@ -1,3 +1,4 @@
+import {constructionVisualInstructions} from '../utils/psiConstructionVisualPolicy';
 import {HUIGANG_DRAFT,parseEnterpriseProfile,type EnterpriseProfile} from '../utils/psiEnterpriseProfile';
 import {PDFDocument} from 'pdf-lib';
 import JSZip from 'jszip';
@@ -169,7 +170,7 @@ function Studio(){
  if(!window.confirm('해당 카드의 AI 교육용 재연 이미지를 생성합니다. API 비용이 발생하며 실제 사고 사진으로 사용할 수 없습니다. 계속할까요?'))return;
  setBusy(true);setImageCandidate(null);
  try{
- const url=await window.psiDesktop.illustrate({key:apiKey,description:JSON.stringify({title:card.title,bullets:card.bullets,context:'Korean construction site, educational reenactment; preserve correct safety practices; no invented accident evidence'})});
+ const url=await window.psiDesktop.illustrate({key:apiKey,description:JSON.stringify({title:card.title,bullets:card.bullets,technicalInstructions:constructionVisualInstructions([card.title,...card.bullets].join(' ')),context:'Korean construction site, educational reenactment; preserve correct safety practices; no invented accident evidence'})});
  setImageCandidate({id,url,source:JSON.stringify(file.project)});
  setStatus('이미지 생성 완료. 장비·보호구·작업방법의 정확성을 검토 후 승인하세요.');
  }catch(e){setStatus(String(e));}finally{setBusy(false);}
