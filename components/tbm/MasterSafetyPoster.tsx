@@ -14,6 +14,8 @@ export interface MasterPosterProps {
   assets: Readonly<Record<string,string>>;
   onSelectAsset?: (assetId: string) => void;
 }
+const footerPaths=['M12 3 2 21h20L12 3Zm0 6v5m0 3v1','M3 4h18v12H9l-6 5V4Zm4 5h10m-10 3h7','M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Zm-4 9 3 3 5-6','M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4','M3 11 12 3l9 8M5 10v11h14V10m-10 4 2 2 4-4'];
+const footerColors=['#ffd05a','#75d4ff','#8ce5b0','#ffb38a','#c4e98b'];
 const p = MASTER_TEMPLATE.palette;
 const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'Noto Sans Myanmar',km:'Noto Sans Khmer',th:'Noto Sans Thai'};
 const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'2mm'};
@@ -59,13 +61,13 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
       </div>
     </section>
   );
-  return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 9mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
+  return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 18mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
     <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'3mm',display:'grid',alignContent:'center',gap:'1mm',overflow:'hidden'}}>
       <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2}}>{asset(project.headerAssetId)}</div>
       <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
-      <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
-      <strong style={{fontSize:'19pt',lineHeight:1.1}}>{labels.educationMonth}</strong>
-      <h1 style={{fontSize:'18pt',lineHeight:1.15,color:p.yellow,margin:0}}>{labels.title}</h1>
+      <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span style={{background:'#ffffff22',border:'1px solid #ffffff77',borderRadius:'4mm',padding:'0.5mm 2mm',fontWeight:700}}>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
+      <strong style={{fontSize:'23pt',lineHeight:1.1}}>{labels.educationMonth}</strong>
+      <h1 style={{fontSize:'20pt',lineHeight:1.15,color:p.yellow,margin:0}}>{labels.title}</h1>
       <span style={{fontSize:'8pt'}}>{project.site}</span>
     </header>
     <div data-overflow-check="true" style={{border:'0.4mm solid '+p.orange,borderRadius:'2mm',background:'#fff6ed',display:'flex',alignItems:'center',gap:'3mm',padding:'2mm',color:'#c2410c',fontSize:'12pt',fontWeight:800}}><span style={{...numberStyle,width:'12mm',height:'12mm',fontSize:'20pt'}}>!</span>{project.warning}</div>
@@ -73,6 +75,6 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
     {cards(labels.highRisks,2,project.highRisks,3,'34mm')}
     {cards(labels.focus,3,project.focus,4,'18mm')}
     <div data-overflow-check="true" style={{display:'flex',alignItems:'center',gap:'2mm',padding:'1mm',border:'0.3mm solid '+p.orange,borderRadius:'2mm',fontSize:'9pt',color:'#c2410c',fontWeight:800}}><span style={{...heading,flexShrink:0}}>4 {labels.notice}</span>{project.notice}</div>
-    <footer data-overflow-check="true" style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',alignItems:'center',background:p.navy,color:'#fff',borderRadius:'2mm',fontSize:'7.5pt',textAlign:'center'}}>{labels.footer.map((label,i)=><span key={i} style={{borderInlineEnd:i===4?undefined:'1px solid #ffffff66'}}>{label}</span>)}</footer>
+    <footer data-overflow-check="true" style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',alignItems:'center',background:p.navy,color:'#fff',borderRadius:'2mm',fontSize:'7.5pt',textAlign:'center'}}>{labels.footer.map((label,i)=><span key={i} style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'1mm',padding:'1mm',borderInlineEnd:i===4?undefined:'1px solid #ffffff66'}}><svg aria-hidden="true" viewBox="0 0 24 24" width="8mm" height="8mm" fill="none" stroke={footerColors[i]} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={footerPaths[i]}/></svg>{label}</span>)}</footer>
   </section>;
 }
