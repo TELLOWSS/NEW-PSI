@@ -1,0 +1,55 @@
+import React from 'react';
+import { MASTER_TEMPLATE, validateMasterProject, type MasterProject, type MasterCard } from '../../utils/psiDesignMaster';
+
+export interface MasterPosterLabels {
+  badge: string; title: string; language: string; educationMonth: string;
+  accidents: string; highRisks: string; focus: string; notice: string;
+  footer: [string,string,string,string,string];
+  missingAsset: string; emptySection: string;
+}
+export interface MasterPosterProps {
+  project: MasterProject;
+  labels: MasterPosterLabels;
+  languageCode: string;
+  assets: Readonly<Record<string,string>>;
+  onSelectAsset?: (assetId: string) => void;
+}
+const p = MASTER_TEMPLATE.palette;
+const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'Noto Sans Myanmar',km:'Noto Sans Khmer',th:'Noto Sans Thai'};
+const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'2mm'};
+const numberStyle: React.CSSProperties = {background:p.orange,color:'#fff',borderRadius:'50%',width:'5mm',height:'5mm',display:'inline-grid',placeItems:'center',flexShrink:0,fontWeight:800};
+export default function MasterSafetyPoster({project,labels,languageCode,assets,onSelectAsset}:MasterPosterProps) {
+  const language = languageCode.split('-')[0];
+  const asset = (id:string, fit:'cover'|'contain'='cover') => assets[id] ? (
+    <img src={assets[id]} alt="" data-asset-id={id} onClick={onSelectAsset ? ()=>onSelectAsset(id):undefined} style={{width:'100%',height:'100%',minHeight:0,objectFit:fit,borderRadius:'1mm',cursor:onSelectAsset?'pointer':undefined}}/>
+  ) : <div data-missing-asset={id} style={{display:'grid',placeItems:'center',background:'#e2e8f0',color:'#475569',fontSize:'7pt'}}>{labels.missingAsset}</div>;
+  const cards = (title:string,index:number,items:MasterCard[],columns:number,photoHeight:string) => (
+    <section data-overflow-check="true" style={{display:'grid',gridTemplateRows:'6mm minmax(0,1fr)',gap:'0.8mm',minHeight:0}}>
+      <div style={heading}><span style={{...numberStyle,borderRadius:'1mm'}}>{index}</span>{title}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat('+columns+',minmax(0,1fr))',gap:'1mm',minHeight:0}}>
+        {items.length===0 && <div style={{gridColumn:'1 / -1',fontSize:'9pt'}}>{labels.emptySection}</div>}
+        {items.map((card,i)=><article key={card.id} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
+          <h3 style={{margin:0,display:'flex',alignItems:'center',gap:'1mm',fontSize:'8.5pt',lineHeight:1.2}}><span style={numberStyle}>{i+1}</span>{card.title}</h3>
+          {asset(card.assetId,index===3?'contain':'cover')}
+          <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm'}}>{bullet}</li>)}</ul>
+        </article>)}
+      </div>
+    </section>
+  );
+  return <section lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 9mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
+    <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'3mm',display:'grid',alignContent:'center',gap:'1mm',overflow:'hidden'}}>
+      <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2}}>{asset(project.headerAssetId)}</div>
+      <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
+      <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
+      <strong style={{fontSize:'19pt',lineHeight:1.1}}>{labels.educationMonth}</strong>
+      <h1 style={{fontSize:'18pt',lineHeight:1.15,color:p.yellow,margin:0}}>{labels.title}</h1>
+      <span style={{fontSize:'8pt'}}>{project.site}</span>
+    </header>
+    <div data-overflow-check="true" style={{border:'0.4mm solid '+p.orange,borderRadius:'2mm',background:'#fff6ed',display:'flex',alignItems:'center',gap:'3mm',padding:'2mm',color:'#c2410c',fontSize:'12pt',fontWeight:800}}><span style={{...numberStyle,width:'12mm',height:'12mm',fontSize:'20pt'}}>!</span>{project.warning}</div>
+    {cards(labels.accidents,1,project.accidents,4,'29mm')}
+    {cards(labels.highRisks,2,project.highRisks,3,'34mm')}
+    {cards(labels.focus,3,project.focus,4,'18mm')}
+    <div data-overflow-check="true" style={{display:'flex',alignItems:'center',gap:'2mm',padding:'1mm',border:'0.3mm solid '+p.orange,borderRadius:'2mm',fontSize:'9pt',color:'#c2410c',fontWeight:800}}><span style={{...heading,flexShrink:0}}>4 {labels.notice}</span>{project.notice}</div>
+    <footer data-overflow-check="true" style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',alignItems:'center',background:p.navy,color:'#fff',borderRadius:'2mm',fontSize:'7.5pt',textAlign:'center'}}>{labels.footer.map((label,i)=><span key={i} style={{borderInlineEnd:i===4?undefined:'1px solid #ffffff66'}}>{label}</span>)}</footer>
+  </section>;
+}
