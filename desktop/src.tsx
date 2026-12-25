@@ -227,12 +227,14 @@ if(import.meta.env.DEV && new URLSearchParams(location.search).has('qa')){
  const fixtureWords:Record<MasterLanguage,string>={ko:'작업 전 안전대를 확인하십시오.',ru:'Перед работой проверьте страховочную привязь.',mn:'Ажил эхлэхийн өмнө хамгаалах бүсээ шалга.',my:'အလုပ်မစမီ ဘေးကင်းရေးခါးပတ်ကို စစ်ဆေးပါ။',vi:'Kiểm tra dây đai an toàn trước khi làm việc.',uz:'Ishdan oldin xavfsizlik kamarini tekshiring.',id:'Periksa sabuk pengaman sebelum bekerja.',zh:'作业前检查安全带。',km:'ពិនិត្យខ្សែក្រវាត់សុវត្ថិភាពមុនពេលធ្វើការ។',th:'ตรวจสอบสายรัดนิรภัยก่อนเริ่มงาน'};
  const l=(new URLSearchParams(location.search).get('lang')||'ko') as MasterLanguage;
  const word=fixtureWords[l]||fixtureWords.ko;
+ const dense=new URLSearchParams(location.search).get('density')==='dense';
+ const body=dense?word+' '+word:word;
  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=1024;
  const ctx=canvas.getContext('2d')!;ctx.fillStyle='#64748b';ctx.fillRect(0,0,1536,1024);
  const p=newProject().project;p.warning=word;p.notice=word;p.site='QA TEST ONLY';
  const assets:Record<string,string>={header:canvas.toDataURL()};
  for(const section of ['accidents','highRisks','focus'] as const){
- p[section]=Array.from({length:section==='highRisks'?3:4},(_,i)=>{const id=section+i;assets[id]=assets.header;return {id,assetId:id,title:word,bullets:[word,word],evidenceRef:'QA synthetic only'};});
+ p[section]=Array.from({length:section==='highRisks'?3:4},(_,i)=>{const id=section+i;assets[id]=assets.header;return {id,assetId:id,title:word,bullets:[body,body],evidenceRef:'QA synthetic only'};});
  }
  const qaLabels={...labels,badge:word,title:word,language:l,educationMonth:'2027-01',accidents:word,highRisks:word,focus:word,notice:word,footer:[word,word,word,word,word] as MasterPosterLabels['footer']};
  createRoot(document.getElementById('root')!).render(<MasterSafetyPoster project={p} assets={assets} labels={qaLabels} languageCode={l} emphasis={(['balanced','accidents','highRisks','focus'].includes(new URLSearchParams(location.search).get('layout')||'')?new URLSearchParams(location.search).get('layout'):'balanced') as 'balanced'|'accidents'|'highRisks'|'focus'}/>);
