@@ -1,11 +1,14 @@
 import { MASTER_TEMPLATE, validateMasterProject, applyMasterTranslation, type MasterProject, type MasterTranslation, type MasterLanguage } from './psiDesignMaster';
 
+import { parseMasterLanguageBundle, type MasterLanguageBundle } from './psiDesignLanguages';
+
 export interface MasterProjectFile {
   format: 'psi-design-studio'; version: 1;
   project: MasterProject;
   assets: Record<string,string>;
   translations: Partial<Record<MasterLanguage,MasterTranslation>>;
   photoLocked: boolean;
+  bundles?: Partial<Record<MasterLanguage,MasterLanguageBundle>>;
 }
 const isObject = (v: unknown): v is Record<string,unknown> => !!v && typeof v==='object' && !Array.isArray(v);
 export function parseMasterProjectFile(text: string): MasterProjectFile {
@@ -20,6 +23,10 @@ export function parseMasterProjectFile(text: string): MasterProjectFile {
   for (const [lang,t] of Object.entries(file.translations)) {
     if (!MASTER_TEMPLATE.languages.includes(lang as MasterLanguage) || !t || t.language!==lang) throw new Error('언어 데이터 오류');
     applyMasterTranslation(file.project,t);
+  }
+  if (file.bundles !== undefined) {
+    if (!isObject(file.bundles)) throw new Error('번역 묶음 오류');
+    for (const [lang,bundle] of Object.entries(file.bundles)) parseMasterLanguageBundle(JSON.stringify(bundle),file.project,lang as MasterLanguage);
   }
   return file;
 }
