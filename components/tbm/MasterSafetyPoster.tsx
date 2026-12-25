@@ -34,7 +34,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
         const image=card.querySelector<HTMLImageElement>('img');
         const initial=card.dataset.photoHeight||'29mm';
         const mm=parseFloat(initial);
-        const over=()=>body.scrollHeight>body.clientHeight+1 || body.scrollWidth>body.clientWidth+1 || card.scrollHeight>card.clientHeight+1 || card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1;
+        const over=()=>body.scrollHeight>body.clientHeight+1 || body.scrollWidth>body.clientWidth+1 || card.scrollHeight>card.clientHeight+1 || card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1 || title.scrollHeight>title.clientHeight+1 || Array.from(body.querySelectorAll('li')).some(li=>li.scrollHeight>li.clientHeight+1 || li.scrollWidth>li.clientWidth+1);
         // Keep all source text and the same image. Recover space before reducing type.
         const profiles=[
           {photo:1,body:8,title:9,line:1.28,gap:.7,pad:1},
@@ -50,7 +50,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
           card.style.gap=profile.gap+'mm';card.style.padding=profile.pad+'mm';
           body.style.fontSize=profile.body+'pt';title.style.fontSize=profile.title+'pt';
           const complex=['my','km','th'].includes(languageCode.split('-')[0]);
-          body.style.lineHeight=String(complex?Math.max(1.35,profile.line):profile.line);title.style.lineHeight=complex?'1.4':'1.15';
+          body.style.lineHeight=String(languageCode.split('-')[0]==='my'?1.8:complex?Math.max(1.35,profile.line):profile.line);title.style.lineHeight=languageCode.split('-')[0]==='my'?'1.8':complex?'1.4':'1.15';
           if(image)image.style.objectFit='contain';
           if(!over())break;
         }
@@ -79,13 +79,13 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
       </div>
     </section>
   );
-  return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:language==='my'?'34mm 16mm 70mm 75mm 54mm 13mm 18mm':'39mm 19mm 68mm 73mm 51mm 12mm 18mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
+  return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:language==='my'?'39mm 16mm 68mm 73mm 53mm 13mm 18mm':'39mm 19mm 68mm 73mm 51mm 12mm 18mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
     <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'2mm',display:'grid',alignContent:'center',gap:'0.5mm',minHeight:0,overflow:'hidden'}}>
       <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2,overflow:'hidden'}}>{asset(project.headerAssetId)}</div>
       <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
       <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span style={{background:'#ffffff22',border:'1px solid #ffffff77',borderRadius:'4mm',padding:'0.5mm 2mm',fontWeight:700}}>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
       <strong style={{fontSize:'20pt',lineHeight:1.05}}>{labels.educationMonth}</strong>
-      <h1 style={{fontSize:'16pt',lineHeight:1.15,overflowWrap:'anywhere',color:p.yellow,margin:0}}>{labels.title}</h1>
+      <h1 style={{fontSize:'16pt',lineHeight:language==='my'?1.85:['ko','zh','th'].includes(language)?1.4:1.15,overflowWrap:'anywhere',color:p.yellow,margin:0}}>{labels.title}</h1>
       <span style={{fontSize:'8pt'}}>{project.site}</span>
     </header>
     <div data-overflow-check="true" style={{border:'0.4mm solid '+p.orange,borderRadius:'2mm',background:'#fff6ed',display:'flex',alignItems:'center',gap:'3mm',padding:'2mm',color:'#c2410c',fontSize:'10pt',lineHeight:1.25,minWidth:0,overflowWrap:'anywhere',fontWeight:800}}><span style={{...numberStyle,width:'9mm',height:'9mm',fontSize:'16pt'}}>!</span>{project.warning}</div>
