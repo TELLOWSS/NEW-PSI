@@ -36,14 +36,38 @@ export function serializeMasterProjectFile(file: MasterProjectFile): string {
   return text;
 }
 export function inspectMasterOutput(root: HTMLElement): string[] {
-  const errors: string[]=[];
-  const validation=root.getAttribute('data-validation-errors');
-  if(validation) errors.push(...validation.split('|').filter(Boolean));
-  const nodes=[root,...Array.from(root.querySelectorAll<HTMLElement>('[data-overflow-check="true"]'))];
-  nodes.forEach((node,i)=>{
-    if(node.scrollHeight>node.clientHeight+2 || node.scrollWidth>node.clientWidth+2) errors.push('overflow:'+i);
-  });
-  root.querySelectorAll('[data-missing-asset]').forEach(node=>errors.push('missing:'+node.getAttribute('data-missing-asset')));
-  root.querySelectorAll('img').forEach(img=>{if(!img.complete || !img.naturalWidth) errors.push('image:'+img.getAttribute('data-asset-id'));});
-  return errors;
+ const errors: string[]=[];
+ const validation=root.getAttribute('data-validation-errors');
+ if(validation)errors.push(...validation.split('|').filter(Boolean));
+ const page=root.getBoundingClientRect();
+ const sx=page.width/(210*96/25.4),sy=page.height/(297*96/25.4);
+ if(Math.abs(root.offsetWidth-210*96/25.4)>1||Math.abs(root.offsetHeight-297*96/25.4)>1||!sx||!sy)errors.push('A4 규격 오류');
+ const nodes=[root,...Array.from(root.querySelectorAll<HTMLElement>('[data-overflow-check="true"],h1,h3,li,footer span'))];
+ nodes.forEach((node,i)=>{
+  if(node.scrollHeight>node.clientHeight+1||node.scrollWidth>node.clientWidth+1)errors.push('영역 넘침:'+i);
+ });
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ while(walker.nextNode()){
+  const text=walker.currentNode;
+  if(!text.textContent?.trim())continue;
+  const range=document.createRange();range.selectNodeContents(text);
+  const owner=text.parentElement;
+  if(!owner)continue;
+  const boundary=owner.closest('article,header,footer,[data-overflow-check="true"]')||root;
+  const b=boundary.getBoundingClientRect();
+  for(const rect of Array.from(range.getClientRects())){
+   if(rect.left<b.left-1||rect.right>b.right+1||rect.top<b.top-1||rect.bottom>b.bottom+1||rect.left<page.left-1||rect.right>page.right+1||rect.top<page.top-1||rect.bottom>page.bottom+1){errors.push('문자 잘림:'+text.textContent.slice(0,40));break;}
+  }
+ }
+ root.querySelectorAll('[data-missing-asset]').forEach(node=>errors.push('사진 누락:'+node.getAttribute('data-missing-asset')));
+ root.querySelectorAll('img').forEach(img=>{
+  const id=img.getAttribute('data-asset-id');
+  if(!img.complete||!img.naturalWidth||!img.naturalHeight){errors.push('사진 로딩 오류:'+id);return;}
+  const box=img.getBoundingClientRect();
+  const w=box.width/sx,h=box.height/sy;
+  const fit=getComputedStyle(img).objectFit;
+  const scale=fit==='contain'?Math.min(w/img.naturalWidth,h/img.naturalHeight):Math.max(w/img.naturalWidth,h/img.naturalHeight);
+  if(!Number.isFinite(scale)||scale<=0||96/scale<200)errors.push('사진 해상도 부족 (최소 200ppi):'+id);
+ });
+ return [...new Set(errors)];
 }
