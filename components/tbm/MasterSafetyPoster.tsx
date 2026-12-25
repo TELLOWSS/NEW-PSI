@@ -30,14 +30,28 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
         const body=card.querySelector<HTMLElement>('ul');
         const title=card.querySelector<HTMLElement>('h3');
         if(!body || !title)continue;
-        body.style.fontSize='7.5pt';title.style.fontSize='8.5pt';
-        body.style.lineHeight='1.25';title.style.lineHeight='1.2';
-        const over=()=>body.scrollHeight>body.clientHeight+2 || body.scrollWidth>body.clientWidth+2 || card.scrollHeight>card.clientHeight+2 || card.scrollWidth>card.clientWidth+2;
-        for(let step=1;step<=4 && over();step++){
-          body.style.fontSize=(7.5-step*0.25)+'pt';
-          title.style.fontSize=(8.5-step*0.25)+'pt';
-          body.style.lineHeight=String(1.25-step*0.025);
+        const image=card.querySelector<HTMLImageElement>('img');
+        const initial=card.dataset.photoHeight||'29mm';
+        const mm=parseFloat(initial);
+        const over=()=>body.scrollHeight>body.clientHeight+1 || body.scrollWidth>body.clientWidth+1 || card.scrollHeight>card.clientHeight+1 || card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1;
+        // Keep all source text and the same image. Recover space before reducing type.
+        const profiles=[
+          {photo:1,body:8,title:9,line:1.28,gap:.7,pad:1},
+          {photo:1,body:8,title:9,line:1.2,gap:.45,pad:.8},
+          {photo:.9,body:8,title:9,line:1.2,gap:.45,pad:.8},
+          {photo:.8,body:8,title:9,line:1.18,gap:.4,pad:.7},
+          {photo:.75,body:7.75,title:8.75,line:1.18,gap:.4,pad:.7},
+          {photo:.7,body:7.5,title:8.5,line:1.15,gap:.35,pad:.65}
+        ];
+        for(const profile of profiles){
+          card.style.gridTemplateRows='auto '+Math.max(13,mm*profile.photo)+'mm minmax(0,1fr)';
+          card.style.gap=profile.gap+'mm';card.style.padding=profile.pad+'mm';
+          body.style.fontSize=profile.body+'pt';title.style.fontSize=profile.title+'pt';
+          body.style.lineHeight=String(profile.line);title.style.lineHeight='1.15';
+          if(image)image.style.objectFit='contain';
+          if(!over())break;
         }
+        card.dataset.fitStatus=over()?'needs-revision':'fit';
       }
     };
     fit();
@@ -53,7 +67,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
       <div style={heading}><span style={{...numberStyle,borderRadius:'1mm'}}>{index}</span>{title}</div>
       <div style={{display:'grid',gridTemplateColumns:'repeat('+columns+',minmax(0,1fr))',gap:'1mm',minHeight:0}}>
         {items.length===0 && <div style={{gridColumn:'1 / -1',fontSize:'9pt'}}>{labels.emptySection}</div>}
-        {items.map((card,i)=><article key={card.id} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
+        {items.map((card,i)=><article key={card.id} data-photo-height={photoHeight} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
           <h3 style={{margin:0,display:'flex',alignItems:'center',gap:'1mm',fontSize:'8.5pt',lineHeight:1.2}}><span style={numberStyle}>{i+1}</span>{card.title}</h3>
           {asset(card.assetId,index===3?'contain':'cover')}
           <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm'}}>{bullet}</li>)}</ul>
