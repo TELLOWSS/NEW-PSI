@@ -6,6 +6,19 @@ const fs=require('node:fs/promises');
  const report=[];
  try{
  const page=await context.newPage();await page.goto('http://127.0.0.1:5173/');
+ const migration=await page.evaluate(async()=>{
+ const dbName='psi-design-image-library-v1';
+ await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(dbName);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('QA DB blocked'));});
+ const original=[{id:'z',name:'first',url:'data:image/jpeg;base64,AAAA',generated:false,trade:'형틀'},{id:'a',name:'second',url:'data:image/jpeg;base64,BBBB',generated:true,method:'갱폼'}];
+ await new Promise((resolve,reject)=>{const r=indexedDB.open(dbName,1);r.onupgradeneeded=()=>r.result.createObjectStore('companies');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result;const tx=db.transaction('companies','readwrite');tx.objectStore('companies').put(original,'qa-migration');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>{db.close();reject(tx.error);};};});
+ const {loadImageLibraries,saveCompanyImages}=await import('/imageLibrary.ts');
+ const migrated=(await loadImageLibraries())['qa-migration'];
+ if(JSON.stringify(migrated)!==JSON.stringify(original))throw Error('V1 migration mismatch');
+ await saveCompanyImages('qa-migration',[{...original[1],name:'edited'}]);
+ const edited=(await loadImageLibraries())['qa-migration'];if(edited.length!==1||edited[0].id!=='a'||edited[0].name!=='edited'||!edited[0].generated)throw Error('V2 update/delete mismatch');
+ await saveCompanyImages('qa-migration',[]);if((await loadImageLibraries())['qa-migration'].length!==0)throw Error('empty company mismatch');
+ return {migration:true,orderPreserved:true,metadataPreserved:true,updateDelete:true,emptyCompany:true};
+ });report.push(migration);
  for(const count of [100,300,1000]){
  const result=await page.evaluate(async count=>{
  const {saveCompanyImages,loadImageLibraries,parseImageBackup,mergeImageBackup}=await import('/imageLibrary.ts');
