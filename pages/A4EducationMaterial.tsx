@@ -5,6 +5,7 @@ import { CountryFlag } from '../components/shared/CountryFlag';
 import A4SafetyPoster from '../components/tbm/A4SafetyPoster';
 import { draftToMasterProject, masterCapacityWarnings, replaceMasterAsset } from '../utils/psiDesignAdapter';
 import type { MasterPosterProps } from '../components/tbm/MasterSafetyPoster';
+import { parseMasterProjectFile, serializeMasterProjectFile, inspectMasterOutput } from '../utils/psiDesignProjectFile';
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
 import { getActiveSafetyNotices, SAFETY_NOTICE_PRIORITY_META } from '../utils/safetyNoticeStore';
@@ -2884,6 +2885,19 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                         {masterDesign && <div className="space-y-2">
                             <p className="text-xs text-amber-700">시험 미리보기: 다국어 및 출력 검증 전입니다. 외국어는 기존 디자인을 사용합니다.</p>
                             <input className="border rounded p-1 w-full" value={masterSite} placeholder="현장명 / 회사명" onChange={e=>{setMasterSite(e.target.value);verifiedPngCacheRef.current=null;}}/>
+                            <div className="flex flex-wrap gap-2">
+                                <button type="button" className="border rounded p-2" onClick={()=>{try {
+                                    const json=serializeMasterProjectFile({format:'psi-design-studio',version:1,project:masterProject,assets:masterAssets,translations:{},photoLocked:masterPhotoLock});
+                                    const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+                                    const link=document.createElement('a');link.href=url;link.download='psi-design-'+masterProject.educationMonth+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+                                } catch(e){window.alert(String(e));}}}>프로젝트 저장</button>
+                                <label className="border rounded p-2">프로젝트 불러오기<input type="file" accept=".json,application/json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{
+                                    const loaded=parseMasterProjectFile(await file.text());
+                                    if(JSON.stringify({...loaded.project,site:''})!==JSON.stringify({...masterProject,site:''}))throw new Error('현재 교육자료와 일치하는 프로젝트만 복원할 수 있습니다.');
+                                    setMasterAssets(loaded.assets);setMasterSite(loaded.project.site);setMasterPhotoLock(loaded.photoLocked);verifiedPngCacheRef.current=null;
+                                }catch(err){window.alert(String(err));}}}/></label>
+                                <button type="button" className="border rounded p-2" onClick={()=>{const root=sheetRef.current?.querySelector<HTMLElement>('[data-master-template]');if(!root){window.alert('한국어 프리미엄 미리보기를 선택하세요.');return;}const errors=inspectMasterOutput(root);window.alert(errors.length?errors.join('\n'):'사진 및 넘침 사전검사 통과 (번역 검수 별도)');}}>출력 사전검사</button>
+                            </div>
                             <label className="flex gap-2"><input type="checkbox" checked={masterPhotoLock} onChange={e=>setMasterPhotoLock(e.target.checked)}/> 사진 잠금</label>
                             {masterWarnings.map(w=><p key={w} className="text-red-700 text-xs">{w}</p>)}
                             {[{id:masterProject.headerAssetId,title:'헤더 사진'},...[...masterProject.accidents,...masterProject.highRisks,...masterProject.focus].map(a=>({id:a.assetId,title:a.title}))].map(a=><label key={a.id} className="block text-xs">{a.title} {masterAssets[a.id]?'(등록됨)':''}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={masterPhotoLock} onChange={e=>{
