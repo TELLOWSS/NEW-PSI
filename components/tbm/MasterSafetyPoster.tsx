@@ -19,6 +19,29 @@ const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'No
 const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'2mm'};
 const numberStyle: React.CSSProperties = {background:p.orange,color:'#fff',borderRadius:'50%',width:'5mm',height:'5mm',display:'inline-grid',placeItems:'center',flexShrink:0,fontWeight:800};
 export default function MasterSafetyPoster({project,labels,languageCode,assets,onSelectAsset}:MasterPosterProps) {
+  const posterRef = React.useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    let cancelled=false;
+    const fit=()=>{
+      if(cancelled || !posterRef.current)return;
+      for(const card of posterRef.current.querySelectorAll<HTMLElement>('article[data-overflow-check]')){
+        const body=card.querySelector<HTMLElement>('ul');
+        const title=card.querySelector<HTMLElement>('h3');
+        if(!body || !title)continue;
+        body.style.fontSize='7.5pt';title.style.fontSize='8.5pt';
+        body.style.lineHeight='1.25';title.style.lineHeight='1.2';
+        const over=()=>body.scrollHeight>body.clientHeight+2 || body.scrollWidth>body.clientWidth+2 || card.scrollHeight>card.clientHeight+2 || card.scrollWidth>card.clientWidth+2;
+        for(let step=1;step<=4 && over();step++){
+          body.style.fontSize=(7.5-step*0.25)+'pt';
+          title.style.fontSize=(8.5-step*0.25)+'pt';
+          body.style.lineHeight=String(1.25-step*0.025);
+        }
+      }
+    };
+    fit();
+    void document.fonts.ready.then(fit);
+    return ()=>{cancelled=true;};
+  },[project,labels,languageCode,assets]);
   const language = languageCode.split('-')[0];
   const asset = (id:string, fit:'cover'|'contain'='cover') => assets[id] ? (
     <img src={assets[id]} alt="" data-asset-id={id} onClick={onSelectAsset ? ()=>onSelectAsset(id):undefined} style={{width:'100%',height:'100%',minHeight:0,objectFit:fit,borderRadius:'1mm',cursor:onSelectAsset?'pointer':undefined}}/>
@@ -36,7 +59,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
       </div>
     </section>
   );
-  return <section lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 9mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
+  return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 9mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
     <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'3mm',display:'grid',alignContent:'center',gap:'1mm',overflow:'hidden'}}>
       <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2}}>{asset(project.headerAssetId)}</div>
       <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
