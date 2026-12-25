@@ -37,6 +37,8 @@ export function serializeMasterProjectFile(file: MasterProjectFile): string {
 }
 export function inspectMasterOutput(root: HTMLElement): string[] {
   const errors: string[]=[];
+  const validation=root.getAttribute('data-validation-errors');
+  if(validation) errors.push(...validation.split('|').filter(Boolean));
   const nodes=[root,...Array.from(root.querySelectorAll<HTMLElement>('[data-overflow-check="true"]'))];
   nodes.forEach((node,i)=>{
     if(node.scrollHeight>node.clientHeight+2 || node.scrollWidth>node.clientWidth+2) errors.push('overflow:'+i);
