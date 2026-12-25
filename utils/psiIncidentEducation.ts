@@ -24,3 +24,10 @@ export function incidentToMasterProject(input:IncidentEducationInput):MasterProj
  if(input.confirmedHighRisks.some(c=>!c.evidenceRef?.trim()))throw Error('상등급 근거 확인 필요');
  return {version:1,educationMonth:input.month,assessmentMonth:input.month,site:input.site,headerAssetId:input.headerAssetId,warning:input.warning,notice:input.notice,accidents:input.verifiedFacts,highRisks:input.confirmedHighRisks,focus:input.approvedPrevention};
 }
+
+export type IncidentTemplateId=typeof INCIDENT_TEMPLATES[number]['id'];
+export function incidentTemplateLabels(id:IncidentTemplateId){
+ const template=INCIDENT_TEMPLATES.find(t=>t.id===id);
+ if(!template)throw Error('지원하지 않는 재해 유형');
+ return {badge:'재해예방 특별교육',title:template.name,accidents:'확인된 사고 경위 및 현장 상황',highRisks:'근거 확인된 상등급 위험작업',focus:'승인된 재발방지대책',notice:'교육 및 이행 확인'};
+}
