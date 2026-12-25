@@ -82,7 +82,16 @@ export async function getLibraryThumbnail(companyId:string,id:string,url:string)
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));const fingerprint=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
  if(cached?.fingerprint===fingerprint)return cached.thumbnail;
  const thumbnail=await makeLibraryThumbnail(url);
- await new Promise<void>((resolve,reject)=>{const tx=db.transaction('thumbnails','readwrite');tx.objectStore('thumbnails').put({companyId,id,fingerprint,thumbnail});tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});
+ await new Promise<void>((resolve,reject)=>{const tx=db.transaction(['images','thumbnails'],'readwrite');const current=tx.objectStore('images').get([companyId,id]);current.onsuccess=()=>{if(current.result?.url===url)tx.objectStore('thumbnails').put({companyId,id,fingerprint,thumbnail});};tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});
  return thumbnail;
  }finally{db.close();}
+}
+
+export async function pruneOrphanThumbnails():Promise<number>{
+ const db=await openDb();
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction(['images','thumbnails'],'readwrite');const images=tx.objectStore('images');const cursor=tx.objectStore('thumbnails').openCursor();let removed=0;
+ cursor.onsuccess=()=>{const c=cursor.result;if(!c)return;const r=images.getKey(c.primaryKey);r.onsuccess=()=>{if(r.result===undefined){c.delete();removed++;}c.continue();};};
+ tx.oncomplete=()=>resolve(removed);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });}finally{db.close();}
 }
