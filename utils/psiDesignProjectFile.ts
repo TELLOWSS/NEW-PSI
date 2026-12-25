@@ -46,7 +46,7 @@ export function inspectMasterOutput(root: HTMLElement): string[] {
  if(Math.abs(root.offsetWidth-210*96/25.4)>1||Math.abs(root.offsetHeight-297*96/25.4)>1||!sx||!sy)errors.push('A4 규격 오류');
  const nodes=[root,...Array.from(root.querySelectorAll<HTMLElement>('[data-overflow-check="true"],h1,h3,li,footer span'))];
  nodes.forEach((node,i)=>{
-  if(node.scrollHeight>node.clientHeight+1||node.scrollWidth>node.clientWidth+1)errors.push('영역 넘침:'+i);
+  if(node.scrollHeight>node.clientHeight+1||node.scrollWidth>node.clientWidth+1)errors.push('영역 넘침:'+i+' ['+node.tagName.toLowerCase()+'] '+(node.textContent||'').trim().slice(0,55)+' (가로 '+node.scrollWidth+'/'+node.clientWidth+'px, 세로 '+node.scrollHeight+'/'+node.clientHeight+'px)');
  });
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  while(walker.nextNode()){
