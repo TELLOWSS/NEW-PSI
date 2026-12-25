@@ -1,3 +1,4 @@
+import {loadImageLibraries,saveCompanyImages,type LibraryImage} from './imageLibrary';
 import {TRADE_EDUCATION_PRESETS,tradeEducationRequest,type TradeEducationId} from '../utils/psiTradeEducation';
 import {INCIDENT_TEMPLATES,incidentTemplateLabels,type IncidentTemplateId} from '../utils/psiIncidentEducation';
 import {constructionVisualInstructions,constructionImageReview} from '../utils/psiConstructionVisualPolicy';
@@ -25,7 +26,7 @@ import '@fontsource/noto-sans-thai/400.css';
 import '@fontsource/noto-sans-thai/700.css';
 import '@fontsource/noto-sans-thai/800.css';
 import {toPng} from 'html-to-image';
-import React,{useState,useRef} from 'react';
+import React,{useState,useRef,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import MasterSafetyPoster,{type MasterPosterLabels} from '../components/tbm/MasterSafetyPoster';
 import {parseMasterProjectFile,serializeMasterProjectFile,inspectMasterOutput,type MasterProjectFile} from '../utils/psiDesignProjectFile';
@@ -47,10 +48,26 @@ function Studio(){
  const [quality,setQuality]=useState<{language:MasterLanguage;errors:string[]}[]>([]);
  const [enterprise,setEnterprise]=useState<EnterpriseProfile>(()=>{try{return parseEnterpriseProfile(localStorage.getItem('psi-enterprise-v1')||JSON.stringify(HUIGANG_DRAFT));}catch{return HUIGANG_DRAFT;}});
  function saveEnterprise(){try{const p=parseEnterpriseProfile(JSON.stringify(enterprise));localStorage.setItem('psi-enterprise-v1',JSON.stringify(p));setStatus('기업 프로필 저장 완료');}catch(e){setStatus(String(e));}}
- type LibraryImage={id:string;name:string;url:string;generated:boolean};
- const [imageLibraries,setImageLibraries]=useState<Record<string,LibraryImage[]>>(()=>{try{const raw=JSON.parse(localStorage.getItem('psi-image-libraries-v1')||'{}');const out:Record<string,LibraryImage[]>=Object.create(null);for(const [id,items] of Object.entries(raw)){if(/^[a-z0-9_-]{1,64}$/.test(id)&&Array.isArray(items))out[id]=items.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.generated==='boolean'&&typeof x.url==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.url));}return out;}catch{return Object.create(null);}});
+ const [imageLibraries,setImageLibraries]=useState<Record<string,LibraryImage[]>>(()=>Object.create(null));
+ const [imageDbReady,setImageDbReady]=useState(false);
+ const imageWritePending=useRef(false);
+ useEffect(()=>{let active=true;(async()=>{try{
+ const stored=await loadImageLibraries();
+ const legacy=JSON.parse(localStorage.getItem('psi-image-libraries-v1')||'{}');
+ for(const [id,items] of Object.entries(legacy)){
+ if(!/^[a-z0-9_-]{1,64}$/.test(id)||!Array.isArray(items))continue;
+ const valid=items.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.generated==='boolean'&&typeof x.url==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.url));
+ if(!Object.hasOwn(stored,id)){await saveCompanyImages(id,valid);stored[id]=valid;}
+ }
+ if(active){setImageLibraries(stored);setImageDbReady(true);}
+ }catch(e){if(active)setStatus('이미지 DB 초기화 실패: '+String(e));}})();return()=>{active=false;};},[]);
  const companyImages=Object.prototype.hasOwnProperty.call(imageLibraries,enterprise.id)?imageLibraries[enterprise.id]:[];
- function storeCompanyImages(items:LibraryImage[]){try{parseEnterpriseProfile(JSON.stringify(enterprise));const next={...imageLibraries,[enterprise.id]:items};localStorage.setItem('psi-image-libraries-v1',JSON.stringify(next));setImageLibraries(next);setStatus('기업 이미지 라이브러리 저장 완료');}catch{setStatus('이미지 라이브러리 저장 실패: 저장공간을 확인하세요. 기존 프로젝트 사진은 유지됩니다.');}}
+ async function storeCompanyImages(items:LibraryImage[]){
+ if(!imageDbReady||imageWritePending.current){setStatus('이미지 DB 준비 또는 저장 중입니다. 다시 시도하세요.');return;}
+ imageWritePending.current=true;
+ try{const id=parseEnterpriseProfile(JSON.stringify(enterprise)).id;await saveCompanyImages(id,items);setImageLibraries(old=>({...old,[id]:items}));setStatus('기업 이미지 DB 저장 완료');}
+ catch(e){setStatus('이미지 DB 저장 실패: '+String(e));}finally{imageWritePending.current=false;}
+ }
  const [enterpriseLibrary,setEnterpriseLibrary]=useState<EnterpriseProfile[]>(()=>{try{const raw=JSON.parse(localStorage.getItem('psi-enterprise-library-v1')||'[]');return Array.isArray(raw)?raw.map(p=>parseEnterpriseProfile(JSON.stringify(p))):[];}catch{return [];}});
  function registerEnterprise(p:EnterpriseProfile){try{const next=[...enterpriseLibrary.filter(x=>x.id!==p.id),p];localStorage.setItem('psi-enterprise-library-v1',JSON.stringify(next));setEnterpriseLibrary(next);setEnterprise(p);setQuality([]);setStatus('기업 프로필 라이브러리 등록 완료');}catch(e){setStatus(String(e));}}
  const [templateName,setTemplateName]=useState('');
