@@ -47,3 +47,19 @@ export function mergeImageBackup(current:LibraryImage[],incoming:LibraryImage[])
  for(const x of incoming){if(urls.has(x.url))continue;if(ids.has(x.id))throw Error('이미지 ID 충돌: '+x.name);result.push(x);ids.add(x.id);urls.add(x.url);}
  return result;
 }
+
+export async function loadCompanyImage(id:string,imageId:string):Promise<LibraryImage|undefined>{
+ const db=await openDb();
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction('images','readonly');const r=tx.objectStore('images').get([id,imageId]);
+ r.onsuccess=()=>{if(!r.result){resolve(undefined);return;}const {companyId,order,...item}=r.result;resolve(item);};r.onerror=()=>reject(r.error);tx.onabort=()=>reject(tx.error);
+ });}finally{db.close();}
+}
+export async function listCompanyImageMetadata(id:string):Promise<Omit<LibraryImage,'url'>[]>{
+ const db=await openDb();
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction('images','readonly');const r=tx.objectStore('images').index('companyId').openCursor(IDBKeyRange.only(id));const out:any[]=[];
+ r.onsuccess=()=>{const c=r.result;if(c){const {url,companyId,...metadata}=c.value;out.push(metadata);c.continue();}};
+ tx.oncomplete=()=>resolve(out.sort((a,b)=>a.order-b.order).map(({order,...item})=>item));tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ });}finally{db.close();}
+}
