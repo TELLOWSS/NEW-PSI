@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { ExternalAiHandoffPanel } from '../components/tbm/ExternalAiHandoffPanel';
 import { CountryFlag } from '../components/shared/CountryFlag';
 import A4SafetyPoster from '../components/tbm/A4SafetyPoster';
+import { draftToMasterProject, masterCapacityWarnings, replaceMasterAsset } from '../utils/psiDesignAdapter';
+import type { MasterPosterProps } from '../components/tbm/MasterSafetyPoster';
 import { useDevMode } from '../contexts/DevModeContext';
 import { useOperationalMode } from '../contexts/OperationalModeContext';
 import { getActiveSafetyNotices, SAFETY_NOTICE_PRIORITY_META } from '../utils/safetyNoticeStore';
@@ -1220,6 +1222,10 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
     const initialEducationMonth = initialState?.educationMonth || getNextMonth();
     const initialWorkType = initialHandoff?.workType || initialState?.workType || DEFAULT_WORK_TYPE;
     const [activeTab, setActiveTab] = useState<StudioTab>('sources');
+    const [masterDesign, setMasterDesign] = useState(false);
+    const [masterAssets, setMasterAssets] = useState<Record<string,string>>({});
+    const [masterPhotoLock, setMasterPhotoLock] = useState(true);
+    const [masterSite, setMasterSite] = useState('');
     const [educationMonth, setEducationMonth] = useState(initialEducationMonth);
     const [workType, setWorkType] = useState(initialWorkType);
     const [manualText, setManualText] = useState('');
@@ -1369,6 +1375,16 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
         [previewStructuredTranslation, previewTranslationText],
     );
     const previewLanguagePolicy = getA4LanguagePolicy(previewLanguage);
+    const masterProject = useMemo(() => draftToMasterProject(draft, targetPeriod.startDate.slice(0,7), masterSite), [draft,targetPeriod.startDate,masterSite]);
+    const masterWarnings = masterCapacityWarnings(draft);
+    // Korean preview only until all translated labels and content are validated.
+    const masterPoster: MasterPosterProps | undefined = masterDesign && previewLanguage === 'ko-KR' ? {
+        project: masterProject, assets: masterAssets, languageCode: 'ko-KR',
+        labels: {badge:'위험성평가 전파교육',title:draft.title,language:'한국어',educationMonth:draft.month,
+            accidents:'최근 재해사례와 반복 위험',highRisks:'위험성평가 [상] 중점작업',focus:'현장 중점관리 POINT',
+            notice:'공지사항',footer:['위험 인지','팀장과 공유','보호구 확인','즉시 보고','안전하게 퇴근'],
+            missingAsset:'사진 등록 필요',emptySection:'등록된 항목 없음'},
+    } : undefined;
     const usesVisualPoster = viewMode === 'single' || previewLanguage === 'ko-KR';
     const estimatedA4FitMode = useMemo(
         () => getA4FitMode(draft, previewLanguage, viewMode, previewTranslationText),
@@ -2863,6 +2879,19 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                     <p className="psi-a4-preview-hint no-print text-xs font-semibold leading-5">
                         모바일 미리보기는 좌우로 이동해 전체 A4를 확인하세요. 인쇄·PDF·PNG는 원래 A4 크기로 저장됩니다.
                     </p>
+                    <div className="no-print rounded-xl border border-slate-300 p-3 space-y-2">
+                        <label className="flex items-center gap-2"><input type="checkbox" checked={masterDesign} onChange={e=>{setMasterDesign(e.target.checked);verifiedPngCacheRef.current=null;}}/> 프리미엄 디자인 (한국어 검증용)</label>
+                        {masterDesign && <div className="space-y-2">
+                            <p className="text-xs text-amber-700">시험 미리보기: 다국어 및 출력 검증 전입니다. 외국어는 기존 디자인을 사용합니다.</p>
+                            <input className="border rounded p-1 w-full" value={masterSite} placeholder="현장명 / 회사명" onChange={e=>{setMasterSite(e.target.value);verifiedPngCacheRef.current=null;}}/>
+                            <label className="flex gap-2"><input type="checkbox" checked={masterPhotoLock} onChange={e=>setMasterPhotoLock(e.target.checked)}/> 사진 잠금</label>
+                            {masterWarnings.map(w=><p key={w} className="text-red-700 text-xs">{w}</p>)}
+                            {[{id:masterProject.headerAssetId,title:'헤더 사진'},...[...masterProject.accidents,...masterProject.highRisks,...masterProject.focus].map(a=>({id:a.assetId,title:a.title}))].map(a=><label key={a.id} className="block text-xs">{a.title} {masterAssets[a.id]?'(등록됨)':''}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={masterPhotoLock} onChange={e=>{
+                                const file=e.target.files?.[0]; if(!file || file.size>8*1024*1024)return;
+                                const reader=new FileReader();reader.onload=()=>{try{setMasterAssets(old=>replaceMasterAsset(old,masterProject,a.id,String(reader.result),masterPhotoLock));verifiedPngCacheRef.current=null;}catch{ /* invalid image */ }};reader.readAsDataURL(file);
+                            }}/></label>)}
+                        </div>}
+                    </div>
                     <div data-psi-a4-preview-scroll="true" role="region" aria-label="A4 교육자료 미리보기: 화면 폭이 좁으면 좌우로 이동" tabIndex={0}>
                     <article ref={sheetRef} data-report-template-root="true" className="mx-auto w-[210mm] max-w-full bg-white text-slate-900 shadow-2xl">
                         <div
@@ -2891,7 +2920,8 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                         >
                             {usesVisualPoster ? (
                                 <A4SafetyPoster
-                                    className="h-full min-h-0"
+                                    masterPoster={masterPoster}
+                                className="h-full min-h-0"
                                     draft={draft}
                                     languageCode={previewLanguage}
                                     targetPeriodLabel={targetPeriod.label}
@@ -3410,6 +3440,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                             className="h-[297mm] w-[210mm] overflow-hidden bg-white p-0"
                         >
                             <A4SafetyPoster
+                                masterPoster={masterPoster}
                                 className="h-full min-h-0"
                                 draft={draft}
                                 languageCode={previewLanguage}
