@@ -28,12 +28,26 @@ export function masterNativeTranslationInstructions(language:MasterLanguage){
 export function makeMasterLanguageRequest(project: MasterProject, language: MasterLanguage, labels: MasterPosterLabels) {
   return {language,qualityInstructions:masterNativeTranslationInstructions(language),sourceFingerprint:masterSourceFingerprint(project),translation:{language,warning:project.warning,notice:project.notice,cards:Object.fromEntries([...project.accidents,...project.highRisks,...project.focus].map(c=>[c.id,{title:c.title,bullets:c.bullets}]))},labels};
 }
+export function inspectMasterLanguageScript(bundle:MasterLanguageBundle,language:MasterLanguage):string[]{
+ const errors:string[]=[];
+ const scripts:Partial<Record<MasterLanguage,RegExp>>={ko:/\p{Script=Hangul}/u,ru:/\p{Script=Cyrillic}/u,mn:/\p{Script=Cyrillic}/u,my:/\p{Script=Myanmar}/u,vi:/\p{Script=Latin}/u,uz:/\p{Script=Latin}/u,id:/\p{Script=Latin}/u,zh:/\p{Script=Han}/u,km:/\p{Script=Khmer}/u,th:/\p{Script=Thai}/u};
+ const fields=[['warning',bundle.translation.warning],['notice',bundle.translation.notice],...Object.entries(bundle.translation.cards).flatMap(([id,card])=>[[id+'.title',card.title],...card.bullets.map((b,i)=>[id+'.bullet.'+i,b])]),...Object.entries(bundle.labels).flatMap(([key,value])=>Array.isArray(value)?value.map((v,i)=>[key+'.'+i,v]):[[key,value]])];
+ for(const [key,value] of fields){
+  if(typeof value!=='string'||!value.trim()){errors.push('번역 누락:'+key);continue;}
+  if(language!=='ko'&&/\p{Script=Hangul}/u.test(value))errors.push('한국어 잔존:'+key);
+  if(/\p{L}/u.test(value)&&scripts[language]&&!scripts[language]!.test(value)&&!/^(?:[A-Z0-9]+[\s./-]*)+$/.test(value))errors.push('대상 언어 문자 확인 필요:'+key);
+  if(/\uFFFD|\u25A1/.test(value))errors.push('깨진 문자:'+key);
+ }
+ return errors;
+}
 export function parseMasterLanguageBundle(raw: string, project: MasterProject, language: MasterLanguage): MasterLanguageBundle {
   const b=JSON.parse(raw) as MasterLanguageBundle;
   if (!b || !MASTER_TEMPLATE.languages.includes(language) || b.translation?.language!==language || b.sourceFingerprint!==masterSourceFingerprint(project)) throw new Error('번역 언어 또는 원문 버전 불일치');
   const keys=['badge','title','language','educationMonth','accidents','highRisks','focus','notice','missingAsset','emptySection'] as const;
   if (!b.labels || keys.some(k=>typeof b.labels[k]!=='string'||!b.labels[k].trim()) || !Array.isArray(b.labels.footer) || b.labels.footer.length!==5 || b.labels.footer.some(s=>typeof s!=='string'||!s.trim())) throw new Error('번역 제목 또는 하단 문구 누락');
   applyMasterTranslation(project,b.translation);
+  const scriptErrors=inspectMasterLanguageScript(b,language);
+  if(scriptErrors.length)throw new Error(scriptErrors.join(' / '));
   return b;
 }
 export function buildMasterLanguagePoster(project: MasterProject, assets: Readonly<Record<string,string>>, bundle: MasterLanguageBundle, languageCode: string): MasterPosterProps {
