@@ -1,5 +1,6 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs/promises');
+const {PDFDocument}=require('pdf-lib');
 (async()=>{
  const browser=await chromium.launch({headless:true});
  const report=[];
@@ -13,7 +14,14 @@ const fs=require('node:fs/promises');
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled(Array.from(document.images).map(i=>i.decode()));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
  const errors=await page.evaluate(()=>window.psiQaInspect());
  await page.locator('[data-master-template]').screenshot({path:'qa-output/'+lang+'.png'});
- report.push({lang,errors});
+ const pdfBytes=await page.pdf({format:'A4',printBackground:true,preferCSSPageSize:true,margin:{top:0,bottom:0,left:0,right:0}});
+ await fs.writeFile('qa-output/'+lang+'.pdf',pdfBytes);
+ const pdf=await PDFDocument.load(pdfBytes);
+ const count=pdf.getPageCount();
+ if(count!==1)errors.push('PDF page count: '+count);
+ const {width,height}=pdf.getPage(0).getSize();
+ if(Math.abs(width-595.2756)>2||Math.abs(height-841.8898)>2)errors.push('PDF A4 size mismatch: '+width+'x'+height);
+ report.push({lang,errors,pdfPages:count,pdfWidth:width,pdfHeight:height});
  }catch(e){report.push({lang,errors:[String(e)]});}finally{await page.close();}
  }
  }finally{await browser.close();await fs.writeFile('qa-output/report.json',JSON.stringify(report,null,2));}
