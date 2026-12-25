@@ -1811,7 +1811,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
             const fallback = await ensureHtml2Canvas();
             return fallback(element, options);
         }, {
-            scale: 3,
+            scale: masterDesign ? 300/96 : 3,
             preferOfflineRenderer: true,
             strictLocalCapture: true,
             assetTimeoutMs: 3_000,
@@ -2904,14 +2904,14 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                                     <label className="border rounded p-2">번역 JSON 등록<input type="file" accept=".json,application/json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{const b=parseMasterLanguageBundle(await file.text(),masterProject,masterLang);setMasterBundles(old=>({...old,[masterLang]:b}));setViewMode('single');verifiedPngCacheRef.current=null;}catch(err){window.alert(String(err));}}}/></label>
                                 </>}
                                 <button type="button" className="border rounded p-2" onClick={()=>{try {
-                                    const json=serializeMasterProjectFile({format:'psi-design-studio',version:1,project:masterProject,assets:masterAssets,translations:{},photoLocked:masterPhotoLock});
+                                    const json=serializeMasterProjectFile({format:'psi-design-studio',version:1,project:masterProject,assets:masterAssets,translations:{},bundles:Object.fromEntries(Object.entries(masterBundles).filter(([,b])=>b?.sourceFingerprint===masterSourceFingerprint(masterProject))),photoLocked:masterPhotoLock});
                                     const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));
                                     const link=document.createElement('a');link.href=url;link.download='psi-design-'+masterProject.educationMonth+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
                                 } catch(e){window.alert(String(e));}}}>프로젝트 저장</button>
                                 <label className="border rounded p-2">프로젝트 불러오기<input type="file" accept=".json,application/json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{
                                     const loaded=parseMasterProjectFile(await file.text());
                                     if(JSON.stringify({...loaded.project,site:''})!==JSON.stringify({...masterProject,site:''}))throw new Error('현재 교육자료와 일치하는 프로젝트만 복원할 수 있습니다.');
-                                    setMasterAssets(loaded.assets);setMasterSite(loaded.project.site);setMasterPhotoLock(loaded.photoLocked);verifiedPngCacheRef.current=null;
+                                    setMasterAssets(loaded.assets);setMasterBundles(loaded.bundles || {});setMasterSite(loaded.project.site);setMasterPhotoLock(loaded.photoLocked);verifiedPngCacheRef.current=null;
                                 }catch(err){window.alert(String(err));}}}/></label>
                                 <button type="button" className="border rounded p-2" onClick={()=>{const root=sheetRef.current?.querySelector<HTMLElement>('[data-master-template]');if(!root){window.alert('한국어 프리미엄 미리보기를 선택하세요.');return;}const errors=inspectMasterOutput(root);window.alert(errors.length?errors.join('\n'):'사진 및 넘침 사전검사 통과 (번역 검수 별도)');}}>출력 사전검사</button>
                             </div>
