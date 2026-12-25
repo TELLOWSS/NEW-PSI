@@ -12,6 +12,7 @@ export interface MasterPosterProps {
   labels: MasterPosterLabels;
   languageCode: string;
   assets: Readonly<Record<string,string>>;
+  generatedAssetIds?: readonly string[];
   onSelectAsset?: (assetId: string) => void;
 }
 const footerPaths=['M12 3 2 21h20L12 3Zm0 6v5m0 3v1','M3 4h18v12H9l-6 5V4Zm4 5h10m-10 3h7','M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Zm-4 9 3 3 5-6','M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4','M3 11 12 3l9 8M5 10v11h14V10m-10 4 2 2 4-4'];
@@ -20,7 +21,7 @@ const p = MASTER_TEMPLATE.palette;
 const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'Noto Sans Myanmar',km:'Noto Sans Khmer',th:'Noto Sans Thai'};
 const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'2mm'};
 const numberStyle: React.CSSProperties = {background:p.orange,color:'#fff',borderRadius:'50%',width:'5mm',height:'5mm',display:'inline-grid',placeItems:'center',flexShrink:0,fontWeight:800};
-export default function MasterSafetyPoster({project,labels,languageCode,assets,onSelectAsset}:MasterPosterProps) {
+export default function MasterSafetyPoster({project,labels,languageCode,assets,generatedAssetIds=[],onSelectAsset}:MasterPosterProps) {
   const posterRef = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     let cancelled=false;
@@ -47,7 +48,8 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
           card.style.gridTemplateRows='auto '+Math.max(13,mm*profile.photo)+'mm minmax(0,1fr)';
           card.style.gap=profile.gap+'mm';card.style.padding=profile.pad+'mm';
           body.style.fontSize=profile.body+'pt';title.style.fontSize=profile.title+'pt';
-          body.style.lineHeight=String(profile.line);title.style.lineHeight='1.15';
+          const complex=['my','km','th'].includes(languageCode.split('-')[0]);
+          body.style.lineHeight=String(complex?Math.max(1.45,profile.line):profile.line);title.style.lineHeight=complex?'1.4':'1.15';
           if(image)image.style.objectFit='contain';
           if(!over())break;
         }
@@ -59,6 +61,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
     return ()=>{cancelled=true;};
   },[project,labels,languageCode,assets]);
   const language = languageCode.split('-')[0];
+  const reenactment:Record<string,string>={ko:'AI 교육용 재연',ru:'Реконструкция ИИ',mn:'AI дүрслэл',my:'AI သရုပ်ဖော်ပုံ',vi:'Ảnh tái hiện AI',uz:'AI tasviriy sahna',id:'Rekonstruksi AI',zh:'AI情景再现',km:'រូបភាពបង្កើតដោយ AI',th:'ภาพจำลอง AI'};
   const asset = (id:string, fit:'cover'|'contain'='cover') => assets[id] ? (
     <img src={assets[id]} alt="" data-asset-id={id} onClick={onSelectAsset ? ()=>onSelectAsset(id):undefined} style={{width:'100%',height:'100%',minHeight:0,objectFit:fit,borderRadius:'1mm',cursor:onSelectAsset?'pointer':undefined}}/>
   ) : <div data-missing-asset={id} style={{display:'grid',placeItems:'center',background:'#e2e8f0',color:'#475569',fontSize:'7pt'}}>{labels.missingAsset}</div>;
@@ -69,7 +72,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,o
         {items.length===0 && <div style={{gridColumn:'1 / -1',fontSize:'9pt'}}>{labels.emptySection}</div>}
         {items.map((card,i)=><article key={card.id} data-photo-height={photoHeight} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
           <h3 style={{margin:0,display:'flex',alignItems:'center',gap:'1mm',fontSize:'8.5pt',lineHeight:1.2}}><span style={numberStyle}>{i+1}</span>{card.title}</h3>
-          {asset(card.assetId,index===3?'contain':'cover')}
+          <div style={{position:'relative',minHeight:0,minWidth:0}}>{asset(card.assetId,index===3?'contain':'cover')}{generatedAssetIds.includes(card.assetId)&&<span style={{position:'absolute',bottom:0,right:0,maxWidth:'100%',background:'#102335',color:'#fff',fontSize:'7pt',padding:'0.4mm 0.8mm',lineHeight:1.2}}>{reenactment[language]||'AI reenactment'}</span>}</div>
           <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm'}}>{bullet}</li>)}</ul>
         </article>)}
       </div>
