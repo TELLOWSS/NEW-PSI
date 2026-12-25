@@ -25,6 +25,18 @@ const {PDFDocument}=require('pdf-lib');
  }catch(e){report.push({lang,errors:[String(e)]});}finally{await page.close();}
  }
  }finally{await browser.close();await fs.writeFile('qa-output/report.json',JSON.stringify(report,null,2));}
+ const combined=await PDFDocument.create();
+ for(const item of report){
+   if(item.pdfPages!==1)continue;
+   const source=await PDFDocument.load(await fs.readFile('qa-output/'+item.lang+'.pdf'));
+   const [page]=await combined.copyPages(source,[0]);combined.addPage(page);
+ }
+ if(combined.getPageCount()===10){
+   await fs.writeFile('qa-output/combined-10-languages.pdf',await combined.save());
+   const verified=await PDFDocument.load(await fs.readFile('qa-output/combined-10-languages.pdf'));
+   if(verified.getPageCount()!==10)throw Error('Combined PDF page count mismatch');
+   console.log('Combined PDF: 10 A4 pages (technical fixture only)');
+ }else{console.error('Combined PDF incomplete');process.exitCode=1;}
  console.log(JSON.stringify(report,null,2));
  if(report.some(r=>r.errors.length))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1;});
