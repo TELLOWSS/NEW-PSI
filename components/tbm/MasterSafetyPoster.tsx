@@ -14,6 +14,7 @@ export interface MasterPosterProps {
   assets: Readonly<Record<string,string>>;
   generatedAssetIds?: readonly string[];
   branding?: {primaryColor:string;accentColor:string;logoDataUrl?:string};
+  incidentMode?: boolean;
   emphasis?: 'balanced'|'accidents'|'highRisks'|'focus';
   onSelectAsset?: (assetId: string) => void;
 }
@@ -23,8 +24,8 @@ const p = MASTER_TEMPLATE.palette;
 const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'Noto Sans Myanmar',km:'Noto Sans Khmer',th:'Noto Sans Thai'};
 const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'1mm',minWidth:0,overflowWrap:'anywhere',lineHeight:1.15};
 const numberStyle: React.CSSProperties = {background:p.orange,color:'#fff',borderRadius:'50%',width:'4.5mm',height:'4.5mm',display:'inline-grid',placeItems:'center',flexShrink:0,fontWeight:800,fontFamily:'Noto Sans, sans-serif',lineHeight:1};
-export default function MasterSafetyPoster({project,labels,languageCode,assets,generatedAssetIds=[],emphasis='balanced',branding,onSelectAsset}:MasterPosterProps) {
-  const p={...MASTER_TEMPLATE.palette,navy:branding?.primaryColor||MASTER_TEMPLATE.palette.navy,blue:branding?.primaryColor||MASTER_TEMPLATE.palette.blue,orange:branding?.accentColor||MASTER_TEMPLATE.palette.orange};
+export default function MasterSafetyPoster({project,labels,languageCode,assets,generatedAssetIds=[],emphasis='balanced',incidentMode=false,branding,onSelectAsset}:MasterPosterProps) {
+  const p={...MASTER_TEMPLATE.palette,navy:incidentMode?'#80252c':branding?.primaryColor||MASTER_TEMPLATE.palette.navy,blue:incidentMode?'#a02d36':branding?.primaryColor||MASTER_TEMPLATE.palette.blue,orange:branding?.accentColor||MASTER_TEMPLATE.palette.orange};
   const posterRef = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     let cancelled=false;
@@ -78,6 +79,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
     if(language==='my'&&selected!==4){rows[selected]+=4;rows[selected===2?3:2]-=4;}
     else for(const i of [2,3,4])rows[i]+=i===selected?8:-4;
   }
+  if(language==='my'&&denseFocus&&(selected===3||selected===4)){rows[2]+=2;rows[selected]-=2;}
   const reenactment:Record<string,string>={ko:'AI 교육용 재연',ru:'Реконструкция ИИ',mn:'AI дүрслэл',my:'AI သရုပ်ဖော်ပုံ',vi:'Ảnh tái hiện AI',uz:'AI tasviriy sahna',id:'Rekonstruksi AI',zh:'AI情景再现',km:'រូបភាពបង្កើតដោយ AI',th:'ภาพจำลอง AI'};
   const asset = (id:string, fit:'cover'|'contain'='cover') => assets[id] ? (
     <img src={assets[id]} alt="" data-asset-id={id} onClick={onSelectAsset ? ()=>onSelectAsset(id):undefined} style={{width:'100%',height:'100%',minHeight:0,objectFit:fit,borderRadius:'1mm',cursor:onSelectAsset?'pointer':undefined}}/>
