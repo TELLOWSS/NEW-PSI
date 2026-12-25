@@ -42,10 +42,11 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
           {photo:.9,body:8,title:9,line:1.2,gap:.45,pad:.8},
           {photo:.8,body:8,title:9,line:1.18,gap:.4,pad:.7},
           {photo:.75,body:7.75,title:8.75,line:1.18,gap:.4,pad:.7},
-          {photo:.7,body:7.5,title:8.5,line:1.15,gap:.35,pad:.65}
+          {photo:.7,body:7.5,title:8.5,line:1.15,gap:.35,pad:.65},
+          {photo:.5,body:7.5,title:8.5,line:1.15,gap:.25,pad:.5}
         ];
         for(const profile of profiles){
-          card.style.gridTemplateRows='auto '+Math.max(13,mm*profile.photo)+'mm minmax(0,1fr)';
+          card.style.gridTemplateRows='auto '+Math.max(9,mm*profile.photo)+'mm minmax(0,1fr)';
           card.style.gap=profile.gap+'mm';card.style.padding=profile.pad+'mm';
           body.style.fontSize=profile.body+'pt';title.style.fontSize=profile.title+'pt';
           const complex=['my','km','th'].includes(languageCode.split('-')[0]);
@@ -71,7 +72,7 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
       <div style={{display:'grid',gridTemplateColumns:'repeat('+columns+',minmax(0,1fr))',gap:'1mm',minHeight:0}}>
         {items.length===0 && <div style={{gridColumn:'1 / -1',fontSize:'9pt'}}>{labels.emptySection}</div>}
         {items.map((card,i)=><article key={card.id} data-photo-height={photoHeight} data-overflow-check="true" style={{display:'grid',gridTemplateRows:'auto '+photoHeight+' minmax(0,1fr)',gap:'0.7mm',padding:'1mm',border:'0.25mm solid #b9d4e8',borderRadius:'1.5mm',background:p.card,minWidth:0,minHeight:0}}>
-          <h3 style={{margin:0,display:'flex',alignItems:'center',gap:'1mm',fontSize:'8.5pt',lineHeight:1.2}}><span style={numberStyle}>{i+1}</span>{card.title}</h3>
+          <h3 style={{margin:0,display:'block',overflowWrap:'anywhere',fontSize:'8.5pt',lineHeight:1.2}}><span style={{...numberStyle,width:'4mm',height:'4mm',marginInlineEnd:'0.6mm'}}>{i+1}</span>{card.title}</h3>
           <div style={{position:'relative',minHeight:0,minWidth:0}}>{asset(card.assetId,index===3?'contain':'cover')}{generatedAssetIds.includes(card.assetId)&&<span style={{position:'absolute',bottom:0,right:0,maxWidth:'100%',background:'#102335',color:'#fff',fontSize:'7pt',padding:'0.4mm 0.8mm',lineHeight:1.2}}>{reenactment[language]||'AI reenactment'}</span>}</div>
           <ul data-overflow-check="true" style={{margin:0,paddingInlineStart:'3mm',fontSize:'7.5pt',lineHeight:1.25,overflowWrap:'anywhere'}}>{card.bullets.map((bullet,j)=><li key={j} style={{marginBottom:'0.4mm'}}>{bullet}</li>)}</ul>
         </article>)}
@@ -79,19 +80,19 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
     </section>
   );
   return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:'39mm 19mm 68mm 73mm 51mm 12mm 18mm',gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
-    <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'3mm',display:'grid',alignContent:'center',gap:'1mm',overflow:'hidden'}}>
-      <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2}}>{asset(project.headerAssetId)}</div>
+    <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'2mm',display:'grid',alignContent:'center',gap:'0.5mm',minHeight:0,overflow:'hidden'}}>
+      <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2,overflow:'hidden'}}>{asset(project.headerAssetId)}</div>
       <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
       <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span style={{background:'#ffffff22',border:'1px solid #ffffff77',borderRadius:'4mm',padding:'0.5mm 2mm',fontWeight:700}}>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
-      <strong style={{fontSize:'23pt',lineHeight:1.1}}>{labels.educationMonth}</strong>
-      <h1 style={{fontSize:'20pt',lineHeight:1.15,color:p.yellow,margin:0}}>{labels.title}</h1>
+      <strong style={{fontSize:'20pt',lineHeight:1.05}}>{labels.educationMonth}</strong>
+      <h1 style={{fontSize:'16pt',lineHeight:1.15,overflowWrap:'anywhere',color:p.yellow,margin:0}}>{labels.title}</h1>
       <span style={{fontSize:'8pt'}}>{project.site}</span>
     </header>
     <div data-overflow-check="true" style={{border:'0.4mm solid '+p.orange,borderRadius:'2mm',background:'#fff6ed',display:'flex',alignItems:'center',gap:'3mm',padding:'2mm',color:'#c2410c',fontSize:'12pt',fontWeight:800}}><span style={{...numberStyle,width:'12mm',height:'12mm',fontSize:'20pt'}}>!</span>{project.warning}</div>
     {cards(labels.accidents,1,project.accidents,4,'29mm')}
     {cards(labels.highRisks,2,project.highRisks,3,'34mm')}
     {cards(labels.focus,3,project.focus,4,'18mm')}
-    <div data-overflow-check="true" style={{display:'flex',alignItems:'center',gap:'2mm',padding:'1mm',border:'0.3mm solid '+p.orange,borderRadius:'2mm',fontSize:'9pt',color:'#c2410c',fontWeight:800}}><span style={{...heading,flexShrink:0}}>4 {labels.notice}</span>{project.notice}</div>
+    <div data-overflow-check="true" style={{display:'flex',alignItems:'center',gap:'2mm',padding:'1mm',border:'0.3mm solid '+p.orange,borderRadius:'2mm',fontSize:'8pt',overflowWrap:'anywhere',color:'#c2410c',fontWeight:800}}><span style={{...heading,flexShrink:1,maxWidth:'38%',overflowWrap:'anywhere'}}>4 {labels.notice}</span>{project.notice}</div>
     <footer data-overflow-check="true" style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',alignItems:'center',background:p.navy,color:'#fff',borderRadius:'2mm',fontSize:'7.5pt',textAlign:'center'}}>{labels.footer.map((label,i)=><span key={i} style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'1mm',padding:'1mm',borderInlineEnd:i===4?undefined:'1px solid #ffffff66'}}><svg aria-hidden="true" viewBox="0 0 24 24" width="8mm" height="8mm" fill="none" stroke={footerColors[i]} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={footerPaths[i]}/></svg>{label}</span>)}</footer>
   </section>;
 }
