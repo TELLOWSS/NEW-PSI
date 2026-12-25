@@ -6,12 +6,13 @@ const {PDFDocument}=require('pdf-lib');
  const report=[];
  await fs.mkdir('qa-output',{recursive:true});
  try{
+ for(const density of ['normal','dense'])
  for(const layout of ['balanced','accidents','highRisks','focus'])
  for(const lang of ['ko','ru','mn','my','vi','uz','id','zh','km','th']){
- const key=layout+'-'+lang;
+ const key=density+'-'+layout+'-'+lang;
  const page=await browser.newPage({viewport:{width:1200,height:1400}});
  try{
- await page.goto('http://127.0.0.1:5173/?qa=1&lang='+lang+'&layout='+layout);
+ await page.goto('http://127.0.0.1:5173/?qa=1&lang='+lang+'&layout='+layout+'&density='+density);
  await page.waitForSelector('[data-master-template]');
  await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled(Array.from(document.images).map(i=>i.decode()));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
  const errors=await page.evaluate(()=>window.psiQaInspect());
@@ -23,14 +24,14 @@ const {PDFDocument}=require('pdf-lib');
  if(count!==1)errors.push('PDF page count: '+count);
  const {width,height}=pdf.getPage(0).getSize();
  if(Math.abs(width-595.2756)>2||Math.abs(height-841.8898)>2)errors.push('PDF A4 size mismatch: '+width+'x'+height);
- report.push({layout,lang,errors,pdfPages:count,pdfWidth:width,pdfHeight:height});
+ report.push({density,layout,lang,errors,pdfPages:count,pdfWidth:width,pdfHeight:height});
  }catch(e){report.push({lang,errors:[String(e)]});}finally{await page.close();}
  }
  }finally{await browser.close();await fs.writeFile('qa-output/report.json',JSON.stringify(report,null,2));}
  const combined=await PDFDocument.create();
  for(const item of report){
-   if(item.layout!=='balanced'||item.pdfPages!==1)continue;
-   const source=await PDFDocument.load(await fs.readFile('qa-output/'+item.layout+'-'+item.lang+'.pdf'));
+   if(item.density!=='normal'||item.layout!=='balanced'||item.pdfPages!==1)continue;
+   const source=await PDFDocument.load(await fs.readFile('qa-output/'+item.density+'-'+item.layout+'-'+item.lang+'.pdf'));
    const [page]=await combined.copyPages(source,[0]);combined.addPage(page);
  }
  if(combined.getPageCount()===10){
@@ -40,5 +41,5 @@ const {PDFDocument}=require('pdf-lib');
    console.log('Combined PDF: 10 A4 pages (technical fixture only)');
  }else{console.error('Combined PDF incomplete');process.exitCode=1;}
  console.log(JSON.stringify(report,null,2));
- if(report.length!==40||report.some(r=>r.errors.length))process.exitCode=1;
+ if(report.length!==80||report.some(r=>r.errors.length))process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1;});
