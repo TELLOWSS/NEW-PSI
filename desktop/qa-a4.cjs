@@ -1,0 +1,22 @@
+const {chromium}=require('playwright');
+const fs=require('node:fs/promises');
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ const report=[];
+ await fs.mkdir('qa-output',{recursive:true});
+ try{
+ for(const lang of ['ko','ru','mn','my','vi','uz','id','zh','km','th']){
+ const page=await browser.newPage({viewport:{width:1200,height:1400}});
+ try{
+ await page.goto('http://127.0.0.1:5173/?qa=1&lang='+lang);
+ await page.waitForSelector('[data-master-template]');
+ await page.evaluate(async()=>{await document.fonts.ready;await Promise.allSettled(Array.from(document.images).map(i=>i.decode()));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+ const errors=await page.evaluate(()=>window.psiQaInspect());
+ await page.locator('[data-master-template]').screenshot({path:'qa-output/'+lang+'.png'});
+ report.push({lang,errors});
+ }catch(e){report.push({lang,errors:[String(e)]});}finally{await page.close();}
+ }
+ }finally{await browser.close();await fs.writeFile('qa-output/report.json',JSON.stringify(report,null,2));}
+ console.log(JSON.stringify(report,null,2));
+ if(report.some(r=>r.errors.length))process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1;});
