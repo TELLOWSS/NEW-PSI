@@ -8,6 +8,7 @@ export interface MasterProjectFile {
   assets: Record<string,string>;
   translations: Partial<Record<MasterLanguage,MasterTranslation>>;
   photoLocked: boolean;
+  generatedAssetIds?: string[];
   bundles?: Partial<Record<MasterLanguage,MasterLanguageBundle>>;
 }
 const isObject = (v: unknown): v is Record<string,unknown> => !!v && typeof v==='object' && !Array.isArray(v);
@@ -17,6 +18,7 @@ export function parseMasterProjectFile(text: string): MasterProjectFile {
   const file = v as unknown as MasterProjectFile;
   if (file.project.version!==1 || validateMasterProject(file.project).length) throw new Error('프로젝트 데이터 오류');
   const ids = new Set([file.project.headerAssetId,...[...file.project.accidents,...file.project.highRisks,...file.project.focus].map(c=>c.assetId)]);
+  if(file.generatedAssetIds!==undefined&&(!Array.isArray(file.generatedAssetIds)||file.generatedAssetIds.some(id=>typeof id!=='string'||!ids.has(id)||!file.assets[id])))throw new Error('AI 재연 이미지 기록 오류');
   for (const [id,url] of Object.entries(file.assets)) {
     if (!ids.has(id) || typeof url!=='string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) throw new Error('사진 데이터 오류: '+id);
   }
