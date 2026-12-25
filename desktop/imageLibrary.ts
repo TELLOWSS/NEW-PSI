@@ -1,4 +1,4 @@
-export type LibraryImage={id:string;name:string;url:string;generated:boolean};
+export type LibraryImage={id:string;name:string;url:string;generated:boolean;trade?:string;method?:string;site?:string;tags?:string};
 const DB='psi-design-image-library-v1';
 function openDb():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
