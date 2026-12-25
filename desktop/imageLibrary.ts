@@ -2,9 +2,11 @@ export type LibraryImage={id:string;name:string;url:string;generated:boolean;tra
 const DB='psi-design-image-library-v1';
 function openDb():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
-  const r=indexedDB.open(DB,2);
-  r.onupgradeneeded=()=>{
+  const r=indexedDB.open(DB,3);
+  r.onupgradeneeded=(event)=>{
    const db=r.result;const tx=r.transaction!;
+   if(!db.objectStoreNames.contains('thumbnails'))db.createObjectStore('thumbnails',{keyPath:['companyId','id']});
+   if(event.oldVersion>=2)return;
    const legacy=db.objectStoreNames.contains('companies')?tx.objectStore('companies'):db.createObjectStore('companies');
    const images=db.createObjectStore('images',{keyPath:['companyId','id']});images.createIndex('companyId','companyId');
    const companies=db.createObjectStore('companyIds');
@@ -71,4 +73,16 @@ export async function makeLibraryThumbnail(url:string,maxEdge=320):Promise<strin
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('썸네일 생성 실패');
  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
  return canvas.toDataURL('image/jpeg',.78);
+}
+
+export async function getLibraryThumbnail(companyId:string,id:string,url:string):Promise<string>{
+ const db=await openDb();
+ try{
+ const cached=await new Promise<any>((resolve,reject)=>{const r=db.transaction('thumbnails','readonly').objectStore('thumbnails').get([companyId,id]);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));const fingerprint=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+ if(cached?.fingerprint===fingerprint)return cached.thumbnail;
+ const thumbnail=await makeLibraryThumbnail(url);
+ await new Promise<void>((resolve,reject)=>{const tx=db.transaction('thumbnails','readwrite');tx.objectStore('thumbnails').put({companyId,id,fingerprint,thumbnail});tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);});
+ return thumbnail;
+ }finally{db.close();}
 }
