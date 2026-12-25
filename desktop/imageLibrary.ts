@@ -23,3 +23,16 @@ export async function saveCompanyImages(id:string,items:LibraryImage[]):Promise<
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });}finally{db.close();}
 }
+
+export function parseImageBackup(raw:string,companyId:string):LibraryImage[]{
+ const b=JSON.parse(raw);
+ if(!b||b.format!=='psi-image-library'||b.version!==1||b.companyId!==companyId||!Array.isArray(b.images))throw Error('백업 형식 또는 기업 ID 불일치');
+ const ids=new Set<string>();
+ for(const x of b.images){if(!x||typeof x.id!=='string'||!x.id||ids.has(x.id)||typeof x.name!=='string'||typeof x.generated!=='boolean'||typeof x.url!=='string'||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.url))throw Error('백업 이미지 데이터 오류');ids.add(x.id);for(const k of ['trade','method','site','tags'])if(x[k]!==undefined&&typeof x[k]!=='string')throw Error('분류정보 오류');}
+ return b.images;
+}
+export function mergeImageBackup(current:LibraryImage[],incoming:LibraryImage[]):LibraryImage[]{
+ const result=[...current];const ids=new Set(current.map(x=>x.id));const urls=new Set(current.map(x=>x.url));
+ for(const x of incoming){if(urls.has(x.url))continue;if(ids.has(x.id))throw Error('이미지 ID 충돌: '+x.name);result.push(x);ids.add(x.id);urls.add(x.url);}
+ return result;
+}
