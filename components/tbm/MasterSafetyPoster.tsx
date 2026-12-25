@@ -13,6 +13,7 @@ export interface MasterPosterProps {
   languageCode: string;
   assets: Readonly<Record<string,string>>;
   generatedAssetIds?: readonly string[];
+  branding?: {primaryColor:string;accentColor:string;logoDataUrl?:string};
   emphasis?: 'balanced'|'accidents'|'highRisks'|'focus';
   onSelectAsset?: (assetId: string) => void;
 }
@@ -22,7 +23,8 @@ const p = MASTER_TEMPLATE.palette;
 const fonts: Record<string,string> = {ko:'Noto Sans KR',zh:'Noto Sans SC',my:'Noto Sans Myanmar',km:'Noto Sans Khmer',th:'Noto Sans Thai'};
 const heading: React.CSSProperties = {background:p.blue,color:'#fff',borderRadius:'1.3mm',padding:'0.5mm 1.4mm',fontSize:'10pt',fontWeight:800,display:'flex',alignItems:'center',gap:'1mm',minWidth:0,overflowWrap:'anywhere',lineHeight:1.15};
 const numberStyle: React.CSSProperties = {background:p.orange,color:'#fff',borderRadius:'50%',width:'4.5mm',height:'4.5mm',display:'inline-grid',placeItems:'center',flexShrink:0,fontWeight:800,fontFamily:'Noto Sans, sans-serif',lineHeight:1};
-export default function MasterSafetyPoster({project,labels,languageCode,assets,generatedAssetIds=[],emphasis='balanced',onSelectAsset}:MasterPosterProps) {
+export default function MasterSafetyPoster({project,labels,languageCode,assets,generatedAssetIds=[],emphasis='balanced',branding,onSelectAsset}:MasterPosterProps) {
+  const p={...MASTER_TEMPLATE.palette,navy:branding?.primaryColor||MASTER_TEMPLATE.palette.navy,blue:branding?.primaryColor||MASTER_TEMPLATE.palette.blue,orange:branding?.accentColor||MASTER_TEMPLATE.palette.orange};
   const posterRef = React.useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     let cancelled=false;
@@ -86,11 +88,11 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
   return <section ref={posterRef} lang={languageCode} data-a4-safety-poster="true" data-master-template={MASTER_TEMPLATE.id} data-overflow-check="true" data-validation-errors={validateMasterProject(project).join('|')} style={{width:'210mm',height:'297mm',boxSizing:'border-box',padding:'2.5mm',display:'grid',gridTemplateRows:rows.map(mm=>mm+'mm').join(' '),gap:'2mm',background:'#fff',color:'#102335',fontFamily:(fonts[language]||'Noto Sans')+', sans-serif',WebkitPrintColorAdjust:'exact',printColorAdjust:'exact'}}>
     <header data-overflow-check="true" style={{position:'relative',isolation:'isolate',borderRadius:'3mm',background:p.navy,color:'#fff',padding:'2mm',display:'grid',alignContent:'center',gap:'0.5mm',minHeight:0,overflow:'hidden'}}>
       <div style={{position:'absolute',inset:'0 0 0 40%',zIndex:-2,overflow:'hidden'}}>{asset(project.headerAssetId)}</div>
-      <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,#073e70 25%,rgba(7,62,112,.75) 52%,transparent 100%)'}}/>
+      <div style={{position:'absolute',inset:0,zIndex:-1,background:'linear-gradient(90deg,'+p.navy+' 25%,'+p.navy+'bf 52%,transparent 100%)'}}/>
       <div style={{display:'flex',justifyContent:'space-between',fontSize:'8pt'}}><span style={{background:'#ffffff22',border:'1px solid #ffffff77',borderRadius:'4mm',padding:'0.5mm 2mm',fontWeight:700}}>{labels.badge}</span><strong style={{background:'#fff',color:p.navy,borderRadius:'1mm',padding:'0.5mm 2mm'}}>{labels.language}</strong></div>
       <strong style={{fontSize:'20pt',lineHeight:1.05}}>{labels.educationMonth}</strong>
       <h1 style={{fontSize:'16pt',lineHeight:language==='my'?2.05:['ko','zh','th'].includes(language)?1.4:1.15,overflowWrap:'anywhere',color:p.yellow,margin:0}}>{labels.title}</h1>
-      <span style={{fontSize:'8pt'}}>{project.site}</span>
+      <span style={{fontSize:'8pt',display:'flex',alignItems:'center',gap:'1mm'}}>{branding?.logoDataUrl&&<img src={branding.logoDataUrl} alt="" style={{width:'18mm',height:'5mm',objectFit:'contain',background:'#fff'}}/>}{project.site}</span>
     </header>
     <div data-overflow-check="true" style={{border:'0.4mm solid '+p.orange,borderRadius:'2mm',background:'#fff6ed',display:'flex',alignItems:'center',gap:'3mm',padding:'2mm',color:'#c2410c',fontSize:'10pt',lineHeight:1.25,minWidth:0,overflowWrap:'anywhere',fontWeight:800}}><span style={{...numberStyle,width:'9mm',height:'9mm',fontSize:'16pt'}}>!</span>{project.warning}</div>
     {cards(labels.accidents,1,project.accidents,4,'29mm')}
