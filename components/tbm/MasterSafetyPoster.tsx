@@ -37,7 +37,8 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
         const image=card.querySelector<HTMLImageElement>('img');
         const initial=card.dataset.photoHeight||'29mm';
         const mm=parseFloat(initial);
-        const over=()=>body.scrollHeight>body.clientHeight+1 || body.scrollWidth>body.clientWidth+1 || card.scrollHeight>card.clientHeight+1 || card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1 || title.scrollHeight>title.clientHeight+1 || Array.from(body.querySelectorAll('li')).some(li=>li.scrollHeight>li.clientHeight+1 || li.scrollWidth>li.clientWidth+1);
+        const textOutside=()=>{const b=body.getBoundingClientRect();return Array.from(body.querySelectorAll('li')).some(li=>{const range=document.createRange();range.selectNodeContents(li);return Array.from(range.getClientRects()).some(rect=>rect.top<b.top-1||rect.bottom>b.bottom+1||rect.left<b.left-1||rect.right>b.right+1);});};
+        const over=()=>textOutside() || body.scrollHeight>body.clientHeight+1 || body.scrollWidth>body.clientWidth+1 || card.scrollHeight>card.clientHeight+1 || card.scrollWidth>card.clientWidth+1 || title.scrollWidth>title.clientWidth+1 || title.scrollHeight>title.clientHeight+1 || Array.from(body.querySelectorAll('li')).some(li=>li.scrollHeight>li.clientHeight+1 || li.scrollWidth>li.clientWidth+1);
         // Keep all source text and the same image. Recover space before reducing type.
         const profiles=[
           {photo:1,body:8,title:9,line:1.28,gap:.7,pad:1},
@@ -46,11 +47,13 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
           {photo:.8,body:8,title:9,line:1.18,gap:.4,pad:.7},
           {photo:.75,body:7.75,title:8.75,line:1.18,gap:.4,pad:.7},
           {photo:.7,body:7.5,title:8.5,line:1.15,gap:.35,pad:.65},
-          {photo:.5,body:7.5,title:8.5,line:1.15,gap:.25,pad:.5}
+          {photo:.5,body:7.5,title:8.5,line:1.15,gap:.25,pad:.5},
+          {photo:.4,body:7.5,title:8.5,line:1.15,gap:.2,pad:.5}
         ];
         for(const profile of profiles){
           card.style.gridTemplateRows='auto '+Math.max(9,mm*profile.photo)+'mm minmax(0,1fr)';
           card.style.gap=profile.gap+'mm';card.style.padding=profile.pad+'mm';
+          body.style.paddingTop='3px';body.style.paddingBottom='3px';body.style.boxSizing='border-box';
           body.style.fontSize=profile.body+'pt';title.style.fontSize=profile.title+'pt';
           const complex=['my','km','th'].includes(languageCode.split('-')[0]);
           body.style.lineHeight=String(languageCode.split('-')[0]==='my'?1.8:complex?Math.max(1.35,profile.line):profile.line);title.style.lineHeight=languageCode.split('-')[0]==='my'?'1.8':complex?'1.4':'1.15';
