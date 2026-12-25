@@ -1,3 +1,4 @@
+import {parseEnterpriseProfile,type EnterpriseProfile} from './psiEnterpriseProfile';
 import { MASTER_TEMPLATE, validateMasterProject, applyMasterTranslation, type MasterProject, type MasterTranslation, type MasterLanguage } from './psiDesignMaster';
 
 import { parseMasterLanguageBundle, type MasterLanguageBundle } from './psiDesignLanguages';
@@ -8,6 +9,8 @@ export interface MasterProjectFile {
   assets: Record<string,string>;
   translations: Partial<Record<MasterLanguage,MasterTranslation>>;
   photoLocked: boolean;
+  enterprise?: EnterpriseProfile;
+  emphasis?: 'balanced'|'accidents'|'highRisks'|'focus';
   generatedAssetIds?: string[];
   bundles?: Partial<Record<MasterLanguage,MasterLanguageBundle>>;
 }
@@ -16,6 +19,8 @@ export function parseMasterProjectFile(text: string): MasterProjectFile {
   const v: unknown = JSON.parse(text);
   if (!isObject(v) || v.format!=='psi-design-studio' || v.version!==1 || !isObject(v.project) || !isObject(v.assets) || !isObject(v.translations) || typeof v.photoLocked!=='boolean') throw new Error('지원하지 않는 프로젝트 형식');
   const file = v as unknown as MasterProjectFile;
+  if(file.enterprise!==undefined)parseEnterpriseProfile(JSON.stringify(file.enterprise));
+  if(file.emphasis!==undefined&&!['balanced','accidents','highRisks','focus'].includes(file.emphasis))throw Error('레이아웃 설정 오류');
   if (file.project.version!==1 || validateMasterProject(file.project).length) throw new Error('프로젝트 데이터 오류');
   const ids = new Set([file.project.headerAssetId,...[...file.project.accidents,...file.project.highRisks,...file.project.focus].map(c=>c.assetId)]);
   if(file.generatedAssetIds!==undefined&&(!Array.isArray(file.generatedAssetIds)||file.generatedAssetIds.some(id=>typeof id!=='string'||!ids.has(id)||!file.assets[id])))throw new Error('AI 재연 이미지 기록 오류');
