@@ -40,6 +40,23 @@ export function inspectMasterLanguageScript(bundle:MasterLanguageBundle,language
  }
  return errors;
 }
+export function inspectMasterNumericParity(project:MasterProject,bundle:MasterLanguageBundle):string[]{
+ const normalize=(s:string)=>s.normalize('NFKC').replace(/[၀-၉០-៩๐-๙]/g,ch=>String(ch.charCodeAt(0)-(ch.charCodeAt(0)>=0x17e0?0x17e0:ch.charCodeAt(0)>=0x1040&&ch.charCodeAt(0)<=0x1049?0x1040:0x0e50)));
+ const nums=(s:string)=>Array.from(normalize(s).matchAll(/\d+(?:[.,]\d+)*/g),m=>m[0].replace(/,/g,'.')).sort().join('|');
+ const errors:string[]=[];
+ const check=(id:string,a:string,b:string)=>{if(nums(a)!==nums(b))errors.push('수치 정합성 재검토:'+id);};
+ check('warning',project.warning,bundle.translation.warning);
+ check('notice',project.notice,bundle.translation.notice);
+ for(const card of [...project.accidents,...project.highRisks,...project.focus]){
+ const t=bundle.translation.cards[card.id];if(!t)continue;
+ check(card.id+'.title',card.title,t.title);
+ card.bullets.forEach((b,i)=>check(card.id+'.bullet.'+i,b,t.bullets[i]||''));
+ }
+ return errors;
+}
+export function makeMasterIndependentReviewRequest(project:MasterProject,bundle:MasterLanguageBundle){
+ return {task:'Independent bilingual construction safety review. Compare every Korean source field with the candidate translation. Return corrected bundle and field-level findings. Do not certify human native review.',language:bundle.translation.language,policy:masterNativeTranslationInstructions(bundle.translation.language),source:project,candidate:bundle,automaticFindings:[...inspectMasterLanguageScript(bundle,bundle.translation.language),...inspectMasterNumericParity(project,bundle)],reviewCriteria:['native fluency','technical terminology','mandatory and prohibited actions','conditions and sequence','numeric values and units','no omissions or invented facts','concise A4 wording'],requiredResponse:{correctedBundle:'same MasterLanguageBundle schema',findings:[{field:'card ID and field',issue:'specific discrepancy',correction:'corrected wording',severity:'critical or minor'}]}};
+}
 export function parseMasterLanguageBundle(raw: string, project: MasterProject, language: MasterLanguage): MasterLanguageBundle {
   const b=JSON.parse(raw) as MasterLanguageBundle;
   if (!b || !MASTER_TEMPLATE.languages.includes(language) || b.translation?.language!==language || b.sourceFingerprint!==masterSourceFingerprint(project)) throw new Error('번역 언어 또는 원문 버전 불일치');
