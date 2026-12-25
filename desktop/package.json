@@ -1,6 +1,6 @@
 {
   "name": "psi-design-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "main": "main.cjs",
   "scripts": {
@@ -18,7 +18,8 @@
     "@fontsource/noto-sans-sc": "^5.2.0",
     "@fontsource/noto-sans-myanmar": "^5.2.0",
     "@fontsource/noto-sans-khmer": "^5.2.0",
-    "@fontsource/noto-sans-thai": "^5.2.0"
+    "@fontsource/noto-sans-thai": "^5.2.0",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "electron": "^39.0.0",
