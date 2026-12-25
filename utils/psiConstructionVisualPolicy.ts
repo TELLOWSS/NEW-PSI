@@ -18,3 +18,7 @@ export function constructionVisualInstructions(text:string):string{
  const matches=CONSTRUCTION_VISUAL_POLICY.filter(p=>p.terms.test(text));
  return ['공법과 장비의 구조적 정확성을 우선한다. 작업 단계 및 실제 현장 조건을 임의로 변경하지 않는다. 불확실한 구조는 관리자 제공 참조사진을 우선하며 생성 결과는 전문가 검토 전 실제 현장사진으로 취급하지 않는다.',...matches.map(p=>p.description)].join('\n');
 }
+
+export function constructionImageReview(text:string){
+ return {methods:CONSTRUCTION_VISUAL_POLICY.filter(p=>p.terms.test(text)).map(p=>({id:p.id,criteria:p.description})),checks:['공법 및 장비 형식 일치','작업 단계 및 구조부위 일치','보호구 및 안전시설 적정성','작업계획서 및 실제 현장 참조사진과 비교','AI 재연 이미지의 실제 사고 증빙 사용 금지']};
+}
