@@ -25,6 +25,16 @@ const fs=require('node:fs/promises');
  await page.reload();const persisted=await page.evaluate(async()=>{const {loadImageLibraries}=await import('/imageLibrary.ts');return (await loadImageLibraries())['qa-test']?.length;});
  if(persisted!==count)throw Error('reload persistence mismatch');report.push({...result,persisted});
  }
+ const heavy=await page.evaluate(async()=>{
+ const {saveCompanyImages,loadImageLibraries}=await import('/imageLibrary.ts');
+ const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=1536;
+ const ctx=canvas.getContext('2d');const pixels=ctx.createImageData(canvas.width,canvas.height);
+ const items=[];let bytes=0;const target=512*1024*1024;
+ while(bytes<target){const noise=new Uint8Array(pixels.data.length);for(let offset=0;offset<noise.length;offset+=65536)crypto.getRandomValues(noise.subarray(offset,Math.min(offset+65536,noise.length)));pixels.data.set(noise);for(let i=3;i<pixels.data.length;i+=4)pixels.data[i]=255;ctx.putImageData(pixels,0,0);const url=canvas.toDataURL('image/jpeg',.92);items.push({id:'heavy-'+items.length,name:'Synthetic stress fixture',url,generated:false});bytes+=url.length;}
+ const start=performance.now();await saveCompanyImages('qa-heavy',items);const writeMs=performance.now()-start;const readStart=performance.now();const loaded=(await loadImageLibraries())['qa-heavy'];const readMs=performance.now()-readStart;
+ if(loaded.length!==items.length||loaded.some((x,i)=>x.url!==items[i].url||x.id!==items[i].id))throw Error('Heavy DB integrity mismatch');
+ return {count:items.length,encodedBytes:bytes,writeMs,readMs};
+ });report.push({heavy});console.log('Heavy storage result',JSON.stringify(heavy));
  }finally{await browser.close();await fs.mkdir('qa-output',{recursive:true});await fs.writeFile('qa-output/image-library-report.json',JSON.stringify(report,null,2));}
  console.log(JSON.stringify(report,null,2));
 })().catch(e=>{console.error(e);process.exitCode=1;});
