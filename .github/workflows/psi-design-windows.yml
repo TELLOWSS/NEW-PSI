@@ -52,6 +52,7 @@ jobs:
             sleep 1
           done
           node qa-a4.cjs
+          node qa-image-library.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
