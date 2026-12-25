@@ -63,3 +63,12 @@ export async function listCompanyImageMetadata(id:string):Promise<Omit<LibraryIm
  tx.oncomplete=()=>resolve(out.sort((a,b)=>a.order-b.order).map(({order,...item})=>item));tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  });}finally{db.close();}
 }
+
+export async function makeLibraryThumbnail(url:string,maxEdge=320):Promise<string>{
+ const image=new Image();image.src=url;await image.decode();
+ const ratio=Math.min(1,maxEdge/Math.max(image.naturalWidth,image.naturalHeight));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio));
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('썸네일 생성 실패');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/jpeg',.78);
+}
