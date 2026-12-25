@@ -67,7 +67,11 @@ export default function MasterSafetyPoster({project,labels,languageCode,assets,g
   const language = languageCode.split('-')[0];
   const rows=language==='my'?[41,15,68,71,54,13,18]:[39,19,68,73,51,12,18];
   const selected=({accidents:2,highRisks:3,focus:4} as const)[emphasis as 'accidents'|'highRisks'|'focus'];
-  if(selected!==undefined){for(const i of [2,3,4])rows[i]+=i===selected?8:-4;}
+  if(selected!==undefined){
+    // Myanmar glyph metrics need the full balanced focus area even when another section is emphasized.
+    if(language==='my'&&selected!==4){rows[selected]+=4;rows[selected===2?3:2]-=4;}
+    else for(const i of [2,3,4])rows[i]+=i===selected?8:-4;
+  }
   const reenactment:Record<string,string>={ko:'AI 교육용 재연',ru:'Реконструкция ИИ',mn:'AI дүрслэл',my:'AI သရုပ်ဖော်ပုံ',vi:'Ảnh tái hiện AI',uz:'AI tasviriy sahna',id:'Rekonstruksi AI',zh:'AI情景再现',km:'រូបភាពបង្កើតដោយ AI',th:'ภาพจำลอง AI'};
   const asset = (id:string, fit:'cover'|'contain'='cover') => assets[id] ? (
     <img src={assets[id]} alt="" data-asset-id={id} onClick={onSelectAsset ? ()=>onSelectAsset(id):undefined} style={{width:'100%',height:'100%',minHeight:0,objectFit:fit,borderRadius:'1mm',cursor:onSelectAsset?'pointer':undefined}}/>
