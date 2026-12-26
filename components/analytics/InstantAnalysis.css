@@ -34,3 +34,6 @@
 .psi-instant summary {color:var(--pi-green); font-weight:750; cursor:pointer; padding:8px 0}
 .pi-compare {padding:10px 0; border-top:1px solid var(--pi-line)}
 .pi-compare b {flex-basis:100%}
+.psi-instant .pi-story{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 12px;background:linear-gradient(115deg,#0b2542,#114c60);border:1px solid #3a6a7b;border-radius:13px;color:white;padding:13px 16px;cursor:pointer;font-size:16px}
+.psi-instant .pi-story span{font-size:13px;color:#99f2df}
+.psi-instant .pi-story:hover{background:#164566}
