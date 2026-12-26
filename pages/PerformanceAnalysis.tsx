@@ -591,7 +591,7 @@ const PerformanceAnalysis: React.FC<PerformanceAnalysisProps> = ({
                     {workspaceLinkedCount > 0 && <span>작업대 자료는 현재 세션에서만 분석합니다.</span>}
                 </div>
             )}
-            {uiAudienceMode !== 'worker' && <RecordPreview records={submittedBaseRecords}
+            {uiAudienceMode !== 'worker' && <RecordPreview records={filteredBaseRecords}
                 title="선택 기간 · 평가 기록" paperDecisions={paperDecisions} paperKeyByRecordId={paperKeyByRecordId}/>}
             {uiAudienceMode !== 'worker' && (
                 <RiskTopographyBlueprint

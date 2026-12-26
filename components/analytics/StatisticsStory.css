@@ -1,0 +1,507 @@
+dialog.ss-modal {
+    --sea: #59ead1;
+    --sun: #ffc477;
+    --paper: #f2f6fc;
+    --card: #fff;
+    --ink: #102745;
+    --sub: #48607a;
+    --accent: #095ab9;
+    --border: #cedceb;
+    --pad: clamp(14px, 3vw, 34px);
+    position: fixed;
+    inset: 0;
+    width: min(1080px, 96vw);
+    height: min(860px, 94dvh);
+    margin: auto;
+    max-width: none;
+    max-height: none;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    overflow: hidden;
+    font:
+        500 15px/1.5 system-ui,
+        sans-serif;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 24px 90px #081e4055;
+}
+.dark dialog.ss-modal {
+    --paper: #0e1b2c;
+    --card: #15283f;
+    --ink: #f3f7ff;
+    --sub: #c0d2e6;
+    --border: #36516b;
+    --accent: #74caff;
+    color-scheme: dark;
+}
+.ss-modal::backdrop {
+    background: #061327ad;
+    backdrop-filter: blur(5px);
+}
+.ss-modal * {
+    box-sizing: border-box;
+    min-width: 0;
+}
+.ss-shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+.ss-modal :is(button, select, summary) {
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    border-radius: 10px;
+    min-height: 42px;
+    padding: 8px 12px;
+}
+.ss-modal button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.ss-modal :is(button, select, summary):focus-visible {
+    outline: 3px solid #eb8a26;
+    outline-offset: -3px;
+}
+.ss-modal select {
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    max-width: 100%;
+}
+.ss-top,
+.ss-tabs,
+.ss-controls,
+.ss-head,
+.ss-key {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px var(--pad);
+    flex: none;
+}
+.ss-top {
+    font-weight: 850;
+    font-size: 18px;
+    background: #0b243f;
+    color: white;
+}
+.ss-top button {
+    color: #c9dfef;
+    font-size: 14px;
+    background: #22415e;
+}
+.ss-tabs {
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+}
+.ss-tabs button {
+    flex: 1;
+    color: var(--sub);
+}
+.ss-tabs button[aria-pressed='true'] {
+    background: #095ab9;
+    color: white;
+}
+.ss-head {
+    color: var(--sub);
+    font-size: 13px;
+}
+.ss-head select {
+    flex: none;
+    max-width: 51%;
+    font-size: 13px;
+    padding: 5px;
+}
+.ss-main {
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 8px var(--pad) 24px;
+}
+.ss-main h2 {
+    font-size: clamp(22px, 2.4vw, 32px);
+    line-height: 1.32;
+    font-weight: 850;
+    letter-spacing: -0.04em;
+    margin: 0 0 16px;
+}
+.ss-main p {
+    margin: 12px 0;
+    color: var(--sub);
+    line-height: 1.7;
+}
+.ss-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.ss-grid button {
+    background: var(--card);
+    border: 1px solid var(--border);
+    text-align: left;
+    display: grid;
+    align-content: start;
+    padding: 16px 19px;
+    border-radius: 16px;
+    position: relative;
+}
+.ss-grid button:after {
+    content: '↗';
+    position: absolute;
+    right: 14px;
+    color: var(--accent);
+    top: 14px;
+}
+.ss-grid button:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+.ss-grid b {
+    font-size: clamp(23px, 2.2vw, 32px);
+    letter-spacing: -0.04em;
+    color: var(--accent);
+    margin: 6px 0;
+}
+.ss-grid small {
+    font-size: 13px;
+    color: var(--sub);
+    font-weight: 500;
+}
+.ss-grid button:nth-child(2) {
+    background: linear-gradient(125deg, #0a2748, #11495c);
+    color: white;
+}
+.ss-grid button:nth-child(2) :is(b, small),
+.ss-grid button:nth-child(2):after {
+    color: var(--sea);
+}
+.ss-scene {
+    display: grid;
+    grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.45fr);
+    align-items: center;
+    gap: 24px;
+    padding: 20px 0;
+}
+.ss-value {
+    font-size: clamp(38px, 5.2vw, 68px);
+    color: var(--accent);
+    font-weight: 900;
+    letter-spacing: -0.05em;
+    line-height: 1.2;
+}
+.ss-stage {
+    border-radius: 20px;
+    padding: clamp(16px, 2.3vw, 28px);
+    background: radial-gradient(ellipse at 100% 0, #154462, transparent 80%), #0b233f;
+    color: #f4faff;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    min-height: 310px;
+    box-shadow: 0 12px 24px #08234217;
+}
+.ss-stage h3 {
+    font-size: 19px;
+    font-weight: 800;
+}
+.ss-stage p,
+.ss-stage small {
+    color: #c8dcef;
+    font-size: 14px;
+}
+.ss-stage strong {
+    color: var(--sun);
+}
+.ss-key {
+    padding: 0;
+    color: var(--sea);
+    flex-wrap: wrap;
+}
+.ss-formula {
+    padding: 10px 0 0;
+    border-top: 1px solid #486780;
+    font-weight: 750;
+    animation: ssAppear 0.6s 0.65s both;
+}
+.ss-dots {
+    display: block;
+    width: 100%;
+    height: clamp(116px, 21vh, 200px);
+    margin-bottom: 8px;
+}
+.ss-dots circle,
+.ss-scene,
+.ss-stage td {
+    animation: ssAppear 0.45s both;
+}
+.ss-scroll,
+.ss-bars {
+    overflow: auto;
+    max-height: 39dvh;
+    overscroll-behavior: contain;
+}
+.ss-days {
+    display: flex;
+    gap: 3px;
+}
+.ss-days button {
+    font-size: 12px;
+    flex: 1;
+    padding: 6px 0;
+    border: 1px solid transparent;
+}
+.ss-days button[aria-pressed='true'] {
+    background: #224563;
+    color: var(--sun);
+    border-color: var(--sun);
+}
+.ss-days i {
+    display: flex;
+    margin: 8px auto;
+    width: 17px;
+    height: 130px;
+    align-items: end;
+    background: #b0dfff20;
+    border-radius: 4px;
+    overflow: hidden;
+}
+.ss-days b {
+    background: var(--sea);
+    width: 100%;
+    transform-origin: bottom;
+    animation: ssGrow 0.8s both;
+}
+.ss-days button[aria-pressed='true'] b {
+    background: var(--sun);
+}
+.ss-bars > div {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 7em 1fr auto;
+    gap: 10px;
+    padding: 10px 0;
+    font-size: 14px;
+}
+.ss-bars > div > div {
+    background: #abcbee30;
+    border-radius: 4px;
+}
+.ss-bars i {
+    display: block;
+    height: 15px;
+    border-radius: 4px;
+    background: var(--sea);
+    transform-origin: left;
+    animation: ssWide 0.85s both;
+}
+.ss-flow,
+.ss-curve {
+    width: 100%;
+    max-height: 210px;
+}
+.ss-flow path {
+    transform-origin: left;
+    animation: ssWide 0.95s both;
+}
+.ss-curve text {
+    font-size: 15px;
+    fill: #cee1f7;
+}
+.ss-line {
+    stroke-dasharray: 1;
+    animation: ssDraw 1.6s both;
+}
+.ss-modal table {
+    width: 100%;
+    white-space: nowrap;
+    border-collapse: collapse;
+    color: inherit;
+    font-size: 14px;
+}
+.ss-modal :is(td, th) {
+    padding: 10px;
+    text-align: center;
+    border: 1px solid #93adc850;
+}
+.ss-stage th {
+    background: #173a56;
+    position: sticky;
+    left: 0;
+}
+.ss-info {
+    border: 1px solid var(--border);
+    padding: 8px;
+    background: var(--card);
+    border-radius: 15px;
+}
+.ss-info p {
+    font-size: 14px;
+    margin: 8px 10px;
+}
+.ss-controls {
+    justify-content: center;
+    gap: 16px;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+}
+.ss-controls button {
+    border: 1px solid var(--border);
+}
+.ss-controls button:nth-child(2) {
+    background: #075ab6;
+    color: white;
+    min-width: 7em;
+}
+@keyframes ssAppear {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes ssDraw {
+    from {
+        stroke-dashoffset: 1;
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+@keyframes ssGrow {
+    from {
+        transform: scaleY(0);
+    }
+    to {
+        transform: scaleY(1);
+    }
+}
+@keyframes ssWide {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+@media (max-width: 760px) {
+    dialog.ss-modal {
+        width: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        font-size: 14px;
+    }
+    .ss-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    .ss-grid button {
+        padding: 12px;
+        font-size: 13px;
+    }
+    .ss-grid button:after {
+        display: none;
+    }
+    .ss-top,
+    .ss-tabs,
+    .ss-controls {
+        padding-block: 6px;
+    }
+    .ss-scene {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        padding: 9px 0;
+        gap: 10px;
+    }
+    .ss-main h2 {
+        margin-bottom: 9px;
+    }
+    .ss-main p {
+        margin: 7px 0;
+        line-height: 1.5;
+    }
+    .ss-stage {
+        min-height: 0;
+        gap: 9px;
+    }
+    .ss-controls,
+    .ss-tabs {
+        gap: 5px;
+    }
+    .ss-tabs button,
+    .ss-controls button {
+        padding: 6px;
+    }
+    .ss-head {
+        padding-block: 5px;
+        font-size: 12px;
+    }
+    .ss-stage h3 {
+        font-size: 16px;
+    }
+    .ss-dots {
+        height: clamp(92px, 17dvh, 200px);
+    }
+    .ss-days i {
+        height: 85px;
+    }
+    .ss-scroll,
+    .ss-bars {
+        max-height: 30dvh;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ss-modal * {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+.ss-progress {
+    display: flex;
+    gap: 4px;
+    margin: 0 var(--pad);
+}
+.ss-progress span {
+    flex: 1;
+    background: var(--border);
+    height: 5px;
+    border-radius: 5px;
+    overflow: hidden;
+}
+.ss-progress span[data-seen='true'] {
+    background: var(--accent);
+}
+.ss-clock {
+    display: block;
+    background: var(--sea);
+    height: 100%;
+    animation: ssWide 8.5s linear both;
+    transform-origin: left;
+}
+@media (max-width: 760px) {
+    .ss-grid button:last-child {
+        grid-column: 1/-1;
+        grid-template-columns: auto auto;
+        align-items: center;
+    }
+    .ss-grid button:last-child b {
+        text-align: right;
+        grid-row: span 2;
+    }
+    .ss-grid button:last-child small {
+        grid-column: 1;
+    }
+}
+.ss-value.ss-length {
+    font-size: clamp(26px, 3vw, 36px);
+}

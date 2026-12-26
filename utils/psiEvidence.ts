@@ -1,3 +1,4 @@
+import { riskTerms } from './riskTerms';
 import { isNonSubmittedRecord } from './nonSubmissionGuidance';
 import { isReviewRejected, resolveRecordVerificationState } from './analyticsVerificationScope';
 import {createWorkspaceCollector, paperContent, type Paper} from './psiPaperReview';
@@ -184,6 +185,10 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
     const tracked = actions && actions.length > 0;
     const reviewReasons = Array.isArray(m.reviewReasons) ? m.reviewReasons.map(str).filter(Boolean) : [];
     return {
+        q2Terms: legacy && language!=='미확인' && !r.pendingStructuredQuestions?.includes(2) &&
+            !!str(r.handwrittenAnswers?.find(a=>voiceQuestionNumber(a.questionNumber)===2)?.answerText)
+            ? riskTerms(d.q2) : [],
+        q2Stale: !!r.pendingStructuredQuestions?.includes(2),
         failed, rejected:isReviewRejected(r), qualityWarning:r.ocrErrorType==='QUALITY', approved: resolveRecordVerificationState(r)==='verified',
         causeAndAction: readablePair && causeSignal !== undefined ? causeSignal && written !== '둘 다 미탐지' : undefined,
         pledgeAction: readablePair ? written === '다짐에만' || written === '두 답 모두' : undefined,

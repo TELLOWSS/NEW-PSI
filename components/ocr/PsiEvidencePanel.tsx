@@ -597,7 +597,9 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
                 {axes[k]} · {filters[k]}<Icon name="close"/></button>)}</div>}
         {['check','stats','report'].includes(mode) && <InstantAnalysis
             title={offline?(mobile?'촬영분 · AI 분석 요약':'월별 파일 · AI 분석 요약'):'저장 기록 · AI 분석 요약'}
-            source={{rows:offline && onlyOk && mode!=='check'?rows:inScope}} decisions={decisions}
+            storyRecords={offline?workspaceRecords:records}
+            source={{rows:offline && onlyOk && mode!=='check'?rows:inScope,
+                ...(!selectedFilters.length && !(offline && onlyOk && mode!=='check')?{absent:scope.absent,held:scope.held}:{})}} decisions={decisions}
             onMetric={(code,form)=>{
                 if(mode==='check') setOnlyOk(false);
                 filter({...filters,form});

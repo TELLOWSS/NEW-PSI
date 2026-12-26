@@ -1,13 +1,16 @@
 import React,{useMemo} from 'react';
 import type {WorkerRecord} from '../../types';
 import {previewEvidence, type Evidence} from '../../utils/psiEvidence';
-import {instantAnalysis} from '../../utils/instantAnalysis';
+import {instantAnalysis,splitInstantRows} from '../../utils/instantAnalysis';
 import type {Decisions,Verdict} from '../../utils/psiPaperReview';
 import './InstantAnalysis.css';
+
+const StatisticsStory=React.lazy(()=>import('./StatisticsStory'));
 
 type Source = { rows:Evidence[]; held?:number; absent?:number };
 type Props = {
     source:Source;
+    storyRecords?:WorkerRecord[];
     title:string;
     decisions?:Decisions;
     paperDecisions?:Record<string,Verdict>;
@@ -20,21 +23,31 @@ const ratio=(v:{yes:number;total:number;rate:string})=>v.total
 
 export function RecordPreview({records,...props}:Omit<Props,'source'>&{records:WorkerRecord[]}) {
     const source=useMemo(()=>previewEvidence(records),[records]);
-    return <InstantAnalysis {...props} source={source}/>;
+    return <InstantAnalysis {...props} source={source} storyRecords={records}/>;
 }
 
-export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric}:Props) {
+export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords}:Props) {
+    const [open,setOpen]=React.useState(false);
     const {rows,held=0,absent=0}=source;
-    const s=useMemo(()=>instantAnalysis(rows,row=>{
+    const verdict=React.useCallback((row:Evidence)=>{
         if(row.paper) return decisions?.get(row.paper.key);
         const key=paperKeyByRecordId?.[row.id];
         return key ? paperDecisions?.[key] : undefined;
-    }),[rows,decisions,paperDecisions,paperKeyByRecordId]);
+    },[decisions,paperDecisions,paperKeyByRecordId]);
+    const s=useMemo(()=>instantAnalysis(rows,verdict),[rows,verdict]);
+    const scope=useMemo(()=>open?splitInstantRows(rows,verdict):null,[open,rows,verdict]);
     if (!rows.length&&!held&&!absent) return null;
     const notes=[absent && '미제출 '+number(absent)+'건',held && 'ID 중복·누락 '+number(held)+'행',
         s.failed && '분석 실패 '+number(s.failed)+'건',s.flagged && '수정 필요·보류·반려 '+number(s.flagged)+'건'].filter(Boolean);
     return <section className="psi-instant" data-instant-analysis="" aria-label={title}>
         <header><h3>{title}</h3><span>{s.pending?'미대조 포함 · 잠정':s.size?'대조·승인분':'집계 대기'}</span></header>
+        <button type="button" className="pi-story" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
+            <b>통계 분석 열기</b><span>대시보드 · 심층분석 · 스토리　↗</span>
+        </button>
+        {scope&&<React.Suspense fallback={<span role="status">통계를 준비하고 있습니다…</span>}>
+            <StatisticsStory ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
+                held={held} title={title} excluded={s.failed+s.flagged} close={()=>setOpen(false)}/>
+        </React.Suspense>}
         <div className="pi-scope" role="status">
             <b>집계 {number(s.size)}건</b><span>대조 전 {number(s.pending)}건</span><span>대조·승인 {number(s.checked)}건</span>
         </div>

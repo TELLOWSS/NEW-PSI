@@ -4,7 +4,7 @@ import {PSI_RA_02_Q2_OPTIONS} from './psiRa02V22';
 
 const hazardLabels = new Set(PSI_RA_02_Q2_OPTIONS.filter(h=>!h.exclusive).map(h=>h.labelKo));
 
-export function instantAnalysis(rows: Evidence[], verdict: (row:Evidence)=>Verdict|undefined) {
+export function splitInstantRows(rows: Evidence[], verdict: (row:Evidence)=>Verdict|undefined) {
     const ready:Evidence[] = [], pending:Evidence[] = [], checked:Evidence[] = [];
     let failed=0, flagged=0, quality=0;
     for (const row of rows) {
@@ -16,6 +16,11 @@ export function instantAnalysis(rows: Evidence[], verdict: (row:Evidence)=>Verdi
         else pending.push(row);
         if (row.qualityWarning) quality++;
     }
+    return {ready, pending, checked, failed, flagged, quality};
+}
+
+export function instantAnalysis(rows: Evidence[], verdict: (row:Evidence)=>Verdict|undefined) {
+    const {ready,pending,checked,failed,flagged,quality}=splitInstantRows(rows,verdict);
     const counts = new Map<string,number>();
     for (const row of ready) {
         if (row.blank || row.suspect) continue;
