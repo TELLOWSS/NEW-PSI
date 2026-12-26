@@ -117,6 +117,6 @@ describe('통계 분석', () => {
             withCase('c', { ...done, timestamp: '2030-01-01' }),
             withCase('d'),
         ]);
-        expect(s.cases).toMatchObject({ events: 1, completed: 0, total: 2, excluded: 2 });
+        expect(s.cases).toMatchObject({ events: 1, completed: 0, total: 2, excluded: 2, medianDays: 2 });
     });
 });

@@ -72,7 +72,9 @@ function Bars({ data, max, unit = '건' }: { data: [string, number][]; max: numb
     );
 }
 function Trend({ s }: { s: StoryStats }) {
-    const [index, pick] = useState(0);
+    const [index, pick] = useState(() =>
+        s.trend.reduce((best, v, j) => (v.missing > s.trend[best].missing ? j : best), 0),
+    );
     const r = s.trend[index] ?? s.trend[0];
     const n = s.trend.length;
     const track = useRef<HTMLDivElement>(null);
@@ -353,9 +355,13 @@ function notes(s: StoryStats, submitted: number, absent?: number) {
             '숫자는 기록 건수, 색은 공종 내 비율입니다. 복수 위험을 허용합니다. 작업 노출량과 사고 발생률은 알 수 없습니다.',
         ],
         [
-            num(s.yes) + '건',
+            pct(s.actionCount, s.yes),
             '위험과 행동이 함께 적혔나요?',
-            '같은 기록의 1·2차 대책·다짐 행동 표현 또는 3차 개인 행동 기재를 연결합니다. 대책의 적합성과 이행은 별도 확인하세요.',
+            '위험표현 ' +
+                num(s.yes) +
+                '건 중 ' +
+                num(s.actionCount) +
+                '건에 1·2차 행동 표현 또는 3차 개인 행동이 있습니다. 실천 여부는 별도 확인하세요.',
         ],
         [
             pairs + '쌍',
@@ -369,9 +375,13 @@ function notes(s: StoryStats, submitted: number, absent?: number) {
                 '표현이 나온 작성 월을 한 번씩 셉니다. 동일 사건의 재발 여부는 별도 확인하세요.',
         ],
         [
-            c.events ? num(c.events) + '건' : '산출 보류',
-            '최초 완료까지 얼마나 걸렸나요?',
-            '세로축은 미완료 추정 비율입니다. 등록 후 24시간 단위로 계산하며 주황 눈금은 완료 전 관찰 종료입니다. 재조치는 다음 화면에서 확인하세요.',
+            c.medianDays === undefined
+                ? '중앙값 미도달'
+                : c.medianDays === 0
+                  ? '1일 미만'
+                  : c.medianDays + '일 이상 ' + (c.medianDays + 1) + '일 미만',
+            '절반이 완료되는 데 얼마나 걸렸나요?',
+            '미완료 추정 비율이 50% 이하가 된 첫 구간입니다. 등록 후 24시간 단위로 묶으며 주황 눈금은 완료 전 관찰 종료입니다.',
         ],
         [
             pct(c.completed, c.total),
@@ -587,7 +597,7 @@ export default function StatisticsStory({
                                                     '행동 기재 동시 확인',
                                                     '같은 현장·ID·양식',
                                                     '최다 등장 월 수',
-                                                    '최초 증빙 완료 건수',
+                                                    '최초 증빙 완료 중앙값',
                                                     '현재 완료 ' + cText(s),
                                                 ][j]
                                             }
@@ -624,7 +634,9 @@ export default function StatisticsStory({
                             <div className="ss-scene" key={i}>
                                 <div className="ss-lead">
                                     <h2>{question}</h2>
-                                    <div className="ss-value">{available[i] ? value : '산출 보류'}</div>
+                                    <div className={i === 7 ? 'ss-value ss-length' : 'ss-value'}>
+                                        {available[i] ? value : '산출 보류'}
+                                    </div>
                                     <p>{caption}</p>
                                 </div>
                                 <div className="ss-stage">

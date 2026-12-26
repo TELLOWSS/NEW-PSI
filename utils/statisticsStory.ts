@@ -10,7 +10,11 @@ const allowed = new Map(
 const trades = new Set(Object.values(JOB_FIELD_MAP));
 function classify(row: Evidence) {
     const checks =
-        !row.q2Stale && (row.form === 'PSI-RA-01' || row.third) && row.provenance === '직접 선택' && !row.q2Conflict
+        !row.q2Stale &&
+        (row.form === 'PSI-RA-01' || row.third) &&
+        row.provenance === '직접 선택' &&
+        !row.q2Conflict &&
+        row.hazards.every((h) => allowed.has(h))
             ? row.hazards.filter((h) => allowed.has(h))
             : [];
     const terms = row.legacy && !row.q2Stale ? row.q2Terms : [];
@@ -131,12 +135,14 @@ function followup(records: WorkerRecord[], now: number) {
                 rechecked++;
         }
     }
+    const curve = survival(observations);
     return {
         total,
         completed,
         rechecked,
         excluded,
-        curve: survival(observations),
+        curve,
+        medianDays: curve.find((step) => step.probability <= 0.5)?.days,
         events: count(observations, (o) => o.done),
     };
 }
@@ -171,6 +177,10 @@ export function storyStats(rows: Evidence[], records: WorkerRecord[] = [], now =
         const withAction = count(related, (i) => (i.row.third ? i.row.personalHint : i.row.action === true));
         return { ...h, withAction };
     });
+    const actionCount = count(
+        items,
+        (i) => i.labels.length > 0 && (i.row.third ? i.row.personalHint : i.row.action === true),
+    );
     const people = changes(items, index);
     const cases = followup(
         accepted.flatMap((r) => index.get(r.id) ?? []),
@@ -182,6 +192,7 @@ export function storyStats(rows: Evidence[], records: WorkerRecord[] = [], now =
         hazards,
         matrix,
         flow,
+        actionCount,
         people,
         cases,
         undated: count(items, (i) => i.row.day === '미확인'),

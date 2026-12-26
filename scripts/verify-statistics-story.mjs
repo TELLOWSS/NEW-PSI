@@ -4,8 +4,8 @@ import { chromium } from 'playwright';
 const base = new URL('http://127.0.0.1:4274/');
 assert(['127.0.0.1', 'localhost'].includes(base.hostname));
 const server = await preview({
+    build: { outDir: process.env.STORY_BUILD || 'dist' },
     preview: {
-        outDir: process.env.STORY_BUILD || 'dist',
         host: base.hostname,
         port: Number(base.port),
         strictPort: true,

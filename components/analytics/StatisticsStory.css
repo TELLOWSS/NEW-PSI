@@ -502,3 +502,6 @@ dialog.ss-modal {
         grid-column: 1;
     }
 }
+.ss-value.ss-length {
+    font-size: clamp(26px, 3vw, 36px);
+}
