@@ -1,3 +1,4 @@
+import { StatisticsAccess } from './components/analytics/StatisticsAccess';
 import { getOcrReviewEntry, getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
 import { nextNexusEntryView } from './utils/nexusEntryView';
 import React, { useState, useEffect, useRef, useCallback, useMemo, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
@@ -1766,6 +1767,17 @@ const App: React.FC = () => {
                 >
                     {navigationNotice && <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{navigationNotice}</p>}
                     <Suspense fallback={<div className="min-h-[240px] flex items-center justify-center"><Spinner /></div>}>
+                        <StatisticsAccess.Provider value={isAdminUnlocked && !shouldBypassAdminGuard ? {
+                            saved: workerRecords,
+                            site: nexusView?.workspaceRole === 'field' ? (nexusView.siteScope || '') : undefined,
+                            detail: (record, scope, target, close) => (
+                                <RecordDetailModal key={record.id} record={record} allRecords={scope} statisticsTarget={target}
+                                    onClose={close} onBack={close}
+                                    onUpdateRecord={next => handleUpdateRecord(next, record)}
+                                    onOpenReport={r => { close(); setReportReturnPage(currentPage); setRecordForReport(applyIdentityPolicy(r)); setIsQrScanMode(false); navigateToPage('individual-report'); }}
+                                    onReanalyze={handleReanalyzeRecord} isReanalyzing={isReanalyzing} />
+                            ),
+                        } : null}>
                         {currentPage === 'dashboard' && <Dashboard key={remountKey} initialDashboardPosition={restoredDashboard} onDashboardPositionChange={reportDashboardPosition} workerRecords={workerRecords} safetyCheckRecords={safetyCheckRecords} onOperationsViewChange={reportBoardPosition} setCurrentPage={(page, entry) => page === 'admin-training' ? openAdminTrainingHandoff() : navigateToPage(page, entry)} initialTrade={dashboardReturnTrade} initialView={dashboardView} onOpenRecord={(record) => setModalState({type:'recordDetail', record, source:'ocr-analysis'})} onOpenNexus={(trade,view,purpose) => { if (!navigateToPage('safety-nexus')) return; setDashboardView(view); setNexusInitialTrade(trade); reportNexusView(nextNexusEntryView(nexusViewRef.current, trade, purpose)); }} />}
                         {currentPage === 'safety-nexus' && (
                             <UnifiedHomeHub
@@ -1948,6 +1960,7 @@ const App: React.FC = () => {
                         {currentPage === 'field-context-input' && <FieldContextInput />}
                         {currentPage === 'intervention-coaching' && <InterventionCoaching workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'judgment-tagging-input' && <JudgmentTaggingInput />}
+                        </StatisticsAccess.Provider>
                     </Suspense>
                 </Layout>
             )}

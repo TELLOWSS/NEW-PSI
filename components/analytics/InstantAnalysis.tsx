@@ -15,6 +15,7 @@ type Props = {
     decisions?:Decisions;
     paperDecisions?:Record<string,Verdict>;
     paperKeyByRecordId?:Record<string,string>;
+    openPaper?:(row:Evidence)=>void;
     onMetric?:(key:string,form:string)=>void;
 };
 const number=(n:number)=>n.toLocaleString('ko-KR');
@@ -26,7 +27,7 @@ export function RecordPreview({records,...props}:Omit<Props,'source'>&{records:W
     return <InstantAnalysis {...props} source={source} storyRecords={records}/>;
 }
 
-export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords}:Props) {
+export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords,openPaper}:Props) {
     const [open,setOpen]=React.useState(false);
     const {rows,held=0,absent=0}=source;
     const verdict=React.useCallback((row:Evidence)=>{
@@ -45,7 +46,7 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
             <b>통계 분석 열기</b><span>대시보드 · 심층분석 · 스토리　↗</span>
         </button>
         {scope&&<React.Suspense fallback={<span role="status">통계를 준비하고 있습니다…</span>}>
-            <StatisticsStory ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
+            <StatisticsStory openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
                 held={held} title={title} excluded={s.failed+s.flagged} close={()=>setOpen(false)}/>
         </React.Suspense>}
         <div className="pi-scope" role="status">

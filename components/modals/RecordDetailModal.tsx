@@ -397,6 +397,7 @@ const REVIEW_VIEW_MODE_OPTIONS: Array<{ mode: ReviewViewMode; label: string; hel
 ];
 
 interface RecordDetailModalProps {
+    statisticsTarget?: import('../analytics/StatisticsAccess').ReviewTarget;
     allRecords?: readonly WorkerRecord[];
     record: WorkerRecord;
     onClose: () => void;
@@ -413,13 +414,13 @@ interface RecordDetailModalProps {
     onOpenNextRecord?: () => void;
 }
 
-export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: initialRecord, allRecords, onClose, onBack, onUpdateRecord, onOpenReport, onReanalyze, isReanalyzing, queueContext, onOpenNextRecord }) => {
+export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: initialRecord, statisticsTarget, allRecords, onClose, onBack, onUpdateRecord, onOpenReport, onReanalyze, isReanalyzing, queueContext, onOpenNextRecord }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const isDeveloperExperience = isDevMode && operationalMode === 'developer';
     const [record, setRecord] = useState<WorkerRecord>(initialRecord);
     const latestPersistedRecordRef = useRef<WorkerRecord | null>(null);
-    const [assignmentQuestion, setAssignmentQuestion] = useState<VoiceQuestion>();
+    const [assignmentQuestion, setAssignmentQuestion] = useState<VoiceQuestion>(statisticsTarget?.question);
     const originalPanel = useRef<HTMLDivElement>(null);
     const editPanel = useRef<HTMLDivElement>(null);
     const assignmentPanel = useRef<HTMLDivElement>(null);
@@ -465,7 +466,10 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
     const [docZoom, setDocZoom] = useState<number>(1);
     const [docRotation, setDocRotation] = useState<0 | 90 | 180 | 270>(0);
     const [docHighContrast, setDocHighContrast] = useState<boolean>(false);
-    const [mobileDocExpanded, setMobileDocExpanded] = useState<boolean>(false);
+    const [mobileDocExpanded, setMobileDocExpanded] = useState<boolean>(!!statisticsTarget && !statisticsTarget.question);
+    useEffect(() => {
+        if (statisticsTarget?.question) focusPanel(assignmentPanel);
+    }, [statisticsTarget]);
     const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const mobileDetailTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const dialogRef = useRef<HTMLDivElement>(null);
@@ -2396,8 +2400,10 @@ export const RecordDetailModal: React.FC<RecordDetailModalProps> = ({ record: in
                             />
                             {assignmentQuestion && <div tabIndex={-1} ref={assignmentPanel} className="space-y-2">
                                 <button type="button" onClick={() => setAssignmentQuestion(undefined)} className="rounded-lg border px-3 py-2 text-sm">현장 확인 접기</button>
-                                <WorkerRiskFollowupPanel key={record.id+'-'+assignmentQuestion} record={record} allRecords={allRecords} initialQuestion={assignmentQuestion}
+                                <WorkerRiskFollowupPanel key={record.id+'-'+assignmentQuestion} record={record} allRecords={allRecords} initialQuestion={assignmentQuestion} initialCaseId={statisticsTarget?.question===assignmentQuestion ? statisticsTarget?.caseId : undefined}
                                     hasPendingEdits={hasChanges} onPersist={async next => Boolean(await persistRecordSilently(next))}/>
+                                {statisticsTarget && <WorkerPracticeVerificationPanel key={assignmentQuestion} record={record} initialCaseId={statisticsTarget.question===assignmentQuestion ? statisticsTarget.caseId : undefined} allowLearning={!!allRecords?.includes(initialRecord)}
+                                    hasPendingEdits={hasChanges} onPersist={async next => Boolean(await persistRecordSilently(next))}/>}
                             </div>}
                             {isLegacyMigratedRecord(record) && (
                                 <div role="note" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">

@@ -4,8 +4,11 @@ import type { WorkerRecord } from '../../types';
 import type { Evidence } from '../../utils/psiEvidence';
 import { storyStats, type StoryStats } from '../../utils/statisticsStory';
 import './StatisticsStory.css';
+import { Compare, ReviewList, Shortcuts, type Inspect, type Selection } from './StatisticsReview';
+import { reviewIndex } from '../../utils/statisticsReview';
 
 type Props = {
+    openPaper?: (row: Evidence) => void;
     ready: Evidence[];
     checked: Evidence[];
     records?: WorkerRecord[];
@@ -27,7 +30,7 @@ const names = [
     '개선 소요기간',
     '조치와 재점검',
 ];
-const modes = ['대시보드', '심층분석', '스토리'];
+const modes = ['대시보드', '심층분석', '스토리', '회차 비교'];
 const add = (a: number, b: number) => a + b;
 
 function Dots({ yes, total }: { yes: number; total: number }) {
@@ -71,7 +74,7 @@ function Bars({ data, max, unit = '건' }: { data: [string, number][]; max: numb
         </div>
     );
 }
-function Trend({ s }: { s: StoryStats }) {
+function Trend({ s, inspect }: { s: StoryStats; inspect?: Inspect }) {
     const [index, pick] = useState(() =>
         s.trend.reduce((best, v, j) => (v.missing > s.trend[best].missing ? j : best), 0),
     );
@@ -112,7 +115,14 @@ function Trend({ s }: { s: StoryStats }) {
                 </div>
             </div>
             <p role="status">
-                {r.date}　{r.yes} / {r.total}건　<strong>미확인 {r.missing}건</strong>
+                {r.date}　{r.yes} / {r.total}건　
+                {inspect && r.missing ? (
+                    <button type="button" className="sr-drill" onClick={() => inspect('missing', r.date)}>
+                        미확인 {r.missing}건 ↗
+                    </button>
+                ) : (
+                    <strong>미확인 {r.missing}건</strong>
+                )}
             </p>
         </>
     );
@@ -248,7 +258,19 @@ function Heat({ s }: { s: StoryStats }) {
         </div>
     );
 }
-function Scene({ i, s, submitted, absent }: { i: number; s: StoryStats; submitted: number; absent?: number }) {
+function Scene({
+    i,
+    s,
+    submitted,
+    absent,
+    inspect,
+}: {
+    inspect?: Inspect;
+    i: number;
+    s: StoryStats;
+    submitted: number;
+    absent?: number;
+}) {
     const c = s.cases;
     switch (i) {
         case 0:
@@ -269,7 +291,13 @@ function Scene({ i, s, submitted, absent }: { i: number; s: StoryStats; submitte
                     <Dots yes={s.yes} total={s.total} />
                     <div className="ss-key">
                         <b>표현 {num(s.yes)}건</b>
-                        <strong>미확인 {num(s.missing)}건</strong>
+                        {inspect && s.missing ? (
+                            <button type="button" className="sr-drill" onClick={() => inspect('missing')}>
+                                미확인 {num(s.missing)}건 ↗
+                            </button>
+                        ) : (
+                            <strong>미확인 {num(s.missing)}건</strong>
+                        )}
                     </div>
                     <div className="ss-formula">
                         체크 {num(s.check)} + 단어 {num(s.word)} − 중복 {num(s.both)} = {num(s.yes)}건
@@ -277,7 +305,7 @@ function Scene({ i, s, submitted, absent }: { i: number; s: StoryStats; submitte
                 </>
             );
         case 2:
-            return <Trend s={s} />;
+            return <Trend s={s} inspect={inspect} />;
         case 3:
             return <Heat s={s} />;
         case 4:
@@ -418,19 +446,19 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
         <details className="ss-info">
             <summary>계산 기준과 집계표</summary>
             <p>
-                제출 중 백지 {s.blank}건, 내용·양식 미확인 또는 오역 의심 {s.other}건을 위험표현 분모에서
-                제외했습니다. 작성일 미확인 {s.undated}건은 날짜 비교에서 제외합니다.
+                제출 중 백지 {s.blank}건, 내용·양식 미확인 또는 오역 의심 {s.other}건을 위험표현 분모에서 제외했습니다.
+                작성일 미확인 {s.undated}건은 날짜 비교에서 제외합니다.
             </p>
             <p>
                 2·3차의 직접 선택과 1·2차의 2번 답변에서 찾은 한국어 위험 단어를 합칩니다. 3차 선택 오류, 모름·없음,
-                수정 대기, 문맥 추정·혼합 코드는 체크에서 제외합니다. 단어는 번역·부정문에 포함될 수 있으며
-                자유기술률과 다릅니다.
+                수정 대기, 문맥 추정·혼합 코드는 체크에서 제외합니다. 단어는 번역·부정문에 포함될 수 있으며 자유기술률과
+                다릅니다.
             </p>
             {i >= 7 && (
                 <p>
-                    선택된 기록의 조치 이력 기준입니다. 등록 시점·완료 증빙·순서 오류 {s.cases.excluded}건 제외.
-                    최초 증빙 완료 전까지 카플란–마이어 방식으로 계산하며 미완료 건은 화면을 열었을 때까지
-                    관찰합니다. 재점검은 최근 완료 이후 최종 확인이 증빙 있는 안전 관찰인 경우입니다.
+                    선택된 기록의 조치 이력 기준입니다. 등록 시점·완료 증빙·순서 오류 {s.cases.excluded}건 제외. 최초
+                    증빙 완료 전까지 카플란–마이어 방식으로 계산하며 미완료 건은 화면을 열었을 때까지 관찰합니다.
+                    재점검은 최근 완료 이후 최종 확인이 증빙 있는 안전 관찰인 경우입니다.
                 </p>
             )}
             <div className="ss-scroll">
@@ -458,6 +486,7 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
 }
 export default function StatisticsStory({
     ready,
+    openPaper,
     checked,
     records,
     absent,
@@ -472,9 +501,12 @@ export default function StatisticsStory({
         [page, setPage] = useState(1),
         [playing, play] = useState(false);
     const [filter, filterBy] = useState('all');
-    const [now] = useState(Date.now);
+    const [selection, select] = useState<Selection>();
+    const inspect: Inspect = (kind, day) => select({ kind, day });
+    const now = useMemo(() => Date.now(), [records, ready]);
     const rows = filter === 'ok' ? checked : ready;
-    const s = useMemo(() => storyStats(rows, records, now), [rows, records, now]);
+    const review = useMemo(() => reviewIndex(rows, checked, records || [], now), [rows, checked, records, now]);
+    const s = useMemo(() => storyStats(rows, review.scoped, now), [rows, review, now]);
     const submitted = ready.length + excluded;
     const absentRows = filter === 'ok' ? undefined : absent;
     const copy = notes(s, filter === 'ok' ? rows.length : submitted, absentRows);
@@ -527,177 +559,213 @@ export default function StatisticsStory({
         };
     }, [playing, pos, sequence.join(',')]);
     return createPortal(
-        <dialog className="ss-modal" ref={dialog} onCancel={close} aria-label="PSI 통계 분석">
-            <div className="ss-shell">
-                <div className="ss-top">
-                    <b>PSI　통계 분석</b>
-                    <button type="button" onClick={close} aria-label="통계 닫기">
-                        닫기 ×
-                    </button>
-                </div>
-                <div className="ss-tabs">
-                    {modes.map((m, j) => (
-                        <button
-                            key={m}
-                            type="button"
-                            aria-pressed={mode === j}
-                            disabled={j === 2 && !sequence.length}
-                            onClick={() => go(j, j === 2 ? sequence[0] : i)}
-                        >
-                            {m}
+        <>
+            <dialog className="ss-modal" ref={dialog} onCancel={close} aria-label="PSI 통계 분석">
+                <div className="ss-shell">
+                    <div className="ss-top">
+                        <b>PSI　통계 분석</b>
+                        <button type="button" onClick={close} aria-label="통계 닫기">
+                            닫기 ×
                         </button>
-                    ))}
-                </div>
-                <div className="ss-head">
-                    <span>
-                        {title} · {num(rows.length)}건
-                        {filter === 'all' && checked.length < rows.length ? ' · 잠정' : ''}
-                    </span>
-                    <select
-                        aria-label="검수 범위"
-                        value={filter}
-                        onChange={(e) => {
-                            filterBy(e.target.value);
-                            go(0, 1);
-                        }}
-                    >
-                        <option value="all">전체 포함</option>
-                        <option value="ok">대조·승인만 ({checked.length})</option>
-                    </select>
-                </div>
-                {mode === 2 && (
-                    <div className="ss-progress" aria-hidden="true">
-                        {sequence.map((id, j) => (
-                            <span key={id} data-seen={j <= pos}>
-                                <i className={j === pos && playing ? 'ss-clock' : ''} />
-                            </span>
+                    </div>
+                    <div className="ss-tabs">
+                        {modes.map((m, j) => (
+                            <button
+                                key={m}
+                                type="button"
+                                aria-pressed={mode === j}
+                                disabled={j === 2 && !sequence.length}
+                                onClick={() => go(j, j === 2 ? sequence[0] : i)}
+                            >
+                                {m}
+                            </button>
                         ))}
                     </div>
-                )}
-                <div className="ss-main" ref={body} onPointerDown={() => play(false)}>
-                    {mode === 0 ? (
-                        <>
-                            <h2>어떤 기록을 더 살펴볼까요?</h2>
-                            <div className="ss-grid">
-                                {names.map((name, j) => (
-                                    <button type="button" key={name} onClick={() => go(1, j)}>
-                                        <span>
-                                            0{j + 1}　{name}
-                                        </span>
-                                        <b>{available[j] ? copy[j][0] : '산출 보류'}</b>
-                                        <small>
-                                            {
-                                                [
-                                                    absentRows
-                                                        ? '미제출 ' + num(absentRows) + '건'
-                                                        : '미제출 정보 확인 필요',
-                                                    num(s.yes) + ' / ' + num(s.total) + '건',
-                                                    '작성일별 분모와 미확인 건수',
-                                                    '공종 × 위험표현',
-                                                    '행동 기재 동시 확인',
-                                                    '같은 현장·ID·양식',
-                                                    '최다 등장 월 수',
-                                                    '최초 증빙 완료 중앙값',
-                                                    '현재 완료 ' + cText(s),
-                                                ][j]
-                                            }
-                                        </small>
-                                    </button>
-                                ))}
-                            </div>
-                            <p>
-                                분석 실패·수정 필요·보류·반려 {excluded}건 제외 · 대조 전{' '}
-                                {filter === 'ok' ? 0 : ready.length - checked.length}건 포함
-                                {held ? ' · ID 중복·누락 ' + held + '행 보류' : ''}
-                            </p>
-                            <p>
-                                선택한 기록에서만 계산합니다. 공종과 위험별 기록 건수는 개인 평가나 사고 확률로
-                                사용할 수 없습니다.
-                            </p>
-                        </>
-                    ) : (
-                        <>
-                            {mode === 1 && (
-                                <select
-                                    className="ss-picker"
-                                    aria-label="분석 주제"
-                                    value={i}
-                                    onChange={(e) => go(1, Number(e.target.value))}
-                                >
-                                    {names.map((n, j) => (
-                                        <option key={j} value={j}>
-                                            0{j + 1}　{n}
-                                        </option>
-                                    ))}
-                                </select>
-                            )}
-                            <div className="ss-scene" key={i}>
-                                <div className="ss-lead">
-                                    <h2>{question}</h2>
-                                    <div className={i === 7 ? 'ss-value ss-length' : 'ss-value'}>
-                                        {available[i] ? value : '산출 보류'}
-                                    </div>
-                                    <p>{caption}</p>
-                                </div>
-                                <div className="ss-stage">
-                                    <h3>{names[i]}</h3>
-                                    {available[i] ? (
-                                        <Scene i={i} s={s} submitted={submitted} absent={absentRows} />
-                                    ) : (
-                                        <p>
-                                            {
-                                                [
-                                                    '미제출을 포함한 전체 집계에서 확인하세요.',
-                                                    '양식과 작성 내용이 확인된 기록이 필요합니다.',
-                                                    '유효한 작성일이 필요합니다.',
-                                                    '인식된 위험표현이 필요합니다.',
-                                                    '위험표현이 포함된 기록이 필요합니다.',
-                                                    '같은 현장과 양식에서 구체성 단계가 있는 두 날짜의 식별 기록이 필요합니다.',
-                                                    '작성 월과 위험표현을 함께 확인하세요.',
-                                                    '시작 일시와 최초 완료 증빙이 필요합니다.',
-                                                    '유효한 조치 이력이 필요합니다.',
-                                                ][i]
-                                            }
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                            {mode === 1 && (
-                                <div key={'table-' + i}>
-                                    <EvidenceTable s={s} i={i} />
-                                </div>
-                            )}
-                        </>
-                    )}
-                </div>
-                {mode === 2 && (
-                    <div className="ss-controls">
-                        <button type="button" disabled={pos < 1} onClick={() => go(2, sequence[pos - 1])}>
-                            이전
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (!playing && pos === sequence.length - 1) setPage(sequence[0]);
-                                play(!playing);
+                    <div className="ss-head">
+                        <span>
+                            {title} · {num(rows.length)}건
+                            {filter === 'all' && checked.length < rows.length ? ' · 잠정' : ''}
+                        </span>
+                        <select
+                            aria-label="검수 범위"
+                            value={filter}
+                            onChange={(e) => {
+                                filterBy(e.target.value);
+                                go(0, 1);
                             }}
                         >
-                            {playing ? '일시정지' : pos === sequence.length - 1 ? '처음부터' : '자동 재생'}
-                        </button>
-                        <span aria-live="polite">
-                            {pos + 1} / {sequence.length}
-                        </span>
-                        <button
-                            type="button"
-                            disabled={pos >= sequence.length - 1}
-                            onClick={() => go(2, sequence[pos + 1])}
-                        >
-                            다음
-                        </button>
+                            <option value="all">전체 포함</option>
+                            <option value="ok">대조·승인만 ({checked.length})</option>
+                        </select>
                     </div>
-                )}
-            </div>
-        </dialog>,
+                    {mode === 2 && (
+                        <div className="ss-progress" aria-hidden="true">
+                            {sequence.map((id, j) => (
+                                <span key={id} data-seen={j <= pos}>
+                                    <i className={j === pos && playing ? 'ss-clock' : ''} />
+                                </span>
+                            ))}
+                        </div>
+                    )}
+                    <div className="ss-main" ref={body} onPointerDown={() => play(false)}>
+                        {mode === 3 ? (
+                            <Compare rounds={review.rounds} inspect={inspect} />
+                        ) : mode === 0 ? (
+                            <>
+                                <h2>어떤 기록을 더 살펴볼까요?</h2>
+                                <Shortcuts model={review} inspect={inspect} />
+                                <div className="ss-grid">
+                                    {names.map((name, j) => (
+                                        <button type="button" key={name} onClick={() => go(1, j)}>
+                                            <span>
+                                                0{j + 1}　{name}
+                                            </span>
+                                            <b>{available[j] ? copy[j][0] : '산출 보류'}</b>
+                                            <small>
+                                                {
+                                                    [
+                                                        absentRows
+                                                            ? '미제출 ' + num(absentRows) + '건'
+                                                            : '미제출 정보 확인 필요',
+                                                        num(s.yes) + ' / ' + num(s.total) + '건',
+                                                        '작성일별 분모와 미확인 건수',
+                                                        '공종 × 위험표현',
+                                                        '행동 기재 동시 확인',
+                                                        '같은 현장·ID·양식',
+                                                        '최다 등장 월 수',
+                                                        '최초 증빙 완료 중앙값',
+                                                        '현재 완료 ' +
+                                                            cText(s) +
+                                                            ' · 기한 초과 ' +
+                                                            review.queues.overdue.length +
+                                                            '건',
+                                                    ][j]
+                                                }
+                                            </small>
+                                        </button>
+                                    ))}
+                                </div>
+                                <p>
+                                    분석 실패·수정 필요·보류·반려 {excluded}건 제외 · 대조 전{' '}
+                                    {filter === 'ok' ? 0 : ready.length - checked.length}건 포함
+                                    {held ? ' · ID 중복·누락 ' + held + '행 보류' : ''}
+                                </p>
+                                <p>
+                                    선택한 기록에서만 계산합니다. 공종과 위험별 기록 건수는 개인 평가나 사고 확률로
+                                    사용할 수 없습니다.
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                {mode === 1 && (
+                                    <select
+                                        className="ss-picker"
+                                        aria-label="분석 주제"
+                                        value={i}
+                                        onChange={(e) => go(1, Number(e.target.value))}
+                                    >
+                                        {names.map((n, j) => (
+                                            <option key={j} value={j}>
+                                                0{j + 1}　{n}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                                <div className="ss-scene" key={i}>
+                                    <div className="ss-lead">
+                                        <h2>{question}</h2>
+                                        <div className={i === 7 ? 'ss-value ss-length' : 'ss-value'}>
+                                            {available[i] ? value : '산출 보류'}
+                                        </div>
+                                        <p>{caption}</p>
+                                    </div>
+                                    <div className="ss-stage">
+                                        <h3>{names[i]}</h3>
+                                        {available[i] ? (
+                                            <Scene
+                                                inspect={mode === 1 ? inspect : undefined}
+                                                i={i}
+                                                s={s}
+                                                submitted={submitted}
+                                                absent={absentRows}
+                                            />
+                                        ) : (
+                                            <p>
+                                                {
+                                                    [
+                                                        '미제출을 포함한 전체 집계에서 확인하세요.',
+                                                        '양식과 작성 내용이 확인된 기록이 필요합니다.',
+                                                        '유효한 작성일이 필요합니다.',
+                                                        '인식된 위험표현이 필요합니다.',
+                                                        '위험표현이 포함된 기록이 필요합니다.',
+                                                        '같은 현장과 양식에서 구체성 단계가 있는 두 날짜의 식별 기록이 필요합니다.',
+                                                        '작성 월과 위험표현을 함께 확인하세요.',
+                                                        '시작 일시와 최초 완료 증빙이 필요합니다.',
+                                                        '유효한 조치 이력이 필요합니다.',
+                                                    ][i]
+                                                }
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                                {mode === 1 && (
+                                    <div key={'table-' + i}>
+                                        {i <= 2 && <Shortcuts model={review} inspect={inspect} />}
+                                        {i >= 7 && (
+                                            <>
+                                                <Shortcuts model={review} inspect={inspect} actions />
+                                                <p>
+                                                    요청 확인은 관리자가 확인한 3차 개선 요청 기록입니다. 진행 중인
+                                                    조치의 기한 초과·담당 미지정·재조치 상태는 겹칠 수 있습니다. 재점검
+                                                    대기는 증빙 완료 후 안전 관찰이 확인되지 않은 건입니다.
+                                                </p>
+                                            </>
+                                        )}
+                                        <EvidenceTable s={s} i={i} />
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                    {mode === 2 && (
+                        <div className="ss-controls">
+                            <button type="button" disabled={pos < 1} onClick={() => go(2, sequence[pos - 1])}>
+                                이전
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!playing && pos === sequence.length - 1) setPage(sequence[0]);
+                                    play(!playing);
+                                }}
+                            >
+                                {playing ? '일시정지' : pos === sequence.length - 1 ? '처음부터' : '자동 재생'}
+                            </button>
+                            <span aria-live="polite">
+                                {pos + 1} / {sequence.length}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={pos >= sequence.length - 1}
+                                onClick={() => go(2, sequence[pos + 1])}
+                            >
+                                다음
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </dialog>
+            {selection && (
+                <ReviewList
+                    selection={selection}
+                    model={review}
+                    close={() => select(undefined)}
+                    openPaper={openPaper}
+                    checked={checked}
+                    filter={filter}
+                />
+            )}
+        </>,
         document.body,
     );
 }

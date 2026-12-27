@@ -86,7 +86,15 @@ export function survival(observations: Observation[]) {
 }
 
 // Time to first evidence-backed completion. A reopened case stays open in the current-status panel.
-function followup(records: WorkerRecord[], now: number) {
+export function followup(
+    records: WorkerRecord[],
+    now: number,
+    visit?: (
+        record: WorkerRecord,
+        item: ReturnType<typeof collectWorkerRiskFollowupCases>[number],
+        rechecked: boolean,
+    ) => void,
+) {
     let total = 0,
         completed = 0,
         rechecked = 0,
@@ -118,7 +126,10 @@ function followup(records: WorkerRecord[], now: number) {
                 days: Math.floor(((first ? Date.parse(first.timestamp) : now) - start) / 86400000),
                 done: !!first,
             });
-            if (!valid(c.latest)) continue;
+            if (!valid(c.latest)) {
+                visit?.(r, c, false);
+                continue;
+            }
             completed++;
             const end = Date.parse(c.latest.timestamp);
             const check = (Array.isArray(r.practiceVerificationEvents) ? r.practiceVerificationEvents : [])
@@ -131,8 +142,10 @@ function followup(records: WorkerRecord[], now: number) {
                         Date.parse(e.timestamp) <= now,
                 )
                 .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
-            if (check?.stage === 'recheck' && check.result === 'observed_safe' && check.evidenceNote?.trim())
-                rechecked++;
+            const verified =
+                check?.stage === 'recheck' && check.result === 'observed_safe' && !!check.evidenceNote?.trim();
+            if (verified) rechecked++;
+            visit?.(r, c, verified);
         }
     }
     const curve = survival(observations);
@@ -146,10 +159,14 @@ function followup(records: WorkerRecord[], now: number) {
         events: count(observations, (o) => o.done),
     };
 }
-export function storyStats(rows: Evidence[], records: WorkerRecord[] = [], now = Date.now()) {
-    const index = new Map(records.map((r) => [r.id, r]));
+export function storyScope(rows: Evidence[]) {
     const accepted = rows.filter((r) => !r.failed && !r.rejected && !r.absent);
     const items = accepted.filter((r) => r.blank === false && !r.suspect && (r.legacy || r.third)).map(classify);
+    return { accepted, items };
+}
+export function storyStats(rows: Evidence[], records: WorkerRecord[] = [], now = Date.now()) {
+    const index = new Map(records.map((r) => [r.id, r]));
+    const { accepted, items } = storyScope(rows);
     const trend = group(
         items.filter((i) => i.row.day !== '미확인'),
         (i) => i.row.day,
