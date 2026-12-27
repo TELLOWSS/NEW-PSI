@@ -14,17 +14,19 @@ interface Props {
     onPersist: (record: WorkerRecord) => Promise<boolean>;
     hasPendingEdits?: boolean;
     allowLearning?: boolean;
+    initialCaseId?: string;
 }
 
 const createId = (): string => typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : 'practice-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 
-export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPersist, allowLearning = true, hasPendingEdits = false }) => {
+export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, initialCaseId, onPersist, allowLearning = true, hasPendingEdits = false }) => {
     const events = record.practiceVerificationEvents || [];
     const cases = useMemo(() => collectWorkerRiskFollowupCases(record.riskFollowupEvents || []), [record.riskFollowupEvents]);
     const four = ['PSI-RA-02','V2.1'].includes(formOf(record));
-    const [questionNumber, setQuestionNumber] = useState<1 | 2 | 3 | 4 | 5>(four ? 4 : 5);
+    const initial = cases.find(item=>item.caseId===initialCaseId && (!four || item.opened.questionNumber<=4));
+    const [questionNumber, setQuestionNumber] = useState<1 | 2 | 3 | 4 | 5>(initial?.opened.questionNumber ?? (four ? 4 : 5));
     const cycle = readCycle(record);
     const [linkObservation, setLinkObservation] = useState(false);
     const canLink = (stageValue:WorkerPracticeStage) => (stageValue==='field_check'||stageValue==='recheck') &&
@@ -34,7 +36,7 @@ export const WorkerPracticeVerificationPanel: React.FC<Props> = ({ record, onPer
     const [actor, setActor] = useState('');
     const [evidenceNote, setEvidenceNote] = useState('');
     const [sessionReference, setSessionReference] = useState('');
-    const [relatedFollowupCaseId, setRelatedFollowupCaseId] = useState('');
+    const [relatedFollowupCaseId, setRelatedFollowupCaseId] = useState(initial?.caseId || '');
     const [evidenceReference, setEvidenceReference] = useState('');
     const [nextCheckDueDate, setNextCheckDueDate] = useState('');
     const [saving, setSaving] = useState(false);

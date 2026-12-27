@@ -39,9 +39,7 @@ try {
                     db.onsuccess = () => {
                         const t = db.result.transaction('worker_records', 'readwrite');
                         for (let j = 0; j < 110; j++) {
-                            const day = new Date(Date.now() - Math.floor(j / 10) * 86400000)
-                                .toISOString()
-                                .slice(0, 10);
+                            const day = new Date(Date.now() - Math.floor(j / 10) * 86400000).toISOString().slice(0, 10);
                             const answerText = j % 8 === 0 ? '미상' : j % 3 === 0 ? '추락' : '낙하 및 감전';
                             const event = {
                                 id: 's1',
@@ -68,7 +66,8 @@ try {
                                     standardHazards: j % 5 === 2 ? ['fall'] : [],
                                     hazardSource: 'explicit',
                                     specificityLevel: j < 55 ? 3 : 1,
-                                    submissionCompleteness: j >= 100 ? 'not_submitted' : 'full',
+                                    submissionCompleteness:
+                                        j >= 100 ? 'not_submitted' : j === 1 ? 'full_blank' : 'full',
                                 },
                                 ocrStatus: 'SUCCESS',
                                 reviewStatus: j % 2 ? 'PENDING' : 'APPROVED',
@@ -121,7 +120,7 @@ try {
         await p.getByRole('tab', { name: /현장·공종·근로자 통계/ }).click();
         const start = p.locator('.pi-story').first();
         await start.click();
-        const d = p.locator('dialog.ss-modal');
+        const d = p.locator('dialog.ss-modal:not(.sr-list)');
         await d.waitFor();
         const btn = (n) => d.getByRole('button', { name: n, exact: true });
         const capture = async (name) => {
@@ -139,6 +138,36 @@ try {
         await capture('dash');
         assert.equal(await d.locator('.ss-grid button').count(), 9);
         assert(!/비공개합성|tester-/.test(await d.innerText()));
+        const list = p.getByRole('dialog', { name: '통계 검토 목록' });
+        await d.getByRole('button', { name: /표현 미확인/ }).click();
+        await list.waitFor();
+        const n = await list.locator('.sr-item').count();
+        assert(n > 0 && (await list.locator('.ss-top').innerText()).includes(n + '건'));
+        assert(!/비공개합성|tester-/.test(await list.innerText()));
+        await list.locator('.sr-item button').first().click();
+        const doc = p.locator('dialog.sr-detail');
+        await doc.getByText('원본 이미지가 없습니다.', { exact: true }).waitFor({ state: 'attached' });
+        await p.keyboard.press('Escape');
+        await doc.waitFor({ state: 'detached' });
+        await list.getByRole('button', { name: /통계로 복귀/ }).click();
+        await btn('회차 비교').click();
+        await d.getByLabel('기준 작성일').selectOption({ index: 0 });
+        await fits();
+        await p.waitForTimeout(550);
+        await capture('compare');
+        const bar = d.locator('button.sr-bar.blank').last();
+        assert.match(await bar.innerText(), /1건/);
+        await bar.click();
+        assert.equal(await list.locator('.sr-item').count(), 1);
+        await p.keyboard.press('Escape');
+        await list.waitFor({ state: 'detached' });
+        await btn('발표 재생 ▷').click();
+        assert.equal(await d.locator('button.sr-bar').count(), 0);
+        await btn('다음').click();
+        await btn('다음').click();
+        assert.equal(await d.locator('.sr-bar').count(), 4);
+        assert(!/비공개합성|tester-/.test(await d.innerText()));
+        await btn('비교로 복귀').click();
         await btn('심층분석').click();
         for (let i = 0; i < 9; i++) {
             await d.getByLabel('분석 주제').selectOption(String(i));
@@ -155,6 +184,23 @@ try {
             if (i === 2) {
                 await d.locator('.ss-days button').first().click();
                 assert.equal(await d.locator('.ss-days button').first().getAttribute('aria-pressed'), 'true');
+            }
+            if (i === 8) {
+                await d.getByRole('button', { name: /진행 중/ }).click();
+                await list.locator('.sr-item button').first().click();
+                const panel = doc.locator('[data-worker-risk-followup-panel]').first();
+                await panel.waitFor();
+                assert.match(await panel.getByLabel('대상 조치').inputValue(), /^case/);
+                assert.equal(
+                    await doc
+                        .locator('[data-worker-practice-verification]')
+                        .first()
+                        .getByLabel(/현장 조치 연결/)
+                        .inputValue(),
+                    await panel.getByLabel('대상 조치').inputValue(),
+                );
+                await doc.getByRole('button', { name: '이전 화면으로 돌아가기' }).click();
+                await list.getByRole('button', { name: /통계로 복귀/ }).click();
             }
             await d.locator('.ss-info summary').click();
             await fits();

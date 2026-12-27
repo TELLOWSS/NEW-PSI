@@ -16,6 +16,7 @@ interface WorkerRiskFollowupPanelProps {
     onPersist: (record: WorkerRecord) => Promise<boolean>;
     hasPendingEdits?: boolean;
     allRecords?: readonly WorkerRecord[];
+    initialCaseId?: string;
     initialQuestion?: 1 | 2 | 3 | 4 | 5;
 }
 
@@ -46,17 +47,18 @@ const prepareEvidenceImage = async (file: File): Promise<string> => {
     }
 };
 
-export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = ({ record, onPersist, hasPendingEdits = false, allRecords = [record], initialQuestion = 2 }) => {
+export const WorkerRiskFollowupPanel: React.FC<WorkerRiskFollowupPanelProps> = ({ record, onPersist, hasPendingEdits = false, allRecords = [record], initialQuestion = 2, initialCaseId }) => {
     const cases = useMemo(() => collectWorkerRiskFollowupCases(record.riskFollowupEvents || []), [record.riskFollowupEvents]);
     const summary = useMemo(() => getWorkerRiskFollowupSummary(record.riskFollowupEvents || [], DATE_TODAY()), [record.riskFollowupEvents]);
-    const [caseId, setCaseId] = useState('');
+    const initial = cases.find(item => item.caseId === initialCaseId)?.latest;
+    const [caseId, setCaseId] = useState(initial?.caseId || '');
     const [question, setQuestion] = useState<1 | 2 | 3 | 4 | 5>(initialQuestion);
-    const [status, setStatus] = useState<WorkerRiskFollowupStatus>('open');
+    const [status, setStatus] = useState<WorkerRiskFollowupStatus>(initial ? initial.status === 'completed' ? 'reopened' : 'scheduled' : 'open');
     const [actor, setActor] = useState('');
-    const [owner, setOwner] = useState('');
+    const [owner, setOwner] = useState(initial?.owner || '');
     const [detail, setDetail] = useState('');
-    const [interimControl, setInterimControl] = useState('');
-    const [dueDate, setDueDate] = useState('');
+    const [interimControl, setInterimControl] = useState(initial?.interimControl || '');
+    const [dueDate, setDueDate] = useState(initial?.dueDate || '');
     const [evidenceNote, setEvidenceNote] = useState('');
     const [evidenceReference, setEvidenceReference] = useState('');
     const [verifiedBy, setVerifiedBy] = useState('');

@@ -1,0 +1,129 @@
+import type { WorkerRecord, WorkerRiskFollowupEvent } from '../types';
+import type { Evidence } from './psiEvidence';
+import { storyScope, followup } from './statisticsStory';
+import { getSeoulFollowupDay } from './workerRiskFollowup';
+import { getVoiceCase } from './workerVoiceFollowup';
+
+export const formName = (value: string) =>
+    value === 'FORM-1' ? '1차' : value === 'PSI-RA-01' ? '2차' : value === 'PSI-RA-02' ? '3차' : '기타';
+export type Task = { row: Evidence; event?: WorkerRiskFollowupEvent; request?: boolean };
+export type Round = {
+    day: string;
+    forms: string;
+    sites: string[];
+    total: number;
+    yes: number;
+    checked: number;
+    size: number;
+    missing: Task[];
+    blank: Task[];
+};
+export const labels = {
+    missing: '표현 미확인',
+    blank: '백지 제출',
+    requests: '요청 확인',
+    open: '진행 중',
+    overdue: '기한 초과',
+    unassigned: '담당 미지정',
+    reopened: '재조치 중',
+    waiting: '재점검 대기',
+};
+export type Queue = keyof typeof labels;
+
+export function uniqueRecords(records: WorkerRecord[]) {
+    const map = new Map<string, WorkerRecord>();
+    const seen = new Set<string>();
+    for (const r of records) {
+        const id = typeof r.id === 'string' ? r.id.trim() : '';
+        if (!id) continue;
+        if (seen.has(id)) map.delete(id);
+        else map.set(id, r);
+        seen.add(id);
+    }
+    return map;
+}
+
+export function matchesSite(record: WorkerRecord, site: string, field?: string) {
+    const primary = String(record.siteId ?? '').trim(),
+        secondary = String(record.psiBigDataMeta?.siteId ?? '').trim();
+    return (
+        !(primary && secondary && primary !== secondary) &&
+        (primary || secondary || '미지정') === site &&
+        (field === undefined || (!!field && site !== '미지정' && site === field))
+    );
+}
+
+// Never add record references, case IDs, or source text to the presentation model.
+export function reviewIndex(rows: Evidence[], checked: Evidence[], records: WorkerRecord[], now: number) {
+    const { accepted, items } = storyScope(rows);
+    const queues: Record<Queue, Task[]> = {
+        missing: [],
+        blank: [],
+        requests: [],
+        open: [],
+        overdue: [],
+        unassigned: [],
+        reopened: [],
+        waiting: [],
+    };
+    const pass = new Set(checked.map((r) => r.id));
+    const dayGroups = new Map<string, Evidence[]>();
+    const byId = new Map(accepted.map((r) => [r.id, r]));
+    const yes = new Map(items.map((i) => [i.row, i.check || i.word]));
+    for (const row of accepted) {
+        if (!dayGroups.has(row.day)) dayGroups.set(row.day, []);
+        dayGroups.get(row.day)!.push(row);
+        if (row.blank === true) queues.blank.push({ row });
+        else if (yes.get(row) === false) queues.missing.push({ row });
+        if (row.third && row.request === true && row.blank === false && !row.q4NeedsReview)
+            queues.requests.push({ row, request: true });
+    }
+    const rounds: Round[] = [];
+    for (const [day, group] of dayGroups) {
+        if (day === '미확인') continue;
+        const total = group.filter((r) => yes.has(r)).length;
+        const missing = group.filter((r) => yes.get(r) === false).map((row) => ({ row }));
+        const blank = group.filter((r) => r.blank === true).map((row) => ({ row }));
+        rounds.push({
+            day,
+            total,
+            yes: total - missing.length,
+            missing,
+            blank,
+            forms: [...new Set(group.map((r) => formName(r.form)))].sort().join('·'),
+            sites: [...new Set(group.map((r) => r.site))].sort(),
+            size: group.length,
+            checked: group.filter((r) => pass.has(r.id)).length,
+        });
+    }
+    rounds.sort((a, b) => a.day.localeCompare(b.day));
+    const index = uniqueRecords(records);
+    const today = getSeoulFollowupDay(new Date(now));
+    const scoped = accepted.flatMap((row) => {
+        const record = index.get(row.id);
+        return record && record.id === row.id && matchesSite(record, row.site) ? [record] : [];
+    });
+    const links = new Map<string, Task[]>();
+    followup(scoped, now, (record, item, rechecked) => {
+        const row = byId.get(record.id)!;
+        const event = item.latest;
+        const task = { row, event };
+        for (const op of getVoiceCase(record, item).opinions) {
+            if (op.questionNumber !== 4) continue;
+            const target = byId.get(op.recordId);
+            if (!target || (target !== row && (row.site === '미지정' || target.site !== row.site))) continue;
+            if (!links.has(target.id)) links.set(target.id, []);
+            links.get(target.id)!.push(task);
+        }
+        if (event.status === 'completed') {
+            if (!rechecked) queues.waiting.push(task);
+            return;
+        }
+        queues.open.push(task);
+        if (!String(event.owner ?? '').trim()) queues.unassigned.push(task);
+        if (event.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(event.dueDate) && event.dueDate < today)
+            queues.overdue.push(task);
+        if (event.status === 'reopened') queues.reopened.push(task);
+    });
+    return { queues, rounds, links, index, scoped };
+}
