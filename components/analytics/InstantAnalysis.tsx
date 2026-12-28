@@ -43,7 +43,7 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
     return <section className="psi-instant" data-instant-analysis="" aria-label={title}>
         <header><h3>{title}</h3><span>{s.pending?'미대조 포함 · 잠정':s.size?'대조·승인분':'집계 대기'}</span></header>
         <button type="button" className="pi-story" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
-            <b>통계 분석 열기</b><span>한눈에 비교 · 심층분석 · 스토리　↗</span>
+            <b>통계 분석 열기</b><span>한눈에 · 그래프·교차분석 · 스토리　↗</span>
         </button>
         {scope&&<React.Suspense fallback={<span role="status">통계를 준비하고 있습니다…</span>}>
             <StatisticsStory openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
