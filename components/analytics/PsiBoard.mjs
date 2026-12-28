@@ -141,7 +141,14 @@ const model = (kind, props) =>
     '"></span>';
 function chart(rows, series, lo = 0, hi = 100, type = 'line', unit = '%') {
     if (!rows.length || !series.some(([a]) => a.some((v) => v != null))) return empty();
-    return model('time', { dates: rows.map((r) => r.day), series, lo, hi, type, unit });
+    return model('time', {
+        dates: rows.map((r) => r.day),
+        series,
+        lo,
+        hi,
+        type,
+        unit,
+    });
 }
 function bars(names, values, colors, total, percent = false) {
     if (!total || values.some((v) => v == null)) return empty();
@@ -925,13 +932,7 @@ export function mountBoard(root, rows, close, initialDay) {
                 const accent = i === 3 && !mode ? lilac : a.color;
                 const ratioHint = !mode && first ? '<span class="frac">' + hints[i] + '</span>' : '';
                 let kpi = '<span class="kpi" style="--t:' + accent + '">' + numberHTML(a.val) + '</span>';
-                const flag =
-                    first && diff != null
-                        ? chip(
-                              (diff > 0 ? '↗ ' : diff < 0 ? '↘ ' : '') + pp(diff),
-                              diff > 0 ? mint : diff < 0 ? coral : pale,
-                          )
-                        : '';
+                const flag = first && diff != null ? chip(pp(diff), diff > 0 ? mint : diff < 0 ? coral : pale) : '';
                 return (
                     '<button class="card" data-n="' +
                     i +
@@ -1059,7 +1060,9 @@ export function mountBoard(root, rows, close, initialDay) {
             info +
             '</span><span class="help">' +
             ico('zoom') +
-            '그래프 선택 시 산식과 집계표 보기</span></div><dialog aria-labelledby="figtitle"><div class="row"><h2 id="figtitle"></h2><button class="btn" aria-label="닫기">' +
+            '' +
+            (cross ? '직전 회차와 선택일 비교' : '그래프 선택 시 산식과 집계표 보기') +
+            '</span></div><dialog aria-labelledby="figtitle"><div class="row"><h2 id="figtitle"></h2><button class="btn" aria-label="닫기">' +
             ico('close') +
             '</button></div><div class="inner"></div></dialog>';
         const q = (s) => page.querySelector(s),
@@ -1079,7 +1082,7 @@ export function mountBoard(root, rows, close, initialDay) {
                 q('#' + name).focus();
             };
         function open(title, html) {
-            q('h2').textContent = title;
+            q('#figtitle').textContent = title;
             q('.inner').innerHTML = html;
             modal.showModal();
             modal.scrollTop = 0;
@@ -1155,7 +1158,7 @@ export function mountBoard(root, rows, close, initialDay) {
         q('#methods').onclick = () =>
             open(
                 '분석 기법과 적용 범위',
-                '<p class="note">‘진단만’은 모형의 일부 아이디어를 이용한 기술통계입니다. ‘조건부’은 동일인 추적 자료와 검토가 필요한 기능으로, 재작성·건의에서 추적 가능한 자료에만 표시합니다.</p>' +
+                '<p class="note">‘진단만’은 모형의 일부 아이디어를 이용한 기술통계입니다. ‘조건부’는 동일인 추적 자료와 검토가 필요한 기능으로, 재작성·건의에서 추적 가능한 자료에만 표시합니다.</p>' +
                     guide(),
             );
         q('#source').onclick = () =>
