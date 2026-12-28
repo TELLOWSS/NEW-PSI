@@ -135,6 +135,34 @@ try {
                 ),
             );
         await fits();
+        await d.locator('.so-summary').waitFor();
+        await capture('overview');
+        assert(!/비공개합성|tester-/.test(await d.innerText()));
+        assert(
+            await d.evaluate(
+                (el) =>
+                    el.querySelector('.so-panels').getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom,
+            ),
+            'Core comparison must fit on screen',
+        );
+        assert.match(await d.locator('.so-summary').innerText(), /77.78%/);
+        assert.match(await d.locator('.so-trend').innerText(), /86.21%/);
+        await d.getByLabel('분석 작성일').selectOption({ index: 0 });
+        assert.match(await d.locator('.so-headline').innerText(), /첫 회차/);
+        await d.getByLabel('분석 작성일').selectOption({ index: 9 });
+        await d.getByRole('button', { name: /당일 백지/ }).click();
+        const review = p.getByRole('dialog', { name: '통계 검토 목록' });
+        await review.waitFor();
+        assert.equal(await review.locator('.sr-item').count(), 1);
+        await p.keyboard.press('Escape');
+        await review.waitFor({ state: 'detached' });
+        await d.locator('.so-duration').click();
+        assert.equal(await d.getByLabel('분석 주제').inputValue(), '7');
+        await btn('한눈에').click();
+        await d.getByLabel('검수 범위').selectOption('ok');
+        await fits();
+        await d.getByLabel('검수 범위').selectOption('all');
+        await btn('대시보드').click();
         await capture('dash');
         assert.equal(await d.locator('.ss-grid button').count(), 9);
         assert(!/비공개합성|tester-/.test(await d.innerText()));

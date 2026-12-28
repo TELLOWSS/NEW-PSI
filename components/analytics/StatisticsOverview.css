@@ -1,0 +1,365 @@
+.ss-modal .ss-tabs button {
+    padding-inline: 3px;
+    font-size: clamp(12px, 2.9vw, 15px);
+}
+.ss-modal .so-view {
+    display: grid;
+    gap: 12px;
+    font-size: 14px;
+    line-height: 1.4;
+    letter-spacing: -0.025em;
+}
+.so-heading,
+.so-label,
+.so-category,
+.so-review,
+.so-time {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.so-heading h2 {
+    margin: 0;
+}
+.so-heading select {
+    font-size: 14px;
+}
+.so-summary {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+}
+.so-headline {
+    padding: 10px 18px;
+    background: linear-gradient(105deg, #103869, #11598c);
+    color: white;
+    font-size: 17px;
+    font-weight: 750;
+}
+.so-view table {
+    table-layout: fixed;
+    white-space: normal;
+    letter-spacing: -0.025em;
+}
+.so-view table :is(td, th) {
+    padding: 5px 2px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.25;
+}
+.so-view table tr:last-child td,
+.so-view tbody tr:last-child th {
+    border-bottom: 0;
+}
+.so-view thead th {
+    font-size: 13px;
+    color: var(--sub);
+    background: var(--paper);
+}
+.so-summary td b {
+    font-size: 19px;
+}
+.so-summary tr :nth-child(3) {
+    background: color-mix(in srgb, var(--accent) 8%, var(--card));
+    color: var(--accent);
+}
+.so-summary tr td:last-child b {
+    font-size: 16px;
+}
+.so-view small {
+    display: block;
+    font-size: 12px;
+    color: var(--sub);
+    font-weight: 550;
+}
+.so-panels {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1.2fr;
+    gap: 12px;
+}
+.ss-modal .so-view button {
+    border: 1px solid var(--border);
+    background: var(--card);
+    border-radius: 16px;
+    padding: 13px 16px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 4px;
+}
+.ss-modal .so-view button:not(:disabled):hover {
+    border-color: var(--accent);
+    box-shadow: 0 4px 14px #09346221;
+}
+.so-label {
+    font-size: 15px;
+}
+.so-label span {
+    color: var(--accent);
+}
+.ss-modal button.so-trend {
+    background: linear-gradient(125deg, #0b243f, #153c5c);
+    color: white;
+    border-color: transparent;
+}
+.so-trend strong {
+    font-size: 24px;
+    line-height: 1.1;
+    color: var(--sun);
+}
+.so-trend small,
+.so-trend .so-label span {
+    color: #cae6ff;
+}
+.so-trend em {
+    font-style: normal;
+    color: var(--sun);
+}
+.so-trend svg {
+    width: 100%;
+    height: 61px;
+}
+.so-sources {
+    --only: #3397f7;
+    --word: #16af9a;
+    --both: #a080f2;
+    --no: #ea963b;
+}
+.so-track {
+    display: flex;
+    height: 12px;
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 4px 0;
+}
+.so-category {
+    font-size: 13px;
+    font-weight: 550;
+}
+.so-category b {
+    margin-left: auto;
+}
+.so-category i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+}
+.so-track i:nth-child(1),
+.so-category:nth-child(3) i {
+    background: var(--only);
+}
+.so-track i:nth-child(2),
+.so-category:nth-child(4) i {
+    background: var(--word);
+}
+.so-track i:nth-child(3),
+.so-category:nth-child(5) i {
+    background: var(--both);
+}
+.so-track i:nth-child(4),
+.so-category:nth-child(6) i {
+    background: var(--no);
+}
+.so-time {
+    font-size: 13px;
+    color: var(--sub);
+}
+.so-time > div {
+    flex: 1;
+}
+.so-time b {
+    display: block;
+    color: var(--accent);
+    font-size: 21px;
+    margin-top: 5px;
+}
+.so-km {
+    color: var(--accent);
+}
+.so-km svg {
+    width: 100%;
+    height: 40px;
+}
+.so-review {
+    justify-content: center;
+}
+.ss-modal .so-review button {
+    padding: 5px 12px;
+    border-radius: 10px;
+    text-align: center;
+    justify-content: center;
+    color: var(--accent);
+    flex: 1;
+}
+.so-view details {
+    color: var(--sub);
+    font-size: 13px;
+}
+.so-view summary {
+    text-align: center;
+}
+@media (max-width: 940px) {
+    .so-km {
+        display: none;
+    }
+    .so-panels {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .ss-modal .so-view button {
+        padding: 10px 12px;
+    }
+    .ss-modal button.so-duration {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+        gap: 4px;
+    }
+    .so-duration .so-time {
+        grid-row: span 2;
+    }
+    .so-duration .so-time b {
+        font-size: 16px;
+        margin: 0;
+    }
+}
+@media (max-width: 760px), (max-height: 820px) {
+    .ss-modal:has(.so-view) :is(.ss-top, .ss-head, .ss-tabs) {
+        padding-block: 3px;
+    }
+    .ss-modal:has(.so-view) .ss-main {
+        padding-top: 2px;
+    }
+    .ss-modal .so-view {
+        gap: 7px;
+    }
+    .so-view h2 {
+        font-size: 20px;
+    }
+    .so-headline {
+        padding: 8px 12px;
+        font-size: 15px;
+    }
+    .so-summary td b {
+        font-size: 16px;
+    }
+    .so-view table :is(td, th) {
+        padding-block: 4px;
+    }
+    .ss-modal .so-view button {
+        gap: 3px;
+        padding: 9px 12px;
+    }
+    .so-trend svg {
+        height: 47px;
+    }
+}
+@media (max-width: 600px) {
+    .ss-modal:has(.so-view) {
+        --pad: 10px;
+    }
+    .ss-modal .ss-tabs {
+        gap: 2px;
+        padding-inline: 5px;
+    }
+    .ss-modal .ss-tabs button {
+        font-size: clamp(11px, 3.24vw, 14px);
+        padding-inline: 0;
+        letter-spacing: -0.05em;
+    }
+    .so-heading select {
+        padding: 4px;
+        font-size: 13px;
+    }
+    .so-view table {
+        font-size: 12px;
+    }
+    .so-view thead th,
+    .so-view small {
+        font-size: 11.5px;
+    }
+    .so-summary tr td:last-child b,
+    .so-label {
+        font-size: 13px;
+    }
+    .so-trend strong {
+        font-size: 21px;
+    }
+    .so-category {
+        font-size: 12px;
+    }
+    .so-time {
+        display: contents;
+    }
+    .ss-modal button.so-duration {
+        grid-template-columns: 1fr 1fr;
+        gap: 2px 14px;
+    }
+    .so-duration .so-label,
+    .so-duration small {
+        grid-column: 1/-1;
+    }
+    .so-time > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        font-size: 12px;
+    }
+    .so-duration .so-time b {
+        font-size: 14px;
+    }
+    .ss-modal .so-review button {
+        font-size: 13px;
+        padding: 4px;
+    }
+}
+@media (max-width: 365px), (max-height: 735px) {
+    .ss-modal .so-view {
+        gap: 5px;
+    }
+    .ss-modal .so-view button {
+        padding: 6px;
+        gap: 2px;
+    }
+    .so-trend svg {
+        height: 36px;
+    }
+    .so-summary td b {
+        font-size: 14px;
+    }
+    .so-summary tr td:last-child b {
+        font-size: 13px;
+    }
+    .so-view table :is(td, th) {
+        padding-block: 3px;
+    }
+    .so-view small,
+    .so-time > div {
+        font-size: 11px;
+    }
+    .so-headline {
+        font-size: 13px;
+        padding: 7px 10px;
+    }
+    .so-duration .so-time b {
+        font-size: 12px;
+    }
+    .so-time > div {
+        gap: 2px;
+    }
+    .so-view h2 {
+        font-size: 17px;
+    }
+    .so-view table {
+        font-size: 11px;
+    }
+    .so-label {
+        font-size: 12px;
+    }
+}

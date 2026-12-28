@@ -13,6 +13,9 @@ export type Round = {
     sites: string[];
     total: number;
     yes: number;
+    checkOnly: number;
+    wordOnly: number;
+    both: number;
     checked: number;
     size: number;
     missing: Task[];
@@ -69,25 +72,33 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
     const pass = new Set(checked.map((r) => r.id));
     const dayGroups = new Map<string, Evidence[]>();
     const byId = new Map(accepted.map((r) => [r.id, r]));
-    const yes = new Map(items.map((i) => [i.row, i.check || i.word]));
+    const signals = new Map(items.map((i) => [i.row, i]));
+    const missingSignal = (row: Evidence) => {
+        const item = signals.get(row);
+        return !!item && !item.check && !item.word;
+    };
     for (const row of accepted) {
         if (!dayGroups.has(row.day)) dayGroups.set(row.day, []);
         dayGroups.get(row.day)!.push(row);
         if (row.blank === true) queues.blank.push({ row });
-        else if (yes.get(row) === false) queues.missing.push({ row });
+        else if (missingSignal(row)) queues.missing.push({ row });
         if (row.third && row.request === true && row.blank === false && !row.q4NeedsReview)
             queues.requests.push({ row, request: true });
     }
     const rounds: Round[] = [];
     for (const [day, group] of dayGroups) {
         if (day === '미확인') continue;
-        const total = group.filter((r) => yes.has(r)).length;
-        const missing = group.filter((r) => yes.get(r) === false).map((row) => ({ row }));
+        const entries = group.flatMap((row) => signals.get(row) ?? []);
+        const total = entries.length;
+        const missing = group.filter(missingSignal).map((row) => ({ row }));
         const blank = group.filter((r) => r.blank === true).map((row) => ({ row }));
         rounds.push({
             day,
             total,
             yes: total - missing.length,
+            checkOnly: entries.filter((i) => i.check && !i.word).length,
+            wordOnly: entries.filter((i) => !i.check && i.word).length,
+            both: entries.filter((i) => i.check && i.word).length,
             missing,
             blank,
             forms: [...new Set(group.map((r) => formName(r.form)))].sort().join('·'),
