@@ -12,8 +12,7 @@
 .so-heading,
 .so-label,
 .so-category,
-.so-review,
-.so-time {
+.so-review {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -61,7 +60,8 @@
 .so-summary td b {
     font-size: 19px;
 }
-.so-summary tr :nth-child(3) {
+.so-summary:not(.so-writing) tr > :nth-child(3),
+.so-writing tr > :nth-child(2) {
     background: color-mix(in srgb, var(--accent) 8%, var(--card));
     color: var(--accent);
 }
@@ -76,7 +76,7 @@
 }
 .so-panels {
     display: grid;
-    grid-template-columns: 1.15fr 1fr 1.2fr;
+    grid-template-columns: 1.2fr 1.15fr 1fr;
     gap: 12px;
 }
 .ss-modal .so-view button {
@@ -164,26 +164,6 @@
 .so-category:nth-child(6) i {
     background: var(--no);
 }
-.so-time {
-    font-size: 13px;
-    color: var(--sub);
-}
-.so-time > div {
-    flex: 1;
-}
-.so-time b {
-    display: block;
-    color: var(--accent);
-    font-size: 21px;
-    margin-top: 5px;
-}
-.so-km {
-    color: var(--accent);
-}
-.so-km svg {
-    width: 100%;
-    height: 40px;
-}
 .so-review {
     justify-content: center;
 }
@@ -203,9 +183,6 @@
     text-align: center;
 }
 @media (max-width: 940px) {
-    .so-km {
-        display: none;
-    }
     .so-panels {
         grid-template-columns: 1fr 1fr;
         gap: 8px;
@@ -213,22 +190,8 @@
     .ss-modal .so-view button {
         padding: 10px 12px;
     }
-    .ss-modal button.so-duration {
-        grid-column: 1/-1;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        align-items: center;
-        gap: 4px;
-    }
-    .so-duration .so-time {
-        grid-row: span 2;
-    }
-    .so-duration .so-time b {
-        font-size: 16px;
-        margin: 0;
-    }
 }
-@media (max-width: 760px), (max-height: 820px) {
+@media (max-width: 940px), (max-height: 820px) {
     .ss-modal:has(.so-view) :is(.ss-top, .ss-head, .ss-tabs) {
         padding-block: 3px;
     }
@@ -293,27 +256,6 @@
     .so-category {
         font-size: 12px;
     }
-    .so-time {
-        display: contents;
-    }
-    .ss-modal button.so-duration {
-        grid-template-columns: 1fr 1fr;
-        gap: 2px 14px;
-    }
-    .so-duration .so-label,
-    .so-duration small {
-        grid-column: 1/-1;
-    }
-    .so-time > div {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        font-size: 12px;
-    }
-    .so-duration .so-time b {
-        font-size: 14px;
-    }
     .ss-modal .so-review button {
         font-size: 13px;
         padding: 4px;
@@ -339,19 +281,12 @@
     .so-view table :is(td, th) {
         padding-block: 3px;
     }
-    .so-view small,
-    .so-time > div {
+    .so-view small {
         font-size: 11px;
     }
     .so-headline {
         font-size: 13px;
         padding: 7px 10px;
-    }
-    .so-duration .so-time b {
-        font-size: 12px;
-    }
-    .so-time > div {
-        gap: 2px;
     }
     .so-view h2 {
         font-size: 17px;
@@ -361,5 +296,111 @@
     }
     .so-label {
         font-size: 12px;
+    }
+}
+.so-view .so-focus {
+    font-size: clamp(13px, 3.5vw, 18px);
+    color: var(--accent);
+    max-width: 51%;
+}
+.so-writing th:first-child {
+    width: 31%;
+}
+.so-discovery {
+    background: var(--paper);
+    color: var(--ink);
+    text-align: center;
+    font-size: 13px;
+    padding: 6px 3px;
+    font-weight: 700;
+}
+.ss-modal .so-view .so-voice {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 13px 15px;
+    gap: 5px;
+}
+.so-voice-numbers {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+}
+.so-voice-numbers div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+}
+.so-voice-numbers b {
+    font-size: 18px;
+    color: var(--accent);
+}
+.so-voice .so-label span {
+    font-size: 13px;
+}
+.so-action {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+}
+.so-action b {
+    color: var(--accent);
+    font-size: 19px;
+}
+.so-voice .so-label {
+    font-weight: 750;
+}
+@media (max-width: 940px) {
+    .so-action b {
+        font-size: 14px;
+    }
+    .so-action {
+        font-size: 12px;
+    }
+}
+@media (max-height: 670px) {
+    .ss-modal:has(.so-view) .ss-top,
+    .ss-modal:has(.so-view) .ss-head,
+    .ss-modal:has(.so-view) .ss-tabs {
+        padding-block: 1px;
+    }
+}
+.so-voice:not(button) small {
+    line-height: 1.6;
+}
+@media (max-width: 940px) {
+    .ss-modal .so-view .so-voice {
+        grid-column: 1/-1;
+        padding: 8px 12px;
+        gap: 3px;
+    }
+    .so-voice-numbers {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+    }
+    .so-voice-numbers b {
+        font-size: 14px;
+    }
+}
+@media (max-width: 365px), (max-height: 735px) {
+    .so-discovery {
+        font-size: 11px;
+        padding: 4px;
+    }
+    .so-voice-numbers,
+    .so-voice .so-label span {
+        font-size: 11px;
+    }
+    .so-voice-numbers b {
+        font-size: 12px;
+    }
+    .ss-modal .so-view .so-voice {
+        padding: 6px 8px;
     }
 }

@@ -145,6 +145,11 @@ try {
             ),
             'Core comparison must fit on screen',
         );
+        assert.match(await d.locator('.so-writing').innerText(), /구체성 단계/);
+        assert.match(await d.locator('.so-writing').innerText(), /9쌍/);
+        assert.match(await d.locator('.so-voice').innerText(), /3차 양식/);
+        assert(!/조치 기간|미완료 추정/.test(await d.innerText()));
+        await d.getByLabel('비교 주제').selectOption('rate');
         assert.match(await d.locator('.so-summary').innerText(), /77.78%/);
         assert.match(await d.locator('.so-trend').innerText(), /86.21%/);
         await d.getByLabel('분석 작성일').selectOption({ index: 0 });
@@ -156,8 +161,8 @@ try {
         assert.equal(await review.locator('.sr-item').count(), 1);
         await p.keyboard.press('Escape');
         await review.waitFor({ state: 'detached' });
-        await d.locator('.so-duration').click();
-        assert.equal(await d.getByLabel('분석 주제').inputValue(), '7');
+        await d.locator('.so-trend').click();
+        assert.equal(await d.getByLabel('분석 주제').inputValue(), '2');
         await btn('한눈에').click();
         await d.getByLabel('검수 범위').selectOption('ok');
         await fits();
@@ -235,7 +240,7 @@ try {
         }
         await btn('스토리').click();
         await btn('자동 재생').click();
-        if (width === 390) await d.getByText('2 / 9', { exact: true }).waitFor();
+        if (width === 390) await d.getByText('2 / 8', { exact: true }).waitFor();
         await btn('일시정지').click();
         await btn('다음').click();
         await btn('이전').click();

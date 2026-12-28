@@ -2,6 +2,7 @@ import type { WorkerRecord, WorkerRiskFollowupEvent } from '../types';
 import type { Evidence } from './psiEvidence';
 import { storyScope, followup } from './statisticsStory';
 import { getSeoulFollowupDay } from './workerRiskFollowup';
+import { writingByDay, suggestion } from './writingProgress';
 import { getVoiceCase } from './workerVoiceFollowup';
 
 export const formName = (value: string) =>
@@ -30,6 +31,7 @@ export const labels = {
     unassigned: '담당 미지정',
     reopened: '재조치 중',
     waiting: '재점검 대기',
+    suggestions: '개선 건의 검토',
 };
 export type Queue = keyof typeof labels;
 
@@ -68,6 +70,7 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
         unassigned: [],
         reopened: [],
         waiting: [],
+        suggestions: [],
     };
     const pass = new Set(checked.map((r) => r.id));
     const dayGroups = new Map<string, Evidence[]>();
@@ -82,6 +85,7 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
         dayGroups.get(row.day)!.push(row);
         if (row.blank === true) queues.blank.push({ row });
         else if (missingSignal(row)) queues.missing.push({ row });
+        if (suggestion(row)) queues.suggestions.push({ row, request: row.request === true });
         if (row.third && row.request === true && row.blank === false && !row.q4NeedsReview)
             queues.requests.push({ row, request: true });
     }
@@ -136,5 +140,5 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
             queues.overdue.push(task);
         if (event.status === 'reopened') queues.reopened.push(task);
     });
-    return { queues, rounds, links, index, scoped };
+    return { queues, rounds, links, index, scoped, writing: writingByDay({ accepted, items }, scoped) };
 }

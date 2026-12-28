@@ -18,7 +18,7 @@ import './StatisticsReview.css';
 type Model = ReturnType<typeof reviewIndex>;
 export type Selection = { kind: Queue; day?: string };
 export type Inspect = (kind: Queue, day?: string) => void;
-const keys = Object.keys(labels) as Queue[];
+const keys = (Object.keys(labels) as Queue[]).filter((k) => k !== 'suggestions');
 const rate = (r: Round) => (r.total ? ((100 * r.yes) / r.total).toFixed(1) + '%' : '분모 없음');
 
 export function Shortcuts({ model, inspect, actions = false }: { model: Model; inspect: Inspect; actions?: boolean }) {
@@ -338,6 +338,11 @@ export function ReviewList({
                                         </b>
                                         <small>
                                             {verified.has(row.id) ? '대조·승인' : '대조 전'}
+                                            {kind === 'suggestions'
+                                                ? row.request === true
+                                                    ? ' · 건의 확인'
+                                                    : ' · 원문 확인 대기'
+                                                : ''}
                                             {row.page ? ' · ' + row.page + '쪽' : ''}
                                             {event
                                                 ? ' · Q' +
