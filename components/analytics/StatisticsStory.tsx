@@ -6,6 +6,7 @@ import { storyStats, type StoryStats } from '../../utils/statisticsStory';
 import './StatisticsStory.css';
 import { StatisticsOverview } from './StatisticsOverview';
 import { Compare, ReviewList, Shortcuts, type Inspect, type Selection } from './StatisticsReview';
+import { pendingAtWeek } from '../../utils/statisticsOverview';
 import { reviewIndex } from '../../utils/statisticsReview';
 
 type Props = {
@@ -224,6 +225,9 @@ function Curve({ s }: { s: StoryStats }) {
             </svg>
             <p>
                 최초 완료 {c.events}건 · <strong>관찰 중 {c.total - c.events}건</strong>
+                <br />
+                7일 미완료 추정 {pendingAtWeek(c) === undefined ? '관찰 부족' : pct(pendingAtWeek(c)!, 1)} · 등록된
+                조치에 한함
             </p>
         </>
     );
@@ -523,7 +527,7 @@ export default function StatisticsStory({
         !!s.cases.events,
         !!s.cases.total,
     ];
-    const sequence = [1, 0, 2, 3, 4, 5, 6, 7, 8].filter((i) => available[i]);
+    const sequence = [1, 0, 2, 3, 4, 5, 6, 8].filter((i) => available[i]);
     const i = mode === 2 && !sequence.includes(page) ? (sequence[0] ?? 1) : page;
     const pos = sequence.indexOf(i);
     const [value, question, caption] = copy[i];
@@ -616,7 +620,7 @@ export default function StatisticsStory({
                                 day={overviewDay}
                                 setDay={setOverviewDay}
                                 rounds={review.rounds}
-                                cases={s.cases}
+                                writing={review.writing}
                                 inspect={inspect}
                                 undated={rows.length - review.rounds.reduce((sum, r) => sum + r.size, 0)}
                                 excluded={excluded + (held ?? 0)}

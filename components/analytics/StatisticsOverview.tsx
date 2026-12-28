@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Round } from '../../utils/statisticsReview';
-import type { StoryStats } from '../../utils/statisticsStory';
-import { compareWindow, pendingAtWeek } from '../../utils/statisticsOverview';
+import type { WritingDay } from '../../utils/writingProgress';
+import { compareWindow } from '../../utils/statisticsOverview';
 import type { Inspect } from './StatisticsReview';
 import './StatisticsOverview.css';
 
@@ -98,54 +98,117 @@ function Sources({ r }: { r: Round }) {
     );
 }
 
-function Duration({ cases: c }: { cases: StoryStats['cases'] }) {
-    const week = pendingAtWeek(c);
-    const end = c.curve.at(-1)?.days ?? 0;
-    const path =
-        'M1 2' +
-        c.curve
-            .map((step) => ' H' + (1 + (198 * step.days) / Math.max(1, end)) + ' V' + (2 + 38 * (1 - step.probability)))
-            .join('');
+function Writing({ w }: { w: WritingDay }) {
+    const breadth = w.measures[1];
+    const known = breadth.up + breadth.same + breadth.down;
+    const paired = w.measures.some((m) => m.up + m.same + m.down > 0);
     return (
+        <section className="so-summary so-writing" aria-label="기록지 재작성 변화">
+            <div className="so-headline" role="status">
+                {paired ? '같은 작성자 · 기간 내 첫 기록과 비교' : '재작성 비교 자료 부족 · 선택일 집계'}
+            </div>
+            {paired ? (
+                <table>
+                    <thead>
+                        <tr>
+                            <th>비교 항목</th>
+                            <th>증가</th>
+                            <th>동일</th>
+                            <th>감소</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {w.measures.map((m) => {
+                            const n = m.up + m.same + m.down;
+                            return (
+                                <tr key={m.label}>
+                                    <th>
+                                        {m.label}
+                                        <small>{n ? n + '쌍' : '판독 부족'}</small>
+                                    </th>
+                                    {[m.up, m.same, m.down].map((value, i) => (
+                                        <td key={i}>
+                                            <b>{n ? value + '쌍' : '—'}</b>
+                                            {n > 0 && <small>{((100 * value) / n).toFixed(1)}%</small>}
+                                        </td>
+                                    ))}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            ) : (
+                <table>
+                    <thead>
+                        <tr>
+                            <th>집계 항목</th>
+                            <th>해당 / 판독</th>
+                            <th>비율</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {w.measures.map((m, i) => (
+                            <tr key={m.label}>
+                                <th>{['구체성 3단계', '위험 2종 이상', '위험·행동 기재'][i]}</th>
+                                <td>{m.valid ? m.positive + ' / ' + m.valid : '판독 부족'}</td>
+                                <td>
+                                    <b>{m.valid ? pct(m.positive / m.valid) : '—'}</b>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            <div className="so-discovery">
+                {known
+                    ? '첫 기록에 없던 위험을 적은 경우 ' + w.introduced + ' / ' + known + '쌍'
+                    : '작성자·현장·양식과 두 기록의 위험 종류를 확인해야 합니다.'}
+            </div>
+        </section>
+    );
+}
+
+function Suggestions({ w, open }: { w: WritingDay; open: () => void }) {
+    const count = w.confirmed + w.pending;
+    const actions = w.measures[2];
+    const content = (
         <>
             <div className="so-label">
-                조치 기간 · 전 회차 {c.total}건 <span>↗</span>
+                {w.third ? '개선 건의' : '위험과 행동'} · 선택일 {count > 0 && <span>원본 {count}건 ↗</span>}
             </div>
-            {c.total ? (
+            {w.third ? (
                 <>
-                    <div className="so-time">
+                    <div className="so-voice-numbers">
                         <div>
-                            최초 완료 중앙값
-                            <b>
-                                {c.medianDays === undefined
-                                    ? '미도달'
-                                    : c.medianDays === 0
-                                      ? '1일 미만'
-                                      : c.medianDays + '일대'}
-                            </b>
+                            건의란 기재 <b>{w.readable ? w.entered + '/' + w.readable : '—'}</b>
                         </div>
                         <div>
-                            7일 미완료 추정<b>{week === undefined ? '관찰 부족' : pct(week)}</b>
+                            건의 확인 <b>{w.confirmed}건</b>
+                        </div>
+                        <div>
+                            확인 대기 <b>{w.pending}건</b>
                         </div>
                     </div>
-                    {end > 0 && c.events > 0 && (
-                        <div className="so-km">
-                            <svg viewBox="0 0 200 43" preserveAspectRatio="none" aria-hidden="true">
-                                <path d="M1 21H199" stroke="currentColor" strokeDasharray="3 4" opacity=".45" />
-                                <path d={path + ' V42 H1Z'} fill="currentColor" opacity=".09" />
-                                <path d={path} stroke="currentColor" strokeWidth="2" fill="none" />
-                            </svg>
-                            <small>등록일 · 미완료 추정(0~100%) · {end}일</small>
-                        </div>
-                    )}
                     <small>
-                        최초 완료 {c.events} · 관찰 중 {c.total - c.events} · 현재 완료 {c.completed}건
+                        3차 양식 {w.third}건 · 판독 재확인 {w.unresolved}건
                     </small>
                 </>
             ) : (
-                <small>조치 이력이 필요합니다</small>
+                <>
+                    <div className="so-action">
+                        함께 기재 <b>{actions.valid ? actions.positive + ' / ' + actions.valid + '건' : '판독 부족'}</b>
+                    </div>
+                    <small>개선 건의는 3차 양식에서 별도 집계합니다.</small>
+                </>
             )}
         </>
+    );
+    return count ? (
+        <button type="button" className="so-voice" onClick={open}>
+            {content}
+        </button>
+    ) : (
+        <div className="so-voice">{content}</div>
     );
 }
 
@@ -153,7 +216,7 @@ export function StatisticsOverview({
     day,
     setDay,
     rounds,
-    cases,
+    writing,
     inspect,
     detail,
     undated,
@@ -162,33 +225,37 @@ export function StatisticsOverview({
     day?: string;
     setDay: (day: string) => void;
     rounds: Round[];
-    cases: StoryStats['cases'];
+    writing: Map<string, WritingDay>;
     inspect: Inspect;
     detail: (i: number) => void;
     undated: number;
     excluded: number;
 }) {
     const data = compareWindow(rounds, day);
-    const duration = (
-        <button type="button" className="so-duration" onClick={() => detail(7)}>
-            <Duration cases={cases} />
-        </button>
-    );
-    if (!data)
+    const [focus, setFocus] = React.useState('writing');
+    const w = data && writing.get(data.current.day);
+    if (!data || !w)
         return (
             <div className="so-view">
                 <h2>작성일이 확인된 기록이 필요합니다</h2>
                 <div>
                     날짜 미확인 {undated}건 · 제외·보류 {excluded}건
                 </div>
-                {duration}
             </div>
         );
     const { current: r, prior, metrics, headline, series } = data;
     return (
         <div className="so-view">
             <div className="so-heading">
-                <h2>위험표현율 비교</h2>
+                <select
+                    aria-label="비교 주제"
+                    className="so-focus"
+                    value={focus}
+                    onChange={(e) => setFocus(e.target.value)}
+                >
+                    <option value="writing">재작성 변화</option>
+                    <option value="rate">위험표현율 비교</option>
+                </select>
                 <select aria-label="분석 작성일" value={r.day} onChange={(e) => setDay(e.target.value)}>
                     {rounds.map((v) => (
                         <option key={v.day} value={v.day}>
@@ -197,45 +264,49 @@ export function StatisticsOverview({
                     ))}
                 </select>
             </div>
-            <section className="so-summary" aria-label="작성일별 분모 비교">
-                <div className="so-headline" role="status">
-                    {headline}
-                </div>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>집계 기준</th>
-                            <th>{prior ? date(prior.day) : '직전 없음'}</th>
-                            <th>{date(r.day)}</th>
-                            <th>차이(%p)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {metrics.map(({ name, a, b, delta }) => (
-                            <tr key={name}>
-                                <th scope="row">{name}</th>
-                                {[a, b].map((p, i) => (
-                                    <td key={i}>
-                                        <b>{pct(p?.value)}</b>
-                                        <small>{p ? p.n + ' / ' + p.d : '—'}</small>
-                                    </td>
-                                ))}
-                                <td>
-                                    <b>{change(delta)}</b>
-                                </td>
+            {focus === 'writing' ? (
+                <Writing w={w} />
+            ) : (
+                <section className="so-summary" aria-label="작성일별 분모 비교">
+                    <div className="so-headline" role="status">
+                        {headline}
+                    </div>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>집계 기준</th>
+                                <th>{prior ? date(prior.day) : '직전 없음'}</th>
+                                <th>{date(r.day)}</th>
+                                <th>차이(%p)</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </section>
+                        </thead>
+                        <tbody>
+                            {metrics.map(({ name, a, b, delta }) => (
+                                <tr key={name}>
+                                    <th scope="row">{name}</th>
+                                    {[a, b].map((p, i) => (
+                                        <td key={i}>
+                                            <b>{pct(p?.value)}</b>
+                                            <small>{p ? p.n + ' / ' + p.d : '—'}</small>
+                                        </td>
+                                    ))}
+                                    <td>
+                                        <b>{change(delta)}</b>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            )}
             <div className="so-panels">
+                <Suggestions w={w} open={() => inspect('suggestions', r.day)} />
                 <button type="button" className="so-trend" onClick={() => detail(2)}>
                     <Trend series={series} />
                 </button>
                 <button type="button" className="so-sources" onClick={() => detail(1)}>
                     <Sources r={r} />
                 </button>
-                {duration}
             </div>
             <div className="so-review">
                 <button type="button" disabled={!r.missing.length} onClick={() => inspect('missing', r.day)}>
@@ -246,7 +317,22 @@ export function StatisticsOverview({
                 </button>
             </div>
             <details>
-                <summary>계산 기준과 추세 원자료</summary>
+                <summary>재작성 비교 기준과 추세 원자료</summary>
+                <p>
+                    선택일에 쓴 기록을 검수 범위 안에서 같은 현장·작성자 ID·양식의 첫 기록과 짝지었습니다. 이름으로
+                    연결하지 않습니다. 첫날 또는 선택일의 중복, 백지, 오역 의심 등은 제외합니다. 연결된 {w.pairs}쌍 중
+                    두 기록 모두 판독 가능한 항목만 각각 집계합니다.
+                </p>
+                <p>
+                    구체성은 저장된 1~3단계의 변화입니다. 위험 종류는 체크와 단어로 확인된 위험 분류를 중복 없이 셉니다.
+                    첫 기록에 없던 종류는 전체 개수가 같아도 새로 적은 것으로 봅니다. 위험·행동 기재는 위험이 확인된
+                    기록 중 1·2차 행동 표현이나 3차 개인 행동란 기재가 없었다가 생기면 증가, 반대는 감소입니다.
+                </p>
+                <p>
+                    작업이나 공종이 바뀌어도 표현은 달라집니다. 기록의 변화만으로 이해도나 실천 여부를 판단할 수
+                    없습니다. 개선 건의는 선택일 전체에서 3차 건의란 판독분 중 기재 건수와 검토 결과를 구분합니다. ‘요청
+                    없음’은 확인 대기에서 제외합니다.
+                </p>
                 <p>
                     같은 작성일을 한 회차로 봅니다. 직전과 선택 회차의 현장·양식이 하나로 일치할 때만 반올림 전 비율
                     차이를 냅니다. — 표시는 비교 불가 또는 분모 없음입니다. 작성일 미확인 {undated}건, 분석 제외·보류{' '}
@@ -286,12 +372,6 @@ export function StatisticsOverview({
                         </tbody>
                     </table>
                 )}
-                <p>
-                    조치 기간과 심층분석은 검수 범위 전체를 사용합니다. 조치 오류 {cases.excluded}건 제외. 최초 증빙
-                    완료까지 카플란–마이어 방식으로 계산합니다. 점선은 미완료 추정 비율 50%입니다. 1일은 24시간이며
-                    2일대는 48시간 이상 72시간 미만입니다. 168시간 전까지 미완료 비율을 추정하며 관찰이 일찍 끝나면
-                    추정을 보류합니다. 재조치로 현재 완료 수는 달라질 수 있습니다.
-                </p>
             </details>
         </div>
     );
