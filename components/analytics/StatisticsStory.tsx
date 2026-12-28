@@ -511,7 +511,11 @@ export default function StatisticsStory({
     const inspect: Inspect = (kind, day) => select({ kind, day });
     const now = useMemo(() => Date.now(), [records, ready]);
     const rows = filter === 'ok' ? checked : ready;
-    const review = useMemo(() => reviewIndex(rows, checked, records || [], now), [rows, checked, records, now]);
+    const rosterCount = filter === 'all' && !excluded && !held ? absent : undefined;
+    const review = useMemo(
+        () => reviewIndex(rows, checked, records || [], now, rosterCount),
+        [rows, checked, records, now, rosterCount],
+    );
     const s = useMemo(() => storyStats(rows, review.scoped, now), [rows, review, now]);
     const submitted = ready.length + excluded;
     const absentRows = filter === 'ok' ? undefined : absent;

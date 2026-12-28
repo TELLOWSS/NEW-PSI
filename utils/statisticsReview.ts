@@ -3,6 +3,7 @@ import type { Evidence } from './psiEvidence';
 import { storyScope, followup } from './statisticsStory';
 import { getSeoulFollowupDay } from './workerRiskFollowup';
 import { writingByDay, suggestion } from './writingProgress';
+import { rosterCoverage } from './psiRosterCoverage';
 import { getVoiceCase } from './workerVoiceFollowup';
 
 export const formName = (value: string) =>
@@ -19,6 +20,7 @@ export type Round = {
     both: number;
     checked: number;
     size: number;
+    nonSubmitted?: number;
     missing: Task[];
     blank: Task[];
 };
@@ -59,7 +61,7 @@ export function matchesSite(record: WorkerRecord, site: string, field?: string) 
 }
 
 // Never add record references, case IDs, or source text to the presentation model.
-export function reviewIndex(rows: Evidence[], checked: Evidence[], records: WorkerRecord[], now: number) {
+export function reviewIndex(rows: Evidence[], checked: Evidence[], records: WorkerRecord[], now: number, absent?: number) {
     const { accepted, items } = storyScope(rows);
     const queues: Record<Queue, Task[]> = {
         missing: [],
@@ -112,6 +114,8 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
         });
     }
     rounds.sort((a, b) => a.day.localeCompare(b.day));
+    const coverage = rosterCoverage(rounds, accepted, records, absent);
+    for (const r of rounds) if (coverage.has(r.day)) r.nonSubmitted = coverage.get(r.day);
     const index = uniqueRecords(records);
     const today = getSeoulFollowupDay(new Date(now));
     const scoped = accepted.flatMap((row) => {

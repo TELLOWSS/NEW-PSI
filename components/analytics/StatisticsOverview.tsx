@@ -1,3 +1,4 @@
+import { PsiBoardButton } from './PsiBoardButton';
 import React from 'react';
 import type { Round } from '../../utils/statisticsReview';
 import type { WritingDay } from '../../utils/writingProgress';
@@ -246,7 +247,8 @@ export function StatisticsOverview({
     const { current: r, prior, metrics, headline, series } = data;
     return (
         <div className="so-view">
-            <div className="so-heading">
+            <div className="so-heading" style={{flexWrap: "wrap"}}>
+                <PsiBoardButton rounds={rounds} writing={writing} day={r.day} />
                 <select
                     aria-label="비교 주제"
                     className="so-focus"

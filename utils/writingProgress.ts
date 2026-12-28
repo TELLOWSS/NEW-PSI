@@ -1,3 +1,4 @@
+import { firstDetail } from './psiFirstDetail';
 import type { WorkerRecord } from '../types';
 import type { Evidence } from './psiEvidence';
 import type { storyScope } from './statisticsStory';
@@ -8,6 +9,7 @@ type Signal = Scope['items'][number];
 const measures = ['구체성 단계', '위험 종류 수', '위험·행동 기재'];
 function empty() {
     return {
+        follow: undefined as ReturnType<typeof firstDetail> | undefined,
         pairs: 0,
         introduced: 0,
         readable: 0,
@@ -102,6 +104,18 @@ export function writingByDay(scope: Scope, scoped: WorkerRecord[]) {
             });
             if (first.risks.size && [...next.risks].some((label) => !first.risks.has(label))) day.introduced++;
         }
+    }
+    const dated = scope.accepted.filter((r) => r.day !== '미확인');
+    const single =
+        dated.length &&
+        dated[0].site !== '미지정' &&
+        dated.every((r) => r.site === dated[0].site && r.form === dated[0].form) &&
+        ['FORM-1', 'PSI-RA-01', 'PSI-RA-02'].includes(dated[0].form);
+    const last = [...result.keys()].sort().at(-1);
+    if (single && last) {
+        result.get(last)!.follow = firstDetail(
+            [...groups.values()].map((dates) => [...dates.keys()].sort().map((date) => dates.get(date)?.values[0])),
+        );
     }
     return result;
 }
