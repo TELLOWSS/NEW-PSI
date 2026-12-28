@@ -4,6 +4,7 @@ import type { WorkerRecord } from '../../types';
 import type { Evidence } from '../../utils/psiEvidence';
 import { storyStats, type StoryStats } from '../../utils/statisticsStory';
 import './StatisticsStory.css';
+import { StatisticsOverview } from './StatisticsOverview';
 import { Compare, ReviewList, Shortcuts, type Inspect, type Selection } from './StatisticsReview';
 import { reviewIndex } from '../../utils/statisticsReview';
 
@@ -30,7 +31,7 @@ const names = [
     '개선 소요기간',
     '조치와 재점검',
 ];
-const modes = ['대시보드', '심층분석', '스토리', '회차 비교'];
+const modes = ['대시보드', '심층분석', '스토리', '회차 비교', '한눈에'];
 const add = (a: number, b: number) => a + b;
 
 function Dots({ yes, total }: { yes: number; total: number }) {
@@ -497,10 +498,11 @@ export default function StatisticsStory({
 }: { close: () => void } & Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const body = useRef<HTMLDivElement>(null);
-    const [mode, setMode] = useState(0),
+    const [mode, setMode] = useState(4),
         [page, setPage] = useState(1),
         [playing, play] = useState(false);
     const [filter, filterBy] = useState('all');
+    const [overviewDay, setOverviewDay] = useState<string>();
     const [selection, select] = useState<Selection>();
     const inspect: Inspect = (kind, day) => select({ kind, day });
     const now = useMemo(() => Date.now(), [records, ready]);
@@ -569,15 +571,15 @@ export default function StatisticsStory({
                         </button>
                     </div>
                     <div className="ss-tabs">
-                        {modes.map((m, j) => (
+                        {[4, 0, 1, 2, 3].map((j) => (
                             <button
-                                key={m}
+                                key={j}
                                 type="button"
                                 aria-pressed={mode === j}
                                 disabled={j === 2 && !sequence.length}
                                 onClick={() => go(j, j === 2 ? sequence[0] : i)}
                             >
-                                {m}
+                                {modes[j]}
                             </button>
                         ))}
                     </div>
@@ -591,7 +593,8 @@ export default function StatisticsStory({
                             value={filter}
                             onChange={(e) => {
                                 filterBy(e.target.value);
-                                go(0, 1);
+                                setOverviewDay(undefined);
+                                go(mode === 4 ? 4 : 0, 1);
                             }}
                         >
                             <option value="all">전체 포함</option>
@@ -608,7 +611,18 @@ export default function StatisticsStory({
                         </div>
                     )}
                     <div className="ss-main" ref={body} onPointerDown={() => play(false)}>
-                        {mode === 3 ? (
+                        {mode === 4 ? (
+                            <StatisticsOverview
+                                day={overviewDay}
+                                setDay={setOverviewDay}
+                                rounds={review.rounds}
+                                cases={s.cases}
+                                inspect={inspect}
+                                undated={rows.length - review.rounds.reduce((sum, r) => sum + r.size, 0)}
+                                excluded={excluded + (held ?? 0)}
+                                detail={(id) => go(1, id)}
+                            />
+                        ) : mode === 3 ? (
                             <Compare rounds={review.rounds} inspect={inspect} />
                         ) : mode === 0 ? (
                             <>
