@@ -117,7 +117,7 @@ export function crossView(previous, r) {
         (previous
             ? previous.day + ' → ' + r.day + ' · 동일 현장·양식'
             : r.day + ' · 같은 현장과 양식의 연속 기록이 필요합니다.') +
-        '</p></div><div class="cx-grid"><article><h3>집계 기준에 따른 변화</h3><div class="scroll"><table><thead><tr><th>지표</th><th>직전</th><th>선택일</th><th>차이</th></tr></thead><tbody>' +
+        '</p></div><div class="cx-grid"><article><h3>집계 기준에 따른 변화</h3><div class="scroll"><table><thead><tr><th>지표</th><th>직전</th><th>선택 회차</th><th>차이</th></tr></thead><tbody>' +
         body +
         '</tbody></table></div>' +
         '<p>앞 세 행은 위험표현 건수를 기준별 분모로 나눕니다. 백지 포함은 내용과 백지의 합계입니다. 아래 두 행은 각 항목 판독분이 분모입니다. 차이는 반올림 전 계산합니다.</p></article>' +

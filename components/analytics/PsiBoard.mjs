@@ -231,7 +231,7 @@ function paint(el) {
                 out += txt(
                     x(i),
                     h - fs * 0.67,
-                    same ? day.slice(5).replace('-', '.') : Number(day.slice(5, 7)) + '월',
+                    same ? day.slice(day.length===7?2:5).replace('-', '.') : Number(day.slice(5, 7)) + '월',
                     i === len - 1 ? 'var(--ink)' : pale,
                     'middle',
                     fs - 1,
@@ -560,7 +560,7 @@ export function mountBoard(root, rows, close, initialDay) {
         key = 'yes',
         large = false;
     if (!rows.length) {
-        root.textContent = '집계할 작성일이 없습니다.';
+        root.textContent = '집계할 회차가 없습니다.';
         return;
     }
     const ids = ['위험표현율', '구체성 3단계', '위험·행동 기재'];
@@ -592,7 +592,7 @@ export function mountBoard(root, rows, close, initialDay) {
         const axis = (list) => (list.filter((x) => x != null).every((x) => x >= 80) ? 80 : 0);
         const history = (k) =>
             tbl(
-                ['작성일', '양식', '해당', '판독', '비율', '최근 3회 합산'],
+                ['회차', '양식', '해당', '판독', '비율', '최근 3회 합산'],
                 calc(rs, k).map((p, i) => [
                     rs[i].day,
                     rs[i].form,
@@ -604,7 +604,7 @@ export function mountBoard(root, rows, close, initialDay) {
                 rs.length - 1,
             );
         const observation =
-            '추세 그래프는 선택일까지 같은 현장·양식의 연속 회차입니다. 가로축은 작성 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독 분모가 없으면 추세를 끊습니다.';
+            '추세 그래프는 선택 회차까지 같은 현장·양식의 연속 회차입니다. 가로축은 선택 회차 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독 분모가 없으면 추세를 끊습니다.';
         const exp =
             '위험표현은 체크 또는 위험 단어가 확인된 기록입니다. 두 조건을 충족해도 한 건으로 셉니다. 1차는 단어, 2차는 체크와 단어, 3차는 체크를 사용합니다. 번역에 체크 내용이 섞일 수 있어 단어 검출을 자유 서술로 해석할 수 없습니다.';
         const pairTable = (names, a) =>
@@ -616,12 +616,12 @@ export function mountBoard(root, rows, close, initialDay) {
             names = ['상승', '유지', '하락'];
         const trend = (a, k) => chart(rs, [[a, k]], axis(a));
         const full = tbl(
-            ['작성일', '양식', '내용', '위험표현', '미확인', '백지'],
+            ['회차', '양식', '내용', '위험표현', '미확인', '백지'],
             rows.map((v) => [v.day, v.form, v.n, v.yes, v.n - v.yes, v.blank]),
             idx,
         );
         const stats = tbl(
-            ['작성일', '분자 / 분모', '실측', '3회 가중', '평활', '증감 %p', '평활 오차 %p'],
+            ['회차', '분자 / 분모', '실측', '3회 가중', '평활', '증감 %p', '평활 오차 %p'],
             m.map((p, i) => [
                 rs[i].day,
                 fmt(p.a) + ' / ' + fmt(p.b),
@@ -653,7 +653,7 @@ export function mountBoard(root, rows, close, initialDay) {
                 mint,
                 bars(L, a, [mint, blue, coral], sum(a)),
                 sum(a) ? '첫 기록 대비　' + a.map((q, i) => L[i] + ' ' + q).join(' · ') : '연결 가능한 두 기록 필요',
-                '같은 현장·단일 작성자 ID·양식의 첫날과 선택일을 짝지어, 두 기록에서 모두 판독된 항목만 비교합니다. 날짜 중복이나 판독 보류는 뺍니다. 위험 종류는 같은 분류를 한 번만 셉니다. 위험·행동 변화는 위험이 확인된 두 기록의 행동 기재 여부를 비교합니다.',
+                '같은 현장·단일 작성자 ID·양식의 첫 회차와 선택 회차를 짝지어, 두 기록에서 모두 판독된 항목만 비교합니다. 회차 내 중복이나 판독 보류는 뺍니다. 위험 종류는 같은 분류를 한 번만 셉니다. 위험·행동 변화는 위험이 확인된 두 기록의 행동 기재 여부를 비교합니다.',
                 pairTable(L, a),
             );
         }
@@ -708,7 +708,7 @@ export function mountBoard(root, rows, close, initialDay) {
                       : '체크만 ' + r.co + ' · 단어만 ' + r.wo + ' · 중복 ' + r.both + '건',
                 exp + ' 미사용 항목의 0은 해당 양식의 구조에 따른 값입니다.',
                 tbl(
-                    ['작성일', '양식', ...mn],
+                    ['회차', '양식', ...mn],
                     rs.map((x) => [x.day, x.form, x.co, x.wo, x.both, x.n - x.yes]),
                     rs.length - 1,
                 ),
@@ -745,7 +745,7 @@ export function mountBoard(root, rows, close, initialDay) {
                     w.third ? bars(l, a, [blue, mint, gold, coral], w.third) : empty('3차 양식 필요'),
                     w.third
                         ? '판독 ' + w.readable + '건 · 기재와 확인은 중복 가능'
-                        : '선택일에 판독 가능한 3차 기록 없음',
+                        : '선택 회차에 판독 가능한 3차 기록 없음',
                     '3차 양식의 건의란 기재와 실제 건의 확인을 구분합니다. 항목끼리 겹칠 수 있어 합산하지 않습니다. 확인 대기는 요청 없음과 구분합니다.',
                     tbl(
                         ['구분', '건수'],
@@ -1006,7 +1006,7 @@ export function mountBoard(root, rows, close, initialDay) {
             control('prev', '이전 회차', idx === 0) +
             '<label>' +
             ico('date') +
-            '<select id="date" aria-label="기준 작성일">' +
+            '<select id="date" aria-label="기준 회차">' +
             options +
             '</select></label>' +
             control('next', '다음 회차', idx === rows.length - 1) +
@@ -1061,7 +1061,7 @@ export function mountBoard(root, rows, close, initialDay) {
             '</span><span class="help">' +
             ico('zoom') +
             '' +
-            (cross ? '직전 회차와 선택일 비교' : '그래프 선택 시 산식과 집계표 보기') +
+            (cross ? '직전 회차와 선택 회차 비교' : '그래프 선택 시 산식과 집계표 보기') +
             '</span></div><dialog aria-labelledby="figtitle"><div class="row"><h2 id="figtitle"></h2><button class="btn" aria-label="닫기">' +
             ico('close') +
             '</button></div><div class="inner"></div></dialog>';
@@ -1164,7 +1164,7 @@ export function mountBoard(root, rows, close, initialDay) {
         q('#source').onclick = () =>
             open(
                 '회차별 집계 근거',
-                '<p class="note">현재 PSI 검토 범위의 일자별 집계입니다. 날짜 미확인과 검토 보류는 이전 화면의 집계 기준을 따릅니다. 백지 포함은 내용과 백지를 합친 값입니다.</p>' +
+                '<p class="note">현재 PSI 검토 범위의 회차별 집계입니다. 날짜 미확인과 검토 보류는 이전 화면의 집계 기준을 따릅니다. 백지 포함은 내용과 백지를 합친 값입니다.</p>' +
                     full +
                     '<p>' +
                     exp +
@@ -1184,7 +1184,7 @@ export function mountBoard(root, rows, close, initialDay) {
 function track(w) {
     const c = w.follow;
     let out =
-        '<p>같은 현장·양식·확인된 작성자 ID의 첫 기록과 선택일 비교입니다. 단위는 두 기록 모두 판독된 쌍입니다.</p>' +
+        '<p>같은 현장·양식·확인된 작성자 ID의 첫 기록과 선택 회차 비교입니다. 단위는 두 기록 모두 판독된 쌍입니다.</p>' +
         tbl(
             ['항목', '증가', '동일', '감소'],
             (w.measures || []).map((s, i) => [['구체성', '위험 종류', '위험·행동'][i], s.up, s.same, s.down]),
@@ -1204,7 +1204,7 @@ function track(w) {
               '건, 재판독 ' +
               w.unresolved +
               '건입니다. 항목은 겹칠 수 있습니다.'
-            : '선택일에 분석 가능한 3차 기록이 없습니다.') +
+            : '선택 회차에 분석 가능한 3차 기록이 없습니다.') +
         '</p><h3>처음으로 구체성 3단계를 적기까지</h3>';
     if (!c || !c.steps.length)
         return (

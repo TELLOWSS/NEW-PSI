@@ -48,11 +48,12 @@ function totals(rows: Item[]) {
 }
 
 // Compare only unambiguous endpoints in the same site and form, never names.
-function changes(items: Item[], index: Map<string, WorkerRecord>) {
+function changes(accepted: Evidence[], items: Item[], index: Map<string, WorkerRecord>) {
     const result = [0, 0, 0];
+    const usable = new Set(items.map((i) => i.row));
     const groups = group(
-        items.filter((i) => i.row.sp !== undefined && i.row.day !== '미확인'),
-        ({ row }) => {
+        accepted.filter((row) => row.day !== '미확인'),
+        (row) => {
             const r = index.get(row.id);
             if (!r || row.site === '미지정' || (r.psiBigDataMeta?.siteId && r.psiBigDataMeta.siteId !== row.site))
                 return '';
@@ -62,11 +63,18 @@ function changes(items: Item[], index: Map<string, WorkerRecord>) {
     );
     for (const [id, items] of groups) {
         if (!id) continue;
-        const days = group(items, (i) => i.row.day);
+        const days = group(items, (row) => row.day);
         const first = days[0][1],
             last = days[days.length - 1][1];
         if (days.length < 2 || first.length !== 1 || last.length !== 1) continue;
-        result[1 + Number(first[0].row.sp) - Number(last[0].row.sp)]++;
+        if (
+            ![first[0], last[0]].every(
+                (row) =>
+                    usable.has(row) && row.sp !== undefined && !index.get(row.id)?.pendingStructuredQuestions?.length,
+            )
+        )
+            continue;
+        result[1 + Number(first[0].sp) - Number(last[0].sp)]++;
     }
     return result;
 }
@@ -198,7 +206,7 @@ export function storyStats(rows: Evidence[], records: WorkerRecord[] = [], now =
         items,
         (i) => i.labels.length > 0 && (i.row.third ? i.row.personalHint : i.row.action === true),
     );
-    const people = changes(items, index);
+    const people = changes(accepted, items, index);
     const cases = followup(
         accepted.flatMap((r) => index.get(r.id) ?? []),
         now,
