@@ -1834,21 +1834,21 @@ const SafetyNexus: React.FC<Props> = ({
           </>
         )}
         <details className="nexus-show-tools" open={immersive||pureOrbOpen||undefined}>
-          <summary>3D 보기 설정</summary><div className="nexus-show-items">
-        <button
-          type="button"
-          className="nexus-pure-orb-trigger"
-          data-nexus-pure-orb-trigger="true"
-          aria-pressed={pureOrbOpen}
-          onClick={() => setPureOrbOpen(true)}
-          title="구체 온전 집중 모드 (단축키 F)"
-        >
-          ✨ 퓨어 오브
-        </button>
-
-        <button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>관제센터 ↗</button>
+          <summary>3D 보기 설정</summary>
+          <div className="nexus-show-items">
+            <button
+              type="button"
+              className="nexus-pure-orb-trigger"
+              data-nexus-pure-orb-trigger="true"
+              aria-pressed={pureOrbOpen}
+              onClick={() => setPureOrbOpen(true)}
+              title="구체 온전 집중 모드 (단축키 F)"
+            >
+              ✨ 퓨어 오브
+            </button>
           </div>
         </details>
+        <button type="button" onClick={() => onReturnDashboard ? onReturnDashboard(filterTrade) : onNavigateToPage('dashboard')}>관제센터 ↗</button>
         <button ref={immersiveToggleRef} type="button" className="nexus-immersive-toggle" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}>{immersive ? '몰입 종료 ↙' : '몰입 ⤢'}</button>
       </div>
     </header>
