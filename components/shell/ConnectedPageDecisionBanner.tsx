@@ -209,6 +209,7 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
     return (
       <section
         className="psi-connected-decision-shell is-desktop-compact is-slim-hub-bar mb-3"
+        data-quiet={vm.signalLevel!=='critical' && vm.openActionCount===0 && !vm.offlinePendingCount}
         data-page={currentPage}
         data-signal={vm.signalLevel}
         data-persona={vm.persona}
@@ -216,6 +217,10 @@ export const ConnectedPageDecisionBanner: React.FC<Props> = ({
         aria-label="연계 화면 슬림 결론 바"
       >
         <div className="psi-cd-compact-bar">
+          <button type="button" className="psi-context-toggle" aria-label={vm.scopeLabel+' · '+vm.signalLabel+' · 요약 브리핑 펼치기'} aria-expanded={false} onClick={()=>setSlimCollapsed(false)}>
+            <span>{vm.authority==='hq'?'본사 통합':vm.scopeLabel}</span>
+            <b>{vm.signalLabel} ▾</b>
+          </button>
           <div className="psi-cd-compact-copy">
             <SignalBeacon level={vm.signalLevel} label={vm.signalLabel} />
             <button

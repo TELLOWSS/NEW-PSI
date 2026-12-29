@@ -11,6 +11,7 @@ const StatisticsStory=React.lazy(()=>import('./StatisticsStory'));
 type Source = { rows:Evidence[]; held?:number; absent?:number };
 type Props = {
     source:Source;
+    comparison?:{source:Source;plan:Plan;onlyOk:boolean;apply:(plan:Plan,checked:boolean)=>void;onDismiss?:()=>void;openAtMonths?:boolean};
     storyRecords?:WorkerRecord[];
     title:string;
     decisions?:Decisions;
@@ -28,7 +29,7 @@ export function RecordPreview({records,...props}:Omit<Props,'source'>&{records:W
     return <InstantAnalysis {...props} source={source} storyRecords={records}/>;
 }
 
-export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords,openPaper}:Props) {
+export function InstantAnalysis({source,comparison,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords,openPaper}:Props) {
     const [open,setOpen]=React.useState(false);
     const {rows,held=0,absent=0}=source;
     const memory=React.useRef<{rows:Evidence[];plan:Plan}>(undefined);
@@ -38,8 +39,10 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
         return key ? paperDecisions?.[key] : undefined;
     },[decisions,paperDecisions,paperKeyByRecordId]);
     const s=useMemo(()=>instantAnalysis(rows,verdict),[rows,verdict]);
-    const scope=useMemo(()=>open?splitInstantRows(rows,verdict):null,[open,rows,verdict]);
-    if (!rows.length&&!held&&!absent) return null;
+    const input=comparison?.source??source;
+    const scope=useMemo(()=>open?splitInstantRows(input.rows,verdict):null,[open,input.rows,verdict]);
+    React.useEffect(()=>{if(comparison?.openAtMonths)setOpen(true)},[comparison?.openAtMonths]);
+    if (!input.rows.length&&!input.held&&!input.absent) return null;
     const notes=[absent && '미제출 '+number(absent)+'건',held && 'ID 중복·누락 '+number(held)+'행',
         s.failed && '분석 실패 '+number(s.failed)+'건',s.flagged && '수정 필요·보류·반려 '+number(s.flagged)+'건'].filter(Boolean);
     return <section className="psi-instant" data-instant-analysis="" aria-label={title}>
@@ -48,8 +51,9 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
             <b>통계 분석 열기</b><span>월 선택·회차 · 그래프·교차분석　↗</span>
         </button>
         {scope&&<React.Suspense fallback={<span role="status">통계를 준비하고 있습니다…</span>}>
-            <StatisticsStory currentPlan={memory.current?.rows===rows?memory.current.plan:undefined} rememberPlan={plan=>{memory.current={rows,plan}}} openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
-                held={held} title={title} excluded={s.failed+s.flagged} close={()=>setOpen(false)}/>
+            <StatisticsStory startAtMonths={comparison?.openAtMonths} apply={comparison?.apply} onlyOk={comparison?.onlyOk}
+                currentPlan={comparison?.plan??(memory.current?.rows===rows?memory.current.plan:undefined)} rememberPlan={plan=>{memory.current={rows,plan}}} openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={input.absent}
+                held={input.held} title={title} excluded={scope.failed+scope.flagged} close={()=>{setOpen(false);comparison?.onDismiss?.()}}/>
         </React.Suspense>}
         <div className="pi-scope" role="status">
             <b>집계 {number(s.size)}건</b><span>대조 전 {number(s.pending)}건</span><span>대조·승인 {number(s.checked)}건</span>

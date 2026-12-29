@@ -16,8 +16,12 @@ interface Task {
 
 const tasks: readonly Task[] = [
   { key: 'capture', page: 'ocr-analysis', entry: 'ocr-capture', label: '기록지 촬영 준비', detail: '새 기록의 카메라·파일 선택 화면을 엽니다.', aliases: '기록지 촬영|촬영 준비|새 기록|기록지 찍기|스캔' },
+  { key:'months',page:'ocr-analysis',entry:'paper-stats',label:'기록지 월별 통계 분석',detail:'월 선택과 회차별 제출·미제출, 보충 작성을 확인합니다.',aliases:'통계|월별|통계 분석|분석|회차|보충|미제출|월 비교' },
+  { key:'trade',page:'ocr-analysis',entry:'paper-trade',label:'알폼 공종 비교',detail:'알폼 공종을 선택하여 월별 작성 현황을 봅니다.',aliases:'알폼|AL폼' },
+  { key:'paper',page:'ocr-analysis',entry:'paper-check',label:'기록지 원본 대조',detail:'원본과 판독문을 확인합니다.',aliases:'원본|원본 확인' },
+  { key:'requests',page:'ocr-analysis',entry:'paper-requests',label:'근로자 개선 건의 검토',detail:'접수한 의견과 회사 답변을 확인합니다.',aliases:'건의|개선 건의|건의사항|의견 청취' },
   { key: 'risk', page: 'ocr-analysis', label: '위험성평가 기록', detail: '기록지를 촬영하거나 이전 원문을 확인합니다.', aliases: 'OCR|위험평가|위평|수기|기록지|원문|판독|위험성평가', pinned: true },
-  { key: 'photo', page: 'safety-compliance-hub', entry: 'inspection-photo', label: '현장 사진점검', detail: '현장 사진을 선택하고 점검 내용을 기록합니다.', aliases: '사진점검|사진 촬영|카메라|건설기계|현장점검', pinned: true },
+  { key: 'photo', page: 'safety-compliance-hub', entry: 'inspection-photo', label: '현장 사진점검', detail: '오프라인 점검 또는 현장 사진을 선택하고 점검 내용을 기록합니다.', aliases: '사진점검|사진 촬영|카메라|건설기계|현장점검', pinned: true },
   { key: 'ledger', page: 'safety-compliance-hub', entry: 'inspection-ledger', label: '조치·개선대장', detail: '지적사항과 조치 기한, 재점검 기록을 확인합니다.', aliases: '개선대장|조치대장|지적조치|시정조치|재점검|SLA|등록', pinned: true },
   { key: 'qr', page: 'education-return', entry: 'education-qr', label: 'QR 전파교육', detail: '다국어 교육의 QR 전파 화면을 엽니다.', aliases: 'QR|TBM|교육 전파|교육 QR|다국어|작업자 교육', pinned: true },
   { key: 'signature', page: 'education-return', entry: 'education-feedback', label: '교육 서명 확인', detail: '교육 서명과 실천 환류를 확인합니다.', aliases: '서명|서명현황|환류|교육 이수|교육 결과', pinned: true },
@@ -102,7 +106,7 @@ export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
     if (!needle) return pages;
     const actions = [
       { id: 'notice-list', label: '현장 안전 공지함 열기', detail: '활성 안전 공지, 열람률, 카톡·밴드 전파 문구를 확인합니다.', aliases: '공지|안전공지|열람률|알림', action: () => onOpenNoticeDrawer?.('list'), available: Boolean(onOpenNoticeDrawer) },
-      { id: 'notice-compose', label: '긴급 안전 공지 작성·송출', detail: '작업중지·긴급 안전 공지를 즉시 작성해 전광판으로 송출합니다.', aliases: '긴급공지|공지작성|전파|작업중지', action: () => onOpenNoticeDrawer?.('compose'), available: Boolean(onOpenNoticeDrawer) },
+      { id: 'notice-compose', label: '긴급 안전 공지 작성·송출', detail: '작업중지·긴급 안전 공지를 즉시 작성해 전광판으로 송출합니다.', aliases: '신고|긴급공지|공지작성|전파|작업중지', action: () => onOpenNoticeDrawer?.('compose'), available: Boolean(onOpenNoticeDrawer) },
       { id: 'notice-kiosk', label: 'TBM 공지 전광판 · 다국어 QR', detail: '12개국어 현장 공지 전광판과 근로자 확인 QR을 엽니다.', aliases: '전광판|TBM공지|공지QR', action: () => onOpenNoticeDrawer?.('kiosk'), available: Boolean(onOpenNoticeDrawer) },
       { id: 'inbox', label: '현장 점검·결재함 열기', detail: '확인할 항목을 모아 봅니다. 자동 승인하지 않습니다.', aliases: '결재|보완|점검함', action: onOpenInspector, available: canOpenPage('safety-compliance-hub') },
       { id: 'sunlight', label: '야외 고대비 전환', detail: '햇빛 아래서 화면을 보기 쉽게 전환합니다.', aliases: '야외|햇빛|고대비', action: onToggleSunlight, available: true },

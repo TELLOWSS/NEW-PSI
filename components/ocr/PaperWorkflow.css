@@ -251,3 +251,6 @@ body:has(.pw-desk[open]){overflow:hidden}
  .pw-pair{height:620px}
 }
 @media print{.pw-desk{display:none!important}}
+.psi-evidence .pe-save-scope{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0;padding:12px 14px;border:1px solid #16857b55;border-left:4px solid #16857b;background:#16857b0c;border-radius:12px;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.ss-modal .ss-top .ss-commit{background:#9bf2df;color:#103449}
+@media(max-width:540px){.ss-modal .ss-top .ss-brand{display:none}.ss-modal .ss-top button{min-height:44px}}

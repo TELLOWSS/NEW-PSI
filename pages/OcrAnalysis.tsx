@@ -1607,6 +1607,8 @@ const getLeaderIcon = (record: WorkerRecord) => {
 
 interface OcrAnalysisProps {
     initialPosition?: OcrPosition;
+    initialTask?:import('../config/psiFieldFlow').PaperTask;
+    onSuggestionLesson?:(question:string)=>void;
     initialCapture?: boolean;
     reviewScope?: OperationsReviewScope;
     onWorkChange?: (running: boolean, fileCount: number) => void;
@@ -1659,7 +1661,7 @@ const formatPaidOcrUsd = (value: number): string => (
 
 const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     initialPosition,
-    initialCapture,
+    initialCapture, initialTask, onSuggestionLesson,
     reviewScope,
     onWorkChange,
     onPositionChange,
@@ -6811,6 +6813,12 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             target?.focus({ preventScroll: true });
         }, 80);
     };
+    useEffect(()=>{
+        if(!initialTask)return;
+        const node=document.getElementById(initialTask==='paper-requests'?'psi-opinions':'psi-papers');
+        const token=requestAnimationFrame(()=>{node?.scrollIntoView({block:'start'});if(!document.querySelector('dialog[open]'))node?.focus({preventScroll:true})});
+        return ()=>cancelAnimationFrame(token);
+    },[initialTask]);
     const canSubmitPaidOcrApproval = Boolean(
         paidOcrApprovalPrompt?.canApprove && paidOcrApprovalPassword.trim().length > 0,
     );
@@ -6829,7 +6837,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
                             <p className="text-[11px] font-black tracking-wider text-teal-700 dark:text-teal-300">
-                                PSI 핵심 출발점 · 회차별 다국어 위험성평가 (1안·2안·V2.2 PSI-RA-02)
+                                다국어 기록지 · 1차 / 2차 / 3차
                             </p>
                             <span className="psi-storage-scope-pill">로컬 우선 보관 · 월마감 백업</span>
                         </div>
@@ -6864,7 +6872,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             {!!lastBatch.length && <div ref={previewAnchor} className="scroll-mt-28">
                 <RecordPreview records={lastBatch} title="이번 AI 분석 결과"/>
             </div>}
-            <PsiEvidencePanel batch={lastBatch} records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
+            <PsiEvidencePanel initialTask={initialTask} batch={lastBatch} records={existingRecords} onOpen={onViewDetails} onWorkspaceSync={onPaperWorkspaceSync} onImportRecords={onImport} />
             {workflowIntent === 'board-review' && reviewScope && (
                 <section id="ocr-board-review" tabIndex={-1} aria-labelledby="ocr-board-review-title" className="scroll-mt-24 rounded-2xl border border-teal-200 bg-white p-4 dark:border-teal-800 dark:bg-slate-900">
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -7775,7 +7783,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             </details>
 
             <WorkerVoiceWeeklyPanel records={existingRecords} onNavigateToEducation={onNavigateToEducation} />
-            <WorkerSuggestionIntakePanel records={existingRecords} />
+            <div id="psi-opinions" tabIndex={-1} className="scroll-mt-24"><WorkerSuggestionIntakePanel records={existingRecords} defaultOpen={initialTask==='paper-requests'} onLesson={onSuggestionLesson}/></div>
             <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">

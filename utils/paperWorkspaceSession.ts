@@ -18,6 +18,8 @@ export interface PaperWorkspaceSessionSnapshot {
     reviewFilter: string;
     smartSort: boolean;
     onlyOk: boolean;
+    plan?: import('./assessmentRounds').Plan;
+    extraFilters?: Partial<Record<'phase'|'provenance'|'hazard',string>>;
     signatureBank?: SignatureBankIndex;
 }
 

@@ -1,3 +1,5 @@
+import {initialPlan,type Plan} from '../../utils/assessmentRounds';
+import {paperSelection,registrationReview} from '../../utils/paperSelection';
 import React, { useMemo, useState } from 'react';
 import './PsiEvidencePanel.css';
 import './PaperWorkflow.css';
@@ -39,13 +41,14 @@ export type PaperWorkspaceSyncPayload = {
     sourceLabel: string;
 };
 type Props = {
+    initialTask?:import('../../config/psiFieldFlow').PaperTask;
     batch?:WorkerRecord[];
     records: WorkerRecord[];
     onOpen: (record: WorkerRecord)=>void;
     onWorkspaceSync?: (payload: PaperWorkspaceSyncPayload) => void;
     onImportRecords?: (records: WorkerRecord[]) => void | WorkerRecord[] | Promise<void | WorkerRecord[]>;
 };
-const axes = {site:'현장', month:'작성월', form:'양식', phase:'공정 단계', trade:'공종', language:'작성 언어',provenance:'위험 분류 출처',hazard:'위험 항목'};
+const axes = {site:'현장',  form:'양식', phase:'공정 단계', trade:'공종', language:'작성 언어',provenance:'위험 분류 출처',hazard:'위험 항목'};
 type Axis = keyof typeof axes;
 const axisKeys = Object.keys(axes) as Axis[];
 const queues: [string,(x:Evidence)=>boolean][] = [
@@ -70,12 +73,12 @@ function monthly(rows: Evidence[]) {
     return [...groups].sort(([a],[b])=>b.localeCompare(a));
 }
 function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,string>>,onlyOk=false) {
-    const lines: unknown[][] = [['규칙','분석 대상','작성월','현장','양식','공정 단계','공종','작성 언어','위험 분류 출처','위험 항목','제출','지표','정의','해당 건수','전체 대상','비율','범위','제외 사유']];
+    const lines: unknown[][] = [['규칙','분석 대상','분석월','현장','양식','공정 단계','공종','작성 언어','위험 분류 출처','위험 항목','제출','지표','정의','해당 건수','전체 대상','비율','범위','제외 사유']];
     for (const [month, group] of monthly(rows)) {
         for (const metric of metrics) {
             if (offline && metric.base==='confirmed') continue;
             const v = compute(group,metric);
-            lines.push([RULE,offline?(onlyOk?'파일 · 대조 일치만':'파일 · 미대조 포함 잠정'):'저장 기록 · 미대조 포함 가능',month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
+            lines.push([RULE,offline?(onlyOk?'파일 · 대조 일치만':'파일 · 미대조 포함 잠정'):(onlyOk?'저장 기록 · 승인분':'저장 기록 · 미대조 포함 가능'),month,...(['site','form','phase','trade','language','provenance','hazard'] as Axis[]).map(k=>filters[k] || '전체'),
                 group.length, metric.label,metric.definition,v.total?v.yes:'',v.total,v.rate,v.missing?'판독·판정분 한정':'대상 내',v.reasons]);
         }
     }
@@ -134,7 +137,7 @@ function StepBar({mode,go,offline}:{mode?:Step;go:(step:Step)=>void;offline?:boo
 export function PsiEvidencePanel(props:Props) {
     const initialSession = React.useMemo(() => getPaperWorkspaceSession(), []);
     const [transfer,setTransfer]=useState(false);
-    const [step,setStep] = useState<Step | undefined>(initialSession.step);
+    const [step,setStep] = useState<Step | undefined>(props.initialTask==='paper-check'?'check':props.initialTask==='paper-stats'||props.initialTask==='paper-trade'?'stats':initialSession.step);
     const [dirty,setDirty]=useState(initialSession.dirty);
     const header = React.useRef<HTMLButtonElement>(null);
     const id = React.useId();
@@ -149,7 +152,7 @@ export function PsiEvidencePanel(props:Props) {
         const session = getPaperWorkspaceSession();
         setStep(session.archive ? 'check' : (props.records.length ? 'work' : 'import'));
     }
-    return <section className="psi-evidence" aria-label="참여 근거 분석">
+    return <section id="psi-papers" tabIndex={-1} className="psi-evidence" aria-label="참여 근거 분석">
         <button type="button" ref={header} className="pe-banner" aria-expanded={!!step} aria-controls={id} onClick={toggle}>
             <Signal/>
             <span><small>PSI　/　근로자 참여형 위험성평가</small><strong>기록에서 현장 조치까지</strong>
@@ -192,7 +195,7 @@ const segmentLabels: Record<Segment, { label: string; ariaLabel: string }> = {
 };
 type Filters = Partial<Record<Axis,string>>;
 
-function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
+function Analysis({initialTask,records,batch=[],transfer,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
     transfer:boolean;mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
 }) {
     const savedSession = React.useMemo(() => getPaperWorkspaceSession(), []);
@@ -280,18 +283,20 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
     }
     async function persistWorkspaceToPsi(){
         if (!onImportRecords || !workspaceRecords.length || importingToPsi) return;
+        const toSave=preview.fresh;
+        if (!toSave.length) return;
+        if(!await requestPsiConfirm({
+            title:'검토한 신규 기록 등록',
+            message:scopeText+' · 대조 일치 신규 '+toSave.length+'건을 PSI에 등록합니다. 기존 ID와 미대조 자료는 변경하지 않습니다.',
+            confirmLabel:'신규 기록 등록',cancelLabel:'취소',tone:'warning'
+        }))return;
         setImportingToPsi(true);
         setError('');
         try {
-            const toSave = corrections.size > 0
-                ? workspaceRecords.map((rec) => {
-                    const pk = paperKeyByRecordId[rec.id];
-                    const corr = pk ? corrections.get(pk) : undefined;
-                    return corr ? applyPaperCorrection(rec, corr) : rec;
-                })
-                : workspaceRecords;
-            await onImportRecords(toSave);
-            setNotice(`로컬 월별 파일 ${toSave.length}건을 PSI 기록에 저장했습니다.${corrections.size > 0 ? ` (인라인 보정 ${corrections.size}건 반영)` : ''}`);
+            const saved=await onImportRecords(toSave);
+            const returned=new Set((saved||[]).map(r=>r.id));
+            const count=toSave.filter(r=>returned.has(r.id)).length;
+            setNotice(saved?'등록 확인 '+count+'건 · 미확인 '+(toSave.length-count)+'건. 기존 ID는 다시 등록하지 않습니다.':'등록 요청 후 저장 목록에서 결과를 확인하세요.');
         } catch {
             setError('PSI 기록에 저장하지 못했습니다. 저장 공간과 파일 형식을 확인해 주세요.');
         } finally {
@@ -316,7 +321,11 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
     }, [files, archive, decisions, corrections, workspaceRecords, paperKeyByRecordId, reviewFilter, smartSort, onlyOk, signatureBank]);
     const [busy,setBusy] = useState('');
     const [error,setError] = useState('');
-    const [filters,setFilters] = useState<Filters>({});
+    const [plan,setPlan]=useState<Plan>(()=>initialTask==='paper-trade'?{...(savedSession.plan??initialPlan),trade:'알폼'}:savedSession.plan??initialPlan);
+    const [atMonths,setAtMonths]=useState(initialTask==='paper-stats'||initialTask==='paper-trade');
+    const [extra,setExtra]=useState<Filters>(savedSession.extraFilters??{});
+    React.useEffect(()=>{updatePaperWorkspaceSession({plan,extraFilters:extra})},[plan,extra]);
+    const filters:Filters={...extra,form:plan.form,site:plan.site,trade:plan.trade,language:plan.language};
     const [key,setKey] = useState('');
     const [queue,setQueue] = useState<number>();
     const [limit,setLimit] = useState(8);
@@ -335,16 +344,17 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         })};
     },[archive,records,corrections,workspaceRecords]);
     const byId = useMemo(()=>new Map(records.map(r=>[r.id,r])),[records]);
-    const inScope = useMemo(()=>scope.rows.filter(r=>axisKeys.every(k=>!filters[k] ||
-        (k==='hazard'?r.hazards.includes(filters[k]!):filters[k]===r[k]))),[filters,scope]);
-    const rows = useMemo(()=>{
-        if (!['stats','report'].includes(mode)) return inScope;
-        return inScope.filter(row=>{
-            const decision=row.paper && decisions.get(row.paper.key);
-            if (row.failed || row.rejected || decision==='flag' || decision==='hold') return false;
-            return !onlyOk || !offline || decision==='ok';
-        });
-    },[inScope,onlyOk,offline,mode,decisions]);
+    const input=useMemo(()=>scope.rows.filter(r=>(!extra.phase||extra.phase===r.phase) &&
+        (!extra.provenance||extra.provenance===r.provenance) && (!extra.hazard||r.hazards.includes(extra.hazard))),[scope,extra]);
+    const selection=useMemo(()=>paperSelection(input,decisions,plan,onlyOk),[input,decisions,plan,onlyOk]);
+    const inScope=selection.originals;
+    const rows=['stats','report'].includes(mode)?selection.rows:inScope;
+    const effectiveRecords=useMemo(()=>offline?workspaceRecords.map(rec=>{
+        const correction=corrections.get(paperKeyByRecordId[rec.id]);
+        return correction?applyPaperCorrection(rec,correction):rec;
+    }):records,[records,workspaceRecords,offline,paperKeyByRecordId,corrections]);
+    const reportRecords=useMemo(()=>effectiveRecords.filter(r=>selection.included.has(r.id)),[effectiveRecords,selection]);
+    const preview=useMemo(()=>registrationReview(offline?reportRecords:[],offline?records:[],selection.rows,decisions),[reportRecords,records,selection,decisions,offline]);
     const third = rows.filter(r=>r.third).length;
     const legacy = rows.filter(r=>r.legacy).length;
     const hasRequestDecision=rows.some(x=>x.third && x.request!==undefined);
@@ -380,7 +390,9 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         ref.current?.scrollIntoView({block:'start'});
     });
     const clearDetail = ()=>{setSegment(undefined);setMonth('');setLimit(8);};
-    const filter = (next:Filters)=>{setFilters(next);setQueue(undefined);setKey('');clearDetail();};
+    const filter = (next:Filters)=>{
+        const {site='',form='',language='',trade='',...rest}=next;
+        setExtra(rest);setPlan({...(!Object.keys(next).length?initialPlan:plan),session:Object.keys(next).length&&site===plan.site?plan.session:undefined,site,form,language,trade});setQueue(undefined);setKey('');clearDetail();};
     const reset = (file?:typeof archive,source:File[]=[],next:Step='work',wsRecords:WorkerRecord[]=[],wsKeys:Record<string,string>={})=>{
         if (!file && source.length === 0) {
             updatePaperWorkspaceSession({
@@ -443,7 +455,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         if(!smartSort)return filtered;
         return [...filtered].sort((a,b)=>computePaperReviewPriority(b).score-computePaperReviewPriority(a).score);
     },[rows,reviewFilter,decisions,smartSort]);
-    const combinedGuidanceRecords=useMemo(()=>offline&&workspaceRecords.length?workspaceRecords:records,[offline,workspaceRecords,records]);
+    const combinedGuidanceRecords=effectiveRecords;
     const {notSubmittedNames,notSubmittedTradesByName}=useMemo(()=>{
         const names=new Set<string>();
         const trades:Record<string,string>={};
@@ -500,6 +512,9 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         setKey(k);clearDetail();setMode('stats');moveTo(statsRef);
     };
     const selectedFilters = axisKeys.filter(k=>filters[k]);
+    const scopeText=[plan.months.length?[...plan.months].sort().join(' · '):'전체 월',
+        plan.session?'등록 회차 지정':'',...selectedFilters.map(k=>axes[k]+' '+filters[k]),plan.unit==='day'?'작성일별':'월별',
+        plan.links.length?'보충 연결 '+plan.links.length+'건':'',onlyOk?'대조·승인만':'미대조 포함'].filter(Boolean).join(' / ');
     const share = result.total?result.yes/result.total:0;
     const summaryCodes = third ? [hasRequestDecision?'request':'requestHint',
         !hasRequestDecision?'check':offline || !rows.some(x=>x.request)?'review':'loop']
@@ -576,18 +591,19 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
         {offline && <div className="pe-workspace-banner" role="status">
-            {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<span>대조 전 기록도 <b>근로자 의견 분석 · 선행 위험신호</b>에 자동 연동됩니다. ({workspaceRecords.length.toLocaleString()}건 연동 · 원본 이미지는 기기에서만 열람)</span>}
+            {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<span>원본 파일 유지 · 의견 검토 연동 {workspaceRecords.length}행 (미대조 포함) · 제출 {scope.rows.length}건<br/>선택 중 신규 {preview.fresh.length}건 · 기존 일치 {preview.same}건 · ID 충돌 {preview.conflict}건 · 대조 대기 {preview.held}건</span>}
             {!mobile && onImportRecords && workspaceRecords.length > 0 && (
-                <button type="button" className="pe-tool" disabled={importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
-                    {importingToPsi ? '저장 중…' : 'PSI 기록에 영구 저장'}
+                <button type="button" className="pe-tool" disabled={!preview.fresh.length || importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
+                    {importingToPsi ? '저장 중…' : '대조 일치 신규 '+preview.fresh.length+'건 등록'}
                 </button>
             )}
         </div>}
         {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정과 보정은 원본 파일을 바꾸지 않습니다. 수정 필요·보류는 통계에서 제외합니다.</p>}
         {mode!=='import'&&<>
-        {offline && ['stats','report'].includes(mode)&&<label className="pw-verified">
-            <input type="checkbox" checked={onlyOk} onChange={e=>{setOnlyOk(e.target.checked);clearDetail();}}/>대조 일치 기록만 집계
+        {['stats','report'].includes(mode)&&<label className="pw-verified">
+            <input type="checkbox" checked={onlyOk} onChange={e=>{setOnlyOk(e.target.checked);clearDetail();}}/>{offline?'대조 일치 기록만 집계':'승인 기록만 집계'}
         </label>}
+        {atMonths && !input.length && <p className="pe-note" role="status">월별 비교를 위해 기록을 선택하세요. 자료가 없으면 월별 JSON을 불러오세요.</p>}
         <details className="pe-filter">
             <summary><Icon name="filter"/>분석 조건 <span>{selectedFilters.length?selectedFilters.length+'개 적용':'전체'}</span><Icon name="expand"/></summary>
             <div className="pe-fields">{axisKeys.map(k=><label key={k}>{axes[k]}
@@ -604,14 +620,23 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         {['check','stats','report'].includes(mode) && <InstantAnalysis
             title={offline?(mobile?'촬영분 · AI 분석 요약':'월별 파일 · AI 분석 요약'):'저장 기록 · AI 분석 요약'}
             openPaper={offline && !busy && !restoring ? row=>setDesk({rows:[row],start:0}) : undefined}
-            storyRecords={offline?workspaceRecords:records}
-            source={{rows:offline && onlyOk && mode!=='check'?rows:inScope,
-                ...(!selectedFilters.length && !(offline && onlyOk && mode!=='check')?{absent:scope.absent,held:scope.held}:{})}} decisions={decisions}
+            storyRecords={effectiveRecords}
+            comparison={{openAtMonths:atMonths,onDismiss:()=>setAtMonths(false),source:{rows:input,...(!extra.hazard&&!extra.provenance&&!extra.phase?{absent:scope.absent,held:scope.held}:{})},
+                plan,onlyOk,apply:(next,checked)=>{
+                    setPlan(next);setOnlyOk(checked);clearDetail();setQueue(undefined);setKey('');
+                    if(mode==='check')setMode('stats');
+                }}}
+            source={{rows:onlyOk?selection.rows:inScope,
+                ...(!plan.session && !selectedFilters.length && !plan.months.length && !onlyOk?{absent:scope.absent,held:scope.held}:{})}} decisions={decisions}
             onMetric={(code,form)=>{
-                if(mode==='check') setOnlyOk(false);
+
                 filter({...filters,form});
                 choose(code);
             }}/>}
+        <div className="pe-save-scope" aria-live="polite">
+            <div><b>저장 범위　{selection.rows.length}건</b> · 선택 내 제외 {selection.excluded}건<br/>{scopeText}</div>
+            <button type="button" className="pe-tool" onClick={()=>{filter({});setOnlyOk(false)}}>전체 범위로 변경</button>
+        </div>
         {!rows.length ? <div className="pe-empty"><Icon name={dataEmpty?'sheets':'filter'}/>
             <h3>{dataEmpty?'분석할 기록을 불러오세요':'선택한 조건에 맞는 기록이 없습니다'}</h3>
             {dataEmpty?<p>월별 JSON 선택에서 최종본 psi_import_ready.json을 여러 개 선택할 수 있습니다. 기기에서만 분석하며 PSI 기록에는 저장하지 않습니다.</p> :
@@ -644,10 +669,10 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
             <WorkerSuggestionIntakePanel records={combinedGuidanceRecords}/>
             <button type="button" className="pw-primary" onClick={()=>go('stats')}>위험인지 분석 보기 <Icon name="arrow"/></button>
         </div>}
-        {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} correctionCount={corrections.size} onlyOk={onlyOk}
-            filterText={selectedFilters.map(k=>axes[k]+' '+filters[k]).join(' · ')}
+        {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} correctionCount={rows.filter(r=>r.paper && corrections.has(r.paper.key)).length} onlyOk={onlyOk}
+            filterText={scopeText+' · 선택 내 집계 제외 '+selection.excluded+'건'}
             exportCsv={()=>download(rows,offline,filters,onlyOk)}
-            sourceRecords={combinedGuidanceRecords}
+            sourceRecords={reportRecords}
             paperKeyByRecordId={paperKeyByRecordId}/>}
         {(mode==='work'||mode==='stats')&&<>
         <div className="pe-overview">
@@ -686,6 +711,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
             <button type="button" className="pe-tool" onClick={()=>choose(fallback)}>월별 분석 보기<Icon name="arrow"/></button>
         </div> :
         <div ref={statsRef} className="pe-stats" tabIndex={-1}>
+            <div className="pe-save-scope">월별 CSV · {scopeText} · 제출 {rows.length}건{month?' (아래 상세 월과 무관)':''}</div>
             <div className="pe-statbar">
                 <label>비교 지표<select value={activeMetric.key} onChange={e=>{setKey(e.target.value);clearDetail();}}>
                     {groups.map(g=><optgroup key={g.name} label={g.name}>

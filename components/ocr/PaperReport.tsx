@@ -24,8 +24,8 @@ export function PaperReport({rows,offline,decisions,correctionCount=0,filterText
     const old=rows.filter(r=>r.legacy).length;
     const reviewed=rows.filter(r=>r.paper && decisions.has(r.paper.key)).length;
     const matches=rows.filter(r=>r.paper && decisions.get(r.paper.key)==='ok').length;
-    const period=months.length===1?months[0]:months[0]+' ~ '+months.at(-1);
-    const basis=offline?(onlyOk?'월별 파일 · 대조 일치분':'월별 파일 · 미대조 포함 잠정'):'PSI 저장 기록 · 미대조 포함 가능';
+    const period=months.join(' · ');
+    const basis=offline?(onlyOk?'월별 파일 · 대조 일치분':'월별 파일 · 미대조 포함 잠정'):(onlyOk?'저장 기록 · 승인분':'저장 기록 · 미대조 포함 가능');
     const groups=[
         {name:'제출과 작성',keys:['blank','av','sp','al']},
         ...(old?[{name:'1·2세대 위험 표현',keys:['causeAction','pledgeAction','loc','cause','action','fall']}]:[]),
@@ -132,12 +132,13 @@ p,article small,footer{font-size:13px;color:#465d70;margin:2px 0}footer{backgrou
         </section>)}</div>
         <p>{note} 지표 이름을 누르면 계산 기준과 제외 사유를 볼 수 있습니다.</p>
         <p className="pe-note" role="note"><b>{PRIVACY_MODE_GUIDE['external-masked'].shortBadge} 적용:</b> {PRIVACY_MODE_GUIDE['external-masked'].description}</p>
+        <p className="pe-save-scope">저장 범위　{period} · {rows.length}건 · {basis}<br/>{filterText}</p>
         <div className="pw-transfers"><button type="button" className="pw-primary" onClick={save}>보고서 저장 · 인쇄용 (비식별)</button>
             <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장 (비식별)</button>
-            {sourceRecords && sourceRecords.length>0 && <>
+            {sourceRecords && sourceRecords.length===rows.length && <details><summary>외부 연동 · 선택한 {rows.length}건</summary><p>원래 작성일과 기록의 회차 ID가 유지됩니다. 전달 전에 포함 항목을 확인하세요.</p>
                 <button type="button" className="pe-tool" onClick={exportInterchangeJson}>타 프로그램 연동 JSON (표준 규격)</button>
                 <button type="button" className="pe-tool" onClick={exportInterchangeCsv}>타 프로그램 연동 CSV (엑셀·BI용)</button>
-            </>}
+            </details>}
         </div>
     </div>;
 }

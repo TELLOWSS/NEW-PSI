@@ -1,5 +1,6 @@
+import './components/shell/FieldFocus.css';
 import { StatisticsAccess } from './components/analytics/StatisticsAccess';
-import { getOcrReviewEntry, getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
+import { paperTask, getOcrReviewEntry, getWorkerListEntry, resolveFieldFlowEntry, type FieldFlowEntry } from './config/psiFieldFlow';
 import { nextNexusEntryView } from './utils/nexusEntryView';
 import React, { useState, useEffect, useRef, useCallback, useMemo, Component, Suspense, lazy, type ReactNode, type ErrorInfo } from 'react';
 import { preserveEvidenceText } from './utils/evidenceText';
@@ -809,6 +810,7 @@ const App: React.FC = () => {
     const reportOcrWork = useCallback((running: boolean, files: number) => {
         ocrWorkRef.current = { running, files };
     }, []);
+    const [educationQuestion,setEducationQuestion]=useState('');
     const [fieldFlowEntry, setFieldFlowEntry] = useState<FieldFlowEntry>();
     const [freshEntryRevision, setFreshEntryRevision] = useState(0);
     const [featureTrail, setFeatureTrail] = useState<FeatureFrame[]>([]);
@@ -1038,7 +1040,7 @@ const App: React.FC = () => {
             : targetEntry === 'education-feedback' ? 'return' : targetEntry === 'education-qr' ? 'qr' : targetEntry === 'evidence-reports' ? 'reports' : undefined;
         const samePage = resolvedPage === currentPage;
         const sameOcrCapture = targetEntry === 'ocr-capture' && position?.hub === 'ocr' && position.intent === 'new';
-        const ocrTask = targetEntry === 'ocr-capture' || getOcrReviewEntry(targetEntry);
+        const ocrTask = paperTask(targetEntry) || targetEntry === 'ocr-capture' || getOcrReviewEntry(targetEntry);
         const homeTask = targetEntry === 'home-today' || targetEntry === 'home-work' || targetEntry === 'home-review' || targetEntry === 'home-quick';
         if (samePage && !homeTask && (sameOcrCapture || (!ocrTask && (!targetTab || (position && 'tab' in position && position.tab === targetTab))))) return true;
         if (!canLeaveFeature()) return false;
@@ -1053,6 +1055,7 @@ const App: React.FC = () => {
         setNexusInitialTrade('');
         setDashboardReturnTrade('');
         setSafetyTrainingHandoffOpen(trainingHandoff);
+        setEducationQuestion('');
         setFieldFlowEntry(targetEntry);
         if (samePage) setFreshEntryRevision(++returnRevision.current);
         setCurrentPage(resolvedPage);
@@ -1837,6 +1840,8 @@ const App: React.FC = () => {
                             <OcrAnalysis
                                 key={remountKey}
                                 initialPosition={restored?.hub === 'ocr' ? restored : undefined}
+                                initialTask={!restored?paperTask(fieldFlowEntry):undefined}
+                                onSuggestionLesson={question=>{if(navigateToPage('a4-education-material'))setEducationQuestion(question)}}
                                 initialCapture={fieldFlowEntry === 'ocr-capture'}
                                 reviewScope={getOcrReviewEntry(fieldFlowEntry)?.scope}
                                 onWorkChange={reportOcrWork}
@@ -1857,7 +1862,7 @@ const App: React.FC = () => {
                             />
                         )}
                         {currentPage === 'monthly-guidance-report' && <MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
-                        {currentPage === 'a4-education-material' && <A4EducationMaterial workerRecords={workerRecords} onOpenTraining={openAdminTrainingHandoff} />}
+                        {currentPage === 'a4-education-material' && <A4EducationMaterial suggestionQuestion={educationQuestion} workerRecords={workerRecords} onOpenTraining={openAdminTrainingHandoff} />}
                         {currentPage === 'worker-management' && <WorkerManagement key={remountKey} initialEntry={getWorkerListEntry(fieldFlowEntry)} initialPosition={restored?.hub === 'workers' ? restored : undefined} onPositionChange={reportWorkspacePosition} workerRecords={workerRecords} onViewDetails={(r) => setModalState({type:'workerHistory', record:r, workerName:r.name})} onOpenPhotoRegistration={(r, queueRecordIds) => setModalState({type:'recordDetail', record:r, source:'worker-management-photo-queue', queueRecordIds})} onUpdateRecord={handleUpdateRecord} />}
                         {currentPage === 'individual-report' && (
                             recordForReport ? (

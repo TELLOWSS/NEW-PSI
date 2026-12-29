@@ -4041,49 +4041,6 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
 
     return (
         <div className="space-y-5 animate-fade-in-up">
-            {/* Header Issuance Toolbar (Compact 1-Row Bar so Worker Search & Roster start in 1st fold) */}
-            <div className={`rounded-2xl border px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 ${BRAND_TONE.slateSoft90}`}>
-                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                        PSI Pass
-                    </span>
-                    <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-black text-slate-900">
-                            근로자 보안 패스 발급 센터 · 스마트 스티커 / 사원증
-                        </h3>
-                        <p className="text-[11px] font-semibold text-slate-600">
-                            사진형 안전모 스티커(A4 라벨) 및 스마트 사원증을 선택·대량 분할 출력합니다.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => startProcessing('sticker', filteredRecords)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-700 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-orange-800"
-                    >
-                        <span aria-hidden="true">⛑</span>
-                        <span>안전모 스티커 발급</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => startProcessing('idcard', filteredRecords)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-indigo-700"
-                    >
-                        <span aria-hidden="true">💳</span>
-                        <span>스마트 사원증 발급</span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setShowSampleModal(true)}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white ${BRAND_TONE.slate}`}
-                    >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                        <span>디자인 샘플 미리보기</span>
-                    </button>
-                </div>
-            </div>
-
             {/* Design Sample Modal */}
             {showSampleModal && (
                 <div className="fixed inset-0 z-[4000] bg-black/90 p-4 md:p-6 backdrop-blur-md animate-fade-in overflow-y-auto" onClick={() => setShowSampleModal(false)}>
@@ -4283,6 +4240,52 @@ const WorkerManagement: React.FC<WorkerManagementProps> = ({ workerRecords, onVi
                         <span className="psi-tabular-num font-black">({filteredPhotoSummary.missingCount})</span>
                     </button>
                 </div>
+                <details className="my-3 rounded-xl border border-slate-300">
+                    <summary className="cursor-pointer px-4 py-3 text-sm font-bold">스티커 · 사원증 발급과 디자인 보기　/　필터 대상 {filteredRecords.length}명</summary>
+            {/* Header Issuance Toolbar (Compact 1-Row Bar so Worker Search & Roster start in 1st fold) */}
+            <div className={`rounded-2xl border px-4 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3 ${BRAND_TONE.slateSoft90}`}>
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                    <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                        PSI Pass
+                    </span>
+                    <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-black text-slate-900">
+                            근로자 보안 패스 발급 센터 · 스마트 스티커 / 사원증
+                        </h3>
+                        <p className="text-[11px] font-semibold text-slate-600">
+                            사진형 안전모 스티커(A4 라벨) 및 스마트 사원증을 선택·대량 분할 출력합니다.
+                        </p>
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => startProcessing('sticker', filteredRecords)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-orange-700 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-orange-800"
+                    >
+                        <span aria-hidden="true">⛑</span>
+                        <span>안전모 스티커 발급</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => startProcessing('idcard', filteredRecords)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white shadow-sm transition-colors hover:bg-indigo-700"
+                    >
+                        <span aria-hidden="true">💳</span>
+                        <span>스마트 사원증 발급</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowSampleModal(true)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white ${BRAND_TONE.slate}`}
+                    >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                        <span>디자인 샘플 미리보기</span>
+                    </button>
+                </div>
+            </div>
+
+                </details>
 
                 {bulkUploadMessage && (
                     <div className={`w-full rounded-2xl px-4 py-3 text-sm font-bold border ${bulkUploadMessage.startsWith('✅') ? `${BRAND_TONE.emerald} text-emerald-700` : `${BRAND_TONE.rose} text-rose-700`}`}>

@@ -20,6 +20,7 @@ type Props = {
     records: readonly WorkerRecord[];
     privacyMode?: PrivacyExportMode;
     defaultOpen?: boolean;
+    onLesson?:(question:string)=>void;
 };
 
 const STATUS_BADGE_CLASS: Record<WorkerSuggestionStatus, string> = {
@@ -33,7 +34,7 @@ const STATUS_BADGE_CLASS: Record<WorkerSuggestionStatus, string> = {
 export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
     records,
     privacyMode = 'internal-realname',
-    defaultOpen = false,
+    defaultOpen = false, onLesson,
 }) => {
     const resolvedPrivacyMode: PrivacyExportMode = privacyMode === 'external-masked' ? 'external-masked' : 'internal-realname';
     const [ledgerMap, setLedgerMap] = useState<WorkerSuggestionLedgerMap>(() => readWorkerSuggestionLedgerMap());
@@ -62,7 +63,7 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
         });
     }, [analytics.items]);
 
-    if (analytics.submittedTotal === 0) return null;
+    if (analytics.submittedTotal === 0) return defaultOpen?<div className="p-4" role="status">저장된 제출 기록이 없습니다. 파일 검토 후 등록한 기록의 건의를 여기에서 확인합니다.</div>:null;
 
     const visibleItems = analytics.items.filter((item) => {
         if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
@@ -92,9 +93,17 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
         writeWorkerSuggestionLedgerMap(next);
     };
 
+    // A filtered ledger is a subset of the original submissions. Do not use
+    // its size as the all-submission denominator.
+    const filtered=categoryFilter!=='all'||tradeFilter!=='all'||monthFilter!=='all'||statusFilter!=='all';
+    const exportSelection=()=>{
+        if(!filtered)return analytics;
+        const ids=new Set(visibleItems.map(item=>item.recordId));
+        return buildWorkerSuggestionAnalytics(records.filter(r=>ids.has(r.id)),ledgerMap);
+    };
     const handleDownloadInternalCsv = () => {
         downloadText(
-            buildWorkerSuggestionInternalCsv(analytics),
+            buildWorkerSuggestionInternalCsv(exportSelection()),
             `PSI_근로자제안제도_의견청취_${new Date().toISOString().slice(0, 10)}.csv`,
             'text/csv',
         );
@@ -102,7 +111,7 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
 
     const handleDownloadDeidentifiedCsv = () => {
         downloadText(
-            buildWorkerSuggestionDeidentifiedCsv(analytics),
+            buildWorkerSuggestionDeidentifiedCsv(exportSelection(),filtered),
             `PSI_근로자제안제도_비식별요약_${new Date().toISOString().slice(0, 10)}.csv`,
             'text/csv',
         );
@@ -269,17 +278,18 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                         aria-label="조치·회신 메모"
                         className="min-w-[140px] flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-semibold text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
                     />
+                    <span role="status">상단은 전체 자료 기준 · CSV는 {filtered?'필터에 맞는':'전체'} 의견 {visibleItems.length}건</span>
                     <button
                         type="button"
                         onClick={handleDownloadInternalCsv}
-                        disabled={analytics.opinionTotal === 0}
+                        disabled={!visibleItems.length || resolvedPrivacyMode==='external-masked'}
                         className="rounded-lg border border-teal-700 bg-teal-700 px-3 py-1.5 font-extrabold text-white disabled:opacity-45"
                     >
                         의견청취 관리대장 CSV (내부용)
                     </button>
                     <button
                         type="button"
-                        onClick={handleDownloadDeidentifiedCsv}
+                        onClick={handleDownloadDeidentifiedCsv} disabled={!visibleItems.length}
                         className="rounded-lg border border-teal-300 bg-white px-3 py-1.5 font-extrabold text-teal-900 dark:border-teal-600 dark:bg-slate-800 dark:text-teal-100"
                     >
                         제안제도 요약 CSV (비식별·보고용)
@@ -356,6 +366,11 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                                 <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[13px] font-bold text-slate-900 dark:bg-slate-800 dark:text-slate-100">
                                     {item.opinionText}
                                 </p>
+                                {onLesson && (item.status==='applied'||item.status==='replied') &&
+                                    <button type="button" className="mt-2 min-h-11 rounded-xl border border-teal-600 px-3 text-sm font-bold"
+                                      onClick={()=>onLesson('오늘 작업에서 '+(WORKER_SUGGESTION_CATEGORIES.includes(item.category)?item.category:'일반 안전 의견')+' 관련 위험을 어디서 발견했고, 어떤 개선이 필요할까요?')}>
+                                      익명 교육 질문 검토 · 유형만 전달
+                                    </button>}
                                 {(item.originalText && item.originalText !== item.opinionText) || item.personalActionText || item.replyNote ? (
                                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                                         {item.originalText && item.originalText !== item.opinionText && (

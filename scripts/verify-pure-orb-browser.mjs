@@ -47,7 +47,11 @@ try {
   });
   await page.goto(base);
   await page.getByTestId('psi-home-nexus-tab').first().click();
-  const open = () => page.locator('[data-nexus-pure-orb-trigger]').click();
+  const open = async () => {
+    const settings=page.locator('.nexus-show-tools:not([open]) summary');
+    if(await settings.isVisible())await settings.click();
+    await page.locator('[data-nexus-pure-orb-trigger]').click();
+  };
   await open();
   const orb = page.locator('[data-pure-orb-sanctuary]');
   const portal = name => orb.locator('[data-pure-orb-btn=' + name + ']').click();
