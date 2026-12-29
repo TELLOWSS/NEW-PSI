@@ -1,0 +1,197 @@
+.ss-top .ap-open {
+    background: #164972;
+    color: #96ffed;
+    border: 1px solid #407092;
+    margin-left: auto;
+}
+.ss-top .ap-open[aria-pressed='true'] {
+    background: #88f2dd;
+    color: #102745;
+}
+.ap {
+    display: grid;
+    gap: 13px;
+    font-size: 14px;
+}
+.ap-hero,
+.ap-tools,
+.ap-days {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.ap-hero {
+    background: linear-gradient(115deg, #0b2646, #11586b);
+    padding: 18px 22px;
+    border-radius: 16px;
+    color: white;
+}
+.ss-modal .ap-hero h2 {
+    font-size: 24px;
+    margin: 2px 0 5px;
+}
+.ap-hero small {
+    color: var(--sea);
+}
+.ap-card,
+.ap-scroll {
+    background: var(--card);
+    border-radius: 15px;
+    border: 1px solid var(--border);
+}
+.ap-card {
+    padding: 13px 18px;
+    display: grid;
+    gap: 10px;
+}
+.ap-card small,
+.ap > small,
+.ap-tools small,
+.ap-scroll small {
+    font-size: 12px;
+    color: var(--sub);
+    display: block;
+}
+.ap-months {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    max-height: 115px;
+    overflow: auto;
+}
+.ss-modal .ap button {
+    min-height: 36px;
+    padding: 6px 10px;
+    background: var(--paper);
+    color: var(--accent);
+    border: 1px solid var(--border);
+    font-size: 13px;
+}
+.ss-modal .ap button:is([aria-pressed='true'], .ap-go) {
+    color: white;
+    background: #1057ac;
+    border-color: #1057ac;
+}
+.ap-pick {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+    align-items: end;
+}
+.ap-pick label {
+    font-size: 12px;
+    color: var(--sub);
+    font-weight: 700;
+}
+.ss-modal .ap select {
+    display: block;
+    width: 100%;
+    padding: 6px;
+    margin-top: 4px;
+    font-size: 14px;
+    min-height: 36px;
+}
+.ap-link {
+    border-top: 1px solid var(--border);
+}
+.ss-modal .ap-link summary {
+    padding: 10px 0 0;
+    min-height: 32px;
+    color: var(--accent);
+}
+.ap-scroll {
+    overflow: auto;
+}
+.ss-modal .ap-scroll table {
+    width: 100%;
+    min-width: 0;
+    text-align: center;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+}
+.ss-modal .ap-scroll :is(th, td) {
+    font-size: 14px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    text-align: center;
+    min-width: 132px;
+    padding: 7px 8px;
+    white-space: nowrap;
+}
+.ss-modal .ap-scroll th:first-child {
+    position: sticky;
+    left: 0;
+    min-width: 108px;
+    z-index: 1;
+    text-align: left;
+    font-size: 13px;
+    background: var(--paper);
+}
+.ap-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 5px;
+    max-width: 158px;
+    margin: 4px auto 0;
+}
+.ap-bar i {
+    display: block;
+    border-radius: 5px;
+    background: #168e89;
+    height: 100%;
+}
+.ap-days {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    justify-content: start;
+}
+.ap-days b {
+    color: var(--accent);
+}
+.ss-modal .ap-note {
+    margin: 0;
+    border-left: 4px solid #ec9c46;
+    padding-left: 12px;
+}
+@media (max-width: 600px) {
+    .ss-modal .ss-top {
+        gap: 5px;
+        font-size: 14px;
+    }
+    .ss-modal .ss-top button {
+        padding: 5px 7px;
+        font-size: 12px;
+    }
+    .ap-pick {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ap-card,
+    .ap-hero {
+        padding: 12px;
+    }
+    .ap {
+        gap: 10px;
+        font-size: 13px;
+    }
+    .ss-modal .ap-hero h2 {
+        font-size: 20px;
+    }
+    .ss-modal .ap-scroll :is(th, td) {
+        min-width: 113px;
+        padding: 6px;
+        font-size: 13px;
+    }
+    .ss-modal .ap-scroll th:first-child {
+        min-width: 94px;
+        font-size: 12px;
+    }
+}
+.ap-scroll .ap-delta {
+    display: inline;
+    margin-left: 5px;
+    color: var(--accent);
+}

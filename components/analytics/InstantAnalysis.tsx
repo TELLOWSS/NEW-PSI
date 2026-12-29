@@ -3,6 +3,7 @@ import type {WorkerRecord} from '../../types';
 import {previewEvidence, type Evidence} from '../../utils/psiEvidence';
 import {instantAnalysis,splitInstantRows} from '../../utils/instantAnalysis';
 import type {Decisions,Verdict} from '../../utils/psiPaperReview';
+import type {Plan} from '../../utils/assessmentRounds';
 import './InstantAnalysis.css';
 
 const StatisticsStory=React.lazy(()=>import('./StatisticsStory'));
@@ -30,6 +31,7 @@ export function RecordPreview({records,...props}:Omit<Props,'source'>&{records:W
 export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyByRecordId,onMetric,storyRecords,openPaper}:Props) {
     const [open,setOpen]=React.useState(false);
     const {rows,held=0,absent=0}=source;
+    const memory=React.useRef<{rows:Evidence[];plan:Plan}>(undefined);
     const verdict=React.useCallback((row:Evidence)=>{
         if(row.paper) return decisions?.get(row.paper.key);
         const key=paperKeyByRecordId?.[row.id];
@@ -43,10 +45,10 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
     return <section className="psi-instant" data-instant-analysis="" aria-label={title}>
         <header><h3>{title}</h3><span>{s.pending?'미대조 포함 · 잠정':s.size?'대조·승인분':'집계 대기'}</span></header>
         <button type="button" className="pi-story" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
-            <b>통계 분석 열기</b><span>한눈에 · 그래프·교차분석 · 스토리　↗</span>
+            <b>통계 분석 열기</b><span>월 선택·회차 · 그래프·교차분석　↗</span>
         </button>
         {scope&&<React.Suspense fallback={<span role="status">통계를 준비하고 있습니다…</span>}>
-            <StatisticsStory openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
+            <StatisticsStory currentPlan={memory.current?.rows===rows?memory.current.plan:undefined} rememberPlan={plan=>{memory.current={rows,plan}}} openPaper={openPaper} ready={scope.ready} checked={scope.checked} records={storyRecords} absent={source.absent}
                 held={held} title={title} excluded={s.failed+s.flagged} close={()=>setOpen(false)}/>
         </React.Suspense>}
         <div className="pi-scope" role="status">

@@ -62,8 +62,8 @@ export function Compare({ rounds, inspect }: { rounds: Round[]; inspect: Inspect
     if (!a || !b)
         return (
             <p>
-                선택한 검수 범위에 작성일이 서로 다른 기록이 두 회차 이상 필요합니다. 날짜 미확인 기록은 비교에서
-                제외합니다.
+                현재 {rounds.length}회차입니다. 월 선택·회차에서 다른 월을 함께 선택하세요. 작성일 미확인 기록은
+                비교에서 제외합니다.
             </p>
         );
     const pair = [a, b];
@@ -95,7 +95,8 @@ export function Compare({ rounds, inspect }: { rounds: Round[]; inspect: Inspect
                 </button>
             </div>
             <p className="sr-notice">
-                {warnings.join(' ')} 같은 작성일을 한 회차로 묶었습니다. 비율 차이만으로 교육 효과를 판단할 수 없습니다.
+                {warnings.join(' ')} 월 선택·회차의 집계 기준을 따릅니다. 비율 차이만으로 교육 효과를 판단할 수
+                없습니다.
             </p>
             <div className="sr-pair" key={slide}>
                 {pair.map((r, i) => (
@@ -105,7 +106,7 @@ export function Compare({ rounds, inspect }: { rounds: Round[]; inspect: Inspect
                         ) : (
                             <select
                                 value={r.day}
-                                aria-label={i ? '비교 작성일' : '기준 작성일'}
+                                aria-label={i ? '비교 회차' : '기준 회차'}
                                 onChange={(e) => {
                                     const next = [a.day, b.day];
                                     next[i] = e.target.value;
@@ -225,6 +226,7 @@ function Layer({ name, children, close }: { name: string; children: React.ReactN
 }
 
 export function ReviewList({
+    original,
     model,
     selection,
     close,
@@ -232,6 +234,7 @@ export function ReviewList({
     checked,
     filter,
 }: {
+    original: Map<string, Evidence>;
     model: Model;
     selection: Selection;
     close: () => void;
@@ -244,7 +247,9 @@ export function ReviewList({
     const verified = useMemo(() => new Set(checked.map((r) => r.id)), [checked]);
     const [active, setActive] = useState<{ record: WorkerRecord; site: string; target: ReviewTarget }>();
     const { kind, day } = selection;
-    const tasks = model.queues[kind].filter((t) => !day || t.row.day === day);
+    const tasks = model.queues[kind]
+        .filter((t) => !day || t.row.day === day)
+        .map((t) => ({ ...t, row: original.get(t.row.id) ?? t.row }));
     const [initial] = useState(tasks.length);
     const [limit, more] = useState(30);
     const [changed, notify] = useState(false);

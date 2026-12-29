@@ -1,3 +1,5 @@
+import AssessmentPeriods from './AssessmentPeriods';
+import { assessmentScope, initialPlan, type Plan } from '../../utils/assessmentRounds';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkerRecord } from '../../types';
@@ -10,6 +12,8 @@ import { pendingAtWeek } from '../../utils/statisticsOverview';
 import { reviewIndex } from '../../utils/statisticsReview';
 
 type Props = {
+    currentPlan?: Plan;
+    rememberPlan?: (plan: Plan) => void;
     openPaper?: (row: Evidence) => void;
     ready: Evidence[];
     checked: Evidence[];
@@ -24,7 +28,7 @@ const pct = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(1) + '%' : '�
 const names = [
     '기록지 참여',
     '위험표현율',
-    '작성일별 변화',
+    '회차별 변화',
     '공종별 위험',
     '위험과 행동',
     '반복 작성자',
@@ -377,10 +381,10 @@ function notes(s: StoryStats, submitted: number, absent?: number) {
                 '건입니다. 미확인 기록은 원문과 번역을 확인하세요. 개인의 인지 수준을 뜻하지 않습니다.',
         ],
         [
-            s.trend.length + '일',
-            '어느 날의 원본을 먼저 볼까요?',
+            s.trend.length + '회차',
+            '어느 회차의 원본을 먼저 볼까요?',
             (top?.missing ? top.date + ' 미확인 ' + top.missing + '건을 먼저 확인하세요. ' : '') +
-                '막대를 눌러 비율과 건수를 함께 보세요. 관측일만 같은 간격으로 표시합니다.',
+                '막대를 눌러 비율과 건수를 함께 보세요. 관측된 회차만 같은 간격으로 표시합니다.',
         ],
         [
             s.matrix.length + '개 공종',
@@ -399,13 +403,13 @@ function notes(s: StoryStats, submitted: number, absent?: number) {
         [
             pairs + '쌍',
             '반복 작성자의 구체성은 달라졌나요?',
-            '동일 현장·단일 ID·동일 양식의 첫날과 마지막 날을 비교합니다. 구체성 1·2단계를 한 그룹으로 봅니다. 동점 날짜 중복과 미판정은 제외합니다.',
+            '동일 현장·단일 ID·동일 양식의 첫 회차와 마지막 회차를 비교합니다. 구체성 1·2단계를 한 그룹으로 봅니다. 회차 내 중복과 미판정은 제외합니다.',
         ],
         [
             repeat?.months ? repeat.months + '개월' : '산출 보류',
             '다시 등장한 위험은 무엇인가요?',
             (repeat?.months > 1 ? repeat.label + ' 표현이 여러 달에 걸쳐 나타났습니다. ' : '') +
-                '표현이 나온 작성 월을 한 번씩 셉니다. 동일 사건의 재발 여부는 별도 확인하세요.',
+                '표현이 나온 분석 월을 한 번씩 셉니다. 동일 사건의 재발 여부는 별도 확인하세요.',
         ],
         [
             c.medianDays === undefined
@@ -443,7 +447,7 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
         i === 7
             ? ['경과일', '관찰 대상', '완료', '관찰 종료', '미완료 추정']
             : i === 2
-              ? ['작성일', '분모', '표현', '미확인', '표현율']
+              ? ['회차', '분모', '표현', '미확인', '표현율']
               : i === 4 || i === 6
                 ? ['위험', '기록', '행동 기재', '등장 월 수']
                 : ['양식', '분모', '체크', '단어', '중복', '표현'];
@@ -452,7 +456,7 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
             <summary>계산 기준과 집계표</summary>
             <p>
                 제출 중 백지 {s.blank}건, 내용·양식 미확인 또는 오역 의심 {s.other}건을 위험표현 분모에서 제외했습니다.
-                작성일 미확인 {s.undated}건은 날짜 비교에서 제외합니다.
+                작성일 미확인 {s.undated}건은 회차 비교에서 제외합니다.
             </p>
             <p>
                 2·3차의 직접 선택과 1·2차의 2번 답변에서 찾은 한국어 위험 단어를 합칩니다. 3차 선택 오류, 모름·없음,
@@ -491,6 +495,8 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
 }
 export default function StatisticsStory({
     ready,
+    currentPlan,
+    rememberPlan,
     openPaper,
     checked,
     records,
@@ -510,18 +516,34 @@ export default function StatisticsStory({
     const [selection, select] = useState<Selection>();
     const inspect: Inspect = (kind, day) => select({ kind, day });
     const now = useMemo(() => Date.now(), [records, ready]);
-    const rows = filter === 'ok' ? checked : ready;
+    const [plan, setPlan] = useState<Plan>(currentPlan ?? initialPlan);
+    const input = filter === 'ok' ? checked : ready;
     const rosterCount = filter === 'all' && !excluded && !held ? absent : undefined;
+    const scope = useMemo(
+        () => assessmentScope(ready, input, records ?? [], plan, rosterCount),
+        [ready, input, records, plan, rosterCount],
+    );
+    const { rows, absenceCount: absentRows } = scope;
+    const matched = useMemo(() => checked.filter((r) => scope.original.has(r.id)), [scope, checked]);
     const review = useMemo(
-        () => reviewIndex(rows, checked, records || [], now, rosterCount),
-        [rows, checked, records, now, rosterCount],
+        () => reviewIndex(rows, matched, records || [], now, absentRows, scope.roster),
+        [rows, matched, records, now, absentRows, scope.roster],
     );
     const s = useMemo(() => storyStats(rows, review.scoped, now), [rows, review, now]);
-    const submitted = ready.length + excluded;
-    const absentRows = filter === 'ok' ? undefined : absent;
-    const copy = notes(s, filter === 'ok' ? rows.length : submitted, absentRows);
+    const submitted = rows.length;
+    const combined = [...scope.dayCounts.values()].filter(
+        (days) => [...days.values()].filter((n) => n > 0).length > 1,
+    ).length;
+    const change = (next: Plan) => {
+        setPlan(next);
+        rememberPlan?.(next);
+        setOverviewDay(undefined);
+        select(undefined);
+        play(false);
+    };
+    const copy = notes(s, submitted, absentRows);
     const available = [
-        filter === 'all' && (submitted > 0 || !!absent),
+        filter === 'all' && (submitted > 0 || !!absentRows),
         s.total > 0,
         !!s.trend.length,
         !!s.hazards.length,
@@ -574,6 +596,9 @@ export default function StatisticsStory({
                 <div className="ss-shell">
                     <div className="ss-top">
                         <b>PSI　통계 분석</b>
+                        <button type="button" className="ap-open" aria-pressed={mode === 5} onClick={() => go(5)}>
+                            월 선택·회차
+                        </button>
                         <button type="button" onClick={close} aria-label="통계 닫기">
                             닫기 ×
                         </button>
@@ -593,8 +618,14 @@ export default function StatisticsStory({
                     </div>
                     <div className="ss-head">
                         <span>
-                            {title} · {num(rows.length)}건
-                            {filter === 'all' && checked.length < rows.length ? ' · 잠정' : ''}
+                            <span title={title}>
+                                {plan.unit === 'month' ? '월별' : '작성일별'} · {review.rounds.length}회차 ·{' '}
+                                {num(rows.length)}건
+                            </span>
+                            {combined > 0 && ' · 여러 날짜 합산'}
+                            {(plan.site || plan.trade || plan.language || plan.form || plan.months.length > 0) &&
+                                ' · 범위 선택'}
+                            {filter === 'all' && matched.length < rows.length ? ' · 잠정' : ''}
                         </span>
                         <select
                             aria-label="검수 범위"
@@ -602,7 +633,7 @@ export default function StatisticsStory({
                             onChange={(e) => {
                                 filterBy(e.target.value);
                                 setOverviewDay(undefined);
-                                go(mode === 4 ? 4 : 0, 1);
+                                go(mode === 5 || mode === 4 ? mode : 0, 1);
                             }}
                         >
                             <option value="all">전체 포함</option>
@@ -619,7 +650,19 @@ export default function StatisticsStory({
                         </div>
                     )}
                     <div className="ss-main" ref={body} onPointerDown={() => play(false)}>
-                        {mode === 4 ? (
+                        {mode === 5 ? (
+                            <AssessmentPeriods
+                                ready={ready}
+                                plan={plan}
+                                change={change}
+                                scope={scope}
+                                review={review}
+                                view={(day) => {
+                                    setOverviewDay(day);
+                                    go(4);
+                                }}
+                            />
+                        ) : mode === 4 ? (
                             <StatisticsOverview
                                 day={overviewDay}
                                 setDay={setOverviewDay}
@@ -650,7 +693,7 @@ export default function StatisticsStory({
                                                             ? '미제출 ' + num(absentRows) + '건'
                                                             : '미제출 정보 확인 필요',
                                                         num(s.yes) + ' / ' + num(s.total) + '건',
-                                                        '작성일별 분모와 미확인 건수',
+                                                        '회차별 분모와 미확인 건수',
                                                         '공종 × 위험표현',
                                                         '행동 기재 동시 확인',
                                                         '같은 현장·ID·양식',
@@ -668,8 +711,8 @@ export default function StatisticsStory({
                                     ))}
                                 </div>
                                 <p>
-                                    분석 실패·수정 필요·보류·반려 {excluded}건 제외 · 대조 전{' '}
-                                    {filter === 'ok' ? 0 : ready.length - checked.length}건 포함
+                                    로드한 전체 자료 중 실패·수정 필요·보류·반려 {excluded}건 제외 · 대조 전{' '}
+                                    {filter === 'ok' ? 0 : rows.length - matched.length}건 포함
                                     {held ? ' · ID 중복·누락 ' + held + '행 보류' : ''}
                                 </p>
                                 <p>
@@ -720,8 +763,8 @@ export default function StatisticsStory({
                                                         '유효한 작성일이 필요합니다.',
                                                         '인식된 위험표현이 필요합니다.',
                                                         '위험표현이 포함된 기록이 필요합니다.',
-                                                        '같은 현장과 양식에서 구체성 단계가 있는 두 날짜의 식별 기록이 필요합니다.',
-                                                        '작성 월과 위험표현을 함께 확인하세요.',
+                                                        '같은 현장과 양식에서 구체성 단계가 있는 두 회차의 식별 기록이 필요합니다.',
+                                                        '분석 월과 위험표현을 함께 확인하세요.',
                                                         '시작 일시와 최초 완료 증빙이 필요합니다.',
                                                         '유효한 조치 이력이 필요합니다.',
                                                     ][i]
@@ -781,6 +824,7 @@ export default function StatisticsStory({
                 <ReviewList
                     selection={selection}
                     model={review}
+                    original={scope.original}
                     close={() => select(undefined)}
                     openPaper={openPaper}
                     checked={checked}

@@ -106,7 +106,7 @@ function Writing({ w }: { w: WritingDay }) {
     return (
         <section className="so-summary so-writing" aria-label="기록지 재작성 변화">
             <div className="so-headline" role="status">
-                {paired ? '같은 작성자 · 기간 내 첫 기록과 비교' : '재작성 비교 자료 부족 · 선택일 집계'}
+                {paired ? '같은 작성자 · 기간 내 첫 기록과 비교' : '재작성 비교 자료 부족 · 선택 회차 집계'}
             </div>
             {paired ? (
                 <table>
@@ -175,7 +175,7 @@ function Suggestions({ w, open }: { w: WritingDay; open: () => void }) {
     const content = (
         <>
             <div className="so-label">
-                {w.third ? '개선 건의' : '위험과 행동'} · 선택일 {count > 0 && <span>원본 {count}건 ↗</span>}
+                {w.third ? '개선 건의' : '위험과 행동'} · 선택 회차 {count > 0 && <span>원본 {count}건 ↗</span>}
             </div>
             {w.third ? (
                 <>
@@ -258,7 +258,7 @@ export function StatisticsOverview({
                     <option value="writing">재작성 변화</option>
                     <option value="rate">위험표현율 비교</option>
                 </select>
-                <select aria-label="분석 작성일" value={r.day} onChange={(e) => setDay(e.target.value)}>
+                <select aria-label="분석 회차" value={r.day} onChange={(e) => setDay(e.target.value)}>
                     {rounds.map((v) => (
                         <option key={v.day} value={v.day}>
                             {v.day}
@@ -269,7 +269,7 @@ export function StatisticsOverview({
             {focus === 'writing' ? (
                 <Writing w={w} />
             ) : (
-                <section className="so-summary" aria-label="작성일별 분모 비교">
+                <section className="so-summary" aria-label="회차별 분모 비교">
                     <div className="so-headline" role="status">
                         {headline}
                     </div>
@@ -312,17 +312,17 @@ export function StatisticsOverview({
             </div>
             <div className="so-review">
                 <button type="button" disabled={!r.missing.length} onClick={() => inspect('missing', r.day)}>
-                    당일 미확인 {r.missing.length}건 ↗
+                    회차 미확인 {r.missing.length}건 ↗
                 </button>
                 <button type="button" disabled={!r.blank.length} onClick={() => inspect('blank', r.day)}>
-                    당일 백지 {r.blank.length}건 ↗
+                    회차 백지 {r.blank.length}건 ↗
                 </button>
             </div>
             <details>
                 <summary>재작성 비교 기준과 추세 원자료</summary>
                 <p>
-                    선택일에 쓴 기록을 검수 범위 안에서 같은 현장·작성자 ID·양식의 첫 기록과 짝지었습니다. 이름으로
-                    연결하지 않습니다. 첫날 또는 선택일의 중복, 백지, 오역 의심 등은 제외합니다. 연결된 {w.pairs}쌍 중
+                    선택 회차에 쓴 기록을 검수 범위 안에서 같은 현장·작성자 ID·양식의 첫 기록과 짝지었습니다. 이름으로
+                    연결하지 않습니다. 첫 회차 또는 선택 회차의 중복, 백지, 오역 의심 등은 제외합니다. 연결된 {w.pairs}쌍 중
                     두 기록 모두 판독 가능한 항목만 각각 집계합니다.
                 </p>
                 <p>
@@ -332,23 +332,23 @@ export function StatisticsOverview({
                 </p>
                 <p>
                     작업이나 공종이 바뀌어도 표현은 달라집니다. 기록의 변화만으로 이해도나 실천 여부를 판단할 수
-                    없습니다. 개선 건의는 선택일 전체에서 3차 건의란 판독분 중 기재 건수와 검토 결과를 구분합니다. ‘요청
+                    없습니다. 개선 건의는 선택 회차 전체에서 3차 건의란 판독분 중 기재 건수와 검토 결과를 구분합니다. ‘요청
                     없음’은 확인 대기에서 제외합니다.
                 </p>
                 <p>
-                    같은 작성일을 한 회차로 봅니다. 직전과 선택 회차의 현장·양식이 하나로 일치할 때만 반올림 전 비율
+                    월 선택·회차에서 정한 기준으로 묶습니다. 직전과 선택 회차의 현장·양식이 하나로 일치할 때만 반올림 전 비율
                     차이를 냅니다. — 표시는 비교 불가 또는 분모 없음입니다. 작성일 미확인 {undated}건, 분석 제외·보류{' '}
                     {excluded}건은 회차 비교에서 빠집니다.
                 </p>
                 <p>
                     분자는 직접 체크나 위험 단어가 있는 기록을 한 번씩 셉니다. 내용 기준은 양식·내용 확인분 중 오역
-                    의심을 뺀 건수, 백지 포함은 여기에 백지만 더한 건수입니다. 백지 비율은 해당일 집계 전체가
+                    의심을 뺀 건수, 백지 포함은 여기에 백지만 더한 건수입니다. 백지 비율은 해회차 집계 전체가
                     분모입니다. 기타 제외분은 직전 {prior ? prior.size - prior.total - prior.blank.length : '—'}건,
-                    선택일 {r.size - r.total - r.blank.length}건입니다. 1차는 단어만, 2차는 체크와 단어, 3차는 체크만
+                    선택 회차 {r.size - r.total - r.blank.length}건입니다. 1차는 단어만, 2차는 체크와 단어, 3차는 체크만
                     집계합니다. 미확인은 원문 대조가 필요합니다.
                 </p>
                 <p>
-                    추세는 선택일까지 같은 현장·양식의 연속된 유효 회차를 최대 8개 표시합니다. 점 간격은 회차 순서이며
+                    추세는 선택 회차까지 같은 현장·양식의 연속된 유효 회차를 최대 8개 표시합니다. 점 간격은 회차 순서이며
                     3회 가중평균은 해당 회차와 직전 두 회차의 표현 건수 합을 내용 건수 합으로 나눕니다. 공종·인원 구성에
                     따라 달라질 수 있습니다.
                 </p>
@@ -356,7 +356,7 @@ export function StatisticsOverview({
                     <table>
                         <thead>
                             <tr>
-                                <th>작성일</th>
+                                <th>회차</th>
                                 <th>실측</th>
                                 <th>3회 합산</th>
                                 <th>가중평균</th>

@@ -61,7 +61,14 @@ export function matchesSite(record: WorkerRecord, site: string, field?: string) 
 }
 
 // Never add record references, case IDs, or source text to the presentation model.
-export function reviewIndex(rows: Evidence[], checked: Evidence[], records: WorkerRecord[], now: number, absent?: number) {
+export function reviewIndex(
+    rows: Evidence[],
+    checked: Evidence[],
+    records: WorkerRecord[],
+    now: number,
+    absent?: number,
+    roster = records,
+) {
     const { accepted, items } = storyScope(rows);
     const queues: Record<Queue, Task[]> = {
         missing: [],
@@ -114,7 +121,7 @@ export function reviewIndex(rows: Evidence[], checked: Evidence[], records: Work
         });
     }
     rounds.sort((a, b) => a.day.localeCompare(b.day));
-    const coverage = rosterCoverage(rounds, accepted, records, absent);
+    const coverage = rosterCoverage(rounds, accepted, roster, absent);
     for (const r of rounds) if (coverage.has(r.day)) r.nonSubmitted = coverage.get(r.day);
     const index = uniqueRecords(records);
     const today = getSeoulFollowupDay(new Date(now));

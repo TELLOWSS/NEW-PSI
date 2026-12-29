@@ -39,7 +39,7 @@ try {
                     db.onsuccess = () => {
                         const t = db.result.transaction('worker_records', 'readwrite');
                         for (let j = 0; j < 110; j++) {
-                            const day = new Date(Date.now() - Math.floor(j / 10) * 86400000).toISOString().slice(0, 10);
+                            const day = new Date(Date.UTC(2026,11,29) - Math.floor(j / 10) * 86400000).toISOString().slice(0, 10);
                             const answerText = j % 8 === 0 ? '미상' : j % 3 === 0 ? '추락' : '낙하 및 감전';
                             const event = {
                                 id: 's1',
@@ -136,6 +136,21 @@ try {
             );
         await fits();
         await d.locator('.so-summary').waitFor();
+        assert.match(await d.locator('.ss-head').innerText(), /월별 · 1회차/);
+        await btn('회차 비교').click();
+        assert.match(await d.locator('.ss-main').innerText(), /현재 1회차/);
+        await btn('월 선택·회차').click();
+        assert.match(await d.locator('.ap-hero').innerText(), /작성일 10개 · 분석 1회차/);
+        assert.equal(await d.locator('.ap-scroll thead button').count(),1);
+        await fits();
+        await capture('monthly');
+        await d.locator('.ap-link summary').click();
+        await btn('한 회차로 연결').click();
+        await btn('작성일별').click();
+        assert.equal(await d.locator('.ap-scroll thead button').count(),9);
+        await btn('연결 해제').click();
+        assert.equal(await d.locator('.ap-scroll thead button').count(),10);
+        await btn('한눈에').click();
         await capture('overview');
         assert(!/비공개합성|tester-/.test(await d.innerText()));
         assert(
@@ -152,10 +167,10 @@ try {
         await d.getByLabel('비교 주제').selectOption('rate');
         assert.match(await d.locator('.so-summary').innerText(), /77.78%/);
         assert.match(await d.locator('.so-trend').innerText(), /86.21%/);
-        await d.getByLabel('분석 작성일').selectOption({ index: 0 });
+        await d.getByLabel('분석 회차').selectOption({ index: 0 });
         assert.match(await d.locator('.so-headline').innerText(), /첫 회차/);
-        await d.getByLabel('분석 작성일').selectOption({ index: 9 });
-        await d.getByRole('button', { name: /당일 백지/ }).click();
+        await d.getByLabel('분석 회차').selectOption({ index: 9 });
+        await d.getByRole('button', { name: /회차 백지/ }).click();
         const review = p.getByRole('dialog', { name: '통계 검토 목록' });
         await review.waitFor();
         assert.equal(await review.locator('.sr-item').count(), 1);
@@ -184,7 +199,7 @@ try {
         await doc.waitFor({ state: 'detached' });
         await list.getByRole('button', { name: /통계로 복귀/ }).click();
         await btn('회차 비교').click();
-        await d.getByLabel('기준 작성일').selectOption({ index: 0 });
+        await d.getByLabel('기준 회차').selectOption({ index: 0 });
         await fits();
         await p.waitForTimeout(550);
         await capture('compare');
