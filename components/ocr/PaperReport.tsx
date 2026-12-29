@@ -4,6 +4,7 @@ import {compute,metrics,RULE,type Evidence} from '../../utils/psiEvidence';
 import {downloadText,type Decisions} from '../../utils/psiPaperReview';
 import {PRIVACY_MODE_GUIDE} from '../../utils/rolePrivacyGate';
 import {buildPsiInterchangeCsv,buildPsiInterchangePackage} from '../../utils/psiInterchangeStandard';
+import {buildWorkerSuggestionAnalytics,readWorkerSuggestionLedgerMap} from '../../utils/workerSuggestionIntake';
 
 type Props={
     rows:Evidence[];
@@ -31,10 +32,34 @@ export function PaperReport({rows,offline,decisions,correctionCount=0,filterText
         ...(third?[{name:'3세대 요청',keys:['requestHint','personalHint','check','review','request']}]:[]),
         ...(third&&!offline?[{name:'현장 조치 결과',keys:['tracked','done','heard','rechecked','loop']}]:[]),
     ];
-    const blocks=groups.map(g=>({name:g.name,stats:g.keys.map(k=>{
-        const m=metrics.find(x=>x.key===k)!;
-        return {label:m.label,definition:m.definition,...compute(rows,m)};
-    })}));
+    const suggestionStats=React.useMemo(()=>buildWorkerSuggestionAnalytics(sourceRecords||[],readWorkerSuggestionLedgerMap()),[sourceRecords]);
+    const blocks=[
+        ...groups.map(g=>({name:g.name,stats:g.keys.map(k=>{
+            const m=metrics.find(x=>x.key===k)!;
+            return {label:m.label,definition:m.definition,...compute(rows,m)};
+        })})),
+        ...(suggestionStats.submittedTotal>0?[{
+            name:'근로자 제안제도 · 의견 청취 (비식별 요약)',
+            stats:[
+                {
+                    label:'의견 청취 추출 건수',
+                    definition:'수기 기록지(1·2·3차)에서 개인 실천 다짐과 ‘없음’을 분리해 추출한 실질 의견 건수 (시행령 제4조 제7호)',
+                    rate:suggestionStats.submittedTotal?((suggestionStats.opinionTotal/suggestionStats.submittedTotal)*100).toFixed(1)+'%':'—',
+                    yes:suggestionStats.opinionTotal,
+                    total:suggestionStats.submittedTotal,
+                    reasons:`개인 다짐 분리 ${suggestionStats.personalOnlyTotal}건 · 없음·불필요 제외 ${suggestionStats.excludedNoneTotal}건`,
+                },
+                {
+                    label:'의견 조치·회신 완료율',
+                    definition:'보류·개인 다짐으로 분류한 항목을 제외한 의견 중 채택·조치 또는 회신·고지 완료 비율',
+                    rate:(suggestionStats.opinionTotal-suggestionStats.declinedTotal)>0?suggestionStats.actionRate.toFixed(1)+'%':'산출 보류',
+                    yes:suggestionStats.appliedOrRepliedTotal,
+                    total:Math.max(0,suggestionStats.opinionTotal-suggestionStats.declinedTotal),
+                    reasons:suggestionStats.byCategory.length?suggestionStats.byCategory.map(c=>`${c.label} ${c.total}건`).join(' · '):'추출 의견 없음',
+                },
+            ],
+        }]:[]),
+    ];
     const summary='제출 '+rows.length+'건 · 1·2세대 '+old+'건 · 3세대 '+third+'건 · 기타 '+(rows.length-third-old)+'건';
     const validation=offline?'판정 '+reviewed+'건 · 대조 일치 '+matches+'건 · 대조 전 '+(rows.length-reviewed)+'건'+(correctionCount>0?' · 인라인 보정 '+correctionCount+'건':''):'조회 시점의 기록과 후속 조치 기준';
     const note='기록 한 장을 한 건으로 집계합니다. 판독 표현은 실제 행동이나 재해 감소를 증명하지 않습니다.';

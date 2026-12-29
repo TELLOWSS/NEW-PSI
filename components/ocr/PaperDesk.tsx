@@ -1,7 +1,12 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
-import type {WorkerRecord} from '../../types';
+import type {
+    PsiRa02ExperienceSource,
+    PsiRa02SiteCheckNeed,
+    WorkerRecord,
+} from '../../types';
 import type {Evidence} from '../../utils/psiEvidence';
+import {PSI_RA_02_Q2_OPTIONS} from '../../utils/psiRa02V22';
 import {
     paperContent,
     rosterMatchStatusLabel,
@@ -18,6 +23,27 @@ import {
     type SignatureBankIndex,
     type SignatureReferenceEntry,
 } from '../../utils/signatureReferenceBank';
+
+const HAZARD_LABEL_MAP = new Map(PSI_RA_02_Q2_OPTIONS.map((o) => [o.key as string, o.labelKo]));
+const Q3_EXP_OPTIONS: Array<[PsiRa02ExperienceSource, string]> = [
+    ['unknown', '미확인'],
+    ['direct', '직접 겪음'],
+    ['witnessed', '목격함'],
+    ['anticipated', '예상 위험'],
+];
+const Q3_CHECK_OPTIONS: Array<[PsiRa02SiteCheckNeed, string]> = [
+    ['unknown', '미확인'],
+    ['needed', '현장 확인 필요'],
+    ['not_needed', '불필요'],
+];
+const Q3_EXP_LABEL = new Map<string, string>(Q3_EXP_OPTIONS);
+const Q3_CHECK_LABEL = new Map<string, string>(Q3_CHECK_OPTIONS);
+
+function buildEditableSlots(answers: Array<[string, string, string]>, isThirdGen: boolean): Array<[string, string, string]> {
+    if (answers.length > 0) return answers.map(([q, a, ko]) => [q, a, ko]);
+    const count = isThirdGen ? 4 : 5;
+    return Array.from({length: count}, (_, i) => [String(i + 1), '', '']);
+}
 
 function SignatureThumb({thumbFile,thumbDataUri,alt}:{thumbFile?:File;thumbDataUri?:string;alt:string}){
     const [url,setUrl]=useState('');
@@ -68,16 +94,25 @@ export function PaperDesk({
     const cache=useRef<{file:File;records:WorkerRecord[]}|undefined>(undefined);
     const [index,setIndex]=useState(start);
     const [zoom,setZoom]=useState(0);
+    const [highContrast,setHighContrast]=useState(false);
     const [hidden,setHidden]=useState(false);
     const [privacyMode,setPrivacyMode]=useState<PrivacyExportMode>('internal-realname');
     const [sigSearch,setSigSearch]=useState('');
     const [sigLimit,setSigLimit]=useState(6);
     const [editing,setEditing]=useState(false);
+    const [focusQuestionIdx,setFocusQuestionIdx]=useState<number|null>(null);
     const [draftName,setDraftName]=useState('');
     const [draftJob,setDraftJob]=useState('');
     const [draftNat,setDraftNat]=useState('');
     const [draftDate,setDraftDate]=useState('');
     const [draftAnswers,setDraftAnswers]=useState<Array<[string,string,string]>>([]);
+    const [draftHazards,setDraftHazards]=useState<string[]>([]);
+    const [draftQ3Exp,setDraftQ3Exp]=useState<PsiRa02ExperienceSource>('unknown');
+    const [draftQ3Check,setDraftQ3Check]=useState<PsiRa02SiteCheckNeed>('unknown');
+    const [draftQ4Personal,setDraftQ4Personal]=useState('');
+    const [draftQ4Request,setDraftQ4Request]=useState('');
+    const [draftRisk,setDraftRisk]=useState<'상'|'중'|'하'|''>('');
+    const answerAreaRefs=useRef<Array<HTMLTextAreaElement|null>>([]);
     const [current,setCurrent]=useState<Awaited<ReturnType<typeof paperContent>>>();
     const [failed,setFailed]=useState(false);
     const [decoded,setDecoded]=useState('');
@@ -95,6 +130,17 @@ export function PaperDesk({
     const effectiveNat=savedCorrection?.nationality!==undefined?savedCorrection.nationality:(content?.worker.nationality||'');
     const effectiveDate=savedCorrection?.date!==undefined?savedCorrection.date:(content?.worker.date||row?.day||'');
     const effectiveAnswers=savedCorrection?.answers||content?.answers||[];
+    const structured=content?.worker.structured;
+    const isThirdGen=Boolean(structured?.isThirdGen);
+    const effectiveHazards=savedCorrection?.selectedHazards!==undefined?savedCorrection.selectedHazards:(structured?.selectedHazards||[]);
+    const effectiveQ3Exp=savedCorrection?.q3ExperienceSource!==undefined?savedCorrection.q3ExperienceSource:(structured?.q3ExperienceSource||'unknown');
+    const effectiveQ3Check=savedCorrection?.q3SiteCheckNeed!==undefined?savedCorrection.q3SiteCheckNeed:(structured?.q3SiteCheckNeed||'unknown');
+    const effectiveQ4Personal=savedCorrection?.q4PersonalAction!==undefined?savedCorrection.q4PersonalAction:(structured?.q4PersonalAction||'');
+    const effectiveQ4Request=savedCorrection?.q4SiteRequest!==undefined?savedCorrection.q4SiteRequest:(structured?.q4SiteRequest||'');
+    const effectiveRisk=savedCorrection?.selfAssessedRiskLevel!==undefined?savedCorrection.selfAssessedRiskLevel:(structured?.selfAssessedRiskLevel||'');
+    const draftHazardConflict=draftHazards.length>1&&(draftHazards.includes('unknown')||draftHazards.includes('none'));
+    const effectiveHazardConflict=effectiveHazards.length>1&&(effectiveHazards.includes('unknown')||effectiveHazards.includes('none'));
+    const canConfirmOk=Boolean(content&&!failed&&decoded===paper?.key&&(effectiveAnswers.length>0||effectiveHazards.length>0));
 
     useEffect(()=>{
         const el=dialog.current;
@@ -131,15 +177,44 @@ export function PaperDesk({
         return ()=>{disposed=true;};
     },[paper,files]);
 
-    const openInlineEdit=useCallback(()=>{
+    const openInlineEdit=useCallback((targetQuestionIndex?:number)=>{
         if(!content)return;
         setDraftName(savedCorrection?.name!==undefined?savedCorrection.name:content.worker.name);
         setDraftJob(savedCorrection?.jobField!==undefined?savedCorrection.jobField:content.worker.jobField);
         setDraftNat(savedCorrection?.nationality!==undefined?savedCorrection.nationality:content.worker.nationality);
         setDraftDate(savedCorrection?.date!==undefined?savedCorrection.date:content.worker.date);
-        setDraftAnswers((savedCorrection?.answers||content.answers).map(([q,a,ko])=>[q,a,ko]));
+        const s=content.worker.structured;
+        setDraftAnswers(buildEditableSlots(savedCorrection?.answers||content.answers,s.isThirdGen));
+        setDraftHazards([...(savedCorrection?.selectedHazards!==undefined?savedCorrection.selectedHazards:s.selectedHazards)]);
+        setDraftQ3Exp((savedCorrection?.q3ExperienceSource!==undefined?savedCorrection.q3ExperienceSource:s.q3ExperienceSource||'unknown') as PsiRa02ExperienceSource);
+        setDraftQ3Check((savedCorrection?.q3SiteCheckNeed!==undefined?savedCorrection.q3SiteCheckNeed:s.q3SiteCheckNeed||'unknown') as PsiRa02SiteCheckNeed);
+        setDraftQ4Personal(savedCorrection?.q4PersonalAction!==undefined?savedCorrection.q4PersonalAction:s.q4PersonalAction);
+        setDraftQ4Request(savedCorrection?.q4SiteRequest!==undefined?savedCorrection.q4SiteRequest:s.q4SiteRequest);
+        setDraftRisk((savedCorrection?.selfAssessedRiskLevel!==undefined?savedCorrection.selfAssessedRiskLevel:s.selfAssessedRiskLevel||'') as '상'|'중'|'하'|'');
+        setFocusQuestionIdx(typeof targetQuestionIndex==='number'?targetQuestionIndex:null);
         setEditing(true);
     },[content,savedCorrection]);
+
+    useEffect(()=>{
+        if(!editing||focusQuestionIdx===null)return;
+        const el=answerAreaRefs.current[focusQuestionIdx];
+        if(el){
+            el.scrollIntoView({block:'center',behavior:'smooth'});
+            el.focus();
+        }
+        setFocusQuestionIdx(null);
+    },[editing,focusQuestionIdx]);
+
+    const toggleDraftHazard=(key:string)=>{
+        setDraftHazards((prev)=>prev.includes(key)?prev.filter((k)=>k!==key):[...prev,key]);
+    };
+
+    const addDraftAnswerSlot=()=>{
+        setDraftAnswers((prev)=>{
+            const nextNo=String(prev.length+1);
+            return [...prev,[nextNo,'','']];
+        });
+    };
 
     const saveInlineEdit=()=>{
         if(!paper||!content||!onCorrectionChange)return;
@@ -163,12 +238,30 @@ export function PaperDesk({
             push(`문항${q||qi+1} 원문`,pa,a);
             push(`문항${q||qi+1} 번역`,pko,ko);
         });
+        const prevHazardKey=[...effectiveHazards].sort().join(',');
+        const nextHazardKey=[...draftHazards].sort().join(',');
+        const hazardsChanged=prevHazardKey!==nextHazardKey;
+        if(hazardsChanged)push('위험 체크',prevHazardKey,nextHazardKey);
+        if(isThirdGen){
+            push('3번 경험 구분',effectiveQ3Exp,draftQ3Exp);
+            push('3번 현장 확인',effectiveQ3Check,draftQ3Check);
+            push('4번 개인 행동',effectiveQ4Personal,draftQ4Personal);
+            push('4번 현장 요청',effectiveQ4Request,draftQ4Request);
+        }else{
+            push('자가 위험등급',effectiveRisk,draftRisk);
+        }
         const nextEntry:PaperRecordCorrection={
             name:draftName.trim(),
             jobField:draftJob.trim(),
             nationality:draftNat.trim(),
             date:draftDate.trim(),
             answers:draftAnswers.map(([q,a,ko])=>[q,a,ko]),
+            selectedHazards:hazardsChanged||savedCorrection?.selectedHazards!==undefined?draftHazards:undefined,
+            q3ExperienceSource:isThirdGen&&(draftQ3Exp!==effectiveQ3Exp||savedCorrection?.q3ExperienceSource!==undefined)?draftQ3Exp:undefined,
+            q3SiteCheckNeed:isThirdGen&&(draftQ3Check!==effectiveQ3Check||savedCorrection?.q3SiteCheckNeed!==undefined)?draftQ3Check:undefined,
+            q4PersonalAction:isThirdGen&&(draftQ4Personal!==effectiveQ4Personal||savedCorrection?.q4PersonalAction!==undefined)?draftQ4Personal.trim():undefined,
+            q4SiteRequest:isThirdGen&&(draftQ4Request!==effectiveQ4Request||savedCorrection?.q4SiteRequest!==undefined)?draftQ4Request.trim():undefined,
+            selfAssessedRiskLevel:!isThirdGen&&(draftRisk!==effectiveRisk||savedCorrection?.selfAssessedRiskLevel!==undefined)?draftRisk:undefined,
             editedAt:now,
             editedBy:editorName,
             audit,
@@ -177,7 +270,7 @@ export function PaperDesk({
         nextMap.set(paper.key,nextEntry);
         onCorrectionChange(nextMap);
         setEditing(false);
-        setMessage(`인라인 보정을 적용했습니다. (감사이력 ${audit.length}건)`);
+        setMessage(`체크·판독문 보정을 적용했습니다. (감사이력 ${audit.length}건)`);
     };
 
     const sigCandidates=useMemo(()=>rankSignatureCandidates(signatureBank,{
@@ -204,6 +297,7 @@ export function PaperDesk({
             audit.push({field:'공종(서명·필체 대조)',before:prevJob,after:nextJob,editedAt:now,editedBy:editorName});
         }
         const nextEntry:PaperRecordCorrection={
+            ...(savedCorrection||{}),
             name:entry.workerName,
             jobField:nextJob,
             nationality:effectiveNat,
@@ -226,18 +320,26 @@ export function PaperDesk({
         });
     };
 
+    const zoomToCheckboxes=()=>{
+        setZoom(2.2);
+        requestAnimationFrame(()=>{
+            const el=scanRef.current;
+            if(el)el.scrollTo({top:Math.round(el.scrollHeight*0.35),behavior:'smooth'});
+        });
+    };
+
     const go=useCallback((n:number)=>{
         if(n>=0&&n<rows.length){setIndex(n);setMessage('');}
     },[rows.length]);
 
     const decide=useCallback((v:Verdict)=>{
-        if(!paper || !content || (v==='ok' && (decoded!==paper.key || !effectiveAnswers.length || failed)))return;
+        if(!paper || !content || (v==='ok' && !canConfirmOk))return;
         setUndo({index:safeIndex,old:status});
         onChange(new Map(decisions).set(paper.key,v));
         const last=safeIndex===rows.length-1;
         if(!last)setIndex(safeIndex+1);
         setMessage((safeIndex+1)+'번째 · '+verdictLabels[v]+(last?' · 마지막 기록입니다':''));
-    },[paper,content,decoded,effectiveAnswers.length,failed,safeIndex,status,onChange,decisions,rows.length]);
+    },[paper,content,canConfirmOk,safeIndex,status,onChange,decisions,rows.length]);
 
     const revert=useCallback(()=>{
         if(!undo)return;
@@ -308,11 +410,14 @@ export function PaperDesk({
                         <button type="button" onClick={()=>setZoom(0)}>한 장</button>
                         <button type="button" onClick={()=>setZoom(1)}>폭 맞춤</button>
                         <button type="button" onClick={zoomToNameAndSig}>이름·서명 확대</button>
+                        <button type="button" onClick={zoomToCheckboxes}>체크란 확대</button>
+                        <button type="button" aria-pressed={highContrast} onClick={()=>setHighContrast(v=>!v)}>체크 진하게</button>
                         <button type="button" aria-label="축소" onClick={()=>setZoom(v=>v<=1?0:v-.5)}>−</button>
                         <button type="button" aria-label="확대" onClick={()=>setZoom(v=>Math.min(5,(v||1)+.5))}>＋</button></div>
                     <div className="pw-scan" ref={scanRef} tabIndex={0}>
                         {failed?<p>이미지를 열 수 없습니다. 최종본을 다시 선택해 주세요.</p>:!content?<p>원본을 여는 중입니다…</p>:
                             content.image?<img alt="수기 원본 기록지" draggable={false} src={content.image}
+                                className={highContrast?'is-high-contrast':undefined}
                                 style={{width:zoom?zoom*100+'%':'100%',height:zoom?'auto':'100%'}}
                                 onLoad={e=>{if(e.currentTarget.naturalWidth)setDecoded(paper.key);}} onError={()=>setFailed(true)}/>:
                             <p>이미지가 없어 일치로 판정할 수 없습니다. PDF 원본을 확인하세요.</p>}
@@ -407,22 +512,97 @@ export function PaperDesk({
                                 {!sigSearch&&sigCandidates.length>=sigLimit&&sigLimit<20&&<button type="button" className="pw-sig-more" onClick={()=>setSigLimit((v)=>v+6)}>후보 더 보기</button>}
                             </>}
                         </section>}
+                        {content?.worker&&<section className="pw-check-card" aria-label="체크 및 선택 항목 대조">
+                            <div className="pw-check-head">
+                                <strong>체크 · 선택 항목 대조</strong>
+                                {onCorrectionChange&&!editing&&<button type="button" className="pw-check-edit-btn" onClick={()=>openInlineEdit()}>
+                                    체크·문항 수정 (E)
+                                </button>}
+                            </div>
+                            {editing?<>
+                                <div className="pw-hazard-grid" role="group" aria-label="위험요인 체크 선택">
+                                    {PSI_RA_02_Q2_OPTIONS.map((opt)=><button key={opt.key} type="button"
+                                        className={`pw-hazard-btn${opt.exclusive?' is-exclusive':''}`}
+                                        aria-pressed={draftHazards.includes(opt.key)}
+                                        onClick={()=>toggleDraftHazard(opt.key)}>
+                                        {opt.labelKo}
+                                    </button>)}
+                                </div>
+                                {draftHazardConflict&&<p className="pw-check-hint">‘모름’ 또는 ‘없음’은 단독 선택 항목입니다. 다른 위험과 함께 고르면 충돌 상태로 저장됩니다.</p>}
+                                {isThirdGen?<div className="pw-edit-subgrid">
+                                    <label>3번 경험 구분
+                                        <select value={draftQ3Exp} onChange={e=>setDraftQ3Exp(e.target.value as PsiRa02ExperienceSource)}>
+                                            {Q3_EXP_OPTIONS.map(([val,label])=><option key={val} value={val}>{label}</option>)}
+                                        </select>
+                                    </label>
+                                    <label>3번 현장 확인 필요
+                                        <select value={draftQ3Check} onChange={e=>setDraftQ3Check(e.target.value as PsiRa02SiteCheckNeed)}>
+                                            {Q3_CHECK_OPTIONS.map(([val,label])=><option key={val} value={val}>{label}</option>)}
+                                        </select>
+                                    </label>
+                                    <label>4번 개인 행동
+                                        <input value={draftQ4Personal} onChange={e=>setDraftQ4Personal(e.target.value)} placeholder="내가 할 안전행동"/>
+                                    </label>
+                                    <label>4번 현장·관리자 요청
+                                        <input value={draftQ4Request} onChange={e=>setDraftQ4Request(e.target.value)} placeholder="현장에 요청할 개선사항"/>
+                                    </label>
+                                </div>:<div>
+                                    <small>자가 위험등급</small>
+                                    <div className="pw-risk-btns" role="group" aria-label="자가 위험등급 선택">
+                                        {(['상','중','하',''] as const).map((lv)=><button key={lv||'empty'} type="button"
+                                            aria-pressed={draftRisk===lv}
+                                            onClick={()=>setDraftRisk(lv)}>{lv||'미기재'}</button>)}
+                                    </div>
+                                </div>}
+                            </>:<>
+                                <div className="pw-hazard-chips">
+                                    {effectiveHazards.length>0
+                                        ? effectiveHazards.map((key)=><span key={key} className={`pw-hazard-chip${effectiveHazardConflict?' is-conflict':''}`}>
+                                            {HAZARD_LABEL_MAP.get(key)||key}
+                                        </span>)
+                                        : <span className="pw-hazard-chip is-empty">체크된 위험 없음 — 원본 확인 필요</span>}
+                                </div>
+                                {effectiveHazardConflict&&<p className="pw-check-hint">2번 단독 선택(‘모름/없음’)과 다른 위험이 함께 체크되어 있습니다. 수정 버튼으로 정리하세요.</p>}
+                                {isThirdGen?<div className="pw-check-meta">
+                                    <span>3번 경험: <b>{Q3_EXP_LABEL.get(effectiveQ3Exp)||'미확인'}</b></span>
+                                    <span>현장 확인: <b>{Q3_CHECK_LABEL.get(effectiveQ3Check)||'미확인'}</b></span>
+                                    <span>4번 개인행동: <b>{effectiveQ4Personal||'미기재'}</b></span>
+                                    <span>4번 현장요청: <b>{effectiveQ4Request||'미기재'}</b></span>
+                                </div>:<div className="pw-check-meta">
+                                    <span>자가 위험등급: <b>{effectiveRisk||'미기재'}</b></span>
+                                    {structured?.hazardSource&&<span>분류 출처: <b>{structured.hazardSource==='explicit'?'직접 선택':structured.hazardSource==='mixed'?'혼합':structured.hazardSource==='inferred'?'문맥 추정':'분류 없음'}</b></span>}
+                                </div>}
+                            </>}
+                        </section>}
                         {(paper.review||row.suspect||row.blank)&&<p>{[paper.review?'판독기 검토 표시':'',row.suspect?'오역 의심':'',row.blank?'백지 판독':''].filter(Boolean).join(' · ')}</p>}
                         {editing?<>
                             {draftAnswers.map(([q,a,ko],i)=><article key={i} className="pw-edit-article">
                                 <small>문항 {q||i+1}</small>
-                                <label>원문<textarea rows={2} value={a} onChange={e=>setDraftAnswers(prev=>prev.map((x,xi)=>xi===i?[x[0],e.target.value,x[2]]:x))}/></label>
+                                <label>원문<textarea ref={el=>{answerAreaRefs.current[i]=el;}} rows={2} value={a} onChange={e=>setDraftAnswers(prev=>prev.map((x,xi)=>xi===i?[x[0],e.target.value,x[2]]:x))}/></label>
                                 <label>한국어 번역<textarea rows={2} value={ko} onChange={e=>setDraftAnswers(prev=>prev.map((x,xi)=>xi===i?[x[0],x[1],e.target.value]:x))}/></label>
                             </article>)}
                             <div className="pw-edit-actions">
                                 <button type="button" data-choice="ok" onClick={saveInlineEdit}>보정 적용 (감사이력 기록)</button>
+                                <button type="button" onClick={addDraftAnswerSlot}>+ 문항 추가</button>
                                 <button type="button" onClick={()=>setEditing(false)}>취소</button>
                             </div>
                         </>:effectiveAnswers.map(([q,a,ko],i)=><article key={i}>
-                            <small>문항 {q||i+1}</small><div dir="auto">{a||'판독문 없음'}</div>
+                            <div className="pw-q-head">
+                                <div>
+                                    <small>문항 {q||i+1}</small>
+                                    {!a&&<span className="pw-q-empty-badge">판독문 없음</span>}
+                                </div>
+                                {onCorrectionChange&&<button type="button" className="pw-q-edit-btn" onClick={()=>openInlineEdit(i)}>
+                                    {a?'수정':'직접 입력'}
+                                </button>}
+                            </div>
+                            <div dir="auto" className={!a?'is-empty-text':undefined}>{a||'판독문 없음'}</div>
                             {ko&&ko!==a?<p>한국어　{ko}</p>:!ko&&row.language!=='KO'&&a?<p>한국어 번역 없음</p>:null}
                         </article>)}
-                        {content&&!effectiveAnswers.length&&<p>문항 정보가 없습니다.</p>}
+                        {content&&!effectiveAnswers.length&&!editing&&<div className="pw-no-answers">
+                            <p>인식된 문항이 없습니다. 원본을 보고 체크 항목이나 답변을 직접 입력할 수 있습니다.</p>
+                            {onCorrectionChange&&<button type="button" className="pw-check-edit-btn" onClick={()=>openInlineEdit(0)}>문항 직접 입력하기 (E)</button>}
+                        </div>}
                     </div>
                 </section>
             </div>
@@ -432,7 +612,7 @@ export function PaperDesk({
                     <span role="status">{message||'단축키: 1 일치 · 2 수정필요 · 3 보류 · ←/→ 이동 · E 보정 · M 마스킹 · Z 취소'}</span>
                 </div>
                 <div>{(['ok','flag','hold'] as Verdict[]).map((v,vi)=><button type="button" key={v} data-choice={v} aria-pressed={v===status}
-                    disabled={!content||(v==='ok'&&(failed||decoded!==paper.key||!effectiveAnswers.length))}
+                    disabled={!content||(v==='ok'&&!canConfirmOk)}
                     onClick={()=>decide(v)}>{verdictLabels[v]} ({vi+1})</button>)}</div>
                 <div><button type="button" disabled={!undo} onClick={revert}>직전 취소 (Z)</button>
                 <button type="button" disabled={!decisions.size&&!(corrections&&corrections.size)} onClick={()=>{if(onSave()!==false)setMessage('판정·보정 파일을 다운로드했습니다.');}}>판정 저장</button></div>

@@ -4,6 +4,7 @@ import './PaperWorkflow.css';
 import {PaperDesk} from './PaperDesk';
 import {PaperReport} from './PaperReport';
 import {NonSubmissionGuidancePanel} from './NonSubmissionGuidancePanel';
+import {WorkerSuggestionIntakePanel} from './WorkerSuggestionIntakePanel';
 import {requestPsiConfirm} from '../../utils/psiConfirm';
 import {getPaperWorkspaceSession, updatePaperWorkspaceSession} from '../../utils/paperWorkspaceSession';
 import {
@@ -640,6 +641,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
             </>}
             {recordList}
             <NonSubmissionGuidancePanel records={combinedGuidanceRecords}/>
+            <WorkerSuggestionIntakePanel records={combinedGuidanceRecords}/>
             <button type="button" className="pw-primary" onClick={()=>go('stats')}>위험인지 분석 보기 <Icon name="arrow"/></button>
         </div>}
         {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} correctionCount={corrections.size} onlyOk={onlyOk}
@@ -678,6 +680,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
                 {recordList}
             </div>
             <NonSubmissionGuidancePanel records={combinedGuidanceRecords}/>
+            <WorkerSuggestionIntakePanel records={combinedGuidanceRecords}/>
         </> : <div className="pe-empty"><Icon name="check"/><h3>지금 표시할 검토 항목이 없습니다</h3>
             <p>{offline?'판정과 조치 이력은 PSI 기록에서 확인하세요.':'선택한 범위와 현재 판독값을 기준으로 표시합니다.'}</p>
             <button type="button" className="pe-tool" onClick={()=>choose(fallback)}>월별 분석 보기<Icon name="arrow"/></button>

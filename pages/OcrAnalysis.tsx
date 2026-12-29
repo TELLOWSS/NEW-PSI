@@ -7,6 +7,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect, useDeferredVa
 import { workerVoiceQueueReason } from '../utils/workerVoiceQueue';
 import { collectPsiRa02ReviewFlags, isFourQuestionRa02Form } from '../utils/psiRa02V22';
 import { WorkerVoiceWeeklyPanel } from '../components/ocr/WorkerVoiceWeeklyPanel';
+import { WorkerSuggestionIntakePanel } from '../components/ocr/WorkerSuggestionIntakePanel';
 import { RecordPreview } from '../components/analytics/InstantAnalysis';
 import { PsiEvidencePanel, type PaperWorkspaceSyncPayload } from '../components/ocr/PsiEvidencePanel';
 import { WorkerVoiceWritingPrompt } from '../components/ocr/WorkerVoiceWritingPrompt';
@@ -7774,6 +7775,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             </details>
 
             <WorkerVoiceWeeklyPanel records={existingRecords} onNavigateToEducation={onNavigateToEducation} />
+            <WorkerSuggestionIntakePanel records={existingRecords} />
             <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">

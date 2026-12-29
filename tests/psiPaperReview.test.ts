@@ -160,4 +160,73 @@ describe('local paper review',()=>{
         expect(extracted.records[0].id).toBe('not-submitted-sparse');
         expect(extracted.records[0].handwrittenAnswers).toEqual([]);
     });
+    it('supports checkbox and structured Q2/Q3/Q4 inline corrections and rescues blank sheets without altering SHA-256 key',async()=>{
+        const ra02={
+            ...example,
+            id:'ra02-blank-check',
+            psiBigDataMeta:{
+                ...example.psiBigDataMeta,
+                formCode:'PSI-RA-02',
+                submissionCompleteness:'full_blank',
+                totalQuestionSlots:4,
+                answeredQuestionCount:0,
+                blankQuestions:['1','2','3','4'],
+                completionRate:0,
+            },
+            handwrittenAnswers:[
+                {questionNumber:'1',answerText:'',koreanTranslation:''},
+                {questionNumber:'2',answerText:'',koreanTranslation:''},
+                {questionNumber:'3',answerText:'',koreanTranslation:''},
+                {questionNumber:'4',answerText:'',koreanTranslation:''},
+            ],
+            ra02Metadata:{
+                formCode:'PSI-RA-02',
+                q2SelectedHazards:[],
+                q2ValidationStatus:'blank',
+                q3ExperienceSource:'unknown',
+                q3SiteCheckNeed:'unknown',
+                q4Status:'unrecorded',
+            },
+            pendingStructuredQuestions:[2,3,4],
+        } as unknown as WorkerRecord;
+        const {key,worker}=await paperContent(ra02);
+        expect(worker.structured.isThirdGen).toBe(true);
+        expect(worker.structured.selectedHazards).toEqual([]);
+        const parts=[ra02.id,ra02.siteId,ra02.date,ra02.jobField,ra02.psiBigDataMeta!.pageIndex,ra02.psiBigDataMeta!.formCode,ra02.psiBigDataMeta!.languageCode,[['1','',''],['2','',''],['3','',''],['4','','']],ra02.originalImage];
+        const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts)));
+        expect(key).toBe(Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''));
+
+        const corr={
+            selectedHazards:['fall','falling-object'],
+            q3ExperienceSource:'direct' as const,
+            q3SiteCheckNeed:'needed' as const,
+            q4PersonalAction:'안전고리 체결',
+            q4SiteRequest:'상부 통제 요청',
+            answers:[
+                ['1','2층 단부','2층 단부'] as [string,string,string],
+                ['2','추락, 낙하','추락, 낙하'] as [string,string,string],
+                ['3','직접 겪음','직접 겪음'] as [string,string,string],
+                ['4','안전고리 체결 / 상부 통제 요청','안전고리 체결 / 상부 통제 요청'] as [string,string,string],
+            ],
+            editedAt:'2026-12-29T06:00:00Z',
+            editedBy:'안전관리자',
+            audit:[{field:'위험 체크',before:'',after:'fall, falling-object',editedAt:'2026-12-29T06:00:00Z',editedBy:'안전관리자'}],
+        };
+        const updated=applyPaperCorrection(ra02,corr);
+        expect(updated.ra02Metadata?.q2SelectedHazards).toEqual(['fall','falling-object']);
+        expect(updated.ra02Metadata?.q2ValidationStatus).toBe('valid');
+        expect(updated.ra02Metadata?.q3ExperienceSource).toBe('direct');
+        expect(updated.ra02Metadata?.q3SiteCheckNeed).toBe('needed');
+        expect(updated.ra02Metadata?.q4PersonalAction).toBe('안전고리 체결');
+        expect(updated.ra02Metadata?.q4SiteRequest).toBe('상부 통제 요청');
+        expect(updated.ra02Metadata?.q4Status).toBe('provided');
+        expect(updated.pendingStructuredQuestions).toBeUndefined();
+        expect(updated.psiBigDataMeta?.submissionCompleteness).toBe('full');
+        expect((updated.psiBigDataMeta as Record<string, unknown> | undefined)?.completionRate).toBe(100);
+
+        // Bundle round-trip keeps selectedHazards
+        const bundle=encodeReviewBundle(new Map([[key,'ok']]),new Map([[key,corr]]));
+        const merged=mergeReviewBundle(bundle,new Map(),new Map(),new Set([key]));
+        expect(merged.nextCorrections.get(key)?.selectedHazards).toEqual(['fall','falling-object']);
+    });
 });
