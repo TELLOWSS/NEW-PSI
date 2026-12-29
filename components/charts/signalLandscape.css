@@ -52,4 +52,15 @@
 .psi-land .sl-plot:has(.sl-expand) .sl-key{padding-right:128px}
 .psi-land .sl-plot:fullscreen{background:var(--sl-paper);overflow:auto}
 .psi-land .sl-plot:fullscreen .sl-map{margin:auto;max-width:calc((100dvh - 96px)*1.58)}
+.psi-land .sl-insights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 24px;background:var(--sl-paper);border-bottom:1px solid var(--sl-rule)}
+.psi-land .sl-insight-card{min-width:0;padding:10px 12px;border:1px solid var(--sl-rule);border-left:3px solid var(--sl-primary);border-radius:10px;background:var(--sl-tint)}
+.psi-land .sl-insight-card.is-volume{border-left-color:#2a7f9e}
+.psi-land .sl-insight-card.is-shadow{border-left-color:var(--sl-accent);background:var(--sl-warm)}
+.psi-land .sl-insight-card small{display:block;font-size:11px;font-weight:800;letter-spacing:.03em;color:var(--sl-primary);margin-bottom:3px}
+.psi-land .sl-insight-card.is-volume small{color:#206680}
+.dark .psi-land .sl-insight-card.is-volume small{color:#8ad0e0}
+.psi-land .sl-insight-card.is-shadow small{color:var(--sl-accent)}
+.psi-land .sl-insight-card p{font-size:12.5px;line-height:1.5;color:var(--sl-ink);margin:0}
+.psi-land .sl-insight-card b{font-weight:800;color:var(--sl-ink)}
+@container (max-width:840px){.psi-land .sl-insights{grid-template-columns:minmax(0,1fr);padding:12px 14px;gap:8px}}
 @container (max-width:600px){.psi-land .sl-plot:has(.sl-expand) .sl-key{padding:10px 14px 53px}.psi-land .sl-expand{min-height:38px}}

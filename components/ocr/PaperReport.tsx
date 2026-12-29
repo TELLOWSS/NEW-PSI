@@ -1,11 +1,23 @@
 import React from 'react';
+import type { WorkerRecord } from '../../types';
 import {compute,metrics,RULE,type Evidence} from '../../utils/psiEvidence';
 import {downloadText,type Decisions} from '../../utils/psiPaperReview';
 import {PRIVACY_MODE_GUIDE} from '../../utils/rolePrivacyGate';
+import {buildPsiInterchangeCsv,buildPsiInterchangePackage} from '../../utils/psiInterchangeStandard';
 
-type Props={rows:Evidence[];offline:boolean;decisions:Decisions;correctionCount?:number;filterText:string;onlyOk:boolean;exportCsv:()=>void};
+type Props={
+    rows:Evidence[];
+    offline:boolean;
+    decisions:Decisions;
+    correctionCount?:number;
+    filterText:string;
+    onlyOk:boolean;
+    exportCsv:()=>void;
+    sourceRecords?:WorkerRecord[];
+    paperKeyByRecordId?:Record<string,string>;
+};
 
-export function PaperReport({rows,offline,decisions,correctionCount=0,filterText,onlyOk,exportCsv}:Props){
+export function PaperReport({rows,offline,decisions,correctionCount=0,filterText,onlyOk,exportCsv,sourceRecords,paperKeyByRecordId}:Props){
     const months=[...new Set(rows.map(r=>r.month))].sort();
     const third=rows.filter(r=>r.third).length;
     const old=rows.filter(r=>r.legacy).length;
@@ -67,6 +79,20 @@ p,article small,footer{font-size:13px;color:#465d70;margin:2px 0}footer{backgrou
 </style></head><body>`+root.outerHTML+'</body></html>';
         downloadText(html,'PSI-report-'+Date.now()+'.html','text/html');
     }
+    function buildInterchange(){
+        return buildPsiInterchangePackage(sourceRecords||[],{
+            paperDecisions:Object.fromEntries(decisions.entries()),
+            paperKeyByRecordId,
+            siteLabel:filterText||'전체 현장',
+            roundNote:basis,
+        });
+    }
+    function exportInterchangeJson(){
+        downloadText(JSON.stringify(buildInterchange(),null,2),'PSI-interchange-v1-'+Date.now()+'.json','application/json');
+    }
+    function exportInterchangeCsv(){
+        downloadText(buildPsiInterchangeCsv(buildInterchange()),'PSI-interchange-v1-'+Date.now()+'.csv','text/csv');
+    }
     return <div className="pw-report">
         <div className="pw-report-head">
             <small>05　/　성과 보고　·　{RULE}</small><h3>참여와 현장 개선</h3>
@@ -76,12 +102,17 @@ p,article small,footer{font-size:13px;color:#465d70;margin:2px 0}footer{backgrou
         <div className="pw-blocks">{blocks.map(block=><section key={block.name}>
             <h4>{block.name}</h4>
             {block.stats.map(s=><details key={s.label}><summary><span>{s.label}</span>
-                <b>{s.rate}</b><small>{s.total?s.yes+'/'+s.total+'건':'분모 없음'}</small></summary>
+                <b>{s.rate}</b><small>{s.total?s.yes+'/'+s.total+'건':'집계 대상 없음'}</small></summary>
                 <p>{s.definition} · {s.reasons||'제외 없음'}</p></details>)}
         </section>)}</div>
-        <p>{note} 지표 이름을 누르면 산식과 제외 사유를 볼 수 있습니다.</p>
+        <p>{note} 지표 이름을 누르면 계산 기준과 제외 사유를 볼 수 있습니다.</p>
         <p className="pe-note" role="note"><b>{PRIVACY_MODE_GUIDE['external-masked'].shortBadge} 적용:</b> {PRIVACY_MODE_GUIDE['external-masked'].description}</p>
         <div className="pw-transfers"><button type="button" className="pw-primary" onClick={save}>보고서 저장 · 인쇄용 (비식별)</button>
-            <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장 (비식별)</button></div>
+            <button type="button" className="pe-tool" onClick={exportCsv}>월별 CSV 저장 (비식별)</button>
+            {sourceRecords && sourceRecords.length>0 && <>
+                <button type="button" className="pe-tool" onClick={exportInterchangeJson}>타 프로그램 연동 JSON (표준 규격)</button>
+                <button type="button" className="pe-tool" onClick={exportInterchangeCsv}>타 프로그램 연동 CSV (엑셀·BI용)</button>
+            </>}
+        </div>
     </div>;
 }

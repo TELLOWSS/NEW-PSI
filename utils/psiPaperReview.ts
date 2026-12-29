@@ -22,6 +22,9 @@ export type PaperWorkerSummary = {
     reviewReasons: string[];
     signaturePresent: boolean | null;
     formCode: string;
+    formRevision: string;
+    sessionRoundId: string;
+    q2ValidationStatus: string;
     projectPhase: string;
     pageIndex: string;
     signatureMatchNote: string;
@@ -74,6 +77,9 @@ export async function paperContent(r:WorkerRecord) {
             ? r.ra02Metadata.signatureVerified
             : (typeof m.signaturePresent === 'boolean' ? m.signaturePresent : null),
         formCode: str(m.formCode || r.ocrDocumentValidation?.formCode),
+        formRevision: str(m.formRevision || r.ocrDocumentValidation?.formRevision || r.ra02Metadata?.revision),
+        sessionRoundId: str(r.sessionRoundId || m.sessionRoundId),
+        q2ValidationStatus: str(r.ra02Metadata?.q2ValidationStatus),
         projectPhase: str(m.projectPhase),
         pageIndex: Number.isInteger(m.pageIndex) ? String(m.pageIndex) : str(m.pageIndex),
         signatureMatchNote: str((m.signatureMatchEvidence as Record<string, unknown> | undefined)?.evidence),

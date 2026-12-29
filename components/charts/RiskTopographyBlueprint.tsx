@@ -157,6 +157,30 @@ export function RiskTopographyBlueprint({records, paperDecisions, paperKeyByReco
             }}>{play?'Ⅱ 일시정지':'▶ 월별 재생'}</button>}
             {(category||period||high||choice) && <button type="button" onClick={()=>{reset();setMonth('');setHigh(false);setFilter('')}}>초기화</button>}
         </div>
+        <div className="sl-insights" role="region" aria-label="현장 핵심 요약">
+            <div className="sl-insight-card is-scope">
+                <small>[ 시야의 확장 ]</small>
+                <p>{model.narrative.scopeText}</p>
+            </div>
+            <div className="sl-insight-card is-volume">
+                <small>[ 데이터 규모 ]</small>
+                <p>
+                    실제 제출 <b>{fmt(model.totalSubmitted)}건</b> · <b>{model.xLabels.length}개 공종</b>
+                    {model.foreignCount>0
+                        ? <> · 외국인 작성 {fmt(model.foreignCount)}건 ({model.foreignRate}%)</>
+                        : model.notSubmittedCount>0
+                            ? <> · 미제출 {fmt(model.notSubmittedCount)}건 별도</>
+                            : null}
+                </p>
+            </div>
+            <div className="sl-insight-card is-shadow">
+                <small>[ 관리 사각지대 · 그림자 위험 ]</small>
+                <p>
+                    원문 대조 전 <b>{fmt(model.unverifiedCount)}건</b> · 예시 복사 의심 <b>{fmt(model.templateCopyCount)}건</b>
+                    {' '}(중복 제외 <b>{fmt(model.shadowRiskCount)}건</b> 원문 확인 필요)
+                </p>
+            </div>
+        </div>
         <div className="sl-body">
             <div className="sl-plot">
             {!matrix && <button type="button" className="sl-expand" onClick={e=>{const el=e.currentTarget.parentElement;if(document.fullscreenElement) void document.exitFullscreen();else if(el?.requestFullscreen) void el.requestFullscreen().catch(()=>setMatrix(true));else setMatrix(true)}}>화면 확대 / 복귀</button>}

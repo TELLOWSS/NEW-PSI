@@ -300,7 +300,7 @@ export function PaperDesk({
                     })}
                 </select>
                 <button type="button" disabled={index===rows.length-1} onClick={()=>go(index+1)}>다음 ›</button>
-                <span>{row.form} · {row.language} · {row.source}</span>
+                <span>{row.form}{content?.worker.formRevision?` · ${content.worker.formRevision}`:''} · {row.language} · {row.source}</span>
             </div>
             <div className="pw-pair" key={paper.key}>
                 <section>
@@ -337,6 +337,8 @@ export function PaperDesk({
                                     </span>
                                     {content.worker.nameConfidence!==null&&<span className="pw-badge is-neutral">이름 신뢰도 {Math.round(content.worker.nameConfidence*100)}%</span>}
                                     {content.worker.signaturePresent!==null&&<span className={`pw-badge ${content.worker.signaturePresent?'is-exact':'is-unmatched'}`}>{content.worker.signaturePresent?'서명 확인':'서명 미확인'}</span>}
+                                    {content.worker.sessionRoundId&&<span className="pw-badge is-neutral">회차 {content.worker.sessionRoundId}</span>}
+                                    {content.worker.q2ValidationStatus==='conflict'&&<span className="pw-badge is-unmatched">2번 선택 충돌</span>}
                                     {savedCorrection&&<span className="pw-badge is-exact">보정됨 · {savedCorrection.audit.length}건</span>}
                                 </div>
                             </div>

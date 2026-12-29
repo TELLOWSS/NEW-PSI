@@ -69,7 +69,7 @@ function monthly(rows: Evidence[]) {
     return [...groups].sort(([a],[b])=>b.localeCompare(a));
 }
 function download(rows:Evidence[], offline:boolean, filters:Partial<Record<Axis,string>>,onlyOk=false) {
-    const lines: unknown[][] = [['규칙','분석 대상','작성월','현장','양식','공정 단계','공종','작성 언어','위험 분류 출처','위험 항목','제출','지표','정의','분자','분모','비율','범위','제외 사유']];
+    const lines: unknown[][] = [['규칙','분석 대상','작성월','현장','양식','공정 단계','공종','작성 언어','위험 분류 출처','위험 항목','제출','지표','정의','해당 건수','전체 대상','비율','범위','제외 사유']];
     for (const [month, group] of monthly(rows)) {
         for (const metric of metrics) {
             if (offline && metric.base==='confirmed') continue;
@@ -184,6 +184,11 @@ const rateGroups = [
 ];
 const segments = ['분모','분자','제외'] as const;
 type Segment = typeof segments[number];
+const segmentLabels: Record<Segment, { label: string; ariaLabel: string }> = {
+    '분모': { label: '전체 대상', ariaLabel: '전체 대상 (분모)' },
+    '분자': { label: '해당 건수', ariaLabel: '해당 건수 (분자)' },
+    '제외': { label: '집계 제외', ariaLabel: '집계 제외' },
+};
 type Filters = Partial<Record<Axis,string>>;
 
 function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
@@ -501,7 +506,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
     const dataEmpty = !scope.rows.length;
     const recordList = <div className="pe-records">
         <h4 ref={listRef} tabIndex={-1}>{mode==='check'?'검토할 기록':mode==='work'?choice?.label:
-            (selected?selected.label+' · ':'')+activeMetric.label+' · '+segment}
+            (selected?selected.label+' · ':'')+activeMetric.label+' · '+(segment?segmentLabels[segment].label:'')}
             <span aria-live="polite">{items.length.toLocaleString()}건</span></h4>
         {offline ? <p>선택한 파일 순서와 첫 기록을 1로 표시합니다. 쪽 번호가 같으면 파일과 행 번호를 함께 보세요.</p> :
             mode==='work' && choice && <p>{hints[choice.i]}</p>}
@@ -639,7 +644,9 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         </div>}
         {mode==='report' && <PaperReport rows={rows} offline={offline} decisions={decisions} correctionCount={corrections.size} onlyOk={onlyOk}
             filterText={selectedFilters.map(k=>axes[k]+' '+filters[k]).join(' · ')}
-            exportCsv={()=>download(rows,offline,filters,onlyOk)}/>}
+            exportCsv={()=>download(rows,offline,filters,onlyOk)}
+            sourceRecords={combinedGuidanceRecords}
+            paperKeyByRecordId={paperKeyByRecordId}/>}
         {(mode==='work'||mode==='stats')&&<>
         <div className="pe-overview">
             <div className="pe-count"><small>분석 대상</small><strong>{rows.length.toLocaleString()}<span>건</span></strong></div>
@@ -693,20 +700,26 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
                             {result.total>0 && <circle cx="50" cy="50" r="43" pathLength="100" strokeDasharray={(share*100)+' 100'} transform="rotate(-90 50 50)"/>}
                         </svg>
                         <div><h4>{activeMetric.label}</h4><strong>{result.rate}</strong>
-                            {result.total>0 && <small>{result.yes} / {result.total}건{result.missing?' · 판독·판정분 한정':''}</small>}</div>
+                            {result.total>0
+                                ? <small>{result.yes} / {result.total}건{result.missing?' · 판독·판정분 한정':''}</small>
+                                : <small>집계 대상이 아직 없어 계산 대기 중</small>}</div>
                     </div>
                     <p>{activeMetric.definition}</p>
                     {!third && ['third','confirmed'].includes(activeMetric.base) && <p>3세대 자료가 없어 산출할 수 없습니다.</p>}
                     {activeMetric.key==='request' && <p>요청 여부 판정률 {compute(sample,metric('review')).rate} · 미판정 {result.missing}건</p>}
-                    <div className="pe-segments">{segments.map((s,i)=><button type="button" key={s} aria-pressed={segment===s}
-                        onClick={()=>{setSegment(s);setLimit(8);moveTo(listRef);}}>
-                        {s}<b>{[result.total,result.yes,sample.length-result.total][i]}건</b></button>)}</div>
+                    <div className="pe-segments">{segments.map((s,i)=>{
+                        const count=[result.total,result.yes,sample.length-result.total][i];
+                        return <button type="button" key={s} aria-pressed={segment===s}
+                            aria-label={`${segmentLabels[s].ariaLabel} ${count}건`}
+                            onClick={()=>{setSegment(s);setLimit(8);moveTo(listRef);}}>
+                            {segmentLabels[s].label}<b>{count}건</b></button>;
+                    })}</div>
                     <p>{result.reasons || '제외 기록 없음'}</p>
                 </div>
                 <div className="pe-trend">
                     <h4>작성월별 비교
                         {selected && <button type="button" className="pe-tool" onClick={clearDetail}>전체 기간<Icon name="close"/></button>}</h4>
-                    <p>월을 선택하면 해당 월의 산식과 기록을 확인할 수 있습니다.</p>
+                    <p>월을 선택하면 해당 월의 집계 기준과 기록을 확인할 수 있습니다.</p>
                     <div className="pe-bars">
                         {series.map(({label,v})=><button type="button" key={label} aria-pressed={selected?.label===label}
                             onClick={()=>{setMonth(selected?.label===label?'':label);setLimit(8);setSegment(undefined);moveTo(statsRef);}}>
@@ -725,7 +738,7 @@ function Analysis({records,batch=[],transfer,onOpen,onWorkspaceSync,onImportReco
         <div className="pe-footer">
             <button type="button" className="pe-tool pe-inline-top"
                 onClick={()=>bodyRef.current?.closest('main')?.scrollTo({top:0,behavior:'instant'})}>맨 위로</button>
-            {segment && mode==='stats' && <button className="pe-tool" type="button" onClick={()=>moveTo(statsRef)}><Icon name="back"/>산식으로</button>}
+            {segment && mode==='stats' && <button className="pe-tool" type="button" onClick={()=>moveTo(statsRef)}><Icon name="back"/>집계 요약으로</button>}
             {mode!=='import' && <button type="button" className="pe-tool" onClick={()=>moveTo(navRef)}><Icon name="back"/>화면 선택</button>}
         </div>
         <details className="pe-guide"><summary>파일과 집계 기준　{RULE}</summary>
