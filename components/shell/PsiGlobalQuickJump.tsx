@@ -18,9 +18,10 @@ const tasks: readonly Task[] = [
   { key: 'capture', page: 'ocr-analysis', entry: 'ocr-capture', label: '기록지 촬영 준비', detail: '새 기록의 카메라·파일 선택 화면을 엽니다.', aliases: '기록지 촬영|촬영 준비|새 기록|기록지 찍기|스캔' },
   { key:'months',page:'ocr-analysis',entry:'paper-stats',label:'기록지 월별 통계 분석',detail:'월 선택과 회차별 제출·미제출, 보충 작성을 확인합니다.',aliases:'통계|월별|통계 분석|분석|회차|보충|미제출|월 비교' },
   { key:'trade',page:'ocr-analysis',entry:'paper-trade',label:'알폼 공종 비교',detail:'알폼 공종을 선택하여 월별 작성 현황을 봅니다.',aliases:'알폼|AL폼' },
-  { key:'paper',page:'ocr-analysis',entry:'paper-check',label:'기록지 원본 대조',detail:'원본과 판독문을 확인합니다.',aliases:'원본|원본 확인' },
+  { key:'paper',page:'ocr-analysis',entry:'paper-check',label:'기록지 원본 대조',detail:'원본과 판독문을 확인합니다.',aliases:'원문|원본|원본 확인' },
   { key:'requests',page:'ocr-analysis',entry:'paper-requests',label:'근로자 개선 건의 검토',detail:'접수한 의견과 회사 답변을 확인합니다.',aliases:'건의|개선 건의|건의사항|의견 청취' },
-  { key: 'risk', page: 'ocr-analysis', label: '위험성평가 기록', detail: '기록지를 촬영하거나 이전 원문을 확인합니다.', aliases: 'OCR|위험평가|위평|수기|기록지|원문|판독|위험성평가', pinned: true },
+  { key: 'risk', page: 'ocr-analysis', label: '위험성평가 기록', detail: '기록지를 촬영하거나 이전 원문을 확인합니다.', aliases: 'OCR|위험평가|위평|수기|기록지|판독|위험성평가', pinned: true },
+  { key:'offline',page:'safety-compliance-hub',entry:'inspection-photo',label:'오프라인 기기 점검',detail:'이 기기에 보관한 점검과 이어 쓸 기록을 확인합니다.',aliases:'오프라인|기기 보관함|기기 점검' },
   { key: 'photo', page: 'safety-compliance-hub', entry: 'inspection-photo', label: '현장 사진점검', detail: '오프라인 점검 또는 현장 사진을 선택하고 점검 내용을 기록합니다.', aliases: '사진점검|사진 촬영|카메라|건설기계|현장점검', pinned: true },
   { key: 'ledger', page: 'safety-compliance-hub', entry: 'inspection-ledger', label: '조치·개선대장', detail: '지적사항과 조치 기한, 재점검 기록을 확인합니다.', aliases: '개선대장|조치대장|지적조치|시정조치|재점검|SLA|등록', pinned: true },
   { key: 'qr', page: 'education-return', entry: 'education-qr', label: 'QR 전파교육', detail: '다국어 교육의 QR 전파 화면을 엽니다.', aliases: 'QR|TBM|교육 전파|교육 QR|다국어|작업자 교육', pinned: true },
@@ -61,6 +62,28 @@ export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const [notice, setNotice] = useState('');
+  const [openLocal, setOpenLocal] = useState(false);
+  useEffect(() => {
+    if (!openLocal) return;
+    if (open || currentPage !== 'safety-compliance-hub') {
+      setOpenLocal(false);
+      return;
+    }
+    // The inspector loads lazily. Do not remount an active draft to reveal its local section.
+    const reveal = () => {
+      const section = document.querySelector<HTMLDetailsElement>('[data-psi-hub="unified-inspection"] #si-local-inspection');
+      if (!section) return;
+      section.open = true;
+      section.querySelector('summary')?.focus({preventScroll:true});
+      section.scrollIntoView({block:'center'});
+      setOpenLocal(false);
+    };
+    const observer = new MutationObserver(reveal);
+    observer.observe(document.body, {childList:true, subtree:true});
+    const frame = requestAnimationFrame(reveal);
+    const timeout = window.setTimeout(() => setOpenLocal(false), 12000);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); window.clearTimeout(timeout); };
+  }, [openLocal, currentPage, open]);
   const inputRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -100,6 +123,7 @@ export const PsiGlobalQuickJump: React.FC<PsiGlobalQuickJumpProps> = ({
             setNotice('이동하지 않았어요. 보던 화면은 그대로입니다.');
             return;
           }
+          setOpenLocal(t.key === 'offline');
           onClose();
         },
       }));
