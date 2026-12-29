@@ -140,4 +140,129 @@ describe('workerSuggestionIntake', () => {
         expect(deidCsv).toContain('근로자 의견 청취 합계');
         expect(deidCsv).not.toMatch(/응우옌|이철수|김영수|박민수|2층 개구부 안전난간 보강 요청/);
     });
+
+    it('prioritizes precomputed AI context classification, urgency sorting, false-none safety net, and clusters', () => {
+        const records = [
+            // No proposal keyword, yet AI context identifies site lighting proposal
+            makeRec('ai-1', {
+                name: '비공개A',
+                jobField: '철근',
+                date: '2026-12-27',
+                handwrittenAnswers: [
+                    { questionNumber: '4', answerText: '바닥이 너무 어두워 발이 걸림', koreanTranslation: '바닥이 너무 어두워 발이 걸림' },
+                ],
+                psiBigDataMeta: {
+                    siteId: 'yongin',
+                    formCode: 'PSI-RA-01',
+                    languageCode: 'KO',
+                    submissionCompleteness: 'full',
+                    workerOpinionIntake: {
+                        kind: 'proposal',
+                        isProposal: true,
+                        summary: '지하 통로 조명 보강 필요',
+                        category: '작업환경·정리정돈',
+                        urgency: 'immediate',
+                        clusterKey: '지하통로_조명보강',
+                        method: 'ai_precomputed',
+                    },
+                } as unknown as WorkerRecord['psiBigDataMeta'],
+            }),
+            // Second worker reporting the same cluster issue
+            makeRec('ai-2', {
+                name: '비공개B',
+                jobField: '형틀',
+                date: '2026-12-28',
+                handwrittenAnswers: [
+                    { questionNumber: '4', answerText: '지하에 불이 나가서 안 보임', koreanTranslation: '지하에 불이 나가서 안 보임' },
+                ],
+                psiBigDataMeta: {
+                    siteId: 'yongin',
+                    formCode: 'PSI-RA-01',
+                    languageCode: 'KO',
+                    submissionCompleteness: 'full',
+                    workerOpinionIntake: {
+                        kind: 'proposal',
+                        isProposal: true,
+                        summary: '지하 작업구간 투광등 점검·교체',
+                        category: '작업환경·정리정돈',
+                        urgency: 'normal',
+                        clusterKey: '지하통로_조명보강',
+                        method: 'ai_precomputed',
+                    },
+                } as unknown as WorkerRecord['psiBigDataMeta'],
+            }),
+            // Contains keyword "조명", yet AI context correctly marks it as a personal pledge
+            makeRec('ai-3', {
+                name: '비공개C',
+                jobField: '직영',
+                handwrittenAnswers: [
+                    { questionNumber: '4', answerText: '작업 전 조명 확인하고 안전고리 체결', koreanTranslation: '작업 전 조명 확인하고 안전고리 체결' },
+                ],
+                psiBigDataMeta: {
+                    siteId: 'yongin',
+                    formCode: 'PSI-RA-01',
+                    languageCode: 'KO',
+                    submissionCompleteness: 'full',
+                    workerOpinionIntake: {
+                        kind: 'personal',
+                        isProposal: false,
+                        summary: '',
+                        category: '',
+                        urgency: 'normal',
+                        clusterKey: '',
+                        method: 'ai_precomputed',
+                    },
+                } as unknown as WorkerRecord['psiBigDataMeta'],
+            }),
+            // Safety net: even if AI accidentally marks "관리자 도움 필요 없음" as proposal, exclude it
+            makeRec('ai-4', {
+                name: '비공개D',
+                jobField: '알폼',
+                psiBigDataMeta: {
+                    siteId: 'yongin',
+                    formCode: 'PSI-RA-02',
+                    languageCode: 'KO',
+                    submissionCompleteness: 'full',
+                    workerOpinionIntake: {
+                        kind: 'proposal',
+                        isProposal: true,
+                        summary: '관리자 도움 필요 없음',
+                        category: '현장 소통·제도',
+                        urgency: 'normal',
+                        clusterKey: '',
+                        method: 'ai_precomputed',
+                    },
+                } as unknown as WorkerRecord['psiBigDataMeta'],
+            }),
+        ];
+
+        const analytics = buildWorkerSuggestionAnalytics(records);
+        expect(analytics.submittedTotal).toBe(4);
+        expect(analytics.opinionTotal).toBe(2);
+        expect(analytics.aiPrecomputedCount).toBe(2);
+        expect(analytics.legacyKeywordCount).toBe(0);
+        expect(analytics.personalOnlyTotal).toBe(1);
+        expect(analytics.excludedNoneTotal).toBe(1);
+        expect(analytics.immediateTotal).toBe(1);
+        // Immediate urgency sorts before newer normal item
+        expect(analytics.items[0].recordId).toBe('ai-1');
+        expect(analytics.items[0].matchBasis).toBe('ai_precomputed');
+        expect(analytics.clusters).toHaveLength(1);
+        expect(analytics.clusters[0]).toMatchObject({
+            clusterKey: '지하통로_조명보강',
+            label: '지하통로 조명보강',
+            total: 2,
+            immediateCount: 1,
+        });
+
+        const internalCsv = buildWorkerSuggestionInternalCsv(analytics);
+        expect(internalCsv).toContain('AI 문맥 판별');
+        expect(internalCsv).toContain('긴급 현장확인');
+        expect(internalCsv).toContain('지하통로 조명보강');
+
+        const deidCsv = buildWorkerSuggestionDeidentifiedCsv(analytics);
+        expect(deidCsv).toContain('반복 공통 주제');
+        expect(deidCsv).toContain('지하통로 조명보강');
+        expect(deidCsv).not.toMatch(/비공개A|비공개B|비공개C|비공개D|지하에 불이 나가서/);
+    });
 });

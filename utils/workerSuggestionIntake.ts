@@ -55,6 +55,16 @@ export interface WorkerSuggestionLedgerEntry {
 
 export type WorkerSuggestionLedgerMap = Record<string, WorkerSuggestionLedgerEntry>;
 
+export interface WorkerOpinionIntakeMeta {
+    kind?: 'proposal' | 'personal' | 'none';
+    isProposal?: boolean;
+    summary?: string;
+    category?: string;
+    urgency?: 'immediate' | 'normal';
+    clusterKey?: string;
+    method?: 'ai_precomputed';
+}
+
 export interface WorkerSuggestionItem {
     recordId: string;
     workerName: string;
@@ -71,10 +81,12 @@ export interface WorkerSuggestionItem {
     personalActionText: string;
     category: WorkerSuggestionCategory;
     status: WorkerSuggestionStatus;
+    urgency: 'immediate' | 'normal';
+    clusterKey: string;
     owner: string;
     replyNote: string;
     updatedAt: string;
-    matchBasis: 'structured_q4' | 'legacy_text';
+    matchBasis: 'ai_precomputed' | 'structured_q4' | 'legacy_text';
 }
 
 export interface SuggestionGroupStat {
@@ -84,11 +96,23 @@ export interface SuggestionGroupStat {
     pending: number;
 }
 
+export interface SuggestionClusterStat {
+    clusterKey: string;
+    label: string;
+    total: number;
+    immediateCount: number;
+    completedCount: number;
+    trades: string[];
+}
+
 export interface WorkerSuggestionAnalytics {
     submittedTotal: number;
     opinionTotal: number;
+    aiPrecomputedCount: number;
+    legacyKeywordCount: number;
     personalOnlyTotal: number;
     excludedNoneTotal: number;
+    immediateTotal: number;
     pendingTotal: number;
     appliedOrRepliedTotal: number;
     repliedTotal: number;
@@ -97,6 +121,7 @@ export interface WorkerSuggestionAnalytics {
     byCategory: SuggestionGroupStat[];
     byTrade: SuggestionGroupStat[];
     byGeneration: SuggestionGroupStat[];
+    clusters: SuggestionClusterStat[];
     items: WorkerSuggestionItem[];
 }
 
@@ -182,8 +207,11 @@ export function buildWorkerSuggestionAnalytics(
     const categoryMap = new Map<string, SuggestionGroupStat>();
     const tradeMap = new Map<string, SuggestionGroupStat>();
     const generationMap = new Map<string, SuggestionGroupStat>();
+    const clusterMap = new Map<string, { total: number; immediateCount: number; completedCount: number; trades: Set<string> }>();
 
     let submittedTotal = 0;
+    let aiPrecomputedCount = 0;
+    let legacyKeywordCount = 0;
     let personalOnlyTotal = 0;
     let excludedNoneTotal = 0;
 
@@ -202,12 +230,46 @@ export function buildWorkerSuggestionAnalytics(
         const q4Row = answers.find((a) => String(a?.questionNumber ?? '').match(/[1-5]/)?.[0] === '4');
         const q5Row = answers.find((a) => String(a?.questionNumber ?? '').match(/[1-5]/)?.[0] === '5');
 
+        const aiIntake = meta.workerOpinionIntake && typeof meta.workerOpinionIntake === 'object'
+            ? (meta.workerOpinionIntake as WorkerOpinionIntakeMeta)
+            : null;
+        const aiKind = aiIntake
+            ? (aiIntake.kind === 'proposal' || aiIntake.kind === 'personal' || aiIntake.kind === 'none'
+                ? aiIntake.kind
+                : (aiIntake.isProposal === true ? 'proposal' : (aiIntake.isProposal === false ? 'none' : '')))
+            : '';
+
         let opinionText = '';
         let originalText = '';
         let sourceLabel = '';
         let matchBasis: WorkerSuggestionItem['matchBasis'] | null = null;
+        let aiCategory = '';
+        let urgency: 'immediate' | 'normal' = 'normal';
+        let clusterKey = '';
 
-        if (rawExplicitReq) {
+        if (aiIntake && aiKind) {
+            if (aiKind === 'proposal') {
+                const candidateText = stripRequestPrefix(str(aiIntake.summary) || rawExplicitReq || str(q4Row?.koreanTranslation) || str(q5Row?.koreanTranslation));
+                if (candidateText && !FALSE_NONE_REQUEST_RE.test(candidateText)) {
+                    opinionText = candidateText;
+                    originalText = str(q4Row?.answerText) || str(q5Row?.answerText) || rawExplicitReq || candidateText;
+                    sourceLabel = `${generation} AI 문맥 판별`;
+                    matchBasis = 'ai_precomputed';
+                    aiCategory = str(aiIntake.category);
+                    urgency = aiIntake.urgency === 'immediate' ? 'immediate' : 'normal';
+                    clusterKey = str(aiIntake.clusterKey).replace(/\s+/g, '_');
+                    aiPrecomputedCount += 1;
+                } else {
+                    excludedNoneTotal += 1;
+                }
+            } else if (aiKind === 'personal') {
+                personalOnlyTotal += 1;
+                continue;
+            } else {
+                excludedNoneTotal += 1;
+                continue;
+            }
+        } else if (rawExplicitReq) {
             if (isSubstantiveWorkerOpinion(rawExplicitReq)) {
                 opinionText = stripRequestPrefix(rawExplicitReq);
                 originalText = str(q4Row?.answerText) || opinionText;
@@ -233,6 +295,7 @@ export function buildWorkerSuggestionAnalytics(
                     originalText = c.orig || opinionText;
                     sourceLabel = c.label;
                     matchBasis = 'legacy_text';
+                    legacyKeywordCount += 1;
                     break;
                 }
             }
@@ -261,7 +324,9 @@ export function buildWorkerSuggestionAnalytics(
         const category: WorkerSuggestionCategory = ledger?.categoryOverride
             && WORKER_SUGGESTION_CATEGORIES.includes(ledger.categoryOverride)
             ? ledger.categoryOverride
-            : classifyWorkerSuggestionCategory(opinionText);
+            : (WORKER_SUGGESTION_CATEGORIES.includes(aiCategory as WorkerSuggestionCategory)
+                ? (aiCategory as WorkerSuggestionCategory)
+                : classifyWorkerSuggestionCategory(opinionText));
 
         const date = str(record.date) || '미확인';
         const month = /^\d{4}-\d{2}/.test(date) ? date.slice(0, 7) : '미확인';
@@ -282,6 +347,8 @@ export function buildWorkerSuggestionAnalytics(
             personalActionText: rawPersonal,
             category,
             status,
+            urgency,
+            clusterKey,
             owner: str(ledger?.owner),
             replyNote: str(ledger?.replyNote),
             updatedAt: str(ledger?.updatedAt),
@@ -292,6 +359,14 @@ export function buildWorkerSuggestionAnalytics(
         pushGroupStat(categoryMap, category, status);
         pushGroupStat(tradeMap, trade, status);
         pushGroupStat(generationMap, generation, status);
+        if (clusterKey) {
+            const cl = clusterMap.get(clusterKey) || { total: 0, immediateCount: 0, completedCount: 0, trades: new Set<string>() };
+            cl.total += 1;
+            if (urgency === 'immediate') cl.immediateCount += 1;
+            if (status === 'applied' || status === 'replied') cl.completedCount += 1;
+            cl.trades.add(trade);
+            clusterMap.set(clusterKey, cl);
+        }
     }
 
     items.sort((a, b) => {
@@ -302,10 +377,14 @@ export function buildWorkerSuggestionAnalytics(
             replied: 3,
             declined: 4,
         };
-        return statusRank[a.status] - statusRank[b.status] || b.date.localeCompare(a.date);
+        const urgencyRank = (u: 'immediate' | 'normal') => (u === 'immediate' ? 0 : 1);
+        return statusRank[a.status] - statusRank[b.status]
+            || urgencyRank(a.urgency) - urgencyRank(b.urgency)
+            || b.date.localeCompare(a.date);
     });
 
     const opinionTotal = items.length;
+    const immediateTotal = items.filter((i) => i.urgency === 'immediate').length;
     const pendingTotal = items.filter((i) => i.status === 'received' || i.status === 'reviewing').length;
     const appliedOrRepliedTotal = items.filter((i) => i.status === 'applied' || i.status === 'replied').length;
     const repliedTotal = items.filter((i) => i.status === 'replied').length;
@@ -316,11 +395,25 @@ export function buildWorkerSuggestionAnalytics(
     const sortGroups = (m: Map<string, SuggestionGroupStat>) =>
         Array.from(m.values()).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'ko'));
 
+    const clusters: SuggestionClusterStat[] = Array.from(clusterMap.entries())
+        .map(([key, val]) => ({
+            clusterKey: key,
+            label: key.replace(/_/g, ' '),
+            total: val.total,
+            immediateCount: val.immediateCount,
+            completedCount: val.completedCount,
+            trades: Array.from(val.trades).sort((a, b) => a.localeCompare(b, 'ko')),
+        }))
+        .sort((a, b) => b.total - a.total || b.immediateCount - a.immediateCount || a.label.localeCompare(b.label, 'ko'));
+
     return {
         submittedTotal,
         opinionTotal,
+        aiPrecomputedCount,
+        legacyKeywordCount,
         personalOnlyTotal,
         excludedNoneTotal,
+        immediateTotal,
         pendingTotal,
         appliedOrRepliedTotal,
         repliedTotal,
@@ -329,6 +422,7 @@ export function buildWorkerSuggestionAnalytics(
         byCategory: sortGroups(categoryMap),
         byTrade: sortGroups(tradeMap),
         byGeneration: sortGroups(generationMap),
+        clusters,
         items,
     };
 }
@@ -345,6 +439,9 @@ export function buildWorkerSuggestionInternalCsv(analytics: WorkerSuggestionAnal
         '국적',
         '작성언어',
         '추출 출처',
+        '판별 방식',
+        '긴급도',
+        '반복 주제 묶음',
         '제안 유형',
         '근로자 의견 청취 내용',
         '원문',
@@ -365,6 +462,9 @@ export function buildWorkerSuggestionInternalCsv(analytics: WorkerSuggestionAnal
         item.nationality,
         item.languageCode,
         item.sourceLabel,
+        item.matchBasis === 'ai_precomputed' ? 'AI 문맥 판별' : item.matchBasis === 'structured_q4' ? '3차 4번 요청' : '키워드 자동',
+        item.urgency === 'immediate' ? '긴급 현장확인' : '일반 검토',
+        item.clusterKey ? item.clusterKey.replace(/_/g, ' ') : '',
         item.category,
         item.opinionText,
         item.originalText,
@@ -387,6 +487,7 @@ export function buildWorkerSuggestionDeidentifiedCsv(analytics: WorkerSuggestion
         ...analytics.byCategory.map((g) => ['유형별', g.label, g.total, g.pending, g.completed, '비식별 집계']),
         ...analytics.byTrade.map((g) => ['공종별', g.label, g.total, g.pending, g.completed, '비식별 집계']),
         ...analytics.byGeneration.map((g) => ['세대별', g.label, g.total, g.pending, g.completed, '비식별 집계']),
+        ...analytics.clusters.map((c) => ['반복 공통 주제', c.label, c.total, c.total - c.completedCount, c.completedCount, `긴급 ${c.immediateCount}건 · ${c.trades.join('/')}`]),
     ];
     return `\uFEFF${[headers, ...rows].map((row) => row.map(escapeSpreadsheetCsvCell).join(',')).join('\r\n')}\r\n`;
 }

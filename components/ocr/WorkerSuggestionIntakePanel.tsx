@@ -128,7 +128,12 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
 
             <div className="mt-4 space-y-4">
                 <p className="text-xs font-semibold text-teal-900/85 dark:text-teal-100/85">
-                    수기 위험성평가 기록지(1·2·3차)에서 ‘개인 실천 다짐’과 ‘없음·도움 불필요’ 문구를 걸러내고, 현장에 바라는 개선 의견·제안만 따로 모아 관리합니다.
+                    변환 시 미리 판별한 <b>AI 문맥 판별 결과(추가 비용 0원)</b>를 우선 사용하고, 없는 구자료는 3차 요청란·키워드 기준으로 자동 분류합니다.
+                    {(analytics.aiPrecomputedCount > 0 || analytics.legacyKeywordCount > 0) && (
+                        <span className="ml-1.5 font-bold text-teal-800 dark:text-teal-200">
+                            (AI 문맥 판별 {analytics.aiPrecomputedCount}건 · 키워드 자동 {analytics.legacyKeywordCount}건{analytics.immediateTotal > 0 ? ` · 긴급 ${analytics.immediateTotal}건` : ''})
+                        </span>
+                    )}
                 </p>
 
                 {/* KPIs */}
@@ -153,6 +158,26 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                         <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">회신·고지 {analytics.repliedTotal}건</p>
                     </div>
                 </div>
+
+                {/* Common cluster strip */}
+                {analytics.clusters.length > 0 && (
+                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs dark:border-indigo-700/70 dark:bg-indigo-950/30">
+                        <p className="mb-2 font-black text-indigo-900 dark:text-indigo-200">
+                            반복 공통 제안 (같은 주제 묶음 · {analytics.clusters.length}개 주제)
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {analytics.clusters.slice(0, 10).map((cl) => (
+                                <span
+                                    key={cl.clusterKey}
+                                    className="rounded-full border border-indigo-300 bg-white px-2.5 py-1 font-bold text-indigo-950 dark:border-indigo-600 dark:bg-slate-900 dark:text-indigo-100"
+                                >
+                                    #{cl.label} · {cl.total}건
+                                    {cl.immediateCount > 0 ? ` (긴급 ${cl.immediateCount})` : ''}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* Category & Generation summary */}
                 {analytics.byCategory.length > 0 && (
@@ -280,9 +305,24 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                                         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${STATUS_BADGE_CLASS[item.status]}`}>
                                             {WORKER_SUGGESTION_STATUS_LABELS[item.status]}
                                         </span>
+                                        {item.matchBasis === 'ai_precomputed' && (
+                                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-900 dark:bg-indigo-900/70 dark:text-indigo-100">
+                                                AI 문맥 판별
+                                            </span>
+                                        )}
+                                        {item.urgency === 'immediate' && (
+                                            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-extrabold text-rose-900 dark:bg-rose-900/70 dark:text-rose-100">
+                                                긴급 현장확인
+                                            </span>
+                                        )}
                                         <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                                             {item.category}
                                         </span>
+                                        {item.clusterKey && (
+                                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">
+                                                #{item.clusterKey.replace(/_/g, ' ')}
+                                            </span>
+                                        )}
                                         <b className="text-slate-900 dark:text-slate-100">
                                             {formatWorkerLabelByPrivacy(item.workerName, resolvedPrivacyMode, idx)} · {item.trade}
                                         </b>
