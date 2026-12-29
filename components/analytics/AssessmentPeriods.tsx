@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import type { Evidence } from '../../utils/psiEvidence';
+import {compute,metrics as paperMetrics,type Evidence} from '../../utils/psiEvidence';
 import {
     type Plan,
     type assessmentScope,
     composition,
     distinct,
     initialPlan,
-    indicators,
+    indicators, sessionKey,
 } from '../../utils/assessmentRounds';
 import { formName, type reviewIndex } from '../../utils/statisticsReview';
 import { compareWindow } from '../../utils/statisticsOverview';
@@ -116,7 +116,27 @@ export default function AssessmentPeriods({ ready, plan, change, review, scope, 
         ['language', '언어'],
     ] as const;
     const pooled = [...dayCounts.values()].filter((d) => [...d.values()].filter((n) => n > 0).length > 1).length;
-    const metrics = rounds.map((r) => indicators(r, writing.get(r.day)!));
+    const sessions=new Map<string,Set<string>>();
+    const byPeriod=new Map<string,Evidence[]>();
+    for(const r of ready){
+        const id=sessionKey(r);
+        if(!id || (plan.site && plan.site!==r.site))continue;
+        if(!sessions.has(id))sessions.set(id,new Set());
+        sessions.get(id)!.add(r.day);
+    }
+    for(const r of scope.rows){
+        if(!byPeriod.has(r.day))byPeriod.set(r.day,[]);
+        byPeriod.get(r.day)!.push(r);
+    }
+    const metrics = rounds.map(r=>{
+        const w=writing.get(r.day)!;
+        const base=indicators(r,w);
+        const share=(label:string,n:number,d:number)=>({label,n,d,rate:d?100*n/d:undefined});
+        const decided=compute(byPeriod.get(r.day)??[],paperMetrics.find(m=>m.key==='request')!);
+        return [base[0],share('체크만',r.checkOnly,r.total),share('직접 작성만',r.wordOnly,r.total),
+            share('체크와 작성',r.both,r.total),share('표현 미확인',r.total-r.yes,r.total),...base.slice(1),
+            share('건의 확정 / 판정 완료',decided.yes,decided.total)];
+    });
     const dates = new Set([...scope.original.values()].map((r) => r.day).filter((d) => d !== '미확인'));
     const comparable = rounds.map((r, i) => i > 0 && !!compareWindow([rounds[i - 1], r])?.comparable);
     const warning = comparable.slice(1).includes(false);
@@ -188,16 +208,25 @@ export default function AssessmentPeriods({ ready, plan, change, review, scope, 
                     여러 달을 선택할 수 있습니다. 직전은 선택 범위 안의 이전 회차입니다. 같은 달의 별도 교육은
                     작성일별을 선택하세요.
                 </small>
+                {sessions.size>1&&!plan.session&&<p>등록된 회차 ID가 {sessions.size}개입니다. 같은 달에 별도 평가가 있었다면 현장과 등록 회차를 선택해 구분하세요.</p>}
                 <div className="ap-pick">
+                    {(sessions.size>0||plan.session)&&<label>등록된 회차
+                        <select aria-label="등록 회차 선택" value={plan.session||''} onChange={e=>change({...plan,session:e.target.value})}>
+                            <option value="">전체 · 월별 또는 작성일별</option>
+                            {plan.session&&!sessions.has(plan.session)&&<option value={plan.session}>대상 없음</option>}
+                            {[...sessions].map(([id,days])=><option key={id} value={id}>{JSON.parse(id).join(' · ')} / {[...days].sort().join(', ')}</option>)}
+                        </select>
+                    </label>}
                     {fields.map(([k, label]) => (
                         <label key={k}>
                             {label}
                             <select
                                 aria-label={'통계 ' + label}
                                 value={plan[k]}
-                                onChange={(e) => change({ ...plan, [k]: e.target.value })}
+                                onChange={(e) => change({ ...plan, [k]: e.target.value, session:k==='site'?'':plan.session })}
                             >
                                 <option value="">전체</option>
+                                {plan[k]&&!ready.some(r=>r[k]===plan[k])&&<option value={plan[k]}>{plan[k]} · 자료 없음</option>}
                                 {distinct(ready.map((r) => r[k])).map((v) => (
                                     <option key={v} value={v}>
                                         {k === 'form' ? formName(v) : v}

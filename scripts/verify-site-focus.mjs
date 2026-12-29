@@ -82,6 +82,7 @@ try{
   await page.getByTestId('psi-home-nexus-tab').click();
   await page.locator('.nexus-stage .sf-pins').waitFor();
   await shot('sphere');
+  await page.locator('.nexus-show-tools summary').click();
   await page.locator('[data-nexus-pure-orb-trigger]').click();
   const pure=page.locator('.sf-pure');
   await pure.locator('.sf-pins').waitFor();

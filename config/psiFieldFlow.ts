@@ -14,7 +14,10 @@ export function getOcrReviewEntry(entry?: FieldFlowEntry): OcrReviewEntry | unde
 }
 
 export type HomeEntry = 'home-today' | 'home-work' | 'home-review' | 'home-quick';
-export type FieldFlowEntry = HomeEntry | 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | 'evidence-reports' | WorkerListEntry;
+export type PaperTask='paper-stats'|'paper-trade'|'paper-requests'|'paper-check';
+export const paperTask=(entry?:FieldFlowEntry):PaperTask|undefined=>
+    entry==='paper-stats'||entry==='paper-trade'||entry==='paper-requests'||entry==='paper-check'?entry:undefined;
+export type FieldFlowEntry = PaperTask | HomeEntry | 'ocr-capture' | OcrReviewEntry | 'inspection-ledger' | 'inspection-photo' | 'education-feedback' | 'education-qr' | 'evidence-reports' | WorkerListEntry;
 
 export function getWorkerListEntry(entry?: FieldFlowEntry): WorkerListEntry | undefined {
     return entry && typeof entry === 'object' && entry.kind === 'worker-list' ? entry : undefined;
@@ -27,6 +30,6 @@ export function resolveFieldFlowEntry(page: Page, entry?: FieldFlowEntry): Field
     if (page === 'safety-compliance-hub' && (entry === 'inspection-ledger' || entry === 'inspection-photo')) return entry;
     if (page === 'accident-bigdata' && entry === 'evidence-reports') return entry;
     if (page === 'education-return' && (entry === 'education-feedback' || entry === 'education-qr')) return entry;
-    if (page === 'ocr-analysis') return entry === 'ocr-capture' ? entry : getOcrReviewEntry(entry);
+    if (page === 'ocr-analysis') return entry === 'ocr-capture' ? entry : paperTask(entry) ?? getOcrReviewEntry(entry);
     return page === 'worker-management' ? getWorkerListEntry(entry) : undefined;
 }

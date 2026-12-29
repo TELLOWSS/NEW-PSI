@@ -41,6 +41,13 @@ try {
     else assert.equal(await active(),'빠른 찾기 검색어 입력');
     assert.equal(await dialog.evaluate(el=>el.getBoundingClientRect().right<=innerWidth),true);
     assert.ok((await find(/현장 사진점검/).boundingBox()).height>=44);
+    await input.fill('원문');
+    assert.match(await dialog.getByRole('option').first().innerText(),/기록지 원본 대조/);
+    await input.fill('오프라인');
+    await dialog.getByRole('option').first().click();
+    await page.locator('#si-local-inspection[open]').getByRole('heading',{name:'사진과 점검 내용을 이 기기에 보관'}).waitFor();
+    await page.locator('#si-local-inspection > summary').click();
+    await open();
     await input.fill('없는 검색어 12345');
     await dialog.getByText(/찾는 업무가 없어요/).waitFor();
     await dialog.getByRole('button',{name:'검색어 지우기'}).click();

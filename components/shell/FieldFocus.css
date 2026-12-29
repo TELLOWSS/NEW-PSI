@@ -1,0 +1,43 @@
+/* Keep urgent notices and draft recovery reachable. Collapse only idle context. */
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-copy > span:last-child{display:none!important}
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true]{padding:6px 10px!important}
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-bar{display:flex!important;gap:4px!important;align-items:center!important;flex-wrap:wrap}
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-copy{gap:6px!important;flex-wrap:wrap}
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar button{min-height:44px}
+.psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-right{display:flex!important;gap:6px!important;flex-wrap:wrap}
+.psi-app-shell .psi-glass-tabs .psi-glass-tab{min-height:44px}
+.psi-app-shell .nexus-header-right button{min-height:40px}
+.psi-app-shell .nexus-show-tools{position:relative}
+.psi-app-shell .nexus-show-tools summary{padding:8px 12px;cursor:pointer;border:1px solid #7a9cab77;border-radius:12px;font-weight:700}
+.psi-app-shell .nexus-show-tools[open] .nexus-show-items{display:flex;flex-wrap:wrap;gap:6px;margin-block:5px}
+@media(max-width:767px){
+ .psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-right button{font-size:12px!important;padding:4px 7px!important}
+ .psi-app-shell #ocr-start-guide{padding:10px!important;margin:0!important}
+ .psi-app-shell #ocr-start-guide .psi-ocr-flow-ribbon,.psi-app-shell #ocr-start-title+p,.psi-app-shell #ocr-start-guide>div:first-child>div:first-child>div:first-child p{display:none!important}
+ .psi-app-shell #ocr-start-guide .psi-stagger-grid{gap:6px!important;margin-top:8px!important}
+ .psi-app-shell #ocr-start-guide .psi-stagger-grid button{padding:10px!important;min-height:54px!important}
+ .psi-app-shell [data-psi-hub=unified-inspection] .psi-glass-hub-bar{padding:4px!important;gap:4px!important;margin-bottom:6px!important}
+ .psi-app-shell [data-psi-hub=unified-inspection] .psi-glass-hub-title{display:none!important}
+ .psi-app-shell [data-psi-hub=unified-inspection] .psi-glass-tabs{gap:4px!important}
+ .psi-app-shell [data-psi-hub=unified-inspection] .psi-glass-hub-bar>div:last-child{gap:4px!important}
+ .psi-app-shell .si-embedded-in-hub .si-refresh-hero-copy{display:block!important;padding:0!important;margin:0!important;min-height:0!important}
+ .psi-app-shell .si-embedded-in-hub .si-refresh-hero-copy>:not(h1){display:none!important}
+ .psi-app-shell .si-embedded-in-hub .si-refresh-hero-copy>h1{font-size:14px!important;line-height:1.4!important;padding:3px 6px!important;margin:0!important;word-break:keep-all}
+ .psi-app-shell .si-embedded-in-hub .si-quick-heading{padding:0!important;margin:0!important;min-height:0!important;border:none!important}
+ .psi-app-shell .si-embedded-in-hub .si-field-entry:has(.si-novice-main-camera){padding:8px!important;min-height:0!important}
+ .psi-app-shell .si-embedded-in-hub .si-field-entry:has(.si-novice-main-camera)>:not(.si-quick-buttons){display:none!important}
+ .psi-app-shell .si-embedded-in-hub .si-field-entry .si-quick-buttons{margin:0!important;gap:6px!important}
+ .psi-app-shell .si-embedded-in-hub .si-field-entry .si-quick-buttons .si-btn{min-height:48px!important}
+ .psi-app-shell .si-embedded-in-hub .si-field-entry .si-quick-buttons .si-primary{background:#006b62!important;color:white!important}
+ .psi-app-shell .si-embedded-in-hub .si-inspector-return-nav .si-btn{min-height:44px!important}
+ .psi-app-shell .si-embedded-in-hub .si-inspector-return-nav{margin:6px 0!important;display:flex;gap:4px;flex-wrap:wrap}
+}
+.psi-context-toggle{display:none}
+@media(max-width:767px){
+ .psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true]{margin:4px 0 6px!important;padding:0 8px!important}
+ .psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-bar{padding:0!important;min-height:0!important}
+ .psi-app-shell .psi-connected-decision-shell.is-slim-hub-bar[data-quiet=true] .psi-cd-compact-bar>div{display:none!important}
+ .psi-app-shell [data-quiet=true] .psi-context-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;text-align:left;font-size:12px;font-weight:bold}
+ .psi-context-toggle b{color:#924510;background:#fff1df;padding:5px 7px;flex:none;border-radius:10px}
+ .psi-context-toggle span{overflow-wrap:anywhere;min-width:0}
+}

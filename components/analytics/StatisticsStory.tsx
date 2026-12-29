@@ -13,6 +13,9 @@ import { reviewIndex } from '../../utils/statisticsReview';
 
 type Props = {
     currentPlan?: Plan;
+    apply?: (plan:Plan, checked:boolean)=>void;
+    onlyOk?:boolean;
+    startAtMonths?:boolean;
     rememberPlan?: (plan: Plan) => void;
     openPaper?: (row: Evidence) => void;
     ready: Evidence[];
@@ -495,7 +498,7 @@ function EvidenceTable({ s, i }: { s: StoryStats; i: number }) {
 }
 export default function StatisticsStory({
     ready,
-    currentPlan,
+    currentPlan, apply, onlyOk, startAtMonths,
     rememberPlan,
     openPaper,
     checked,
@@ -508,10 +511,10 @@ export default function StatisticsStory({
 }: { close: () => void } & Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const body = useRef<HTMLDivElement>(null);
-    const [mode, setMode] = useState(4),
+    const [mode, setMode] = useState(startAtMonths?5:4),
         [page, setPage] = useState(1),
         [playing, play] = useState(false);
-    const [filter, filterBy] = useState('all');
+    const [filter, filterBy] = useState(onlyOk?'ok':'all');
     const [overviewDay, setOverviewDay] = useState<string>();
     const [selection, select] = useState<Selection>();
     const inspect: Inspect = (kind, day) => select({ kind, day });
@@ -536,7 +539,7 @@ export default function StatisticsStory({
     ).length;
     const change = (next: Plan) => {
         setPlan(next);
-        rememberPlan?.(next);
+        if(!apply) rememberPlan?.(next);
         setOverviewDay(undefined);
         select(undefined);
         play(false);
@@ -595,12 +598,13 @@ export default function StatisticsStory({
             <dialog className="ss-modal" ref={dialog} onCancel={close} aria-label="PSI 통계 분석">
                 <div className="ss-shell">
                     <div className="ss-top">
-                        <b>PSI　통계 분석</b>
+                        <b className="ss-brand">PSI　통계 분석</b>
                         <button type="button" className="ap-open" aria-pressed={mode === 5} onClick={() => go(5)}>
                             월 선택·회차
                         </button>
-                        <button type="button" onClick={close} aria-label="통계 닫기">
-                            닫기 ×
+                        {apply && <button type="button" onClick={close} aria-label="변경 취소">취소</button>}
+                        <button type="button" className={apply?'ss-commit':''} onClick={()=>{apply?.(plan,filter==='ok');close()}} aria-label={apply?'비교에 적용 · 통계 닫기':'통계 닫기'}>
+                            {apply?'비교에 적용':'닫기 ×'}
                         </button>
                     </div>
                     <div className="ss-tabs">
@@ -623,7 +627,7 @@ export default function StatisticsStory({
                                 {num(rows.length)}건
                             </span>
                             {combined > 0 && ' · 여러 날짜 합산'}
-                            {(plan.site || plan.trade || plan.language || plan.form || plan.months.length > 0) &&
+                            {(plan.session || plan.site || plan.trade || plan.language || plan.form || plan.months.length > 0) &&
                                 ' · 범위 선택'}
                             {filter === 'all' && matched.length < rows.length ? ' · 잠정' : ''}
                         </span>

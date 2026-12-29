@@ -477,13 +477,13 @@ export function buildWorkerSuggestionInternalCsv(analytics: WorkerSuggestionAnal
     return `\uFEFF${[headers, ...rows].map((row) => row.map(escapeSpreadsheetCsvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-export function buildWorkerSuggestionDeidentifiedCsv(analytics: WorkerSuggestionAnalytics): string {
+export function buildWorkerSuggestionDeidentifiedCsv(analytics: WorkerSuggestionAnalytics, filtered=false): string {
     const headers = ['구분', '항목', '의견 건수', '검토·접수 중', '조치·회신 완료', '비고'];
     const rows: unknown[][] = [
-        ['전체 요약', '제출 기록지 총수', analytics.submittedTotal, '', '', '미제출·전체백지 제외'],
-        ['전체 요약', '근로자 의견 청취 합계', analytics.opinionTotal, analytics.pendingTotal, analytics.appliedOrRepliedTotal, `조치·회신 완료율 ${analytics.actionRate}%`],
-        ['전체 요약', '개인 실천 다짐 분리', analytics.personalOnlyTotal, '', '', '현장 제안 집계와 분리'],
-        ['전체 요약', '없음·불필요 등 제외', analytics.excludedNoneTotal, '', '', '실질 의견 아님'],
+        filtered ? ['선택 범위','필터 일치 의견',analytics.opinionTotal,'','','의견이 있는 기록만 포함'] : ['전체 요약', '제출 기록지 총수', analytics.submittedTotal, '', '', '미제출·전체백지 제외'],
+        [filtered?'선택 범위':'전체 요약', '근로자 의견 청취 합계', analytics.opinionTotal, analytics.pendingTotal, analytics.appliedOrRepliedTotal, `조치·회신 완료율 ${analytics.actionRate}%`],
+        ...(filtered?[]:[['전체 요약', '개인 실천 다짐 분리', analytics.personalOnlyTotal, '', '', '현장 제안 집계와 분리'],
+        ['전체 요약', '없음·불필요 등 제외', analytics.excludedNoneTotal, '', '', '실질 의견 아님']]),
         ...analytics.byCategory.map((g) => ['유형별', g.label, g.total, g.pending, g.completed, '비식별 집계']),
         ...analytics.byTrade.map((g) => ['공종별', g.label, g.total, g.pending, g.completed, '비식별 집계']),
         ...analytics.byGeneration.map((g) => ['세대별', g.label, g.total, g.pending, g.completed, '비식별 집계']),

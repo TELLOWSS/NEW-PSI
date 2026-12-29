@@ -1827,6 +1827,10 @@ const Settings: React.FC<SettingsProps> = ({
         ? SETTINGS_SECTION_LINKS
         : SETTINGS_SECTION_LINKS.filter((item) => item.id !== 'settings-operations');
 
+    const openCompanyAudit=()=>{
+        const panel=document.getElementById('settings-company-qa') as HTMLDetailsElement|null;
+        if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}
+    };
     return (
         <div className={`${styles.page} space-y-3 animate-fade-in-up sm:space-y-4 ${hasUnsavedChanges ? 'pb-28 sm:pb-24' : 'pb-10 sm:pb-12'}`}>
             <header className={styles.hero} aria-labelledby="settings-page-title">
@@ -1843,7 +1847,7 @@ const Settings: React.FC<SettingsProps> = ({
                             <span className={`mr-2 h-2 w-2 rounded-full ${mobileSettingsBadge.tone}`} aria-hidden="true" />
                             {mobileSettingsBadge.label}
                         </span>
-                        <button type="button" onClick={() => document.getElementById('settings-company-qa')?.scrollIntoView({behavior: 'smooth',block:'start'})} className={styles.heroSecondary}>조직 검증 보기</button>
+                        <button type="button" onClick={() => openCompanyAudit()} className={styles.heroSecondary}>조직 검증 보기</button>
                         <button type="button" onClick={() => setShowGuide((prev) => !prev)} className={styles.heroSecondary}>
                             {showGuide ? '가이드 닫기' : '운영 가이드'}
                         </button>
@@ -1879,19 +1883,7 @@ const Settings: React.FC<SettingsProps> = ({
                 </div>
             </header>
 
-            <details
-                id="settings-company-qa"
-                className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-700 dark:bg-slate-900/90"
-            >
-                <summary className="cursor-pointer text-sm font-black text-slate-800 dark:text-slate-100">
-                    시스템 운영 증명 · 무료 용량 · 조직 감사 (관리자 참고)
-                </summary>
-                <div className="mt-4 space-y-4">
-                    <PsiCompanyAuditPanel />
-                    <OperatorReleaseProof />
-                    <FreeTierCapacityPlanner />
-                </div>
-            </details>
+
 
             <section className={styles.overview} aria-labelledby="settings-overview-heading">
                 <h3 id="settings-overview-heading" className="sr-only">설정 운영 요약</h3>
@@ -1914,6 +1906,20 @@ const Settings: React.FC<SettingsProps> = ({
                     </div>
                 </details>
             </section>
+            <details
+                id="settings-company-qa"
+                className="mb-4 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-700 dark:bg-slate-900/90"
+            >
+                <summary className="cursor-pointer text-sm font-black text-slate-800 dark:text-slate-100">
+                    시스템 운영 증명 · 무료 용량 · 조직 감사 (관리자 참고)
+                </summary>
+                <div className="mt-4 space-y-4">
+                    <PsiCompanyAuditPanel />
+                    <OperatorReleaseProof />
+                    <FreeTierCapacityPlanner />
+                </div>
+            </details>
+
 
             <div className="psi-settings-tabs mb-4 items-center justify-between" role="tablist" aria-label="환경 설정 카테고리 탭">
                 <div className="flex flex-wrap gap-1.5">

@@ -79,6 +79,7 @@ import {
 } from '../utils/v22EducationFeedbackBridge';
 
 interface Props {
+    suggestionQuestion?:string;
     workerRecords: WorkerRecord[];
     onOpenTraining?: () => void;
     embeddedInHub?: boolean;
@@ -1181,7 +1182,7 @@ const buildA4TranslationPrintContent = (
     };
 };
 
-const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, embeddedInHub = false }) => {
+const A4EducationMaterial: React.FC<Props> = ({ suggestionQuestion, workerRecords, onOpenTraining, embeddedInHub = false }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const { cycle, copy: cycleCopy } = useAssessmentCycle();
@@ -2158,6 +2159,17 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
             className="psi-page space-y-4 pb-16"
         >
             {!embeddedInHub && (
+            <>
+            {suggestionQuestion && <section className="rounded-2xl border border-teal-500 p-4" aria-label="익명 건의 교육 질문">
+                <strong>근로자 건의에서 만든 익명 질문 · 검토용</strong>
+                <p className="my-2">{suggestionQuestion}</p>
+                <button type="button" className="rounded-xl bg-teal-800 p-3 font-bold text-white"
+                    disabled={draft.confirmationQuestions.includes(suggestionQuestion)}
+                    onClick={()=>{setDraft({...draft,confirmationQuestions:[suggestionQuestion,...draft.confirmationQuestions]});setActiveTab('editor')}}>
+                    {draft.confirmationQuestions.includes(suggestionQuestion)?'교육 초안에 반영됨':'확인 질문 맨 앞에 추가'}
+                </button>
+                <p className="mt-2 text-sm">기존 질문도 초안에 남습니다. 한 장 출력은 앞 두 문항을 사용합니다. 출력 전 번역과 내용을 확인하세요.</p>
+            </section>}
             <section className="psi-enterprise-hero no-print">
                 <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-100">Evidence-based Risk Assessment Studio</p>
                 <h2 className="mt-2 text-2xl font-black sm:text-3xl">위험성평가 교육자료 스튜디오</h2>
@@ -2170,7 +2182,7 @@ const A4EducationMaterial: React.FC<Props> = ({ workerRecords, onOpenTraining, e
                     <span className="rounded-full bg-white/15 px-3 py-2">출처 표시</span>
                     <span className="rounded-full bg-white/15 px-3 py-2">PNG · PDF · PPTX</span>
                 </div>
-            </section>
+            </section></>
             )}
 
             {/* 공통 설정 영역 (교육자료 보관 월 및 공종 선택) */}

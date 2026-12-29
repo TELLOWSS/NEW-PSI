@@ -9,6 +9,7 @@ export type Link = { site: string; from: string; to: string; reason: string };
 export type Plan = {
     unit: 'month' | 'day';
     months: string[];
+    session?:string;
     site: string;
     trade: string;
     language: string;
@@ -51,6 +52,15 @@ export function calendar(ready: Evidence[], plan: Plan) {
     return { months, anchor, period, inPeriod };
 }
 
+// Match the same rows in month comparisons, the review workspace and exports.
+export const sessionKey=(row:Evidence)=>row.sessionId?key(row.site,row.sessionId):'';
+export function matchesAssessment(row:Evidence,plan:Plan,cal:ReturnType<typeof calendar>){
+    return (!plan.session||sessionKey(row)===plan.session)
+        && (!plan.site||plan.site===row.site) && (!plan.form||plan.form===row.form)
+        && (!plan.trade||plan.trade===row.trade) && (!plan.language||plan.language===row.language)
+        && cal.inPeriod(row.site,row.day);
+}
+
 export function assessmentScope(
     ready: Evidence[],
     input: Evidence[],
@@ -68,14 +78,7 @@ export function assessmentScope(
     let duplicate = 0,
         unknown = 0;
     for (const row of input) {
-        if (
-            (plan.site && row.site !== plan.site) ||
-            (plan.form && row.form !== plan.form) ||
-            (plan.trade && row.trade !== plan.trade) ||
-            (plan.language && row.language !== plan.language) ||
-            !cal.inPeriod(row.site, row.day)
-        )
-            continue;
+        if (!matchesAssessment(row,plan,cal)) continue;
         original.set(row.id, row);
         const day = cal.period(row.site, row.day);
         rows.push({ ...row, day, month: day.slice(0, 7) });
@@ -103,6 +106,7 @@ export function assessmentScope(
         absent !== undefined &&
         ready.length + absent === records.length &&
         records.length === index.size &&
+        !plan.session &&
         !plan.form &&
         !plan.trade &&
         !plan.language &&

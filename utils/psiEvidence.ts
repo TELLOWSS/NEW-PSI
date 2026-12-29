@@ -199,6 +199,7 @@ function snapshot(r: WorkerRecord, source: string, actions?: Progress[], paper?:
         hasActionField: !unresolved && !mergedAction && (!!str(a?.q4PersonalAction)
             || a?.q4Status==='provided' || a?.q4Status==='unrecorded'),
         id: r.id, source, paper, page, hazards, provenance, form, legacy, third, language, absent, blank, suspect, pair, mentions, matched,
+        sessionId: str(r.sessionRoundId)||str(a?.sessionRoundId)||str(m.sessionRoundId),
         site: siteOf(r) || '미지정', month: day.slice(0,7), phase: str(m.projectPhase) || '미확인',
         trade: str(r.jobField) || '미확인', day,
         workerName: str(r.name),

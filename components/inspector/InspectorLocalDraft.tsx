@@ -1193,15 +1193,16 @@ export default function InspectorLocalDraft({offlineEntry=false}:{offlineEntry?:
  const reference=legalForText(note,new Date().toISOString());
  // Do not present legacy, unreviewed, expired, or withdrawn material as guidance.
  const reviewedCards=reference.cards.filter(card=>sourceReviewState(card.sourceReview).code==='reviewed');
- const focusUnwrittenObservation=()=>{
-  // Follow a confirmed photo checkpoint without replacing an existing note.
-  if(note.trim())return;
-  requestAnimationFrame(()=>{
-   if(!noteEntryRef.current)return;
-   noteEntryRef.current.focus();
-   noteEntryRef.current.scrollIntoView({block:'center',behavior:'auto'});
-  });
- };
+ // Wait for React to enable the textarea after the verified photo readback.
+ const [observationRequested,requestObservation]=useState(false);
+ useEffect(()=>{
+  if(!observationRequested||busy||inputDraftState==='loading')return;
+  requestObservation(false);
+  const field=noteEntryRef.current;
+  if(!field||field.disabled||note.trim()||field.value.trim())return;
+  field.focus({preventScroll:true});
+  field.scrollIntoView({block:'center',behavior:'auto'});
+ },[observationRequested,busy,inputDraftState,note]);
  const choose=async(file:File,source:PhotoInput['source'],edit?:CameraEditEvidence)=>{
   if(flight.current||draftRef.current||singleDraftState==='loading'||singleDraftState==='saving')return;
   if(photo&&!window.confirm('현재 저장 전 사진을 바꿀까요? 입력한 내용은 유지됩니다.'))return;
@@ -1237,7 +1238,7 @@ export default function InspectorLocalDraft({offlineEntry=false}:{offlineEntry?:
    singleDraftRef.current=next;setSingleSavedAt(next.savedAt);
    setSingleDraftState('ready');
    setSingleDraftMessage('사진을 이 브라우저에 임시 보관하고 다시 읽어 확인했습니다. 점검 기록 저장은 별도로 필요합니다.');
-   focusUnwrittenObservation();
+   requestObservation(true);
   }catch(error){
    setSingleDraftState(conflict?'conflict':'error');
    setSingleDraftMessage(conflict
@@ -1256,7 +1257,7 @@ export default function InspectorLocalDraft({offlineEntry=false}:{offlineEntry?:
    const next:PhotoSetDraft={id:DRAFT_KEY,kind:'photo-set-draft',revision:crypto.randomUUID(),photos:[...(old?.photos||[]),file],sources:!old||old.sources?.length===old.photos.length?[...(old?.sources||[]),photoInput('camera-dialog',digest)]:undefined,edits:stageEdit?{...(old?.edits||{}),[newSlot]:stageEdit}:old?.edits};
    await runStore<void>('readwrite',store=>{const request=store.get(DRAFT_KEY);request.onsuccess=()=>{const current=request.result as PhotoSetDraft|undefined;if((current?.revision||'')!==(old?.revision||'')){request.transaction?.abort();return;}store.put(next);};});
    draftRef.current=next;setDraft(next);setMessage('촬영 사진을 이 기기에 임시 보관했습니다. 점검 내용 저장은 아직 필요합니다.');
-   if(next.photos.length>=2)focusUnwrittenObservation();
+   if(next.photos.length>=2)requestObservation(true);
    return true;
   }catch{setMessage('촬영 사진을 보관하지 못했습니다. 사진을 내려받거나 다시 시도하세요.');return false;}
   finally{flight.current=false;setBusy(false);}
