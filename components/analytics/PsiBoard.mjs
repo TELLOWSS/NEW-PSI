@@ -496,7 +496,7 @@ function recent(rows, index) {
 function guide() {
     let groups = [
         [
-            ['이동평균', '적용', '같은 양식의 최근 3회 분자와 분모를 합산해 회차별 인원 차이를 반영합니다.'],
+            ['이동평균', '적용', '같은 양식의 최근 3회 해당 건수와 전체 대상을 합산해 회차별 인원 차이를 반영합니다.'],
             ['지수평활', '적용', '직전 평활값 60%와 이번 실측 40%를 합칩니다. 계수는 탐색용 고정값입니다.'],
             ['AR 자기회귀', '진단만', '직전과 이번 값을 짝지어 봅니다. 시차 계수는 추정하지 않습니다.'],
             ['MA 이동평균 모형', '진단만', '직전 평활값과의 오차를 봅니다. MA 모형의 계수를 적합하지 않습니다.'],
@@ -587,8 +587,8 @@ export function mountBoard(root, rows, close, initialDay) {
             z = n - r.yes;
         const latest = (a) => a.at(-1),
             at = (arr) => pct(latest(arr));
-        const add = (title, val, color, graph, desc, info, table) =>
-            data.push({ title, val, color, graph, desc, info, table });
+        const add = (title, val, color, graph, desc, info, table, meaning = '', plainGuide = '') =>
+            data.push({ title, val, color, graph, desc, info, table, meaning, plainGuide });
         const axis = (list) => (list.filter((x) => x != null).every((x) => x >= 80) ? 80 : 0);
         const history = (k) =>
             tbl(
@@ -604,7 +604,7 @@ export function mountBoard(root, rows, close, initialDay) {
                 rs.length - 1,
             );
         const observation =
-            '추세 그래프는 선택 회차까지 같은 현장·양식의 연속 회차입니다. 가로축은 선택 회차 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독 분모가 없으면 추세를 끊습니다.';
+            '추세 그래프는 선택 회차까지 같은 현장·양식의 연속 회차입니다. 가로축은 선택 회차 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독된 집계 대상이 없으면 추세를 끊습니다.';
         const exp =
             '위험표현은 체크 또는 위험 단어가 확인된 기록입니다. 두 조건을 충족해도 한 건으로 셉니다. 1차는 단어, 2차는 체크와 단어, 3차는 체크를 사용합니다. 번역에 체크 내용이 섞일 수 있어 단어 검출을 자유 서술로 해석할 수 없습니다.';
         const pairTable = (names, a) =>
@@ -621,7 +621,7 @@ export function mountBoard(root, rows, close, initialDay) {
             idx,
         );
         const stats = tbl(
-            ['회차', '분자 / 분모', '실측', '3회 가중', '평활', '증감 %p', '평활 오차 %p'],
+            ['회차', '해당 / 전체', '실측', '3회 가중', '평활', '증감 %p', '평활 오차 %p'],
             m.map((p, i) => [
                 rs[i].day,
                 fmt(p.a) + ' / ' + fmt(p.b),
@@ -647,6 +647,16 @@ export function mountBoard(root, rows, close, initialDay) {
             let p = measures[j],
                 a = [p?.up || 0, p?.same || 0, p?.down || 0],
                 L = j === 0 ? names : j === 1 ? ['증가', '동일', '감소'] : ['추가', '동일', '빠짐'];
+            const pairMeanings = [
+                '같은 근로자가 다시 쓸 때 내용이 더 구체적이 됐는지 비교',
+                '같은 근로자가 첫 기록보다 더 다양한 위험을 찾았는지 비교',
+                '첫 기록 대비 예방 행동을 추가로 챙겨 적은 변화',
+            ];
+            const pairGuides = [
+                '동일 근로자의 첫 기록과 이번 기록을 비교해, 작성 구체성이 올라갔는지(초록), 유지됐는지(파랑), 떨어졌는지(빨강) 보여줍니다.',
+                '동일 근로자가 다시 작성할 때, 첫 회차보다 더 여러 종류의 위험요인을 찾아 적었는지(증가·동일·감소) 보여줍니다.',
+                '같은 근로자가 다시 작성할 때, 첫 회차에는 빠졌던 ‘예방 행동’을 이번에 추가로 적었는지(추가·동일·빠짐) 비교합니다.',
+            ];
             add(
                 label,
                 sum(a) ? fmt(sum(a)) + '쌍' : '보류',
@@ -655,6 +665,8 @@ export function mountBoard(root, rows, close, initialDay) {
                 sum(a) ? '첫 기록 대비　' + a.map((q, i) => L[i] + ' ' + q).join(' · ') : '연결 가능한 두 기록 필요',
                 '같은 현장·단일 작성자 ID·양식의 첫 회차와 선택 회차를 짝지어, 두 기록에서 모두 판독된 항목만 비교합니다. 회차 내 중복이나 판독 보류는 뺍니다. 위험 종류는 같은 분류를 한 번만 셉니다. 위험·행동 변화는 위험이 확인된 두 기록의 행동 기재 여부를 비교합니다.',
                 pairTable(L, a),
+                pairMeanings[j] || '',
+                pairGuides[j] || '',
             );
         }
         if (!mode) {
@@ -672,8 +684,10 @@ export function mountBoard(root, rows, close, initialDay) {
                     axis(Y),
                 ),
                 r.yes + ' / ' + n + '건　' + colored(blue, '실측') + ' · ' + colored(gold, '3회 가중 ' + at(avg)),
-                exp + ' 최근 세 회차의 분자 합을 분모 합으로 나눕니다.',
+                exp + ' 최근 세 회차의 해당 건수 합을 전체 판독 건수 합으로 나눕니다.',
                 history('yes'),
+                '위험을 체크·서술한 비율 (노란선: 최근 3회 흐름)',
+                '근로자가 자기 작업의 위험요인을 체크하거나 글로 표시한 비율입니다. 파란 선은 해당 회차 실제 비율이고, 노란 점선은 최근 3회치를 합산해 일시적 흔들림을 줄인 평균 흐름입니다.',
             );
             add(
                 ids[1],
@@ -683,6 +697,8 @@ export function mountBoard(root, rows, close, initialDay) {
                 sub(C, 'depth'),
                 explain,
                 history('depth'),
+                '위치·위험·행동을 구체적으로 적은 우수 기록 비율',
+                '단순히 ‘조심’이 아니라 작업 위치·위험 원인·실천 행동을 구체적으로 적은 최고 단계(3단계) 기록의 비율입니다. 막대가 높을수록 위험성평가의 질이 높습니다.',
             );
             const J = calc(rs, 'joint').map((v) => v.v);
             add(
@@ -693,6 +709,8 @@ export function mountBoard(root, rows, close, initialDay) {
                 sub(J, 'joint'),
                 '위험을 읽을 수 있고 행동 기재 여부도 판독 가능한 기록 중 두 항목이 함께 있는 비율입니다. 3차에서는 개인 행동란을 사용합니다.',
                 history('joint'),
+                '위험과 예방 행동을 함께 짝지어 적은 비율',
+                '위험요인을 찾아낸 것에서 끝나지 않고, 무엇을 어떻게 조심할지(예방 행동)까지 함께 적은 기록의 비율입니다.',
             );
             const mix = [r.co, r.wo, r.both, z],
                 mn = ['체크만', '단어만', '둘 다', '미확인'];
@@ -712,6 +730,8 @@ export function mountBoard(root, rows, close, initialDay) {
                     rs.map((x) => [x.day, x.form, x.co, x.wo, x.both, x.n - x.yes]),
                     rs.length - 1,
                 ),
+                '체크·직접 서술 중 어떤 방식으로 적었는지 구성',
+                '근로자가 위험요인을 체크박스로 표시했는지, 직접 글로 적었는지, 둘 다 적었는지 한눈에 보는 도넛 그래프입니다. 노란색(미확인)이 많다면 원문 대조가 필요합니다.',
             );
             pairs(0, '재작성 구체성');
             pairs(1, '위험 종류 수 변화');
@@ -733,6 +753,8 @@ export function mountBoard(root, rows, close, initialDay) {
                             ['비교 가능', total],
                         ],
                     ),
+                    '첫 기록에 없던 새로운 위험요인을 추가로 발견한 비율',
+                    '이전에 적지 않았던 새로운 위험요인을 이번 회차에 추가로 찾아낸 비율입니다. 작업 공정 변화나 안전 인식 확장의 단서가 됩니다.',
                 );
             }
             {
@@ -751,13 +773,16 @@ export function mountBoard(root, rows, close, initialDay) {
                         ['구분', '건수'],
                         l.map((x, i) => [x, a[i]]),
                     ),
+                    '3차 양식 현장 건의 작성 및 관리자 확인 진행 현황',
+                    '3차 양식(PSI-RA-02)에서 근로자가 현장에 요청한 개선 건의가 얼마나 접수되고 관리자가 확인했는지 보여줍니다. ‘확인 대기’는 현장 검토가 필요한 항목입니다.',
                 );
             }
             pairs(2, '위험·행동 변화');
         } else {
             const range = (a) => Math.max(4, Math.ceil(Math.max(...a.map((v) => Math.abs(v || 0))) / 2) * 2),
                 low = axis(V);
-            const diag = (name, v, c, g, d, n, table = stats) => add(name, v, c, g, d, n, table);
+            const diag = (name, v, c, g, d, n, table = stats, meaning = '', plainGuide = '') =>
+                add(name, v, c, g, d, n, table, meaning, plainGuide);
             diag(
                 '실측 비율',
                 at(V),
@@ -765,6 +790,9 @@ export function mountBoard(root, rows, close, initialDay) {
                 trend(V, blue),
                 fmt(t.a) + ' / ' + fmt(t.b) + '건 · ' + rs.length + '회 관측',
                 [exp, explain, '두 항목을 함께 기재한 비율입니다. 실제 행동과는 별개입니다.'][keys.indexOf(key)],
+                stats,
+                '회차별로 실제 집계된 비율의 원래 흐름',
+                '가공하지 않은 각 회차의 실제 비율을 시간 순서대로 이은 기본 그래프입니다.',
             );
             diag(
                 '3회 이동평균',
@@ -779,7 +807,10 @@ export function mountBoard(root, rows, close, initialDay) {
                     low,
                 ),
                 colored(blue, '실측') + ' · ' + colored(gold, '가중평균') + '　' + fmt(t.u) + ' / ' + fmt(t.t),
-                '최근 3회 분자 합 ÷ 최근 3회 분모 합입니다. 유효한 세 회차가 이어져야 계산합니다.',
+                '최근 3회 해당 건수 합 ÷ 최근 3회 전체 대상 건수 합입니다. 유효한 세 회차가 이어져야 계산합니다.',
+                stats,
+                '최근 3회치를 합쳐 들쑥날쑥을 줄인 평균 흐름',
+                '한 번의 일시적 변동을 줄이기 위해 최근 3회 기록을 묶어 평균을 낸 추세선입니다. 파란 선(실측)이 노란 선(3회 평균) 위에 있으면 최근 흐름이 상승세입니다.',
             );
             diag(
                 '지수평활',
@@ -795,14 +826,20 @@ export function mountBoard(root, rows, close, initialDay) {
                 ),
                 colored(blue, '실측') + ' · ' + colored(mint, '지수평활') + '　α = 0.40',
                 '첫 회차 실측값에서 시작해 매회 0.4 × 이번 실측 + 0.6 × 직전 평활값으로 갱신합니다. 계수는 설명용으로 고정했습니다. 미래 예측값이 아닙니다.',
+                stats,
+                '최근 회차에 비중(40%)을 더 둔 부드러운 추세선',
+                '과거 흐름(60%)과 가장 최근 회차(40%)를 섞어 추세를 부드럽게 보여줍니다. 최근 변화에 더 민감하게 반응하는 참고선이며 미래 예측은 아닙니다.',
             );
             diag(
                 '전회 대비 차이',
                 pp(latest(D)),
                 gold,
                 chart(rs, [[D, mint]], -range(D), range(D), 'delta', ''),
-                '1차 차분 · 단위 %p',
+                '직전 회차 대비 증감 · 단위 %p',
                 '이번 실측 − 직전 실측입니다. 인접 회차 차이만 계산했으며 ARIMA 모형은 적합하지 않았습니다.',
+                stats,
+                '바로 직전 회차보다 몇 %p 오르거나 내렸는지 표시',
+                '바로 이전 회차와 비교한 증감(%p)입니다. 0선 위로 솟은 막대는 상승, 0선 아래 빨간 막대는 하락을 뜻합니다.',
             );
             const known = V.filter((v) => v != null);
             const pcount = V.filter((v, i) => v != null && V[i - 1] != null).length;
@@ -819,6 +856,9 @@ export function mountBoard(root, rows, close, initialDay) {
                         ? floor + '~' + ceil + '%입니다. 노란 점은 최신 회차의 비교입니다.'
                         : '비교할 값이 필요합니다.') +
                     ' 자기회귀 계수는 추정하지 않습니다.',
+                stats,
+                '점선(대각선) 위쪽에 찍힐수록 직전 회차보다 상승',
+                '가로축은 직전 회차, 세로축은 이번 회차 비율입니다. 점이 가운데 대각선보다 위쪽에 있으면 직전보다 좋아졌고, 아래쪽에 있으면 낮아졌다는 뜻입니다. 노란 점이 이번 회차입니다.',
             );
             diag(
                 '직전 평활값과 차이',
@@ -827,6 +867,9 @@ export function mountBoard(root, rows, close, initialDay) {
                 chart(rs, [[E, mint]], -range(E), range(E), 'delta', ''),
                 '실측 − 직전 평활값 · 단위 %p',
                 '이번 실측과 직전 회차까지의 평활값이 얼마나 다른지 봅니다. MA 오차 모형을 적합한 결과는 아닙니다.',
+                stats,
+                '평소 흐름(추세선)보다 이번 회차가 유독 높았는지 확인',
+                '직전까지 이어져 온 부드러운 평균 흐름과 이번 실측값의 차이(%p)입니다. 평소 추세를 크게 벗어난 특이 회차를 찾는 데 쓰입니다.',
             );
             diag(
                 '두 지표 동행',
@@ -843,6 +886,8 @@ export function mountBoard(root, rows, close, initialDay) {
                     rs.map((x, i) => [x.day, pct(Y[i]), pct(C[i])]),
                     rs.length - 1,
                 ),
+                '위험표현율(파랑)과 구체성 3단계(노랑) 동시 비교',
+                '‘위험을 표시한 비율(파란선)’과 ‘구체적으로 작성한 비율(노란선)’을 같은 화면에 겹쳐 비교합니다. 두 선이 같이 오르면 양과 질이 함께 좋아지고 있음을 뜻합니다.',
             );
             let abs = D.map((v) => (v == null ? null : Math.abs(v)));
             diag(
@@ -852,15 +897,21 @@ export function mountBoard(root, rows, close, initialDay) {
                 chart(rs, [[abs, lilac]], 0, range(abs), 'bar', ''),
                 '전회 차이의 절댓값 · 단위 %p',
                 '상승과 하락의 방향을 빼고 변동 크기만 비교합니다. GARCH 추정이나 위험도 점수가 아닙니다.',
+                stats,
+                '방향 빼고 회차 간 흔들림 크기만 비교',
+                '상승·하락 방향을 빼고 회차마다 비율이 얼마나 크게 요동쳤는지(변동 크기)만 막대로 보여줍니다. 막대가 낮아질수록 현장이 안정되고 있다는 신호입니다.',
             );
             const counts = m.map((x) => x.b);
             diag(
-                '회차별 분모',
+                '회차별 집계 대상 수',
                 fmt(t.b) + '건',
                 blue,
                 chart(rs, [[counts, blue]], 0, Math.max(10, Math.ceil(Math.max(...counts) / 20) * 20), 'bar', ''),
-                '분모 합계 ' + fmt(sum(counts)) + '건 · 중복 참여 가능',
-                '실측 비율의 분모입니다. 같은 사람의 반복 제출이 있을 수 있어 고유 인원과 다릅니다.',
+                '집계 대상 합계 ' + fmt(sum(counts)) + '건 · 중복 참여 가능',
+                '비율 계산의 기준이 되는 판독 완료 기록 수입니다. 같은 사람의 반복 제출이 있을 수 있어 고유 인원과 다릅니다.',
+                stats,
+                '비율 계산에 실제 포함된 회차별 판독 기록 건수',
+                '각 회차에서 비율을 계산할 때 기준이 된 실제 판독 기록 수입니다. 막대가 너무 낮으면(표본이 적으면) 비율 변화가 과장돼 보일 수 있어 함께 확인해야 합니다.',
             );
         }
 
@@ -948,7 +999,9 @@ export function mountBoard(root, rows, close, initialDay) {
                     (i + 1) +
                     '</span>' +
                     ico('arrow') +
-                    '</span><span class="nums">' +
+                    '</span>' +
+                    (a.meaning ? '<span class="meaning">' + a.meaning + '</span>' : '') +
+                    '<span class="nums">' +
                     kpi +
                     ratioHint +
                     flag +
@@ -1061,7 +1114,7 @@ export function mountBoard(root, rows, close, initialDay) {
             '</span><span class="help">' +
             ico('zoom') +
             '' +
-            (cross ? '직전 회차와 선택 회차 비교' : '그래프 선택 시 산식과 집계표 보기') +
+            (cross ? '직전 회차와 선택 회차 비교' : '그래프 선택 시 쉬운 해석과 집계표 보기') +
             '</span></div><dialog aria-labelledby="figtitle"><div class="row"><h2 id="figtitle"></h2><button class="btn" aria-label="닫기">' +
             ico('close') +
             '</button></div><div class="inner"></div></dialog>';
@@ -1147,7 +1200,11 @@ export function mountBoard(root, rows, close, initialDay) {
                             a.graph +
                             '</div><div class="sub">' +
                             a.desc +
-                            '</div></div><p class="note">' +
+                            '</div></div>' +
+                            (a.plainGuide
+                                ? '<div class="plain-guide"><b>이 그래프가 뜻하는 의미</b><p>' + a.plainGuide + '</p></div>'
+                                : '') +
+                            '<p class="note">' +
                             a.info +
                             '</p>' +
                             a.table +

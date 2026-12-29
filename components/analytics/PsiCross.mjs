@@ -82,18 +82,42 @@ function splitView(r) {
         (r.absent == null
             ? '필터 적용, 미제출 행 미확인 또는 제외 기록이 있어 전체 대상 비율을 보류합니다.'
             : '전체 대상은 선택 자료에 등록된 제출과 미제출의 합계입니다.') +
-        '</p>'
+        ' 초록(위험표현 확인) 비중이 넓을수록 실질 참여가 높고, 노랑·보라·회색(미확인·백지·미제출)은 원문 확인이나 계도 안내가 필요한 인원입니다.</p>'
     );
 }
 export function crossView(previous, r) {
     const { result, heading } = compareRates(previous, r);
     const names = ['내용 기준', '백지 포함', '전체 대상', '구체성 3단계', '위험·행동 기재'];
+    const rowDescs = [
+        '글·체크를 적은 기록 중 비율',
+        '백지 제출까지 포함한 비율',
+        '미제출까지 포함한 전체 비율',
+        '위치·위험·행동을 구체적으로 적은 비율',
+        '위험과 예방 행동을 함께 적은 비율',
+    ];
+    const [content, submitted, overall, depth] = result;
+    const opposite = [submitted, overall].find((s) => s.diff * content.diff < 0);
+    const guideText = !previous
+        ? '같은 현장·양식의 직전 회차가 쌓이면 변화 비교가 자동으로 열립니다. 아래 항목으로 현재 회차의 실질 참여 구성을 먼저 확인하세요.'
+        : opposite
+          ? '글을 적은 기록의 비율과 백지·미제출을 포함한 전체 비율의 흐름이 서로 다릅니다. 백지나 미제출 인원이 늘어 착시가 생기지 않았는지 함께 확인하세요.'
+          : content.diff * depth.diff < 0
+            ? '위험을 표시한 비율과 구체적으로 적은 비율(3단계)의 방향이 다릅니다. 건수뿐 아니라 작성 내용의 깊이도 함께 살펴보세요.'
+            : content.diff == null
+              ? '비교 가능한 판독 기록이 부족해 변화 방향 판단을 보류합니다. 원문 확인 후 다시 비교하세요.'
+              : content.diff === 0
+                ? '글·체크를 적은 기록 중 위험표현 비율이 직전 회차와 같습니다. 백지·미제출 비중과 구체성 변화도 함께 확인하세요.'
+                : content.diff > 0
+                  ? '내용 기준 위험표현율이 직전보다 올랐습니다. 백지·미제출을 포함한 전체 비율과 구체성 3단계도 같이 올랐는지 확인하면 실질 개선 여부를 판단할 수 있습니다.'
+                  : '내용 기준 위험표현율이 직전보다 내려갔습니다. 작업 조건 변화나 백지·미제출 증감 여부를 아래 분포표에서 함께 확인하세요.';
     const body = result
         .map(
             ({ a, b, diff }, i) =>
                 '<tr><th>' +
                 names[i] +
-                '</th><td>' +
+                '<small class="cx-row-desc">' +
+                rowDescs[i] +
+                '</small></th><td>' +
                 cell(a) +
                 '</td><td>' +
                 cell(b) +
@@ -117,10 +141,12 @@ export function crossView(previous, r) {
         (previous
             ? previous.day + ' → ' + r.day + ' · 동일 현장·양식'
             : r.day + ' · 같은 현장과 양식의 연속 기록이 필요합니다.') +
+        '</p></div><div class="cx-guide"><b>이 화면이 보여주는 의미</b><p>' +
+        guideText +
         '</p></div><div class="cx-grid"><article><h3>집계 기준에 따른 변화</h3><div class="scroll"><table><thead><tr><th>지표</th><th>직전</th><th>선택 회차</th><th>차이</th></tr></thead><tbody>' +
         body +
         '</tbody></table></div>' +
-        '<p>앞 세 행은 위험표현 건수를 기준별 분모로 나눕니다. 백지 포함은 내용과 백지의 합계입니다. 아래 두 행은 각 항목 판독분이 분모입니다. 차이는 반올림 전 계산합니다.</p></article>' +
+        '<p>위 세 줄은 같은 위험표현 건수를 ‘작성 내용만 · 백지 포함 · 미제출 포함 전체’ 기준으로 각각 나눠 착시 여부를 비교합니다. 아래 두 줄은 해당 항목이 판독된 기록 기준이며, 차이는 반올림 전 원값으로 계산합니다.</p></article>' +
         '<article>' +
         splitView(r) +
         '</article></div><article class="cx-action"><div><h3>원본 확인</h3><p>' +

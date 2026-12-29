@@ -69,7 +69,7 @@ export function InstantAnalysis({source,title,decisions,paperDecisions,paperKeyB
         </div>)}</div>
         {s.forms.some(f=>f.label==='3차') && <p>개선란 기재 중 요청 판정 대기 {s.pendingRequests}건 · 관리자 요청 확인 {s.confirmedRequests}건 · 위험 선택 검토 {s.uncheckedHazards}건 · 개선·행동란 재확인 {s.unresolvedQ4}건</p>}
         {!!s.forms.length && <>
-            <p>문항별로 읽을 수 있는 기록이 분모입니다. 기재 내용만으로 실천이나 개선 완료를 판단할 수 없습니다.</p>
+            <p>문항별로 판독이 완료된 기록을 전체 기준으로 계산합니다. 기재 내용만으로 실천이나 개선 완료를 판단할 수 없습니다.</p>
             <details><summary>대조 상태별 비율과 제외 건수</summary>
                 {s.forms.map(f=>f.items.map(m=><div className="pi-compare" key={f.form+m.key}>
                     <b>{f.label} · {m.label}</b>

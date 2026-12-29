@@ -269,7 +269,7 @@ export function StatisticsOverview({
             {focus === 'writing' ? (
                 <Writing w={w} />
             ) : (
-                <section className="so-summary" aria-label="회차별 분모 비교">
+                <section className="so-summary" aria-label="회차별 기준 비교">
                     <div className="so-headline" role="status">
                         {headline}
                     </div>
@@ -337,13 +337,13 @@ export function StatisticsOverview({
                 </p>
                 <p>
                     월 선택·회차에서 정한 기준으로 묶습니다. 직전과 선택 회차의 현장·양식이 하나로 일치할 때만 반올림 전 비율
-                    차이를 냅니다. — 표시는 비교 불가 또는 분모 없음입니다. 작성일 미확인 {undated}건, 분석 제외·보류{' '}
+                    차이를 냅니다. — 표시는 비교 불가 또는 집계 대상 없음입니다. 작성일 미확인 {undated}건, 분석 제외·보류{' '}
                     {excluded}건은 회차 비교에서 빠집니다.
                 </p>
                 <p>
-                    분자는 직접 체크나 위험 단어가 있는 기록을 한 번씩 셉니다. 내용 기준은 양식·내용 확인분 중 오역
-                    의심을 뺀 건수, 백지 포함은 여기에 백지만 더한 건수입니다. 백지 비율은 해회차 집계 전체가
-                    분모입니다. 기타 제외분은 직전 {prior ? prior.size - prior.total - prior.blank.length : '—'}건,
+                    해당 건수는 직접 체크나 위험 단어가 있는 기록을 한 번씩 셉니다. 내용 기준은 양식·내용 확인분 중 오역
+                    의심을 뺀 건수, 백지 포함은 여기에 백지만 더한 건수입니다. 백지 비율은 해당 회차 집계 전체를
+                    기준으로 계산합니다. 기타 제외분은 직전 {prior ? prior.size - prior.total - prior.blank.length : '—'}건,
                     선택 회차 {r.size - r.total - r.blank.length}건입니다. 1차는 단어만, 2차는 체크와 단어, 3차는 체크만
                     집계합니다. 미확인은 원문 대조가 필요합니다.
                 </p>

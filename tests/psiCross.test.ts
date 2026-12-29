@@ -26,6 +26,10 @@ describe('Cross checking writing signals', () => {
         expect(result[3].b.v).toBe(40);
         expect(result[4].b.d).toBe(7);
         expect(heading).toContain('방향이 다릅니다');
+        const html = crossView(sample, { ...sample, n: 9, blank: 3, absent: 4 });
+        expect(html).toContain('이 화면이 보여주는 의미');
+        expect(html).toContain('초록(위험표현 확인)');
+        expect(html).not.toContain('분모');
     });
     it('omits missing roster and invalid comparisons', () => {
         const none = { ...sample, n: 0, yes: 0, depthN: 0, absent: undefined };
