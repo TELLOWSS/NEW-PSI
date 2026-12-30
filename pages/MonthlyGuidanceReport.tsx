@@ -1,5 +1,6 @@
 import type { FieldFlowNavigate } from '../config/psiFieldFlow';
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { EvidenceScopePanel } from '../components/shared/EvidenceScopePanel';
 import { QRCodeCanvas } from 'qrcode.react';
 import type { MonthlyGuidanceReport as StoredGuidanceData, SixMetricBreakdown, WorkerRecord } from '../types';
@@ -14,6 +15,14 @@ import {
     resolveAssessmentPeriod,
     type AssessmentCycleCopy,
 } from '../utils/assessmentCycle';
+import {
+    buildMonthlyGuidanceInsights,
+    GUIDANCE_LANGUAGE_CODES,
+    GUIDANCE_LANGUAGE_SPECS,
+    type GuidanceLanguageCode,
+    type MonthlyGuidanceInsights,
+} from '../utils/monthlyGuidanceMultilingual';
+import { MonthlyOnePageCard } from '../components/reports/MonthlyOnePageCard';
 
 interface Props { workerRecords: WorkerRecord[]; workspaceLinkedCount?: number; onNavigateToPage?: FieldFlowNavigate; embeddedInHub?: boolean; }
 
@@ -31,19 +40,6 @@ const metrics: Array<{ key: MetricKey; label: string; max: number; description: 
 ];
 
 const clean = (value: unknown) => String(value || '').replace(/\s+/g, ' ').trim();
-const riskMap = (records: WorkerRecord[]) => {
-    const result = new Map<string, { count: number; workTypes: Set<string> }>();
-    records.forEach((record) => {
-        const risks = [...(record.weakAreas || []), ...(record.suggestions || []).slice(0, 1)].map(clean).filter((item) => item.length > 1);
-        new Set(risks).forEach((risk) => {
-            const item = result.get(risk) || { count: 0, workTypes: new Set<string>() };
-            item.count += 1;
-            item.workTypes.add(record.jobField || '미분류 공종');
-            result.set(risk, item);
-        });
-    });
-    return result;
-};
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
 const getConfiguredSiteName = (): string => {
@@ -159,9 +155,9 @@ const TrackingAnalysisPanel: React.FC<{
                     <div className="mt-4 space-y-3">
                         {report.topRiskFactors.length ? report.topRiskFactors.slice(0, 5).map((risk) => (
                             <div key={risk.riskName}>
-                                <div className="flex justify-between gap-3 text-xs font-bold">
-                                    <span className="truncate text-slate-700">{risk.riskName}</span>
-                                    <span className="text-rose-700">{risk.count}건</span>
+                                <div className="flex flex-wrap justify-between gap-2 text-xs font-bold">
+                                    <span className="min-w-0 break-words text-slate-700">{risk.riskName}</span>
+                                    <span className="shrink-0 text-rose-700">{risk.count}건</span>
                                 </div>
                                 <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-100">
                                     <div className="h-full rounded-full bg-rose-500" style={{ width: `${clampPercent((risk.count / maxRiskCount) * 100)}%` }} />
@@ -196,37 +192,40 @@ const TrackingAnalysisPanel: React.FC<{
 const createReport = (
     records: WorkerRecord[],
     previous: WorkerRecord[],
+    insights: MonthlyGuidanceInsights,
     assessmentPeriodLabel: string,
     cycleCopy: AssessmentCycleCopy,
     siteName: string,
 ): GuidanceData => {
     const metricEvidence = summarizeScoreMetricEvidence(records);
     const average = (key: MetricKey) => metricEvidence.find(row => row.key === key)?.average ?? null;
-    const currentRisks = riskMap(records);
-    const previousRisks = riskMap(previous);
-    const topRiskFactors = [...currentRisks.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 5).map(([riskName, item]) => ({
-        riskName,
+    const previousInsights = buildMonthlyGuidanceInsights(previous);
+    const prevRiskMap = new Map(previousInsights.topHazards.map((item) => [item.key, item.count]));
+    const topRiskFactors = insights.topHazards.map((item) => ({
+        riskName: item.riskName,
         count: item.count,
-        relatedWorkTypes: [...item.workTypes].slice(0, 4),
-        guidanceMessage: `${riskName} 발생 조건을 작업 전 확인하고 제거·차단·보호구 순서로 대책을 작성합니다.`,
+        relatedWorkTypes: item.relatedWorkTypes,
+        guidanceMessage: item.guidanceMessage,
     }));
     const answers = records.flatMap((record) => (record.handwrittenAnswers || []).map((answer) => ({
         question: `${clean(answer.questionNumber) || '위험요소 및 안전대책'} · ${record.jobField || '미분류 공종'}`,
         answer: clean(answer.koreanTranslation || answer.answerText),
     }))).filter((item) => item.answer);
     const fallbackRisk = topRiskFactors[0]?.riskName || '작업 전 위험요소';
-    const repeatedIssues = topRiskFactors.map((risk) => {
-        const before = previousRisks.get(risk.riskName)?.count || 0;
+    const primaryHazardKey = insights.topHazards[0]?.key || 'fall';
+    const repeatedIssues = insights.topHazards.map((risk) => {
+        const before = prevRiskMap.get(risk.key) || 0;
         const trend = before === 0 ? 'new' : risk.count < before ? 'improved' : risk.count > before ? 'worsened' : 'same';
         return { issueName: risk.riskName, previousCount: before, currentCount: risk.count, trend: trend as 'new' | 'improved' | 'worsened' | 'same', guidanceMessage: trend === 'improved' ? '감소 흐름을 유지하고 실제 작업 전 확인까지 이어갑니다.' : '다음 교육에서 작업 상황과 실천행동을 함께 제시합니다.' };
     });
+    const topCatKo = insights.voice.byCategory[0]?.label || '일반 안전 의견';
     return {
         siteName,
         educationMonth: cycleCopy.nextCycleLabel,
         basedOnAssessmentMonth: assessmentPeriodLabel,
-        totalWorkers: new Set(records.map((r) => r.worker_uuid || r.workerUuid || r.employeeId || r.name)).size,
+        totalWorkers: insights.uniqueWorkerCount,
         analyzedRecords: records.length,
-        overallSummary: `${assessmentPeriodLabel} ${cycleCopy.recordLabel} ${records.length}건을 익명화해 분석했습니다. 개인별 수치 공개가 아니라 현장 전체의 작성 경향과 ${cycleCopy.nextCycleLabel} 교육의 중점 행동을 확인하는 계도자료입니다.`,
+        overallSummary: `${assessmentPeriodLabel} ${cycleCopy.recordLabel} ${records.length}건(실제 제출 ${insights.submittedCount}건 · 미제출 ${insights.notSubmittedCount}건)을 익명화해 분석했습니다. 개인별 점수 공개 없이 현장 전체의 성장과 ${cycleCopy.nextCycleLabel} 안전 약속을 함께 확인합니다.`,
         topRiskFactors,
         goodWritingExamples: [...answers].sort((a, b) => b.answer.length - a.answer.length).slice(0, 2).map((item) => ({ ...item, example: item.answer, whyGood: '위험 상황과 행동이 구체적으로 연결되어 작업 전 확인에 활용할 수 있습니다.' })),
         poorWritingExamples: [...answers].sort((a, b) => a.answer.length - b.answer.length).slice(0, 2).map((item) => ({ question: item.question, example: item.answer, improvedExample: `${fallbackRisk}이 발생하는 위치와 작업 순서를 확인하고, 작업 전 차단조치와 보호구 상태를 확인한다.`, coachingPoint: '단어만 적기보다 언제·어디서·무엇을 확인할지 한 문장으로 작성합니다.' })),
@@ -237,13 +236,20 @@ const createReport = (
             riskAssessmentUnderstandingAvg: average('riskAssessmentUnderstanding'), proficiencyAvg: average('proficiency'),
             improvementExecutionAvg: average('improvementExecution'), repeatViolationPenaltyAvg: average('repeatViolationPenalty'),
         },
-        nextMonthEducationFocus: topRiskFactors.slice(0, 3).map((risk) => `${risk.riskName}: 작업 전 확인사항과 실천행동을 구체적으로 작성`),
-        multilingualSummaries: [
-            { languageCode: 'ko', summaryText: `${cycleCopy.previousCycleLabel} 주요 위험은 ${fallbackRisk}입니다. 작업 전 위험요소와 안전대책을 구체적으로 확인합니다.` },
-            { languageCode: 'en', summaryText: `The previous assessment period's key risk was ${fallbackRisk}. Check the hazard and specific safe action before work.`, koVerificationText: `${cycleCopy.previousCycleLabel} 주요 위험 ${fallbackRisk}과 작업 전 확인 안내` },
-            { languageCode: 'vi', summaryText: `Rủi ro chính của kỳ đánh giá trước là ${fallbackRisk}. Hãy kiểm tra nguy cơ và hành động an toàn trước khi làm việc.`, koVerificationText: `${cycleCopy.previousCycleLabel} 주요 위험 ${fallbackRisk}과 작업 전 확인 안내` },
-            { languageCode: 'zh', summaryText: `上一评估周期的主要风险是${fallbackRisk}。作业前请确认危险因素和具体安全措施。`, koVerificationText: `${cycleCopy.previousCycleLabel} 주요 위험 ${fallbackRisk}과 작업 전 확인 안내` },
-        ],
+        nextMonthEducationFocus: topRiskFactors.slice(0, 3).map((risk) => `${risk.riskName}: ${risk.guidanceMessage}`),
+        multilingualSummaries: GUIDANCE_LANGUAGE_CODES.map((code) => {
+            const spec = GUIDANCE_LANGUAGE_SPECS[code];
+            const hz = spec.hazards[primaryHazardKey];
+            const catLabel = spec.categories[topCatKo] || topCatKo;
+            const voiceLine = insights.voice.opinionTotal > 0
+                ? spec.ui.voiceSummary(insights.voice.opinionTotal, insights.voice.immediateTotal, catLabel)
+                : spec.ui.voiceEmpty;
+            return {
+                languageCode: code,
+                summaryText: `[${spec.nativeName}] ${hz.label}: ${hz.action} / ${voiceLine} / ${spec.ui.promiseText}`,
+                koVerificationText: code === 'ko' ? undefined : `[${GUIDANCE_LANGUAGE_SPECS.ko.hazards[primaryHazardKey].label}] ${GUIDANCE_LANGUAGE_SPECS.ko.hazards[primaryHazardKey].action}`,
+            };
+        }),
         createdAt: new Date().toISOString(),
     };
 };
@@ -262,6 +268,8 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
     ));
     const [radarMode, setRadarMode] = useState<'field' | 'team'>('field');
     const [showQr, setShowQr] = useState(false);
+    const [cardLang, setCardLang] = useState<GuidanceLanguageCode>('ko');
+    const [cardFits, setCardFits] = useState(true);
     const selectedPeriodIndex = Math.max(
         0,
         periodGroups.findIndex((group) => group.period.key === assessmentPeriodKey),
@@ -272,10 +280,25 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
     const previous = previousGroup?.records || [];
     const assessmentPeriodLabel = selectedGroup?.period.label || cycleCopy.currentCycleLabel;
     const siteName = getConfiguredSiteName();
-    const report = useMemo(
-        () => createReport(records, previous, assessmentPeriodLabel, cycleCopy, siteName),
-        [assessmentPeriodLabel, cycleCopy, previous, records, siteName],
+    const insights = useMemo(
+        () => buildMonthlyGuidanceInsights(records, previous),
+        [records, previous],
     );
+    const report = useMemo(
+        () => createReport(records, previous, insights, assessmentPeriodLabel, cycleCopy, siteName),
+        [assessmentPeriodLabel, cycleCopy, insights, previous, records, siteName],
+    );
+    const printOnePageCards = (mode: 'single' | 'batch') => {
+        if (typeof window === 'undefined') return;
+        document.body.dataset.mgPrintMode = mode;
+        const cleanup = () => {
+            delete document.body.dataset.mgPrintMode;
+            window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+        window.print();
+        window.setTimeout(cleanup, 1500);
+    };
     const monthlyFollowup = useMemo(() => buildMonthlyFieldFollowupSummary(workerRecords, {
         asOfDate: selectedGroup?.period.endDate || getKoreanCalendarDay(),
         periodStartDate: selectedGroup?.period.startDate,
@@ -369,14 +392,14 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                     <div><dt className="psi-meta-label">문서번호 · 버전</dt><dd className="mt-1 font-bold text-amber-800">미발급 · 초안</dd></div>
                     <div><dt className="psi-meta-label">관리자 승인</dt><dd className="mt-1 font-bold text-amber-800">승인자·승인일 미입력</dd></div>
                 </dl>
-                <p className="mt-2 text-xs font-semibold leading-5 text-amber-800">공식 발행 전 현장 ID, 작성 완료율의 분모·제외 사유, 조치 담당자·기한, 교육자료 ID, 승인자·승인일과 수정이력을 연결해야 합니다.</p>
+                <p className="mt-2 text-xs font-semibold leading-5 text-amber-800">공식 발행 전 현장 ID, 집계 기준·제외 사유, 조치 담당자·기한, 교육자료 ID, 승인자·승인일과 수정이력을 연결해야 합니다.</p>
             </header>
             <EvidenceScopePanel source={workspaceLinkedCount > 0 ? `저장 기록 + 로컬 파일 연동 ${workspaceLinkedCount.toLocaleString()}건(대조 전 잠정) 및 관리자 후속조치·실천 확인 이력` : "현재 앱에 불러온 평가기록 및 관리자 후속조치·실천 확인 이력"}
                 scope={`${assessmentPeriodLabel} 작성자료 · 후속조치에는 이전 평가기간의 미완료 이력 포함`}
                 asOf={`${monthlyFollowup.asOfDate} (한국시간 집계 기준일) · 서버 최신성 미확인`}
                 state="local" population={`선택 기간 평가기록 ${records.length}행 · 전체 현장 모집단 확인 전`}
                 review="관리자 승인 전 초안 · 이력의 완료 상태와 실제 안전 확보는 별개"
-                nextAction="원본·분모·제외 사유와 담당자·기한·재점검 근거를 확인한 뒤 발행하세요."/>
+                nextAction="원본·집계 기준·제외 사유와 담당자·기한·재점검 근거를 확인한 뒤 발행하세요."/>
             {records.length === 0 && (
                 <section role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
                     <h3 className="psi-section-title">선택한 구간에 분석 기록이 없습니다.</h3>
@@ -384,6 +407,115 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                 </section>
             )}
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[['분석 건수', `${report.analyzedRecords}건`], ['참여 인원', `${report.totalWorkers}명`], ['가장 많이 나온 위험', report.topRiskFactors[0]?.riskName || '분석자료 없음'], ['가장 약한 지표', weakest?.label || '분석자료 없음']].map(([k, v]) => <div key={k} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="psi-meta-label">{k}</p><p className="psi-card-title mt-2">{v}</p></div>)}</section>
+
+            <section data-monthly-guidance="voice-feedback" className="rounded-2xl border border-sky-200 bg-white p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p className="psi-eyebrow text-sky-700">시행령 제4조 제7호 · 의견 청취 환류</p>
+                        <h3 className="psi-section-title mt-1">여러분의 의견, 이렇게 반영합니다</h3>
+                        <p className="psi-small-note mt-1">개인 다짐 약속은 분리하고, 실제 현장 개선 요청·불편 의견만 모았습니다. 실명과 개인 순위는 공개하지 않습니다.</p>
+                    </div>
+                    <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
+                        제안 {insights.voice.opinionTotal}건 · 긴급 {insights.voice.immediateTotal}건
+                    </span>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[
+                        ['제출 기록지', `${insights.voice.submittedTotal}건`, 'text-slate-900'],
+                        ['의견 청취(제안)', `${insights.voice.opinionTotal}건`, 'text-sky-700'],
+                        ['긴급 현장확인', `${insights.voice.immediateTotal}건`, 'text-rose-700'],
+                        ['개인 다짐 분리', `${insights.voice.personalOnlyTotal}건`, 'text-emerald-700'],
+                    ].map(([label, val, tone]) => (
+                        <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                            <p className="psi-meta-label">{label}</p>
+                            <p className={`mt-1 text-xl font-black ${tone}`}>{val}</p>
+                        </div>
+                    ))}
+                </div>
+                {insights.voice.clusters.length > 0 ? (
+                    <div className="mt-3 grid gap-2 md:grid-cols-3">
+                        {insights.voice.clusters.slice(0, 3).map((cluster) => (
+                            <article key={cluster.clusterKey} className="rounded-xl border border-sky-100 bg-sky-50 p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-sm font-black text-sky-950 break-words">{cluster.label}</p>
+                                    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-sky-800">{cluster.total}건</span>
+                                </div>
+                                <p className="mt-1 text-xs font-semibold text-slate-600">
+                                    긴급 {cluster.immediateCount}건 · 조치·회신 {cluster.completedCount}건
+                                </p>
+                            </article>
+                        ))}
+                    </div>
+                ) : (
+                    <p className="psi-small-note mt-3">선택 기간에 접수된 별도 현장 제안이 아직 없습니다. 불편·위험한 곳은 언제든 기록지에 적어 주세요.</p>
+                )}
+            </section>
+
+            <section data-monthly-guidance="nationality-growth" className="rounded-2xl border border-emerald-200 bg-white p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p className="psi-eyebrow text-emerald-700">국적별 익명 집단 성장 · 상향 평준화</p>
+                        <h3 className="psi-section-title mt-1">모든 국적 근로자의 참여와 이해도 흐름</h3>
+                        <p className="psi-small-note mt-1">
+                            개인 특정 방지를 위해 5명 미만 소수 국적은 ‘기타·소수 국적’으로 묶어 표시하며, 개별 모국어 1장 카드는 아래에서 12개 언어 모두 별도 출력할 수 있습니다.
+                        </p>
+                    </div>
+                    {insights.minorityNationalitiesCount > 0 && (
+                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+                            소수 국적 {insights.minorityNationalitiesCount}개 그룹 통합 보호 중
+                        </span>
+                    )}
+                </div>
+                {insights.nationalityRows.length > 0 ? (
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                            <thead>
+                                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
+                                    <th className="px-3 py-2.5">국적 구분</th>
+                                    <th className="px-3 py-2.5 text-right">제출 / 전체</th>
+                                    <th className="px-3 py-2.5 text-right">참여율</th>
+                                    <th className="px-3 py-2.5 text-right">직전 대비</th>
+                                    <th className="px-3 py-2.5 text-right">문항 작성률</th>
+                                    <th className="px-3 py-2.5 text-right">구체성 3단계</th>
+                                    <th className="px-3 py-2.5 text-right">의견 제안</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {insights.nationalityRows.map((row) => (
+                                    <tr key={row.nationality} className={row.isMinorityGroup ? 'bg-slate-50/70' : ''}>
+                                        <td className="px-3 py-2.5 font-bold text-slate-900">
+                                            {row.nationality}
+                                            {row.isMinorityGroup && (
+                                                <span className="ml-1.5 text-[11px] font-semibold text-slate-500">(5명 미만 보호 통합)</span>
+                                            )}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                                            {row.submitted} / {row.rosterTotal}건
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right font-extrabold tabular-nums text-emerald-700">
+                                            {row.participationRate.toFixed(1)}%
+                                        </td>
+                                        <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${
+                                            row.deltaParticipation === null ? 'text-slate-400' : row.deltaParticipation > 0 ? 'text-emerald-700' : row.deltaParticipation < 0 ? 'text-rose-700' : 'text-slate-600'
+                                        }`}>
+                                            {row.deltaParticipation === null ? '비교 대기' : `${row.deltaParticipation > 0 ? '+' : ''}${row.deltaParticipation.toFixed(1)}%p`}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                                            {row.completionRate === null ? '—' : `${row.completionRate.toFixed(1)}%`}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                                            {row.level3Rate === null ? '—' : `${row.level3Rate.toFixed(1)}%`}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right font-bold tabular-nums text-sky-700">
+                                            {row.proposals}건
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : <Empty />}
+            </section>
 
             <section data-monthly-guidance="field-followup" className="rounded-2xl border border-amber-200 bg-white p-5">
                 <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
@@ -503,7 +635,7 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                 <ReportBox title="반복지적 개선관리">{report.repeatedIssues.length ? report.repeatedIssues.map((issue) => <div key={issue.issueName} className="rounded-xl border border-slate-100 p-3"><div className="flex justify-between gap-3"><b className="psi-item-title">{issue.issueName}</b><span className="text-xs font-bold text-amber-700">{issue.previousCount || 0} → {issue.currentCount || 0}</span></div><p className="psi-small-note mt-1 text-slate-600">{issue.guidanceMessage}</p></div>) : <Empty />}</ReportBox>
             </section>
             <ReportBox title="좋은 작성 예시 vs 미흡 작성 예시" subtitle="개인정보는 제거하고 공종과 작성 방식만 공유합니다."><div className="grid gap-4 lg:grid-cols-2"><Examples title="좋은 작성 예시" color="emerald" items={report.goodWritingExamples.map((v) => ({ head: v.question, body: `“${v.example}”`, foot: v.whyGood }))} /><Examples title="미흡 작성 예시와 개선안" color="amber" items={report.poorWritingExamples.map((v) => ({ head: v.question, body: `미흡: “${v.example}”\n개선: “${v.improvedExample}”`, foot: v.coachingPoint }))} /></div></ReportBox>
-            <ReportBox title={`6대 지표 ${cycleCopy.shortLabel} 변화`}><p className="rounded-xl bg-indigo-50 p-3 text-sm font-semibold leading-7 text-indigo-900">6대 지표는 근로자를 징계하거나 순위를 매기기 위한 점수가 아니라, {cycleCopy.frequencyLabel} 작성되는 {cycleCopy.recordLabel}를 통해 현장 전체의 위험 인식 수준과 개선 흐름을 정량적으로 확인하기 위한 교육·계도 지표입니다.</p><p className="mt-3 text-sm">현재 선택한 작성자료의 유효값만 항목별 평균합니다. 결측은 0점이 아니며 반복위반 감점은 낮을수록 작습니다. 산식 {SCORE_EVIDENCE_VERSION}. 기획서의 6개 안전 관점과 다른 기존 평가점수입니다.</p><div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{metrics.map((m) => { const value = report.sixMetricTrends[`${m.key}Avg` as keyof GuidanceData['sixMetricTrends']]; return <div key={m.key} className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between text-sm font-bold"><span>{m.label}</span><span>{value === null ? '산출 불가' : `${value} / ${m.max}`}</span></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, Math.round(Math.abs(value ?? 0) / m.max * 100))}%` }} /></div><p className="psi-small-note mt-2">{m.description}</p><p className="text-sm mt-2">{(() => { const row = report.metricEvidence.find(item => item.key === m.key)!; return `유효 ${row.valid}/${row.total}개 평가 · 결측 ${row.missing} · 제외 ${row.excluded}`; })()}</p></div>; })}</div></ReportBox>
+            <ReportBox title={`6대 지표 ${cycleCopy.shortLabel} 변화`}><p className="rounded-xl bg-indigo-50 p-3 text-sm font-semibold leading-7 text-indigo-900">6대 지표는 근로자를 징계하거나 순위를 매기기 위한 점수가 아니라, {cycleCopy.frequencyLabel} 작성되는 {cycleCopy.recordLabel}를 통해 현장 전체의 위험 인식 수준과 개선 흐름을 정량적으로 확인하기 위한 교육·계도 지표입니다.</p><p className="mt-3 text-sm">현재 선택한 작성자료의 유효값만 항목별 평균합니다. 결측은 0점이 아니며 반복위반 감점은 낮을수록 작습니다. 집계 기준 {SCORE_EVIDENCE_VERSION}. 기획서의 6개 안전 관점과 다른 기존 평가점수입니다.</p><div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{metrics.map((m) => { const value = report.sixMetricTrends[`${m.key}Avg` as keyof GuidanceData['sixMetricTrends']]; return <div key={m.key} className="rounded-xl border border-slate-200 p-4"><div className="flex justify-between text-sm font-bold"><span>{m.label}</span><span>{value === null ? '산출 불가' : `${value} / ${m.max}`}</span></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, Math.round(Math.abs(value ?? 0) / m.max * 100))}%` }} /></div><p className="psi-small-note mt-2">{m.description}</p><p className="text-sm mt-2">{(() => { const row = report.metricEvidence.find(item => item.key === m.key)!; return `유효 ${row.valid}/${row.total}개 평가 · 결측 ${row.missing} · 제외 ${row.excluded}`; })()}</p></div>; })}</div></ReportBox>
             <section className="rounded-2xl bg-slate-900 p-5 text-white"><h3 className="psi-section-title text-white">{cycleCopy.nextCycleLabel} 개선해야 할 실천행동</h3><ul className="mt-3 space-y-2 text-sm font-medium leading-7 text-slate-200">{report.nextMonthEducationFocus.length ? report.nextMonthEducationFocus.map((v) => <li key={v}>• {v}</li>) : <li>• 분석자료 수집 후 교육 중점 행동을 생성합니다.</li>}</ul></section>
         </main>
 
@@ -516,7 +648,108 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
             <button type="button" onClick={()=>onNavigateToPage('reports')} className="min-h-11 rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-bold text-sky-900 dark:bg-slate-800 dark:text-sky-100">관리자 안전 리포트</button>
           </div>
         </nav>}
-        <section className="guidance-no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="psi-section-title">교육용 공유자료 생성</h3><p className="psi-body-compact mt-1">개인 식별정보 없이 현장 전체 계도용 자료만 생성합니다. 승인 전 초안은 현장 교육에 사용하지 마세요.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Action label="A4 요약 인쇄" onClick={() => window.print()} color="bg-slate-900" /><Action label="PPT 브리핑 개요" onClick={downloadOutline} color="bg-indigo-600" /><Action label="다국어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" /><Action label="QR 파일럿 보기" onClick={() => setShowQr((v) => !v)} color="bg-sky-600" /></div>{showQr && <div className="mt-4 flex flex-col items-center rounded-2xl border border-sky-200 bg-sky-50 p-5"><QRCodeCanvas value={qrValue} size={180} includeMargin /><p className="psi-small-note mt-3 text-sky-800">{assessmentPeriodLabel} 익명 계도자료 · 동일한 PSI 접근 권한 필요</p></div>}</section>
+        <section data-monthly-guidance="one-page-multilingual" className="guidance-no-print rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p className="psi-eyebrow text-indigo-700">근로자 배포 전용 · 12개 언어 ‘진짜 1장’ 포스터</p>
+                    <h3 className="psi-section-title mt-1">국적별 A4 한 장 모국어 계도 카드</h3>
+                    <p className="psi-small-note mt-1">
+                        2페이지로 넘어가지 않도록 핵심 위험 TOP3·의견 반영·성장 한 줄·위험 시 3단계 행동만 담았습니다. 글자를 줄이지 않고 언어별 줄간격·줄바꿈 규칙으로 잘림을 막습니다.
+                    </p>
+                </div>
+                <span className={`mg-a4-fit-badge ${cardFits ? 'is-ok' : 'is-warn'}`} role="status">
+                    {cardFits ? '✓ A4 1장 적정 (넘침 없음)' : '⚠ 분량 초과 확인 필요'}
+                </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="모국어 계도 카드 언어 선택">
+                {GUIDANCE_LANGUAGE_CODES.map((code) => {
+                    const spec = GUIDANCE_LANGUAGE_SPECS[code];
+                    const active = cardLang === code;
+                    return (
+                        <button
+                            key={code}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => setCardLang(code)}
+                            className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                active
+                                    ? 'border-indigo-700 bg-indigo-700 text-white shadow-sm'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                            }`}
+                        >
+                            <span>{spec.labelKo}</span>
+                            <span className={`ml-1 text-[10px] ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
+                                {spec.code.toUpperCase()}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                <span>
+                    현재 선택: <b>{GUIDANCE_LANGUAGE_SPECS[cardLang].nativeName} ({GUIDANCE_LANGUAGE_SPECS[cardLang].labelKo})</b>
+                    {' · '}
+                    <span className={GUIDANCE_LANGUAGE_SPECS[cardLang].reviewBadge === '사전 검증' ? 'text-emerald-700' : 'text-amber-700'}>
+                        {GUIDANCE_LANGUAGE_SPECS[cardLang].reviewBadge}
+                    </span>
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} />
+                    <span>카드 하단 QR 포함</span>
+                </label>
+            </div>
+            <div className="mg-a4-wrap">
+                <MonthlyOnePageCard
+                    language={cardLang}
+                    siteName={report.siteName}
+                    periodLabel={assessmentPeriodLabel}
+                    insights={insights}
+                    qrValue={qrValue}
+                    showQr={showQr}
+                    onFitStatus={setCardFits}
+                />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <Action label={`${GUIDANCE_LANGUAGE_SPECS[cardLang].labelKo} A4 1장 인쇄`} onClick={() => printOnePageCards('single')} color="bg-indigo-700 hover:bg-indigo-800" />
+                <Action label="12개 언어 전체 1장씩 인쇄" onClick={() => printOnePageCards('batch')} color="bg-slate-900 hover:bg-slate-800" />
+                <Action label="12개 언어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" />
+                <Action label="관리자 상세 전체 인쇄" onClick={() => window.print()} color="bg-sky-700 hover:bg-sky-800" />
+            </div>
+        </section>
+
+        {typeof document !== 'undefined' && createPortal(
+            <>
+                <div className="mg-a4-print-portal" aria-hidden="true">
+                    <MonthlyOnePageCard
+                        language={cardLang}
+                        siteName={report.siteName}
+                        periodLabel={assessmentPeriodLabel}
+                        insights={insights}
+                        qrValue={qrValue}
+                        showQr={showQr}
+                        forBatchPrint={true}
+                    />
+                </div>
+                <div className="mg-a4-batch-portal" aria-hidden="true">
+                    {GUIDANCE_LANGUAGE_CODES.map((code) => (
+                        <MonthlyOnePageCard
+                            key={code}
+                            language={code}
+                            siteName={report.siteName}
+                            periodLabel={assessmentPeriodLabel}
+                            insights={insights}
+                            qrValue={qrValue}
+                            showQr={showQr}
+                            forBatchPrint={true}
+                        />
+                    ))}
+                </div>
+            </>,
+            document.body,
+        )}
+
+        <section className="guidance-no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="psi-section-title">교육용 공유자료 생성</h3><p className="psi-body-compact mt-1">개인 식별정보 없이 현장 전체 계도용 자료만 생성합니다. 승인 전 초안은 현장 교육에 사용하지 마세요.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Action label="PPT 브리핑 개요" onClick={downloadOutline} color="bg-indigo-600" /><Action label="다국어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" /><Action label="QR 파일럿 보기" onClick={() => setShowQr((v) => !v)} color="bg-sky-600" /></div>{showQr && <div className="mt-4 flex flex-col items-center rounded-2xl border border-sky-200 bg-sky-50 p-5"><QRCodeCanvas value={qrValue} size={180} includeMargin /><p className="psi-small-note mt-3 text-sky-800">{assessmentPeriodLabel} 익명 계도자료 · 동일한 PSI 접근 권한 필요</p></div>}</section>
     </div>;
 };
 

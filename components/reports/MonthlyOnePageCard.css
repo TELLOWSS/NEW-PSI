@@ -1,0 +1,341 @@
+/* Strict 1-page A4 multilingual worker safety card (210x297mm, 10mm margin => 190x277mm) */
+.mg-a4-wrap {
+    width: 100%;
+    overflow-x: auto;
+    padding: 4px 0;
+}
+
+.mg-a4-sheet {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 16px;
+    padding: 20px 22px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.mg-a4-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 3px solid #0f294a;
+}
+
+.mg-a4-kicker {
+    display: inline-block;
+    background: #0f294a;
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.mg-a4-title {
+    margin: 6px 0 0;
+    font-size: clamp(19px, 2.5vw, 24px);
+    font-weight: 900;
+    color: #0f172a;
+}
+
+.mg-a4-meta {
+    text-align: right;
+    font-size: 12px;
+    color: #334155;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.mg-a4-lang-pill {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0f2fe;
+    color: #0c4a6e;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.mg-a4-section-title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 900;
+    color: #0f294a;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mg-a4-hazards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mg-a4-hazard-row {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    border: 1.5px solid #fed7aa;
+    background: #fff7ed;
+    border-radius: 12px;
+    padding: 9px 12px;
+    break-inside: avoid;
+}
+
+.mg-a4-hazard-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #ea580c;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mg-a4-hazard-label {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 900;
+    color: #9a3412;
+}
+
+.mg-a4-hazard-action {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.mg-a4-hazard-ko {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.mg-a4-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 560px) {
+    .mg-a4-pair {
+        grid-template-columns: 1fr;
+    }
+    .mg-a4-header {
+        flex-direction: column;
+    }
+    .mg-a4-meta {
+        text-align: left;
+    }
+}
+
+.mg-a4-box {
+    border-radius: 12px;
+    padding: 10px 12px;
+    break-inside: avoid;
+}
+
+.mg-a4-box.is-voice {
+    border: 1.5px solid #bae6fd;
+    background: #f0f9ff;
+}
+
+.mg-a4-box.is-growth {
+    border: 1.5px solid #a7f3d0;
+    background: #ecfdf5;
+}
+
+.mg-a4-box p {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.mg-a4-box small {
+    display: block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: #334155;
+    font-weight: 600;
+}
+
+.mg-a4-promise {
+    border-radius: 12px;
+    background: #0f294a;
+    color: #ffffff;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    break-inside: avoid;
+}
+
+.mg-a4-promise small {
+    font-size: 11px;
+    font-weight: 800;
+    color: #7dd3fc;
+}
+
+.mg-a4-promise strong {
+    font-size: 15px;
+    font-weight: 900;
+}
+
+.mg-a4-emergency {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    break-inside: avoid;
+}
+
+.mg-a4-step {
+    border: 1.5px solid #fecaca;
+    background: #fef2f2;
+    border-radius: 10px;
+    padding: 7px 8px;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 900;
+    color: #991b1b;
+}
+
+.mg-a4-step span {
+    display: inline-flex;
+    width: 19px;
+    height: 19px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #fff;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    margin-right: 4px;
+}
+
+.mg-a4-footer {
+    margin-top: auto;
+    padding-top: 8px;
+    border-top: 1px dashed #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11px;
+    color: #475569;
+    font-weight: 600;
+}
+
+.mg-a4-fit-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.mg-a4-fit-badge.is-ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.mg-a4-fit-badge.is-warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.mg-a4-print-portal,
+.mg-a4-batch-portal {
+    display: none;
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm;
+    }
+
+    html:has(body[data-mg-print-mode='single']),
+    html:has(body[data-mg-print-mode='batch']),
+    body[data-mg-print-mode='single'],
+    body[data-mg-print-mode='batch'] {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    /* Isolate portal sheets completely from app shell padding/sidebars/scroll wrappers */
+    body[data-mg-print-mode='single'] > *:not(.mg-a4-print-portal),
+    body[data-mg-print-mode='batch'] > *:not(.mg-a4-batch-portal) {
+        display: none !important;
+    }
+
+    body[data-mg-print-mode='single'] > .mg-a4-print-portal,
+    body[data-mg-print-mode='batch'] > .mg-a4-batch-portal {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+    }
+
+    .mg-a4-sheet {
+        width: 190mm !important;
+        max-width: 190mm !important;
+        height: 273mm !important;
+        max-height: 273mm !important;
+        margin: 0 auto !important;
+        border: 1.5px solid #94a3b8 !important;
+        border-radius: 8px !important;
+        box-shadow: none !important;
+        padding: 9mm 10mm !important;
+        gap: 10px !important;
+        overflow: hidden !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+
+    .mg-a4-batch-portal .mg-a4-sheet {
+        break-after: page !important;
+        page-break-after: always !important;
+    }
+
+    .mg-a4-batch-portal .mg-a4-sheet:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+    }
+
+    .mg-a4-pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .mg-a4-header {
+        flex-direction: row !important;
+    }
+}
