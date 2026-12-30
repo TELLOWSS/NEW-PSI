@@ -1163,12 +1163,21 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
             .slice(0, 3);
     }, [personalized.strengths, frontStrengthEntries, isKorean]);
     const page1ImprovementItems = useMemo(() => {
-        const merged = [
-            ...cleanWeakEntries.map((entry) => (isKorean ? entry.text : (entry.nativeText || entry.text))),
-            ...personalized.coaching,
-        ].filter(Boolean);
-        return Array.from(new Set(merged)).slice(0, 3);
-    }, [cleanWeakEntries, personalized.coaching, isKorean]);
+        const coachingSet = new Set(personalized.coaching.map((c) => normalizeComparisonText(c)));
+        const distinct = cleanWeakEntries
+            .map((entry) => (isKorean ? entry.text : (entry.nativeText || entry.text)))
+            .filter((text) => text && !coachingSet.has(normalizeComparisonText(text)));
+        const unique = Array.from(new Set(distinct)).slice(0, 3);
+        if (unique.length > 0) return unique;
+        // Avoid duplicating the yellow coaching card; fall back to a second hazard action if available.
+        if (personalized.hazardActions.length > 1) return [personalized.hazardActions[1].action];
+        return [];
+    }, [cleanWeakEntries, personalized.coaching, personalized.hazardActions, isKorean]);
+    const displayWorkerName = useMemo(() => {
+        const raw = String(record.name || '').trim();
+        if (!raw || /^미확인[_-]?.*(?:검수|検수|필요)/i.test(raw)) return labels.workerInfo;
+        return raw;
+    }, [record.name, labels.workerInfo]);
     const page1QualityLines = useMemo(() => {
         if (personalized.qualityBasis.length > 0) return personalized.qualityBasis;
         return scoreReasonEntries
@@ -1251,7 +1260,7 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                         </div>
 
                         <div className="min-w-0">
-                            <h2 className="text-[2em] leading-[1.1] font-black text-slate-900 mb-[0.25em] break-words">{record.name}</h2>
+                            <h2 className="text-[2em] leading-[1.1] font-black text-slate-900 mb-[0.25em] break-words">{displayWorkerName}</h2>
                             <div className="flex flex-wrap gap-[0.4em] mb-[0.3em]">
                                 <span className="px-[0.65em] py-[0.18em] bg-slate-100 text-slate-700 text-[0.88em] font-bold rounded">{isKorean ? record.nationality : languagePolicy.countryName}</span>
                                 <span className="px-[0.65em] py-[0.18em] bg-indigo-50 text-indigo-700 text-[0.88em] font-bold rounded">{isKorean ? record.jobField : nativeJobField}</span>
@@ -1313,8 +1322,8 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                                 {personalized.myAnswersTitle}
                             </h3>
                             <div className="grid grid-cols-2 gap-x-[0.9em] gap-y-[0.38em]">
-                                {personalized.qaItems.map((item) => (
-                                    <div key={item.slot} className="rounded-lg border border-indigo-100 bg-white px-[0.7em] py-[0.42em] min-w-0">
+                                {personalized.qaItems.map((item, idx) => (
+                                    <div key={item.slot} className={`rounded-lg border border-indigo-100 bg-white px-[0.7em] py-[0.42em] min-w-0 ${idx === personalized.qaItems.length - 1 && personalized.qaItems.length % 2 === 1 ? 'col-span-2' : ''}`}>
                                         <span className="text-[0.72em] font-black text-indigo-600">{item.slot} · {item.label}</span>
                                         <p className="mt-[0.12em] text-[0.9em] font-bold leading-[1.42] text-slate-900 break-words">{item.text}</p>
                                     </div>
@@ -1396,20 +1405,22 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                                 </ul>
                             </div>
 
-                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-[0.85em] py-[0.6em]">
-                                <h3 className="font-black text-[0.92em] mb-[0.32em] text-rose-900 flex items-center gap-[0.35em]">
-                                    <span className="w-[0.5em] h-[0.5em] rounded-full bg-rose-500 shrink-0" />
-                                    {labels.weaknesses}
-                                </h3>
-                                <ul className="space-y-[0.25em] text-[0.86em] font-semibold leading-[1.42] text-rose-950">
-                                    {page1ImprovementItems.map((text, i) => (
-                                        <li key={`imp-${i}`} className="flex items-start gap-[0.35em]">
-                                            <WarningBulletIcon />
-                                            <span className="break-words">{text}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
+                            {page1ImprovementItems.length > 0 && (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 px-[0.85em] py-[0.6em]">
+                                    <h3 className="font-black text-[0.92em] mb-[0.32em] text-rose-900 flex items-center gap-[0.35em]">
+                                        <span className="w-[0.5em] h-[0.5em] rounded-full bg-rose-500 shrink-0" />
+                                        {labels.weaknesses}
+                                    </h3>
+                                    <ul className="space-y-[0.25em] text-[0.86em] font-semibold leading-[1.42] text-rose-950">
+                                        {page1ImprovementItems.map((text, i) => (
+                                            <li key={`imp-${i}`} className="flex items-start gap-[0.35em]">
+                                                <WarningBulletIcon />
+                                                <span className="break-words">{text}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex flex-col gap-[0.65em] min-h-0">

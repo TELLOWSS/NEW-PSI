@@ -166,4 +166,34 @@ describe('personalized worker report and 3rd-gen 4-question appendix', () => {
         expect(html).toContain('관리자 현장 확인 필요');
         expect(html).not.toContain('Q5.');
     });
+
+    it('maps real Yongin trade names, recovers Q2 hazards from text, sanitizes placeholder IDs, and prevents duplicate coaching', async () => {
+        const { getNativeJobFieldLabel, getReportLanguagePolicy } = await import('../utils/reportLanguagePolicy');
+        for (const trade of ['알폼', '직영', '용역', '시스템', '갱폼']) {
+            for (const c of FOREIGN_CASES) {
+                const policy = getReportLanguagePolicy(c.nationality, c.language);
+                const label = getNativeJobFieldLabel(trade, policy);
+                expect(label, `${trade} in ${c.code} fell back to generic`).not.toBe(policy.genericWork);
+                expect(hasHangul(label), `${trade} in ${c.code} leaked Hangul`).toBe(false);
+            }
+        }
+
+        const q2FallbackRec = makeRa02Record({
+            name: '미확인_検수필요_39',
+            nationality: '미얀마',
+            language: 'my',
+            handwrittenAnswers: [
+                { questionNumber: '2', answerText: 'fall', koreanTranslation: '추락 및 감전, 미끄러짐' },
+            ],
+            ra02Metadata: undefined,
+            psiBigDataMeta: { formCode: 'PSI-RA-01', completionRate: 25, specificityLevel: 1, blankQuestions: [1, 3, 4] } as unknown as WorkerRecord['psiBigDataMeta'],
+        });
+        const rpt = buildWorkerPersonalizedReport(q2FallbackRec, 'my', 'ng');
+        expect(rpt.hazardActions.map((h) => h.key)).toEqual(['fall', 'electric', 'slip-trip']);
+        expect(rpt.strengths).not.toContain(rpt.proposalBadge);
+
+        const html = renderToStaticMarkup(React.createElement(ReportTemplate, { record: q2FallbackRec, includeAdminAppendix: false }));
+        expect(html).not.toContain('미확인_検수필요_39');
+        expect(hasHangul(html.replace(/<[^>]+>/g, ' '))).toBe(false);
+    });
 });

@@ -42,6 +42,7 @@ interface ExtraLocaleCopy {
     hazardActionsTitle: string;
     qaLabels: Record<QaSlotKey, string>;
     proposalBadge: string;
+    proposalPraise: string;
     proposalAck: string;
     proposalImmediateAck: string;
     blankSlotTip: (slots: string) => string;
@@ -85,6 +86,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
             Q5: '실천 약속',
         },
         proposalBadge: '현장 건의 접수',
+        proposalPraise: '현장 개선 의견을 적극적으로 제안해 주었습니다.',
         proposalAck: '남겨주신 현장 개선 의견이 관리자에게 접수되었습니다. 검토 후 현장 조치로 이어가겠습니다.',
         proposalImmediateAck: '긴급 현장 개선 의견으로 접수되었습니다. 관리자가 우선 확인하고 조치합니다.',
         blankSlotTip: (slots) => `비어 있는 ${slots} 문항은 다음 회차에 작업 위치와 한 줄 행동으로 채워 보세요.`,
@@ -111,6 +113,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Action Checklist for Your Risks',
         qaLabels: { Q1: 'Work & Area', Q2: 'Hazards', Q3: 'Why / Experience', Q4: 'Action & Idea', Q5: 'Daily Promise' },
         proposalBadge: 'Suggestion Received',
+        proposalPraise: 'You actively shared a site safety suggestion.',
         proposalAck: 'Your site improvement suggestion was received for supervisor review.',
         proposalImmediateAck: 'Your urgent site suggestion was received for priority inspection.',
         blankSlotTip: (slots) => `Next time, add one short line for the blank item (${slots}).`,
@@ -137,6 +140,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Kiểm tra nhanh theo nguy cơ của bạn',
         qaLabels: { Q1: 'Công việc', Q2: 'Nguy cơ', Q3: 'Lý do / Kinh nghiệm', Q4: 'Hành động / Đề xuất', Q5: 'Cam kết' },
         proposalBadge: 'Đã nhận đề xuất',
+        proposalPraise: 'Bạn đã tích cực đóng góp ý kiến an toàn cho công trường.',
         proposalAck: 'Ý kiến cải thiện hiện trường của bạn đã được chuyển quản lý xem xét.',
         proposalImmediateAck: 'Ý kiến khẩn của bạn đã được ưu tiên chuyển kiểm tra tại hiện trường.',
         blankSlotTip: (slots) => `Lần sau hãy viết thêm một dòng ngắn cho mục còn trống (${slots}).`,
@@ -163,6 +167,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: '针对本次风险的快速检查',
         qaLabels: { Q1: '作业与位置', Q2: '危险因素', Q3: '原因/经验', Q4: '预防与建议', Q5: '践行承诺' },
         proposalBadge: '已收到建议',
+        proposalPraise: '您积极提出了现场安全改进建议。',
         proposalAck: '您提交的现场改进建议已转交管理员查看。',
         proposalImmediateAck: '您的紧急改进建议已列为现场优先核查事项。',
         blankSlotTip: (slots) => `下次请为空白项（${slots}）补充一行具体内容。`,
@@ -189,6 +194,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'จุดตรวจด่วนตามความเสี่ยงของคุณ',
         qaLabels: { Q1: 'งานและจุดทำ', Q2: 'อันตราย', Q3: 'เหตุผล/ประสบการณ์', Q4: 'วิธีป้องกัน/ข้อเสนอ', Q5: 'คำสัญญา' },
         proposalBadge: 'รับข้อเสนอแล้ว',
+        proposalPraise: 'คุณได้เสนอแนวทางปรับปรุงความปลอดภัยอย่างกระตือรือร้น',
         proposalAck: 'ได้รับข้อเสนอปรับปรุงหน้างานของคุณแล้ว และส่งให้ผู้จัดการตรวจสอบ',
         proposalImmediateAck: 'ได้รับข้อเสนอเร่งด่วนของคุณแล้ว จะตรวจหน้างานเป็นอันดับแรก',
         blankSlotTip: (slots) => `ครั้งหน้ากรุณาเติมช่องที่ว่าง (${slots}) อีกหนึ่งบรรทัด`,
@@ -215,6 +221,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'သင့်အန္တရာယ်အလိုက် စစ်ဆေးရန်',
         qaLabels: { Q1: 'အလုပ်နေရာ', Q2: 'အန္တရာယ်', Q3: 'အကြောင်း/အတွေ့အကြုံ', Q4: 'ကာကွယ်/အကြံပြု', Q5: 'ကတိ' },
         proposalBadge: 'အကြံပြုချက် လက်ခံပြီး',
+        proposalPraise: 'လုပ်ငန်းခွင် ဘေးကင်းရေး အကြံပြုချက်ကို တက်ကြွစွာ ပေးပို့ခဲ့ပါသည်။',
         proposalAck: 'သင့်လုပ်ငန်းခွင် အကြံပြုချက်ကို တာဝန်ခံထံ ပေးပို့ပြီးဖြစ်ပါသည်။',
         proposalImmediateAck: 'အရေးကြီး အကြံပြုချက်အဖြစ် ဦးစားပေး စစ်ဆေးပါမည်။',
         blankSlotTip: (slots) => `နောက်တစ်ကြိမ် ကွက်လပ် (${slots}) ကို တစ်ကြောင်း ထပ်ရေးပေးပါ။`,
@@ -241,6 +248,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Xavflaringiz boʻyicha tekshiruv',
         qaLabels: { Q1: 'Ish va joy', Q2: 'Xavflar', Q3: 'Sabab/Tajriba', Q4: 'Chora/Taklif', Q5: 'Vaʼda' },
         proposalBadge: 'Taklif qabul qilindi',
+        proposalPraise: 'Siz maydon xavfsizligi boʻyicha foydali taklif bildirdingiz.',
         proposalAck: 'Maydonni yaxshilash boʻyicha taklifingiz rahbarga yetkazildi.',
         proposalImmediateAck: 'Shoshilinch taklifingiz birinchi navbatda tekshiriladi.',
         blankSlotTip: (slots) => `Keyingi safar boʻsh qolgan (${slots}) qismga bir qator yozing.`,
@@ -267,6 +275,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'បញ្ជីត្រួតពិនិត្យតាមហានិភ័យ',
         qaLabels: { Q1: 'ការងារ/ទីតាំង', Q2: 'ហានិភ័យ', Q3: 'មូលហេតុ/បទពិសោធន៍', Q4: 'វិធានការ/សំណើ', Q5: 'ការសន្យា' },
         proposalBadge: 'បានទទួលសំណើ',
+        proposalPraise: 'អ្នកបានផ្តល់យោបល់កែលម្អសុវត្ថិភាពការដ្ឋានដោយសកម្ម។',
         proposalAck: 'សំណើកែលម្អការដ្ឋានរបស់អ្នកត្រូវបានបញ្ជូនទៅអ្នកគ្រប់គ្រង។',
         proposalImmediateAck: 'សំណើបន្ទាន់របស់អ្នកនឹងត្រូវពិនិត្យជាអាទិភាព។',
         blankSlotTip: (slots) => `លើកក្រោយ សូមសរសេរ ១ បន្ទាត់សម្រាប់ចំណុចទំនេរ (${slots})។`,
@@ -293,6 +302,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Cek Cepat Sesuai Risiko Anda',
         qaLabels: { Q1: 'Kerja & Lokasi', Q2: 'Bahaya', Q3: 'Alasan/Pengalaman', Q4: 'Tindakan/Usulan', Q5: 'Janji' },
         proposalBadge: 'Usulan Diterima',
+        proposalPraise: 'Anda aktif memberikan usulan perbaikan keselamatan lapangan.',
         proposalAck: 'Usulan perbaikan lapangan Anda sudah diterima untuk ditinjau pengawas.',
         proposalImmediateAck: 'Usulan mendesak Anda sudah masuk prioritas pemeriksaan lapangan.',
         blankSlotTip: (slots) => `Lain kali isi satu baris singkat untuk bagian kosong (${slots}).`,
@@ -319,6 +329,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Semakan Pantas Mengikut Risiko Anda',
         qaLabels: { Q1: 'Kerja & Lokasi', Q2: 'Bahaya', Q3: 'Sebab/Pengalaman', Q4: 'Tindakan/Cadangan', Q5: 'Janji' },
         proposalBadge: 'Cadangan Diterima',
+        proposalPraise: 'Anda aktif memberi cadangan keselamatan untuk tapak kerja.',
         proposalAck: 'Cadangan penambahbaikan tapak anda telah diterima untuk semakan penyelia.',
         proposalImmediateAck: 'Cadangan segera anda telah diberi keutamaan untuk pemeriksaan.',
         blankSlotTip: (slots) => `Lain kali isi satu baris ringkas untuk bahagian kosong (${slots}).`,
@@ -345,6 +356,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Эрсдэлээр шуурхай шалгах',
         qaLabels: { Q1: 'Ажил, байршил', Q2: 'Аюул', Q3: 'Шалтгаан/Туршлага', Q4: 'Арга хэмжээ/Санал', Q5: 'Амлалт' },
         proposalBadge: 'Санал хүлээн авлаа',
+        proposalPraise: 'Та талбайн аюулгүй байдлыг сайжруулах санал идэвхтэй өглөө.',
         proposalAck: 'Таны талбайг сайжруулах саналыг удирдлага хянан үзэхээр авлаа.',
         proposalImmediateAck: 'Таны яаралтай саналыг тэргүүн ээлжинд шалгана.',
         blankSlotTip: (slots) => `Дараагийн удаа хоосон үлдсэн (${slots}) хэсэгт нэг мөр нэмж бичээрэй.`,
@@ -371,6 +383,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Быстрая проверка по вашим рискам',
         qaLabels: { Q1: 'Работа и место', Q2: 'Опасности', Q3: 'Причина/Опыт', Q4: 'Меры/Предложение', Q5: 'Обещание' },
         proposalBadge: 'Предложение принято',
+        proposalPraise: 'Вы активно внесли предложение по безопасности участка.',
         proposalAck: 'Ваше предложение по улучшению участка передано на проверку руководителю.',
         proposalImmediateAck: 'Ваше срочное предложение поставлено на приоритетную проверку.',
         blankSlotTip: (slots) => `В следующий раз добавьте одну строку в пустой пункт (${slots}).`,
@@ -397,6 +410,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'Тәуекелдер бойынша жедел тексеру',
         qaLabels: { Q1: 'Жұмыс/Орын', Q2: 'Қауіптер', Q3: 'Себеп/Тәжірибе', Q4: 'Шара/Ұсыныс', Q5: 'Уәде' },
         proposalBadge: 'Ұсыныс қабылданды',
+        proposalPraise: 'Сіз алаң қауіпсіздігін жақсартуға белсенді ұсыныс бердіңіз.',
         proposalAck: 'Алаңды жақсарту туралы ұсынысыңыз басшыға жолданды.',
         proposalImmediateAck: 'Шұғыл ұсынысыңыз бірінші кезекте тексеріледі.',
         blankSlotTip: (slots) => `Келесі жолы бос қалған (${slots}) бөлімге бір жол жазыңыз.`,
@@ -423,6 +437,7 @@ const LOCALE_COPY: Record<ReportLanguageCode, ExtraLocaleCopy> = {
         hazardActionsTitle: 'तपाईंको जोखिम अनुसार जाँच',
         qaLabels: { Q1: 'काम र स्थान', Q2: 'जोखिम', Q3: 'कारण/अनुभव', Q4: 'रोकथाम/सुझाव', Q5: 'वाचा' },
         proposalBadge: 'सुझाव प्राप्त भयो',
+        proposalPraise: 'तपाईंले कार्यस्थल सुरक्षा सुधारका लागि सक्रिय सुझाव दिनुभयो।',
         proposalAck: 'कार्यस्थल सुधारको तपाईंको सुझाव पर्यवेक्षकलाई पठाइएको छ।',
         proposalImmediateAck: 'तपाईंको जरुरी सुझावलाई प्राथमिकतामा राखेर जाँच गरिनेछ।',
         blankSlotTip: (slots) => `अर्को पटक खाली रहेको (${slots}) भागमा एक लाइन लेख्नुहोस्।`,
@@ -468,6 +483,21 @@ const toQaSlot = (raw: string): QaSlotKey | null => {
 
 const cleanText = (v: unknown): string => String(v || '').replace(/\s+/g, ' ').trim();
 
+const HAZARD_TEXT_RULES: readonly [GuidanceHazardKey, RegExp][] = [
+    ['fall', /추락|떨어|고소|개구부|단부|발판|우마|사다리/],
+    ['falling-object', /낙하|비래|물체|낙하물|떨어지/],
+    ['caught', /끼임|협착|말림|눌림|절단기/],
+    ['crushed', /깔림|중량물|압사|전복/],
+    ['collapse', /붕괴|무너|도괴|거푸집.*무너/],
+    ['electric', /감전|누전|전기|피복|분전반|전선/],
+    ['fire', /화재|폭발|불티|용접|인화/],
+    ['cut', /베임|찔림|절단|못|철근.*찔|날카/],
+    ['collision', /충돌|부딪|차량|장비|지게차|굴삭기|크레인/],
+    ['asphyxia', /질식|밀폐|유해가스|환기|산소/],
+    ['heat', /온열|혹서|한랭|열사|동상|더위|추위/],
+    ['slip-trip', /미끄러|넘어|전도|걸려|물기|결빙|눈|빙판/],
+];
+
 const extractHazardKeys = (record: WorkerRecord): GuidanceHazardKey[] => {
     const meta = (record.psiBigDataMeta || {}) as Record<string, unknown>;
     const set = new Set<GuidanceHazardKey>();
@@ -480,6 +510,19 @@ const extractHazardKeys = (record: WorkerRecord): GuidanceHazardKey[] => {
     }
     if (Array.isArray(meta.standardHazards)) {
         for (const h of meta.standardHazards) push(h);
+    }
+    // Fallback to Q2 written text (including Korean translation) so Gen 1-2 records
+    // without structured tags still deliver localized native-language hazard checklists.
+    if (set.size === 0 && Array.isArray(record.handwrittenAnswers)) {
+        const q2Text = record.handwrittenAnswers
+            .filter((a) => toQaSlot(String(a?.questionNumber || '')) === 'Q2')
+            .map((a) => `${a?.koreanTranslation || ''} ${a?.answerText || ''}`)
+            .join(' ');
+        if (q2Text.trim()) {
+            for (const [k, re] of HAZARD_TEXT_RULES) {
+                if (re.test(q2Text)) set.add(k);
+            }
+        }
     }
     return Array.from(set);
 };
@@ -576,7 +619,7 @@ export function buildWorkerPersonalizedReport(
     } else if (qaItems.length > 0) {
         strengths.push(copy.participatedPraise);
     }
-    if (hasProposal) strengths.push(copy.proposalBadge);
+    if (hasProposal) strengths.push(copy.proposalPraise);
     if (hazardActions.length >= 2 && isKorean) {
         strengths.push(`주요 위험 ${hazardActions.map((h) => h.label).join('·')}을 스스로 점검함`);
     }
