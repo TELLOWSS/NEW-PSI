@@ -195,3 +195,47 @@
     margin-left: 5px;
     color: var(--accent);
 }
+.ap-pair-badge {
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+.ap-pair-badge.is-same {
+    background: #d1fae5;
+    color: #065f46;
+}
+.ap-pair-badge.is-warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+.ap-pair-picks {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 10px;
+    align-items: end;
+}
+.ap-pair-picks label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sub);
+}
+.ap-pair-vs {
+    padding-bottom: 9px;
+    font-weight: 900;
+    color: var(--accent);
+}
+.ap-pair-up {
+    color: #0f766e;
+}
+.ap-pair-down {
+    color: #b45309;
+}
+@media (max-width: 600px) {
+    .ap-pair-picks {
+        grid-template-columns: 1fr;
+    }
+    .ap-pair-vs {
+        display: none;
+    }
+}

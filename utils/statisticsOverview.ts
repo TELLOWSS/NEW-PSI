@@ -57,7 +57,7 @@ export function compareWindow(rounds: Round[], day?: string) {
         : !comparable
           ? '현장·양식 확인 전 증감 보류'
           : base === undefined || inclusive === undefined
-            ? '내용 분모가 없어 증감 해석 보류'
+            ? '비교할 기록이 없어 증감 해석 보류'
             : base * inclusive < 0
               ? '백지 포함 여부에 따라 증감이 반대입니다'
               : base === 0 && inclusive === 0

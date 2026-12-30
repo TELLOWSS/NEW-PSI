@@ -4,7 +4,7 @@ import { previewEvidence } from '../utils/psiEvidence';
 import { reviewIndex } from '../utils/statisticsReview';
 import { storyStats } from '../utils/statisticsStory';
 import { compareWindow } from '../utils/statisticsOverview';
-import { assessmentScope, indicators, initialPlan, type Plan } from '../utils/assessmentRounds';
+import { assessmentScope, compareTwoRoundsCrossForm, indicators, initialPlan, type Plan } from '../utils/assessmentRounds';
 
 const a = '2026-12-28',
     b = '2026-12-29',
@@ -103,6 +103,36 @@ describe('평가 회차', () => {
         const m = run([r, sample('d', next, 'X')]);
         expect(compareWindow(m.rounds)?.comparable).toBe(false);
         expect(m.writing.get('2027-01')?.pairs).toBe(0);
+    });
+    it('supports explicit side-by-side reference comparison across 2nd and 3rd gen without weakening compareWindow', () => {
+        const r2 = sample('b', b, 'X');
+        r2.psiBigDataMeta!.formCode = 'PSI-RA-01';
+        (r2.psiBigDataMeta as Record<string, unknown>).workerOpinionIntake = { isProposal: false, kind: 'personal' };
+        delete r2.ra02Metadata;
+        const r3 = sample('d', next, 'X');
+        (r3.psiBigDataMeta as Record<string, unknown>).workerOpinionIntake = { isProposal: true, kind: 'site_request' };
+        const m = run([r2, r3]);
+        // Strict safeguard remains untouched!
+        expect(compareWindow(m.rounds)?.comparable).toBe(false);
+        const [baseRound, targetRound] = m.rounds;
+        const baseRows = m.scope.rows.filter((x) => x.day === baseRound.day);
+        const targetRows = m.scope.rows.filter((x) => x.day === targetRound.day);
+        const pair = compareTwoRoundsCrossForm(
+            baseRound,
+            targetRound,
+            m.writing.get(baseRound.day),
+            m.writing.get(targetRound.day),
+            baseRows,
+            targetRows,
+        );
+        expect(pair.isCrossForm).toBe(true);
+        expect(pair.baseForm).toBe('2차');
+        expect(pair.targetForm).toBe('3차');
+        const propRow = pair.metrics.find((x) => x.key === 'proposal')!;
+        expect(propRow.base).toEqual({ n: 0, d: 1, rate: 0 });
+        expect(propRow.target).toEqual({ n: 1, d: 1, rate: 100 });
+        expect(propRow.delta).toBe(100);
+        expect(propRow.basisNote).toContain('참고 비교');
     });
 });
 it('keeps ambiguous repeat endpoints out of both views when a duplicate is blank', () => {

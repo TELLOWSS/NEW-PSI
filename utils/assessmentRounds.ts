@@ -205,3 +205,122 @@ export function composition(rows: Evidence[], by: 'trade' | 'form' | 'language')
     }
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b, 'ko'));
 }
+
+export interface CrossFormMetricRow {
+    key: string;
+    label: string;
+    base: { n: number; d: number; rate?: number };
+    target: { n: number; d: number; rate?: number };
+    delta?: number;
+    basisNote: string;
+}
+
+export interface CrossFormComparison {
+    baseDay: string;
+    targetDay: string;
+    baseForm: string;
+    targetForm: string;
+    isCrossForm: boolean;
+    isCrossSite: boolean;
+    metrics: CrossFormMetricRow[];
+}
+
+function ratePair(n: number, d: number) {
+    return { n, d, rate: d > 0 ? (100 * n) / d : undefined };
+}
+
+function countProposals(rows: readonly Evidence[]) {
+    let submitted = 0;
+    let proposed = 0;
+    let hasIntakeMeta = false;
+    let hasThird = false;
+    for (const r of rows) {
+        if (r.absent) continue;
+        submitted += 1;
+        if (r.third) hasThird = true;
+        if (typeof r.intakeProposal === 'boolean') hasIntakeMeta = true;
+        if (r.intakeProposal === true || r.request === true || (r.third && r.requestHint)) {
+            proposed += 1;
+        }
+    }
+    return { submitted, proposed, hasIntakeMeta, hasThird };
+}
+
+/**
+ * Explicitly compare ANY two selected rounds side-by-side (including 1·2차 vs 3차 PSI-RA-02)
+ * WITHOUT altering or weakening the strict same-form guard in `compareWindow()`.
+ */
+export function compareTwoRoundsCrossForm(
+    baseRound: Round,
+    targetRound: Round,
+    baseWriting: WritingDay | undefined,
+    targetWriting: WritingDay | undefined,
+    baseRows: readonly Evidence[],
+    targetRows: readonly Evidence[],
+): CrossFormComparison {
+    const isCrossForm = baseRound.forms !== targetRound.forms;
+    const baseSiteKey = [...baseRound.sites].sort().join('|');
+    const targetSiteKey = [...targetRound.sites].sort().join('|');
+    const isCrossSite = !baseSiteKey || !targetSiteKey || baseSiteKey !== targetSiteKey || baseSiteKey.includes('미지정');
+
+    const bp = countProposals(baseRows);
+    const tp = countProposals(targetRows);
+
+    const bPair = baseWriting?.measures[2];
+    const tPair = targetWriting?.measures[2];
+
+    const spec: Array<{ key: string; label: string; base: [number, number]; target: [number, number]; basisNote: string }> = [
+        {
+            key: 'risk',
+            label: '위험표현 확인율',
+            base: [baseRound.yes, baseRound.total],
+            target: [targetRound.yes, targetRound.total],
+            basisNote: isCrossForm ? '1차 단어 · 2차 체크+단어 · 3차 체크 (참고 비교)' : '동일 양식 기준',
+        },
+        {
+            key: 'blank',
+            label: '백지 제출 비율',
+            base: [baseRound.blank.length, baseRound.size],
+            target: [targetRound.blank.length, targetRound.size],
+            basisNote: '전 양식 동일 기준 (낮을수록 양호)',
+        },
+        {
+            key: 'pair',
+            label: '위험·행동 동시 기재율',
+            base: [bPair?.positive ?? 0, bPair?.valid ?? 0],
+            target: [tPair?.positive ?? 0, tPair?.valid ?? 0],
+            basisNote: isCrossForm ? '3차는 개인 행동란 기준 (참고 비교)' : '동일 양식 기준',
+        },
+        {
+            key: 'proposal',
+            label: '실질 현장 개선 제안율',
+            base: [bp.proposed, bp.submitted],
+            target: [tp.proposed, tp.submitted],
+            basisNote:
+                bp.hasThird !== tp.hasThird
+                    ? '1·2차 AI 문맥 추출 ↔ 3차 현장 개선 요청란 (참고 비교)'
+                    : bp.hasThird
+                      ? '3차 현장 개선 요청란 기준'
+                      : bp.hasIntakeMeta || tp.hasIntakeMeta
+                        ? 'AI 문맥 판별 기준'
+                        : '제안 판별 메타 미포함 기록 포함',
+        },
+    ];
+
+    const metrics: CrossFormMetricRow[] = spec.map((item) => {
+        const b = ratePair(item.base[0], item.base[1]);
+        const t = ratePair(item.target[0], item.target[1]);
+        const delta = b.rate !== undefined && t.rate !== undefined ? t.rate - b.rate : undefined;
+        return { key: item.key, label: item.label, base: b, target: t, delta, basisNote: item.basisNote };
+    });
+
+    return {
+        baseDay: baseRound.day,
+        targetDay: targetRound.day,
+        baseForm: baseRound.forms,
+        targetForm: targetRound.forms,
+        isCrossForm,
+        isCrossSite,
+        metrics,
+    };
+}

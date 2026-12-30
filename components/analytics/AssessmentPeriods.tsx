@@ -3,6 +3,7 @@ import {compute,metrics as paperMetrics,type Evidence} from '../../utils/psiEvid
 import {
     type Plan,
     type assessmentScope,
+    compareTwoRoundsCrossForm,
     composition,
     distinct,
     initialPlan,
@@ -106,6 +107,8 @@ function LinkDates({ ready, plan, change }: Pick<Props, 'plan' | 'change' | 'rea
 export default function AssessmentPeriods({ ready, plan, change, review, scope, view }: Props) {
     const { rounds, writing } = review;
     const [axis, setAxis] = useState<'trade' | 'form' | 'language'>('trade');
+    const [pairBase, setPairBase] = useState('');
+    const [pairTarget, setPairTarget] = useState('');
     const groups = composition(scope.rows, axis);
     const { cal, dayCounts, unknown, duplicate, withheld, reconciled } = scope;
     const selected = plan.months;
@@ -141,6 +144,41 @@ export default function AssessmentPeriods({ ready, plan, change, review, scope, 
     const comparable = rounds.map((r, i) => i > 0 && !!compareWindow([rounds[i - 1], r])?.comparable);
     const warning = comparable.slice(1).includes(false);
     const missing = selected.filter((m) => !rounds.some((r) => r.day.slice(0, 7) === m));
+
+    const lastThirdIdx = [...rounds].map((r) => r.forms).lastIndexOf('3차');
+    const lastLegacyIdx = (() => {
+        for (let i = rounds.length - 1; i >= 0; i -= 1) {
+            if (rounds[i].forms === '2차' || rounds[i].forms === '1차') return i;
+        }
+        return -1;
+    })();
+    const defaultTarget =
+        rounds.length >= 2
+            ? lastThirdIdx >= 0
+                ? rounds[lastThirdIdx].day
+                : rounds[rounds.length - 1].day
+            : '';
+    const defaultBase =
+        rounds.length >= 2
+            ? lastThirdIdx >= 0 && lastLegacyIdx >= 0 && rounds[lastLegacyIdx].day !== defaultTarget
+                ? rounds[lastLegacyIdx].day
+                : rounds[Math.max(0, rounds.length - 2)].day
+            : '';
+    const effectiveBase = rounds.some((r) => r.day === pairBase) ? pairBase : defaultBase;
+    const effectiveTarget = rounds.some((r) => r.day === pairTarget) ? pairTarget : defaultTarget;
+    const baseRound = rounds.find((r) => r.day === effectiveBase);
+    const targetRound = rounds.find((r) => r.day === effectiveTarget);
+    const pairResult =
+        rounds.length >= 2 && baseRound && targetRound && baseRound.day !== targetRound.day
+            ? compareTwoRoundsCrossForm(
+                  baseRound,
+                  targetRound,
+                  writing.get(baseRound.day),
+                  writing.get(targetRound.day),
+                  byPeriod.get(baseRound.day) ?? [],
+                  byPeriod.get(targetRound.day) ?? [],
+              )
+            : null;
     return (
         <section className="ap" aria-label="월 선택과 회차 설정">
             <div className="ap-hero" role="status">
@@ -248,6 +286,119 @@ export default function AssessmentPeriods({ ready, plan, change, review, scope, 
                 <p>해당 조건에 작성일이 확인된 기록이 없습니다. 월이나 필터를 다시 선택하세요.</p>
             ) : (
                 <>
+                    {rounds.length >= 2 && (
+                        <div className="ap-card ap-pair" data-psi-cross-form-pair="true">
+                            <div className="ap-tools">
+                                <strong>원하는 두 달 직접 비교 (1·2차 ↔ 3차 포함)</strong>
+                                {pairResult && (
+                                    <span className={pairResult.isCrossForm || pairResult.isCrossSite ? 'ap-pair-badge is-warn' : 'ap-pair-badge is-same'}>
+                                        {pairResult.isCrossSite
+                                            ? '현장·범위 상이 · 참고 비교'
+                                            : pairResult.isCrossForm
+                                              ? `양식 전환 참고 비교 (${pairResult.baseForm} → ${pairResult.targetForm})`
+                                              : `동일 양식 직접 비교 (${pairResult.baseForm})`}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="ap-pair-picks">
+                                <label>
+                                    기준 회차 (과거 월)
+                                    <select
+                                        aria-label="직접 비교 기준 회차"
+                                        value={effectiveBase}
+                                        onChange={(e) => setPairBase(e.target.value)}
+                                    >
+                                        {rounds.map((r) => (
+                                            <option key={r.day} value={r.day}>
+                                                {r.day} ({r.forms} · {r.size}건)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <span className="ap-pair-vs" aria-hidden="true">↔</span>
+                                <label>
+                                    비교 회차 (3차 포함)
+                                    <select
+                                        aria-label="직접 비교 대상 회차"
+                                        value={effectiveTarget}
+                                        onChange={(e) => setPairTarget(e.target.value)}
+                                    >
+                                        {rounds.map((r) => (
+                                            <option key={r.day} value={r.day}>
+                                                {r.day} ({r.forms} · {r.size}건)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                            {pairResult ? (
+                                <div className="ap-scroll" role="region" tabIndex={0} aria-label="두 회차 직접 비교표">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>비교 항목</th>
+                                                <th>
+                                                    {pairResult.baseDay}
+                                                    <small>{pairResult.baseForm} · 제출 {baseRound?.size ?? 0}건</small>
+                                                </th>
+                                                <th>
+                                                    {pairResult.targetDay}
+                                                    <small>{pairResult.targetForm} · 제출 {targetRound?.size ?? 0}건</small>
+                                                </th>
+                                                <th>증감 (참고 %p)</th>
+                                                <th style={{ textAlign: 'left' }}>집계 기준 안내</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {pairResult.metrics.map((m) => (
+                                                <tr key={m.key}>
+                                                    <th>{m.label}</th>
+                                                    <td>
+                                                        {m.base.rate === undefined ? (
+                                                            '—'
+                                                        ) : (
+                                                            <>
+                                                                <b>{m.base.rate.toFixed(1)}%</b>
+                                                                <small>{m.base.n} / {m.base.d}</small>
+                                                            </>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        {m.target.rate === undefined ? (
+                                                            '—'
+                                                        ) : (
+                                                            <>
+                                                                <b>{m.target.rate.toFixed(1)}%</b>
+                                                                <small>{m.target.n} / {m.target.d}</small>
+                                                            </>
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        {m.delta === undefined ? (
+                                                            '—'
+                                                        ) : (
+                                                            <b className={m.delta > 0 ? 'ap-pair-up' : m.delta < 0 ? 'ap-pair-down' : ''}>
+                                                                {m.delta > 0 ? '+' : ''}
+                                                                {m.delta.toFixed(1)}%p
+                                                            </b>
+                                                        )}
+                                                    </td>
+                                                    <td style={{ textAlign: 'left', whiteSpace: 'normal', fontSize: '12px' }}>
+                                                        {m.basisNote}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <small>서로 다른 두 회차를 선택하면 나란히 비교합니다.</small>
+                            )}
+                            <small>
+                                아래 전체 회차표의 엄격한 동일 양식 보호 기준은 그대로 유지됩니다. 위 직접 비교는 양식 차이를 배지로 명시한 상태에서 원하는 두 달을 참고 비교할 수 있도록 별도로 제공합니다.
+                            </small>
+                        </div>
+                    )}
                     <div className="ap-tools">
                         <strong>{rounds.length === 1 ? '회차 요약' : '선택 회차 비교'}</strong>
                         <small>직전 선택 회차 대비 %p · 회차를 누르면 한눈에 보기</small>
@@ -337,7 +488,7 @@ export default function AssessmentPeriods({ ready, plan, change, review, scope, 
                         </table>
                     </div>
                     <small>
-                        — 는 해당 양식 또는 판독 분모가 없는 경우입니다. 개선란은 3차 판독분만 집계합니다. 1차는 단어,
+                        — 는 해당 양식 또는 판독 가능한 기록이 없는 경우입니다. 개선란은 3차 판독분만 집계합니다. 1차는 단어,
                         2차는 체크·단어, 3차는 체크로 위험표현을 확인합니다.
                     </small>
                     <div className="ap-tools">
