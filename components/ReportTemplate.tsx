@@ -1169,9 +1169,11 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
             .filter((text) => text && !coachingSet.has(normalizeComparisonText(text)));
         const unique = Array.from(new Set(distinct)).slice(0, 3);
         if (unique.length > 0) return unique;
-        // Avoid duplicating the yellow coaching card; fall back to a second hazard action if available.
-        if (personalized.hazardActions.length > 1) return [personalized.hazardActions[1].action];
-        return [];
+        // Avoid duplicating the yellow coaching card; pick the first hazard action not already in coaching.
+        const fallbackAction = personalized.hazardActions
+            .map((h) => h.action)
+            .find((action) => action && !coachingSet.has(normalizeComparisonText(action)));
+        return fallbackAction ? [fallbackAction] : [];
     }, [cleanWeakEntries, personalized.coaching, personalized.hazardActions, isKorean]);
     const displayWorkerName = useMemo(() => {
         const raw = String(record.name || '').trim();

@@ -167,12 +167,13 @@ describe('personalized worker report and 3rd-gen 4-question appendix', () => {
         expect(html).not.toContain('Q5.');
     });
 
-    it('maps all 27 Yongin and common construction trades across 14 languages without Hangul leaks', async () => {
+    it('maps all 34 Yongin, rawJobField, and common construction trades across 14 languages without Hangul leaks', async () => {
         const { getNativeJobFieldLabel, getReportLanguagePolicy } = await import('../utils/reportLanguagePolicy');
         const allTrades = [
-            '보통인부', '신호수', '알폼', '갱폼', '시스템', '직영', '용역',
-            '형틀', '철근', '골조', '배관', '전기', '미장', '비계', '용접', '타설', '해체',
-            '방수', '도장', '조적', '타일', '창호', '유리', '석공', '조경', '토목', '설비',
+            '보통인부', '콘크리트', '유도원', '신호수', '알폼', '갱폼', '시스템', '직영', '용역',
+            '형틀', '목수', '철근', '골조', '배관', '전기', '미장', '견출', '할석', '정리', '조공',
+            '비계', '용접', '타설', '해체', '방수', '도장', '조적', '타일', '창호', '유리', '석공',
+            '조경', '토목', '설비',
         ];
         for (const trade of allTrades) {
             const koPolicy = getReportLanguagePolicy('대한민국', 'ko');
