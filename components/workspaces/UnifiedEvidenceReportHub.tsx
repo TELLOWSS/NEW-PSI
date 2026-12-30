@@ -145,7 +145,8 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                     )}
                     {activeTab === 'guidance' && (
                         <MonthlyGuidanceReport
-                            workerRecords={workerRecords}
+                            workerRecords={analyticsRecords}
+                            workspaceLinkedCount={workspaceLinkedCount}
                             onNavigateToPage={handleHubNavigation}
                             embeddedInHub={true}
                         />

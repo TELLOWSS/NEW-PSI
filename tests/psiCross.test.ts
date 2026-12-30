@@ -60,4 +60,41 @@ describe('Cross checking writing signals', () => {
         expect(review([...records.slice(0, 4), { ...records[4], siteId: 'other' }], 3)).toEqual([undefined, undefined]);
         expect(review([...records.slice(0, 4), { ...records[4], date: '' }], 3)).toEqual([undefined, undefined]);
     });
+    it('renders 1-3 gen worker opinion intake cross-comparison without PII or jargon', () => {
+        const prev = {
+            ...sample,
+            w: {
+                opinionIntake: {
+                    submitted: 100,
+                    proposals: 2,
+                    immediate: 0,
+                    personal: 95,
+                    none: 3,
+                    aiPrecomputed: 2,
+                    categories: { '장비·신호·통제': 2 },
+                },
+            },
+        };
+        const cur = {
+            ...sample,
+            day: '2026-12',
+            w: {
+                opinionIntake: {
+                    submitted: 67,
+                    proposals: 14,
+                    immediate: 5,
+                    personal: 40,
+                    none: 13,
+                    aiPrecomputed: 14,
+                    categories: { '시설·가설 보강': 6, '장비·신호·통제': 4, '작업환경·정리정돈': 4 },
+                },
+            },
+        };
+        const html = crossView(prev, cur);
+        expect(html).toContain('근로자 의견 청취 · 교차 비교 (1~3세대 통합)');
+        expect(html).toContain('유형별 의견 청취 분포 (선택 회차 14건)');
+        expect(html).toContain('시설·가설 보강');
+        expect(html).toContain('AI 문맥 판별(14건)');
+        expect(html).not.toContain('분모');
+    });
 });

@@ -1259,6 +1259,44 @@ tr.sel {
     margin-left: auto;
     color: var(--ink);
 }
+.cx-cats {
+    display: grid;
+    gap: 9px;
+    margin: 12px 0;
+}
+.cx-cat {
+    display: grid;
+    grid-template-columns: minmax(92px, 128px) 1fr auto;
+    align-items: center;
+    gap: 10px;
+    font-size: clamp(12px, 0.9vw, 14px);
+    color: var(--muted);
+}
+.cx-cat > div {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--track);
+    overflow: hidden;
+}
+.cx-cat > div > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--blue), var(--mint));
+}
+.cx-cat b {
+    color: var(--ink);
+    font-weight: 700;
+    white-space: nowrap;
+}
+.cx-empty-note {
+    margin: 12px 0;
+    color: var(--soft);
+    font-size: 13px;
+}
+.cx-opinion {
+    margin-top: 2px;
+}
 @media (max-width: 1250px) {
     .series .counts {
         display: none;

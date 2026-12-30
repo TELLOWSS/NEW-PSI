@@ -1,4 +1,5 @@
 import { RecordPreview } from '../components/analytics/InstantAnalysis';
+import { WorkerSuggestionIntakePanel } from '../components/ocr/WorkerSuggestionIntakePanel';
 import { LearningPanel } from '../components/analytics/LearningPanel';
 import { useUiAudienceMode } from '../hooks/useUiAudienceMode';
 /**
@@ -947,6 +948,7 @@ const SurveyIntelligence: React.FC<Props> = ({
 
                 {audience!=='worker' && <RecordPreview records={filteredRecords} title="선택 범위 · 근로자 의견"
                     paperDecisions={paperDecisions} paperKeyByRecordId={paperKeyByRecordId}/>}
+                {audience!=='worker' && <WorkerSuggestionIntakePanel records={filteredRecords} defaultOpen={true}/>}
                 {audience!=='worker' && <div className="lr-entry">
                     <button type="button" aria-expanded={learningOpen} onClick={()=>setLearningOpen(open=>!open)}>
                         <strong>위험인지 성장과 계도 효과</strong>

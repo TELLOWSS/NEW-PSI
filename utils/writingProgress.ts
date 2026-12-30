@@ -3,6 +3,17 @@ import type { WorkerRecord } from '../types';
 import type { Evidence } from './psiEvidence';
 import type { storyScope } from './statisticsStory';
 import { getWorkerUuidValues } from './workerIdentity';
+import { buildWorkerSuggestionAnalytics } from './workerSuggestionIntake';
+
+export type OpinionIntakeDay = {
+    submitted: number;
+    proposals: number;
+    immediate: number;
+    personal: number;
+    none: number;
+    aiPrecomputed: number;
+    categories: Record<string, number>;
+};
 
 type Scope = ReturnType<typeof storyScope>;
 type Signal = Scope['items'][number];
@@ -18,6 +29,15 @@ function empty() {
         confirmed: 0,
         pending: 0,
         unresolved: 0,
+        opinionIntake: {
+            submitted: 0,
+            proposals: 0,
+            immediate: 0,
+            personal: 0,
+            none: 0,
+            aiPrecomputed: 0,
+            categories: {} as Record<string, number>,
+        } as OpinionIntakeDay,
         measures: measures.map((label) => ({ label, up: 0, same: 0, down: 0, valid: 0, positive: 0 })),
     };
 }
@@ -55,11 +75,16 @@ export function writingByDay(scope: Scope, scoped: WorkerRecord[]) {
     const entries = new Map(scope.items.map((i) => [i.row, i]));
     type Point = ReturnType<typeof signals>;
     const groups = new Map<string, Map<string, Point | null>>();
+    const dayRecords = new Map<string, WorkerRecord[]>();
     for (const row of scope.accepted) {
         if (row.day === '미확인') continue;
         if (!result.has(row.day)) result.set(row.day, empty());
         const day = result.get(row.day)!;
         const r = records.get(row.id);
+        if (r) {
+            if (!dayRecords.has(row.day)) dayRecords.set(row.day, []);
+            dayRecords.get(row.day)!.push(r);
+        }
         const item = entries.get(row);
         const point = item ? signals(item, r) : null;
         if (point) {
@@ -104,6 +129,22 @@ export function writingByDay(scope: Scope, scoped: WorkerRecord[]) {
             });
             if (first.risks.size && [...next.risks].some((label) => !first.risks.has(label))) day.introduced++;
         }
+    }
+    for (const [dayKey, list] of dayRecords) {
+        const stats = buildWorkerSuggestionAnalytics(list);
+        const categories: Record<string, number> = {};
+        for (const cat of stats.byCategory) {
+            if (cat.total > 0) categories[cat.label] = cat.total;
+        }
+        result.get(dayKey)!.opinionIntake = {
+            submitted: stats.submittedTotal,
+            proposals: stats.opinionTotal,
+            immediate: stats.immediateTotal,
+            personal: stats.personalOnlyTotal,
+            none: stats.excludedNoneTotal,
+            aiPrecomputed: stats.aiPrecomputedCount,
+            categories,
+        };
     }
     const dated = scope.accepted.filter((r) => r.day !== '미확인');
     const single =

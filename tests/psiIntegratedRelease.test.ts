@@ -5,7 +5,7 @@ describe('PSI integrated release regression',()=>{
  it('preserves both Inspector and monthly education navigation from separate PRs',()=>{
   const app=file('App.tsx');
   expect(app).toContain("onOpenInspector={() => navigateToPage('safety-inspector')}");
-  expect(app).toContain('<MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />');
+  expect(app).toContain('<MonthlyGuidanceReport workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length} onNavigateToPage={navigateToPage} />');
  });
  it('keeps admin access and independent partner expense',()=>{
   const cfg=JSON.parse(file('config/psi-product-boundaries.json'));

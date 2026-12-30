@@ -40,6 +40,6 @@ describe('monthly guidance cross-workflow buttons preserve separate outputs',()=
   expect(m).toContain("onNavigateToPage('a4-education-material')");
   expect(m).toContain("onNavigateToPage('reports')");
   expect(m).toContain('자동 복사하지 않습니다');
-  expect(source('App.tsx')).toContain('<MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />');
+  expect(source('App.tsx')).toContain('<MonthlyGuidanceReport workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length} onNavigateToPage={navigateToPage} />');
  });
 });

@@ -1848,6 +1848,7 @@ const App: React.FC = () => {
                                 onPositionChange={reportWorkspacePosition}
                                 onAnalysisComplete={addWorkerRecords} 
                                 existingRecords={workerRecords} 
+                                analyticsRecords={analyticsWorkerRecords}
                                 onDeleteAll={handleDeleteAll} 
                                 onImport={handleImport} 
                                 onViewDetails={(r) => setModalState({type:'recordDetail', record:r, source:'ocr-analysis'})}
@@ -1862,7 +1863,7 @@ const App: React.FC = () => {
                                 isStartChecklistIncomplete={false}
                             />
                         )}
-                        {currentPage === 'monthly-guidance-report' && <MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />}
+                        {currentPage === 'monthly-guidance-report' && <MonthlyGuidanceReport workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'a4-education-material' && <A4EducationMaterial suggestionQuestion={educationQuestion} workerRecords={workerRecords} onOpenTraining={openAdminTrainingHandoff} />}
                         {currentPage === 'worker-management' && <WorkerManagement key={remountKey} initialEntry={getWorkerListEntry(fieldFlowEntry)} initialPosition={restored?.hub === 'workers' ? restored : undefined} onPositionChange={reportWorkspacePosition} workerRecords={workerRecords} onViewDetails={(r) => setModalState({type:'workerHistory', record:r, workerName:r.name})} onOpenPhotoRegistration={(r, queueRecordIds) => setModalState({type:'recordDetail', record:r, source:'worker-management-photo-queue', queueRecordIds})} onUpdateRecord={handleUpdateRecord} />}
                         {currentPage === 'individual-report' && (

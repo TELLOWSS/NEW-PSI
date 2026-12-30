@@ -1615,6 +1615,7 @@ interface OcrAnalysisProps {
     onPositionChange?: ReportWorkspacePosition<OcrPosition>;
     onAnalysisComplete: (records: WorkerRecord[]) => void | Promise<void>;
     existingRecords: WorkerRecord[];
+    analyticsRecords?: WorkerRecord[];
     onDeleteAll: () => void;
     onImport: (records: WorkerRecord[]) => void | WorkerRecord[] | Promise<void | WorkerRecord[]>;
     onViewDetails: (record: WorkerRecord) => void;
@@ -1668,6 +1669,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
     onPositionChange,
     onAnalysisComplete,
     existingRecords,
+    analyticsRecords,
     onDeleteAll,
     onImport,
     onViewDetails,
@@ -7785,7 +7787,7 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
             </details>
 
             <WorkerVoiceWeeklyPanel records={existingRecords} onNavigateToEducation={onNavigateToEducation} />
-            <div id="psi-opinions" tabIndex={-1} className="scroll-mt-24"><WorkerSuggestionIntakePanel records={existingRecords} defaultOpen={initialTask==='paper-requests'} onLesson={onSuggestionLesson}/></div>
+            <div id="psi-opinions" tabIndex={-1} className="scroll-mt-24"><WorkerSuggestionIntakePanel records={analyticsRecords ?? existingRecords} defaultOpen={initialTask==='paper-requests'} onLesson={onSuggestionLesson}/></div>
             <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">

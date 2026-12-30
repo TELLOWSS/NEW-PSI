@@ -758,23 +758,67 @@ export function mountBoard(root, rows, close, initialDay) {
                 );
             }
             {
+                const oi = w.opinionIntake;
                 const a = [w.entered, w.confirmed, w.pending, w.unresolved].map((v) => v || 0),
                     l = ['건의란 기재', '건의 확인', '확인 대기', '재판독'];
+                const hasOi = !!oi && oi.submitted > 0;
+                const oiBars = hasOi
+                    ? [
+                          ['의견 청취', '긴급 확인', '개인 다짐', '없음 제외'],
+                          [oi.proposals, oi.immediate, oi.personal, oi.none],
+                          [blue, coral, mint, pale],
+                      ]
+                    : null;
                 add(
-                    '개선 건의',
-                    w.third ? (w.readable ? w.confirmed + '건' : '판독 보류') : '자료 없음',
-                    gold,
-                    w.third ? bars(l, a, [blue, mint, gold, coral], w.third) : empty('3차 양식 필요'),
+                    hasOi && !w.third ? '근로자 의견 청취' : '개선 건의',
                     w.third
-                        ? '판독 ' + w.readable + '건 · 기재와 확인은 중복 가능'
-                        : '선택 회차에 판독 가능한 3차 기록 없음',
-                    '3차 양식의 건의란 기재와 실제 건의 확인을 구분합니다. 항목끼리 겹칠 수 있어 합산하지 않습니다. 확인 대기는 요청 없음과 구분합니다.',
+                        ? w.readable
+                            ? w.confirmed + '건'
+                            : '판독 보류'
+                        : hasOi
+                          ? oi.proposals + '건'
+                          : '자료 없음',
+                    gold,
+                    w.third
+                        ? bars(l, a, [blue, mint, gold, coral], w.third)
+                        : hasOi
+                          ? bars(oiBars[0], oiBars[1], oiBars[2], oi.submitted)
+                          : empty('3차 양식 필요'),
+                    w.third
+                        ? '판독 ' +
+                          w.readable +
+                          '건' +
+                          (hasOi ? ' · 1~3세대 의견 청취 ' + oi.proposals + '건(긴급 ' + oi.immediate + '건)' : ' · 기재와 확인은 중복 가능')
+                        : hasOi
+                          ? '제출 ' + oi.submitted + '건 · 긴급 ' + oi.immediate + '건 · 개인 다짐 ' + oi.personal + '건 분리'
+                          : '선택 회차에 판독 가능한 3차 기록 없음',
+                    w.third
+                        ? '3차 양식의 건의란 기재와 실제 건의 확인을 구분합니다. 항목끼리 겹칠 수 있어 합산하지 않습니다. 확인 대기는 요청 없음과 구분합니다.'
+                        : '1~2세대 기록에서도 AI 문맥 판별(추가 비용 0원)로 현장 개선 제안을 골라내고 개인 다짐은 따로 분리합니다.',
                     tbl(
                         ['구분', '건수'],
-                        l.map((x, i) => [x, a[i]]),
+                        w.third
+                            ? l
+                                  .map((x, i) => [x, a[i]])
+                                  .concat(
+                                      hasOi
+                                          ? [
+                                                ['1~3세대 의견 청취', oi.proposals],
+                                                ['긴급 현장확인', oi.immediate],
+                                                ['개인 다짐 분리', oi.personal],
+                                            ]
+                                          : [],
+                                  )
+                            : hasOi
+                              ? oiBars[0].map((x, i) => [x, oiBars[1][i]])
+                              : l.map((x, i) => [x, a[i]]),
                     ),
-                    '3차 양식 현장 건의 작성 및 관리자 확인 진행 현황',
-                    '3차 양식(PSI-RA-02)에서 근로자가 현장에 요청한 개선 건의가 얼마나 접수되고 관리자가 확인했는지 보여줍니다. ‘확인 대기’는 현장 검토가 필요한 항목입니다.',
+                    w.third
+                        ? '3차 양식 현장 건의 작성 및 관리자 확인 진행 현황'
+                        : '1~2세대 수기 기록 내 근로자 의견 청취(제안·건의) 현황',
+                    w.third
+                        ? '3차 양식(PSI-RA-02)에서 근로자가 현장에 요청한 개선 건의가 얼마나 접수되고 관리자가 확인했는지 보여줍니다. ‘확인 대기’는 현장 검토가 필요한 항목입니다.'
+                        : '수기 기록지 문장에서 현장 개선·안전 보강 요청을 AI 문맥 판별로 골라낸 결과입니다. 본인 주의 약속(개인 다짐)은 분리해 실제 현장 개선 건수를 한눈에 보여줍니다.',
                 );
             }
             pairs(2, '위험·행동 변화');
@@ -1262,7 +1306,21 @@ function track(w) {
               w.unresolved +
               '건입니다. 항목은 겹칠 수 있습니다.'
             : '선택 회차에 분석 가능한 3차 기록이 없습니다.') +
-        '</p><h3>처음으로 구체성 3단계를 적기까지</h3>';
+        '</p>' +
+        (w.opinionIntake?.submitted
+            ? '<h3>근로자 의견 청취 (1~3세대 통합)</h3><p>제출 ' +
+              w.opinionIntake.submitted +
+              '건 중 의견 청취(제안·건의) ' +
+              w.opinionIntake.proposals +
+              '건(긴급 현장확인 ' +
+              w.opinionIntake.immediate +
+              '건) · 개인 다짐 분리 ' +
+              w.opinionIntake.personal +
+              '건 · 없음·비제안 ' +
+              w.opinionIntake.none +
+              '건입니다.</p>'
+            : '') +
+        '<h3>처음으로 구체성 3단계를 적기까지</h3>';
     if (!c || !c.steps.length)
         return (
             out +

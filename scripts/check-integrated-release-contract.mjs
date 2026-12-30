@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 const read=(path)=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const checks=[
  ['App Inspector',read('App.tsx').includes("onOpenInspector={() => navigateToPage('safety-inspector')}")],
- ['App monthly education',read('App.tsx').includes('<MonthlyGuidanceReport workerRecords={workerRecords} onNavigateToPage={navigateToPage} />')],
+ ['App monthly education',read('App.tsx').includes('<MonthlyGuidanceReport workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length} onNavigateToPage={navigateToPage} />')],
  ['Safe site issue local writes',read('pages/SiteIssueManagement.tsx').includes('persistSiteIssueList')],
  ['Performance same score rules',read('pages/PerformanceAnalysis.tsx').includes('getValidPerformanceScores')],
  ['Performance validity helper',read('utils/performanceScoreSignals.ts').includes('hasValidSafetyScore')],

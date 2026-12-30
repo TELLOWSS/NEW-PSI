@@ -15,7 +15,7 @@ import {
     type AssessmentCycleCopy,
 } from '../utils/assessmentCycle';
 
-interface Props { workerRecords: WorkerRecord[]; onNavigateToPage?: FieldFlowNavigate; embeddedInHub?: boolean; }
+interface Props { workerRecords: WorkerRecord[]; workspaceLinkedCount?: number; onNavigateToPage?: FieldFlowNavigate; embeddedInHub?: boolean; }
 
 type GuidanceData = Omit<StoredGuidanceData, 'sixMetricTrends'> & { sixMetricTrends: { [K in keyof StoredGuidanceData['sixMetricTrends']]: number | null }; metricEvidence: ScoreMetricEvidence[] };
 type MetricKey = keyof SixMetricBreakdown;
@@ -248,7 +248,7 @@ const createReport = (
     };
 };
 
-const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, onNavigateToPage, embeddedInHub = false }) => {
+const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinkedCount = 0, onNavigateToPage, embeddedInHub = false }) => {
     const { cycle, copy: cycleCopy } = useAssessmentCycle();
     const periodGroups = useMemo(() => {
         const groups = Array.from(groupRecordsByAssessmentPeriod(workerRecords, cycle).values())
@@ -353,6 +353,11 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, onNavigateToPag
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
                     <h2 className="psi-page-title">{cycleCopy.reportLabel}</h2>
                     <div className="flex flex-wrap gap-2">
+                        {workspaceLinkedCount > 0 && (
+                            <span className="rounded-full bg-sky-100 px-4 py-2 text-xs font-bold text-sky-900">
+                                로컬 파일 연동 {workspaceLinkedCount.toLocaleString()}건 포함 (대조 전 잠정)
+                            </span>
+                        )}
                         <span className="rounded-full bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-800">실명·개인별 수치 제거 완료</span>
                         <span className="rounded-full bg-amber-100 px-4 py-2 text-xs font-bold text-amber-900">관리자 승인 전 초안</span>
                     </div>
@@ -366,7 +371,7 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, onNavigateToPag
                 </dl>
                 <p className="mt-2 text-xs font-semibold leading-5 text-amber-800">공식 발행 전 현장 ID, 작성 완료율의 분모·제외 사유, 조치 담당자·기한, 교육자료 ID, 승인자·승인일과 수정이력을 연결해야 합니다.</p>
             </header>
-            <EvidenceScopePanel source="현재 앱에 불러온 평가기록 및 관리자 후속조치·실천 확인 이력"
+            <EvidenceScopePanel source={workspaceLinkedCount > 0 ? `저장 기록 + 로컬 파일 연동 ${workspaceLinkedCount.toLocaleString()}건(대조 전 잠정) 및 관리자 후속조치·실천 확인 이력` : "현재 앱에 불러온 평가기록 및 관리자 후속조치·실천 확인 이력"}
                 scope={`${assessmentPeriodLabel} 작성자료 · 후속조치에는 이전 평가기간의 미완료 이력 포함`}
                 asOf={`${monthlyFollowup.asOfDate} (한국시간 집계 기준일) · 서버 최신성 미확인`}
                 state="local" population={`선택 기간 평가기록 ${records.length}행 · 전체 현장 모집단 확인 전`}
