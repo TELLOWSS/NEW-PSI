@@ -1,5 +1,9 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WorkerRecord } from '../types';
+import { WorkerOpinionDetailModal } from '../components/ocr/WorkerOpinionDetailModal';
+import { WorkerSuggestionIntakePanel } from '../components/ocr/WorkerSuggestionIntakePanel';
 import {
     buildWorkerSuggestionAnalytics,
     buildWorkerSuggestionDeidentifiedCsv,
@@ -264,5 +268,74 @@ describe('workerSuggestionIntake', () => {
         expect(deidCsv).toContain('반복 공통 주제');
         expect(deidCsv).toContain('지하통로 조명보강');
         expect(deidCsv).not.toMatch(/비공개A|비공개B|비공개C|비공개D|지하에 불이 나가서/);
+    });
+
+    it('renders clickable worker cards and original/interpreted detail popup with privacy masking', () => {
+        const sampleImage = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+        const record = makeRec('pop-1', {
+            name: '네반쿵',
+            jobField: '형틀',
+            nationality: '베트남',
+            language: 'VI',
+            originalImage: sampleImage,
+            handwrittenAnswers: [
+                { questionNumber: '1', answerText: 'Cốp pha', koreanTranslation: '거푸집 작업' },
+                { questionNumber: '3', answerText: '', koreanTranslation: '' },
+                { questionNumber: '4', answerText: 'Cần thêm lan can tầng 2', koreanTranslation: '2층 난간 추가 설치 요청' },
+            ],
+            psiBigDataMeta: {
+                siteName: '용인2_3단지',
+                formCode: 'PSI-RA-01',
+                languageCode: 'VI',
+                submissionCompleteness: 'partial',
+                workerOpinionIntake: {
+                    kind: 'proposal',
+                    isProposal: true,
+                    summary: '2층 난간 추가 설치 요청',
+                    category: '시설·가설 보강',
+                    urgency: 'immediate',
+                    clusterKey: '개구부_안전난간',
+                    method: 'ai_precomputed',
+                },
+            } as unknown as WorkerRecord['psiBigDataMeta'],
+        });
+
+        const panelHtml = renderToStaticMarkup(
+            React.createElement(WorkerSuggestionIntakePanel, { records: [record], defaultOpen: true }),
+        );
+        expect(panelHtml).toContain('원본·해석 보기 →');
+        expect(panelHtml).toContain('네반쿵 원본과 해석된 글 팝업 보기');
+
+        const analytics = buildWorkerSuggestionAnalytics([record]);
+        const modalHtml = renderToStaticMarkup(
+            React.createElement(WorkerOpinionDetailModal, {
+                item: analytics.items[0],
+                record,
+                privacyMode: 'internal-realname',
+                index: 0,
+                total: 1,
+                onClose: () => {},
+            }),
+        );
+        expect(modalHtml).toContain('data-psi-opinion-modal="true"');
+        expect(modalHtml).toContain(sampleImage);
+        expect(modalHtml).toContain('Cần thêm lan can tầng 2');
+        expect(modalHtml).toContain('2층 난간 추가 설치 요청');
+        expect(modalHtml).toContain('미기재 (공백 제출)');
+        expect(modalHtml).toContain('의견 출처');
+
+        const maskedHtml = renderToStaticMarkup(
+            React.createElement(WorkerOpinionDetailModal, {
+                item: analytics.items[0],
+                record,
+                privacyMode: 'external-masked',
+                index: 0,
+                total: 1,
+                onClose: () => {},
+            }),
+        );
+        expect(maskedHtml).not.toContain('네반쿵');
+        expect(maskedHtml).not.toContain(sampleImage);
+        expect(maskedHtml).toContain('비식별 모드에서는 실명·서명 보호를 위해 원본 스캔 이미지를 표시하지 않습니다.');
     });
 });

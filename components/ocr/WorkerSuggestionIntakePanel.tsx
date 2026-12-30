@@ -15,6 +15,7 @@ import {
 } from '../../utils/workerSuggestionIntake';
 import { downloadText } from '../../utils/psiPaperReview';
 import { formatWorkerLabelByPrivacy, type PrivacyExportMode } from '../../utils/rolePrivacyGate';
+import { WorkerOpinionDetailModal } from './WorkerOpinionDetailModal';
 
 type Props = {
     records: readonly WorkerRecord[];
@@ -45,6 +46,15 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
     const [ownerDraft, setOwnerDraft] = useState('현장 안전담당자');
     const [replyDraft, setReplyDraft] = useState('');
     const [limit, setLimit] = useState(12);
+    const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+
+    const recordById = useMemo(() => {
+        const map = new Map<string, WorkerRecord>();
+        for (const r of records) {
+            if (r?.id && !map.has(r.id)) map.set(r.id, r);
+        }
+        return map;
+    }, [records]);
 
     const analytics = useMemo(
         () => buildWorkerSuggestionAnalytics(records, ledgerMap),
@@ -72,6 +82,10 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
         if (statusFilter !== 'all' && item.status !== statusFilter) return false;
         return true;
     });
+    const selectedIndex = selectedRecordId
+        ? visibleItems.findIndex((item) => item.recordId === selectedRecordId)
+        : -1;
+    const selectedItem = selectedIndex >= 0 ? visibleItems[selectedIndex] : null;
 
     const updateEntry = (
         recordId: string,
@@ -308,10 +322,15 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                         {visibleItems.slice(0, limit).map((item, idx) => (
                             <div
                                 key={item.recordId}
-                                className="rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                className="rounded-xl border border-slate-200 bg-white p-3 text-xs transition hover:border-teal-400 hover:shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-600"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedRecordId(item.recordId)}
+                                        aria-label={`${formatWorkerLabelByPrivacy(item.workerName, resolvedPrivacyMode, idx)} 원본과 해석된 글 팝업 보기`}
+                                        className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                                    >
                                         <span className={`rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${STATUS_BADGE_CLASS[item.status]}`}>
                                             {WORKER_SUGGESTION_STATUS_LABELS[item.status]}
                                         </span>
@@ -333,13 +352,16 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                                                 #{item.clusterKey.replace(/_/g, ' ')}
                                             </span>
                                         )}
-                                        <b className="text-slate-900 dark:text-slate-100">
+                                        <b className="text-slate-900 underline decoration-teal-400/70 underline-offset-2 dark:text-slate-100">
                                             {formatWorkerLabelByPrivacy(item.workerName, resolvedPrivacyMode, idx)} · {item.trade}
                                         </b>
                                         <span className="text-slate-500 dark:text-slate-400">
                                             {item.date} · {item.sourceLabel}
                                         </span>
-                                    </div>
+                                        <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-black text-teal-900 dark:bg-teal-900/70 dark:text-teal-100">
+                                            원본·해석 보기 →
+                                        </span>
+                                    </button>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <select
                                             aria-label={`${item.recordId} 제안 유형 변경`}
@@ -363,9 +385,13 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                                         </select>
                                     </div>
                                 </div>
-                                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[13px] font-bold text-slate-900 dark:bg-slate-800 dark:text-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedRecordId(item.recordId)}
+                                    className="mt-2 block w-full rounded-lg bg-slate-50 px-3 py-2 text-left text-[13px] font-bold text-slate-900 transition hover:bg-teal-50/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-teal-950/40"
+                                >
                                     {item.opinionText}
-                                </p>
+                                </button>
                                 {onLesson && (item.status==='applied'||item.status==='replied') &&
                                     <button type="button" className="mt-2 min-h-11 rounded-xl border border-teal-600 px-3 text-sm font-bold"
                                       onClick={()=>onLesson('오늘 작업에서 '+(WORKER_SUGGESTION_CATEGORIES.includes(item.category)?item.category:'일반 안전 의견')+' 관련 위험을 어디서 발견했고, 어떤 개선이 필요할까요?')}>
@@ -400,6 +426,20 @@ export const WorkerSuggestionIntakePanel: React.FC<Props> = ({
                     </div>
                 )}
             </div>
+            {selectedItem && (
+                <WorkerOpinionDetailModal
+                    item={selectedItem}
+                    record={recordById.get(selectedItem.recordId)}
+                    privacyMode={resolvedPrivacyMode}
+                    index={selectedIndex}
+                    total={visibleItems.length}
+                    onPrev={selectedIndex > 0 ? () => setSelectedRecordId(visibleItems[selectedIndex - 1].recordId) : undefined}
+                    onNext={selectedIndex < visibleItems.length - 1 ? () => setSelectedRecordId(visibleItems[selectedIndex + 1].recordId) : undefined}
+                    onClose={() => setSelectedRecordId(null)}
+                    onStatusChange={(status) => updateEntry(selectedItem.recordId, { status })}
+                    onCategoryChange={(categoryOverride) => updateEntry(selectedItem.recordId, { categoryOverride })}
+                />
+            )}
         </details>
     );
 };
