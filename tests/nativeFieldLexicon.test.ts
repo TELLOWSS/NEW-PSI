@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkerRecord } from '../types';
+import {
+    GUIDANCE_LANGUAGE_CODES,
+    GUIDANCE_LANGUAGE_SPECS,
+} from '../utils/monthlyGuidanceMultilingual';
+import {
+    auditNativeText,
+    detectMinorityLatinScript,
+    mineWorkerNativeVocabulary,
+    parseNativeReviewCsvOverrides,
+    resolveNativePhrase,
+} from '../utils/nativeFieldLexicon';
+
+describe('nativeFieldLexicon algorithm', () => {
+    it('blocks known real-world mistranslations, orthography errors, and Hangul leaks', () => {
+        expect(auditNativeText('kk', 'Тоқты өшіріп').ok).toBe(false);
+        expect(auditNativeText('km', 'ពេលធ្វើការលើផ្ទៃស្លាប').ok).toBe(false);
+        expect(auditNativeText('mn', 'хальтрах, шагай мултрах').ok).toBe(false);
+        expect(auditNativeText('vi', 'Đi theo người chỉ huy').ok).toBe(false);
+        expect(auditNativeText('th', 'เดินตามผู้ให้สัญญาณ').ok).toBe(false);
+        expect(auditNativeText('ru', 'Держите защитный полог').ok).toBe(false);
+        expect(auditNativeText('vi', 'An toàn 추락').ok).toBe(false);
+
+        // Verified corrected replacements pass cleanly
+        expect(auditNativeText('kk', 'Токты сөндіріп, айналмалы бөлікке жоламаңыз.').ok).toBe(true);
+        expect(auditNativeText('km', 'ពេលធ្វើការលើប្លង់សេ។').ok).toBe(true);
+        expect(auditNativeText('mn', 'халтирах, шагай булгарах').ok).toBe(true);
+        expect(auditNativeText('vi', 'Di chuyển theo người ra hiệu (xi-nhan), tránh điểm mù.').ok).toBe(true);
+        expect(auditNativeText('th', 'ทำตามสัญญาณผู้ให้สัญญาณ และเลี่ยงจุดอับสายตา').ok).toBe(true);
+        expect(auditNativeText('ru', 'Держите рядом огнетушитель и огнестойкое полотно.').ok).toBe(true);
+    });
+
+    it('ensures ALL 12 languages in GUIDANCE_LANGUAGE_SPECS pass the lexicon quality gate with zero errors', () => {
+        for (const code of GUIDANCE_LANGUAGE_CODES) {
+            const spec = GUIDANCE_LANGUAGE_SPECS[code];
+            const koHazards = GUIDANCE_LANGUAGE_SPECS.ko.hazards;
+            for (const [k, pair] of Object.entries(spec.hazards)) {
+                const koPair = koHazards[k as keyof typeof koHazards];
+                const labelAudit = auditNativeText(code, pair.label, koPair.label);
+                const actionAudit = auditNativeText(code, pair.action, koPair.action);
+                expect(labelAudit.ok, `${code}.${k}.label failed: ${JSON.stringify(labelAudit.defects)}`).toBe(true);
+                expect(actionAudit.ok, `${code}.${k}.action failed: ${JSON.stringify(actionAudit.defects)}`).toBe(true);
+            }
+        }
+    });
+
+    it('detects minority Latin script written inside Myanmar records (e.g. Falam Chin)', () => {
+        expect(detectMinorityLatinScript('my', ['Nan thyh thiam lo le in ra sut nwn hlah uh'])).toBe(true);
+        expect(detectMinorityLatinScript('my', ['ပြုတ်ကျခြင်း ခါးပတ်ကြိုးချိတ်ပါ'])).toBe(false);
+        expect(detectMinorityLatinScript('vi', ['Ngã cao dây an toàn'])).toBe(false);
+    });
+
+    it('accepts valid native review CSV overrides and rejects defective ones', () => {
+        const csv = [
+            '구분,언어코드,언어명,항목키,카테고리/월,한국어 기준 문구,현재 모국어 문구,검수 상태,원어민 수정안(기입),감수자(통역 반장),확인일,비고',
+            '공통,VI,베트남어,hazard.fall.action,행동,안전고리 걸기,Old,원어민 확인 권장,Móc dây an toàn trước khi làm.,팀장A,2026-12-30,',
+            '공통,KK,카자흐어,hazard.caught.action,행동,전원 차단,Old,원어민 확인 권장,Тоқты өшіріп,팀장B,2026-12-30,',
+        ].join('\n');
+        const res = parseNativeReviewCsvOverrides(csv);
+        expect(Object.keys(res.accepted)).toEqual(['vi:hazard.fall.action']);
+        expect(res.rejected).toHaveLength(1);
+        expect(res.rejected[0].lang).toBe('kk');
+
+        const resolved = resolveNativePhrase('vi', 'hazard.fall.action', 'Default', 'cross_audited', res.accepted);
+        expect(resolved.tier).toBe('native_verified');
+        expect(resolved.text).toBe('Móc dây an toàn trước khi làm.');
+    });
+
+    it('anonymously mines recurring native terms without leaking PII', () => {
+        const records = [
+            {
+                id: 'r1',
+                name: '비공개이름',
+                language: 'TH',
+                handwrittenAnswers: [{ questionNumber: '2', answerText: 'ไม่มีราวกันตก นั่งร้าน' }],
+                psiBigDataMeta: { languageCode: 'TH', submissionCompleteness: 'full' },
+            },
+            {
+                id: 'r2',
+                name: '비공개이름2',
+                language: 'MY',
+                handwrittenAnswers: [{ questionNumber: '4', answerText: 'mit kharh tul mei hri' }],
+                psiBigDataMeta: { languageCode: 'MY', submissionCompleteness: 'full' },
+            },
+        ] as unknown as WorkerRecord[];
+        const summary = mineWorkerNativeVocabulary(records);
+        expect(summary.totalSubmitted).toBe(2);
+        expect(summary.myanmarScriptSplit).toEqual({ unicode: 0, latinMinority: 1 });
+        expect(summary.topTermsByLang.th[0].term).toBe('ไม่มีราวกันตก');
+        expect(JSON.stringify(summary)).not.toContain('비공개이름');
+    });
+});

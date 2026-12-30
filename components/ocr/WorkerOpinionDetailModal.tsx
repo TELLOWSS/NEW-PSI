@@ -4,6 +4,7 @@ import type { WorkerRecord } from '../../types';
 import { getPaperWorkspaceSession } from '../../utils/paperWorkspaceSession';
 import { paperContent, type PaperRecordCorrection } from '../../utils/psiPaperReview';
 import { formatWorkerLabelByPrivacy, type PrivacyExportMode } from '../../utils/rolePrivacyGate';
+import { detectMinorityLatinScript } from '../../utils/nativeFieldLexicon';
 import {
     WORKER_SUGGESTION_CATEGORIES,
     WORKER_SUGGESTION_STATUS_LABELS,
@@ -203,6 +204,10 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
         | { targetLang?: string; reviewStatus?: string }
         | undefined;
     const hasNativeBlock = Boolean(nativeImprovement || nativeCoaching || nativeInsight);
+    const hasMinorityScriptAlert = useMemo(
+        () => detectMinorityLatinScript(String(nativeMeta?.targetLang || item.languageCode || ''), displayAnswers.map((a) => a[1])),
+        [nativeMeta?.targetLang, item.languageCode, displayAnswers],
+    );
 
     const displayName = formatWorkerLabelByPrivacy(
         loadedCorrection?.name !== undefined ? loadedCorrection.name : item.workerName,
@@ -445,11 +450,24 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
                                     <p className="font-black text-indigo-950 dark:text-indigo-100">
                                         근로자 모국어 전달 문구 ({String(nativeMeta?.targetLang || item.languageCode || '').toUpperCase()})
                                     </p>
-                                    {nativeMeta?.reviewStatus && (
-                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-slate-900 dark:text-indigo-200">
-                                            {nativeMeta.reviewStatus === 'pre_verified' ? '사전 검증' : '원어민 확인 권장'}
-                                        </span>
-                                    )}
+                                    <div className="flex flex-wrap items-center gap-1">
+                                        {hasMinorityScriptAlert && (
+                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 dark:bg-amber-900/70 dark:text-amber-100">
+                                                소수민족/라틴 문자 감지 · 별도 통역 확인 권장
+                                            </span>
+                                        )}
+                                        {nativeMeta?.reviewStatus && (
+                                            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-slate-900 dark:text-indigo-200">
+                                                {nativeMeta.reviewStatus === 'native_verified'
+                                                    ? '원어민 확정'
+                                                    : nativeMeta.reviewStatus === 'cross_audited'
+                                                        ? '교차검수 완료'
+                                                        : nativeMeta.reviewStatus === 'pre_verified'
+                                                            ? '사전 검증'
+                                                            : '원어민 확인 권장'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                                 {nativeImprovement && (
                                     <p className="font-bold leading-5 text-slate-900 dark:text-white">{nativeImprovement}</p>
