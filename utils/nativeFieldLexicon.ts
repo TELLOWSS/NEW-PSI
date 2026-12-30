@@ -1,5 +1,6 @@
 import type { WorkerRecord } from '../types';
 import { isNonSubmittedRecord } from './nonSubmissionGuidance';
+import { escapeSpreadsheetCsvCell } from './spreadsheetCsv';
 
 export type NativeReviewTier = 'native_verified' | 'cross_audited' | 'draft';
 
@@ -668,4 +669,171 @@ export function formatFieldTermWithStandard(
         return 'ប្រេងលាបពុម្ព (អាល់ហ្វម)';
     }
     return spec.standardByLang[lang];
+}
+
+export interface OntologyCoverageRow {
+    id: ConstructionConceptId;
+    canonicalKo: string;
+    category: ConstructionConceptSpec['category'];
+    sheetHits: number;
+    languages: string[];
+    languageCount: number;
+    mistranslationTrap: string;
+}
+
+export interface FieldVocabularyTermEntry {
+    term: string;
+    count: number;
+    matchedConcepts: ConstructionConceptId[];
+}
+
+export interface FieldVocabularyReport {
+    version: string;
+    generatedAt: string;
+    totalSubmitted: number;
+    myanmarScriptSplit: { unicode: number; latinMinority: number };
+    matchedConceptCount: number;
+    ontologyRows: OntologyCoverageRow[];
+    topTermsByLang: Record<string, FieldVocabularyTermEntry[]>;
+    unregisteredCandidatesByLang: Record<string, Array<{ term: string; count: number }>>;
+}
+
+function resolveRecordLangUpper(r: WorkerRecord): string {
+    const m = (r.psiBigDataMeta || {}) as Record<string, unknown>;
+    const raw = String(
+        (m.nativeEnrichment as { targetLang?: string } | undefined)?.targetLang
+        || m.languageCode
+        || r.language
+        || 'UNKNOWN',
+    ).trim().toUpperCase();
+    return raw || 'UNKNOWN';
+}
+
+/**
+ * Count how many submitted sheets mention each canonical construction concept (max 1 hit/sheet),
+ * strictly excluding non-submitted and full-blank sheets and omitting all worker PII.
+ */
+export function summarizeConstructionOntologyCoverage(records: readonly WorkerRecord[]): OntologyCoverageRow[] {
+    const hits = new Map<ConstructionConceptId, { count: number; langs: Set<string> }>();
+    for (const c of CONSTRUCTION_SYNONYM_ONTOLOGY) {
+        hits.set(c.id, { count: 0, langs: new Set<string>() });
+    }
+
+    for (const r of records) {
+        if (isNonSubmittedRecord(r)) continue;
+        const m = (r.psiBigDataMeta || {}) as Record<string, unknown>;
+        if (String(m.submissionCompleteness || '') === 'full_blank') continue;
+        const answers = Array.isArray(r.handwrittenAnswers) ? r.handwrittenAnswers : [];
+        const chunks: string[] = [];
+        for (const a of answers) {
+            if (a?.answerText) chunks.push(String(a.answerText));
+            if (a?.koreanTranslation) chunks.push(String(a.koreanTranslation));
+        }
+        if (r.jobField) chunks.push(String(r.jobField));
+        if (chunks.length === 0) continue;
+
+        const langUpper = resolveRecordLangUpper(r);
+        const matched = matchConstructionConcepts(chunks.join(' '));
+        for (const id of matched) {
+            const slot = hits.get(id);
+            if (!slot) continue;
+            slot.count += 1;
+            if (langUpper !== 'UNKNOWN') slot.langs.add(langUpper);
+        }
+    }
+
+    return CONSTRUCTION_SYNONYM_ONTOLOGY.map((c) => {
+        const slot = hits.get(c.id) || { count: 0, langs: new Set<string>() };
+        const languages = Array.from(slot.langs).sort();
+        return {
+            id: c.id,
+            canonicalKo: c.canonicalKo,
+            category: c.category,
+            sheetHits: slot.count,
+            languages,
+            languageCount: languages.length,
+            mistranslationTrap: c.mistranslationTrap,
+        };
+    }).sort((a, b) => b.sheetHits - a.sheetHits);
+}
+
+/**
+ * Build a zero-PII, live browser-side report combining recurring foreign terms,
+ * minority-script detection, 12-concept ontology coverage, and unregistered term candidates.
+ */
+export function buildFieldVocabularyReport(
+    records: readonly WorkerRecord[],
+    topN = 12,
+    generatedAt = new Date().toISOString(),
+): FieldVocabularyReport {
+    const mined = mineWorkerNativeVocabulary(records, topN);
+    const ontologyRows = summarizeConstructionOntologyCoverage(records);
+    const topTermsByLang: Record<string, FieldVocabularyTermEntry[]> = {};
+    const unregisteredCandidatesByLang: Record<string, Array<{ term: string; count: number }>> = {};
+
+    for (const [lang, list] of Object.entries(mined.topTermsByLang)) {
+        const enriched: FieldVocabularyTermEntry[] = list.map((item) => ({
+            term: item.term,
+            count: item.count,
+            matchedConcepts: matchConstructionConcepts(item.term),
+        }));
+        topTermsByLang[lang] = enriched;
+        const candidates = enriched
+            .filter((item) => item.count >= 2 && item.matchedConcepts.length === 0)
+            .map(({ term, count }) => ({ term, count }));
+        if (candidates.length > 0) unregisteredCandidatesByLang[lang] = candidates;
+    }
+
+    return {
+        version: NATIVE_LEXICON_VERSION,
+        generatedAt,
+        totalSubmitted: mined.totalSubmitted,
+        myanmarScriptSplit: mined.myanmarScriptSplit,
+        matchedConceptCount: ontologyRows.filter((row) => row.sheetHits > 0).length,
+        ontologyRows,
+        topTermsByLang,
+        unregisteredCandidatesByLang,
+    };
+}
+
+/**
+ * Serialize a FieldVocabularyReport to UTF-8 BOM Excel-safe CSV (formula-injection protected, zero PII).
+ */
+export function buildFieldVocabularyCsv(report: FieldVocabularyReport): string {
+    const cell = escapeSpreadsheetCsvCell;
+    const rows: Array<Array<string | number>> = [
+        ['구분', '항목', '값', '비고'],
+        ['요약', '생성시각(UTC)', report.generatedAt, '현재 PC 로컬 집계 · 외부 전송 없음'],
+        ['요약', '사전 버전', report.version, '인력 감수 무의존 자체 검증'],
+        ['요약', '분석 제출 기록 수', report.totalSubmitted, '미제출·완전 공백 제외'],
+        ['요약', '미얀마 문자 구분', `유니코드 ${report.myanmarScriptSplit.unicode}건 / 라틴(소수문자) ${report.myanmarScriptSplit.latinMinority}건`, '친어 등 원문 병기 대상'],
+        ['요약', '매칭된 핵심 개념', `${report.matchedConceptCount} / ${report.ontologyRows.length}`, '중복 허용 기준'],
+        [],
+        ['[1] 핵심 안전 개념 매칭 현황', '분류', '출현 기록 수', '언어 수', '언어 목록', '오역 주의'],
+        ...report.ontologyRows.map((row) => [
+            row.canonicalKo,
+            row.category,
+            row.sheetHits,
+            row.languageCount,
+            row.languages.join('·'),
+            row.mistranslationTrap,
+        ]),
+        [],
+        ['[2] 언어별 다빈도 현장어', '현장어(익명)', '출현 횟수', '사전 연결 상태', '매칭 개념'],
+    ];
+
+    const conceptLabel = new Map(report.ontologyRows.map((r) => [r.id, r.canonicalKo]));
+    for (const [lang, list] of Object.entries(report.topTermsByLang).sort(([a], [b]) => a.localeCompare(b))) {
+        for (const item of list) {
+            rows.push([
+                lang.toUpperCase(),
+                item.term,
+                item.count,
+                item.matchedConcepts.length > 0 ? '사전 등록' : (item.count >= 2 ? '신규 후보' : '1회 출현'),
+                item.matchedConcepts.map((id) => conceptLabel.get(id) || id).join(' · '),
+            ]);
+        }
+    }
+
+    return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }

@@ -6,6 +6,8 @@ import {
 } from '../utils/monthlyGuidanceMultilingual';
 import {
     auditNativeText,
+    buildFieldVocabularyCsv,
+    buildFieldVocabularyReport,
     CONSTRUCTION_SYNONYM_ONTOLOGY,
     detectMinorityLatinScript,
     formatFieldTermWithStandard,
@@ -13,6 +15,7 @@ import {
     mineWorkerNativeVocabulary,
     parseNativeReviewCsvOverrides,
     resolveNativePhrase,
+    summarizeConstructionOntologyCoverage,
 } from '../utils/nativeFieldLexicon';
 
 describe('nativeFieldLexicon algorithm', () => {
@@ -118,5 +121,59 @@ describe('nativeFieldLexicon algorithm', () => {
                 expect(audit.ok, `${concept.id}.${lang} failed: ${JSON.stringify(audit.defects)}`).toBe(true);
             }
         }
+    });
+
+    it('builds live zero-PII ontology coverage, unregistered term candidates, and formula-safe CSV', () => {
+        const records = [
+            {
+                id: 'r1',
+                name: '비공개성명1',
+                language: 'VI',
+                handwrittenAnswers: [
+                    { questionNumber: '1', answerText: 'giàn giáo giàn giáo =BADFORMULA =BADFORMULA', koreanTranslation: '비계 점검' },
+                ],
+                psiBigDataMeta: { languageCode: 'VI', submissionCompleteness: 'full' },
+            },
+            {
+                id: 'r2',
+                name: '비공개성명2',
+                language: 'VI',
+                handwrittenAnswers: [
+                    { questionNumber: '1', answerText: 'giàn giáo', koreanTranslation: '아시바 발판' },
+                ],
+                psiBigDataMeta: { languageCode: 'VI', submissionCompleteness: 'full' },
+            },
+            {
+                id: 'r3',
+                name: '미제출자성명',
+                language: 'VI',
+                handwrittenAnswers: [{ questionNumber: '1', answerText: 'giàn giáo', koreanTranslation: '비계' }],
+                psiBigDataMeta: { languageCode: 'VI', submitted: false, submissionCompleteness: 'not_submitted', rosterMatchStatus: 'not_submitted' },
+            },
+            {
+                id: 'r4',
+                name: '공백제출자성명',
+                language: 'MY',
+                handwrittenAnswers: [{ questionNumber: '1', answerText: 'mit kharh tul mei hri', koreanTranslation: '' }],
+                psiBigDataMeta: { languageCode: 'MY', submissionCompleteness: 'full' },
+            },
+        ] as unknown as WorkerRecord[];
+
+        const cov = summarizeConstructionOntologyCoverage(records);
+        const scaffold = cov.find((r) => r.id === 'scaffolding');
+        expect(scaffold?.sheetHits).toBe(2); // max 1 per sheet, non-submitted excluded
+        expect(scaffold?.languages).toEqual(['VI']);
+
+        const report = buildFieldVocabularyReport(records, 10, '2026-12-30T05:00:00Z');
+        expect(report.totalSubmitted).toBe(3);
+        expect(report.myanmarScriptSplit).toEqual({ unicode: 0, latinMinority: 1 });
+        expect(report.unregisteredCandidatesByLang.vi?.some((c) => c.term === '=badformula')).toBe(true);
+        expect(JSON.stringify(report)).not.toContain('비공개성명1');
+        expect(JSON.stringify(report)).not.toContain('미제출자성명');
+
+        const csv = buildFieldVocabularyCsv(report);
+        expect(csv.startsWith('\uFEFF')).toBe(true);
+        expect(csv).toContain('"\t=badformula"');
+        expect(csv).not.toContain('비공개성명1');
     });
 });
