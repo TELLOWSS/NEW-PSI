@@ -22,7 +22,7 @@ import {
     type GuidanceLanguageCode,
     type MonthlyGuidanceInsights,
 } from '../utils/monthlyGuidanceMultilingual';
-import { MonthlyOnePageCard } from '../components/reports/MonthlyOnePageCard';
+import { MonthlyOnePageCard } from '../components/report/MonthlyOnePageCard';
 
 interface Props { workerRecords: WorkerRecord[]; workspaceLinkedCount?: number; onNavigateToPage?: FieldFlowNavigate; embeddedInHub?: boolean; }
 

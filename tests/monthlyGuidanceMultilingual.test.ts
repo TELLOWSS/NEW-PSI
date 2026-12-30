@@ -12,7 +12,7 @@ import {
     GUIDANCE_LANGUAGE_SPECS,
     type GuidanceHazardKey,
 } from '../utils/monthlyGuidanceMultilingual';
-import { MonthlyOnePageCard } from '../components/reports/MonthlyOnePageCard';
+import { MonthlyOnePageCard } from '../components/report/MonthlyOnePageCard';
 
 const ALL_HAZARDS: GuidanceHazardKey[] = [
     'fall',
