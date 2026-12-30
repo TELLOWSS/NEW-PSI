@@ -58,7 +58,7 @@ export interface GuidanceLanguageSpec {
     wordBreak: 'normal' | 'keep-all';
     overflowWrap: 'break-word' | 'anywhere';
     fontScale: number;
-    reviewBadge: '사전 검증' | '원어민 확인 권장';
+    reviewBadge: '사전 검증' | '자동 교차검수';
     ui: {
         sheetBadge: string;
         title: string;
@@ -312,7 +312,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'anywhere',
         fontScale: 0.94,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: 'សុវត្ថិភាព ១ ទំព័រ',
             title: 'សូមពិនិត្យមុនពេលចាប់ផ្តើមការងារ',
@@ -420,7 +420,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'break-word',
         fontScale: 0.91,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: 'ПАМЯТКА НА 1 ЛИСТ',
             title: 'Проверьте перед началом работы',
@@ -474,7 +474,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'break-word',
         fontScale: 0.91,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: '1 ХУУДАС АЮУЛГҮЙН ЗААВАР',
             title: 'Ажил эхлэхээс өмнө шалгана уу',
@@ -528,7 +528,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'anywhere',
         fontScale: 0.92,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: '၁ မျက်နှာ လုံခြုံရေး',
             title: 'အလုပ်မစမီ ဤအချက်များ စစ်ဆေးပါ',
@@ -582,7 +582,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'anywhere',
         fontScale: 0.94,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: 'คู่มือปลอดภัย 1 หน้า',
             title: 'ตรวจสิ่งเหล่านี้ก่อนเริ่มงาน',
@@ -636,7 +636,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'break-word',
         fontScale: 0.91,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: '1 БЕТ ҚАУІПСІЗДІК НҰСҚАУЫ',
             title: 'Жұмыс алдында осыны тексеріңіз',
@@ -690,7 +690,7 @@ export const GUIDANCE_LANGUAGE_SPECS: Record<GuidanceLanguageCode, GuidanceLangu
         wordBreak: 'normal',
         overflowWrap: 'break-word',
         fontScale: 0.94,
-        reviewBadge: '원어민 확인 권장',
+        reviewBadge: '자동 교차검수',
         ui: {
             sheetBadge: '1 SAHIFA XAVFSIZLIK',
             title: 'Ish boshlashdan oldin tekshiring',

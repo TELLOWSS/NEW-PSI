@@ -37,8 +37,8 @@ export const buildNativeLanguageEvidenceCsv = (rows: LanguageEvidenceRow[], time
     const cell = escapeSpreadsheetCsvCell;
     const data: Array<Array<string | number>> = [
         ['검사시각(UTC)', timestamp],
-        ['검사범위', '현재 PC 기록 전체. 원어민 자연스러움·의미 정확도 인증이 아닙니다.'],
-        ['언어', '기록 수', '구조 완결', '자동 점검 통과', '숫자 대조 필요', '원어민 검수'],
+        ['검사범위', '현재 PC 기록 전체. 자동 점검 기준 결과이며 외부 원어민 검수는 선택 사항(기본 미전제)입니다.'],
+        ['언어', '기록 수', '구조 완결', '자동 점검 통과', '숫자 대조 필요', '외부 원어민 검수(선택)'],
         ...rows.map(row => [row.language, row.records, row.complete, row.checksPassed, row.numberWarnings, '증빙 미등록']),
     ];
     return '\uFEFF' + data.map(row => row.map(cell).join(',')).join('\r\n');

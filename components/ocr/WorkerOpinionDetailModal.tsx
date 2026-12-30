@@ -453,7 +453,7 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
                                     <div className="flex flex-wrap items-center gap-1">
                                         {hasMinorityScriptAlert && (
                                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 dark:bg-amber-900/70 dark:text-amber-100">
-                                                소수민족/라틴 문자 감지 · 별도 통역 확인 권장
+                                                소수민족/라틴 문자 감지 · 원문 병기
                                             </span>
                                         )}
                                         {nativeMeta?.reviewStatus && (
@@ -464,7 +464,7 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
                                                         ? '교차검수 완료'
                                                         : nativeMeta.reviewStatus === 'pre_verified'
                                                             ? '사전 검증'
-                                                            : '원어민 확인 권장'}
+                                                            : '자동 번역 · 규칙 통과'}
                                             </span>
                                         )}
                                     </div>

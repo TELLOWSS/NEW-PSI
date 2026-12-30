@@ -197,7 +197,9 @@ export function writeNativeLexiconOverrides(map: NativeLexiconOverrideMap): void
 }
 
 /**
- * Priority resolution: native_verified override -> cross_audited default -> draft.
+ * Default mode operates autonomously on `cross_audited` + `CONSTRUCTION_SYNONYM_ONTOLOGY`
+ * without requiring site-level native reviewers. Optional `native_verified` overrides are
+ * retained as a dormant hook for future enterprise or national-scale standardization.
  */
 export function resolveNativePhrase(
     lang: string,
@@ -242,8 +244,8 @@ function splitCsvLine(line: string): string[] {
 }
 
 /**
- * Import only filled `원어민 수정안(기입)` rows from `native_review_checklist_12lang.csv`,
- * validating each through `auditNativeText` before promoting it to `native_verified`.
+ * Optional dormant hook: import filled rows if external native review is ever conducted
+ * during future enterprise or national-scale rollout (not required in normal site operations).
  */
 export function parseNativeReviewCsvOverrides(csvText: string): {
     accepted: NativeLexiconOverrideMap;

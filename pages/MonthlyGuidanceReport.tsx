@@ -690,7 +690,7 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                 <span>
                     현재 선택: <b>{GUIDANCE_LANGUAGE_SPECS[cardLang].nativeName} ({GUIDANCE_LANGUAGE_SPECS[cardLang].labelKo})</b>
                     {' · '}
-                    <span className={GUIDANCE_LANGUAGE_SPECS[cardLang].reviewBadge === '사전 검증' ? 'text-emerald-700' : 'text-amber-700'}>
+                    <span className={GUIDANCE_LANGUAGE_SPECS[cardLang].reviewBadge === '사전 검증' ? 'text-emerald-700' : 'text-sky-700'}>
                         {GUIDANCE_LANGUAGE_SPECS[cardLang].reviewBadge}
                     </span>
                 </span>
