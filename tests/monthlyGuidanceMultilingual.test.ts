@@ -160,7 +160,11 @@ describe('monthly guidance multilingual signature', () => {
         expect(countUniqueWorkersSafely(homonyms)).toBe(2);
     });
 
-    it('renders MonthlyOnePageCard cleanly for all 12 languages and removes jargon from MonthlyGuidanceReport', () => {
+    it('renders MonthlyOnePageCard cleanly for all 12 languages with pictograms, A3 mode, completed action, delta, and QR admin label', () => {
+        const prev = [
+            makeRecord({ id: 'p1', psiBigDataMeta: { rosterMatchStatus: 'not_submitted' } }),
+            makeRecord({ id: 'p2', psiBigDataMeta: { rosterMatchStatus: 'exact' } }),
+        ];
         const insights = buildMonthlyGuidanceInsights([
             makeRecord({
                 id: 'x1',
@@ -176,7 +180,10 @@ describe('monthly guidance multilingual signature', () => {
                     },
                 },
             }),
-        ]);
+        ], prev);
+        expect(insights.prevParticipationRate).toBe(50);
+        expect(insights.deltaParticipation).toBe(50);
+
         for (const code of GUIDANCE_LANGUAGE_CODES) {
             const html = renderToStaticMarkup(
                 React.createElement(MonthlyOnePageCard, {
@@ -184,13 +191,52 @@ describe('monthly guidance multilingual signature', () => {
                     siteName: '용인 2·3단지',
                     periodLabel: '2026-12',
                     insights,
+                    completedActionNote: '102동 비계 발판 물기 제거 완료',
+                    qrValue: 'https://new-psi-eta.vercel.app/?guidancePeriod=2026-12',
+                    showQr: true,
+                    paperSize: code === 'ko' ? 'a3' : 'a4',
                 }),
             );
             expect(html).toContain(`data-mg-a4-sheet="${code}"`);
+            expect(html).toContain('mg-a4-hazard-svg');
+            expect(html).toContain('대표 조치 완료');
+            expect(html).toContain('102동 비계 발판 물기 제거 완료');
+            expect(html).toContain('▲ +50.0%p');
+            expect(html).toContain('관리자 권한용');
+            if (code !== 'ko') {
+                expect(html).toContain('관리자 확인용: 참여율 100%');
+            } else {
+                expect(html).toContain('is-a3');
+                expect(html).toContain('data-mg-paper="a3"');
+            }
             expect(html).not.toMatch(/NaN|undefined/);
         }
+
         const source = readFileSync(new URL('../pages/MonthlyGuidanceReport.tsx', import.meta.url), 'utf8');
         expect(source).not.toContain('분모');
         expect(source).not.toContain('산식');
+        expect(source).not.toContain('alert(');
+        expect(source).toContain('useState(true)');
+        expect(source).toContain('관리자 권한용');
+        expect(source).toContain('meta.siteName');
+        expect(source).toContain('60000');
+        expect(source).toContain('saveCardAsPng');
+
+        const hubSource = readFileSync(new URL('../components/workspaces/UnifiedEvidenceReportHub.tsx', import.meta.url), 'utf8');
+        expect(hubSource).toContain('workerRecords={analyticsRecords}');
+        expect(hubSource).toContain('workspaceLinkedCount={workspaceLinkedCount}');
+
+        const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+        expect(appSource).toContain('<Reports workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length}');
+
+        const reportsSource = readFileSync(new URL('../pages/Reports.tsx', import.meta.url), 'utf8');
+        expect(reportsSource).toContain('작성 전 읽기용 묶음 인쇄 (A4 1장/인)');
+        expect(reportsSource).toContain('WorkerBatchCertificatePrint');
+        const batchPrintSource = readFileSync(new URL('../components/report/WorkerBatchCertificatePrint.tsx', import.meta.url), 'utf8');
+        expect(batchPrintSource).toContain('report-batch-print-portal');
+        expect(batchPrintSource).toContain('includeAdminAppendix={false}');
+
+        const individualSource = readFileSync(new URL('../pages/IndividualReport.tsx', import.meta.url), 'utf8');
+        expect(individualSource).toContain('getCaptureScale');
     });
 });

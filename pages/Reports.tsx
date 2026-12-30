@@ -57,6 +57,7 @@ import { useJudgmentTaggingQuality } from '../hooks/useJudgmentTaggingQuality';
 import { useAssessmentCycle } from '../hooks/useAssessmentCycle';
 import { EmptyState, SectionCard, MetricCard, StatusPill } from '../components/common';
 import { ReportActionBar } from '../components/common/ReportActionBar';
+import { WorkerBatchCertificatePrint } from '../components/report/WorkerBatchCertificatePrint';
 import { evaluateOcrVerificationCompleteness, getNativeLanguageLabel } from '../utils/ocrVerificationLanguageUtils';
 import { isSameWorkerTimeline } from '../utils/workerIdentity';
 import { buildWorkerReportTargets } from '../utils/workerReportTargets';
@@ -282,6 +283,7 @@ interface ReportGenerationUiState {
 
 interface ReportsProps {
     workerRecords?: WorkerRecord[];
+    workspaceLinkedCount?: number;
     safetyCheckRecords?: SafetyCheckRecord[];
     briefingData: BriefingData | null;
     setBriefingData: (data: BriefingData | null) => void;
@@ -291,7 +293,7 @@ interface ReportsProps {
     embeddedInHub?: boolean;
 }
 
-const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecords = [], briefingData, setBriefingData, forecastData, setForecastData, onNavigateToPage, embeddedInHub = false }) => {
+const Reports: React.FC<ReportsProps> = ({ workerRecords = [], workspaceLinkedCount = 0, safetyCheckRecords = [], briefingData, setBriefingData, forecastData, setForecastData, onNavigateToPage, embeddedInHub = false }) => {
     const { isDevMode } = useDevMode();
     const { mode: operationalMode } = useOperationalMode();
     const { copy: assessmentCycleCopy } = useAssessmentCycle();
@@ -330,6 +332,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     const [viewMode, setViewMode] = useState<ViewMode>('list');
     const [previewIndex, setPreviewIndex] = useState(0);
     const [isPrintMode, setIsPrintMode] = useState(false);
+    const [isBatchCertPrintMode, setIsBatchCertPrintMode] = useState(false);
     const previewRef = useRef<HTMLDivElement>(null); // For single capture in preview
     const [safetyCases, setSafetyCases] = useState<SafetyCaseRecord[]>([]);
     const [focusedSafetyCaseId, setFocusedSafetyCaseId] = useState('');
@@ -869,7 +872,7 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
     // 필터링 로직
     const filteredSourceRecords = useMemo(() => {
         let result = [...scoredRecords];
-        if (activeTab === 'team-report' && selectedTeam !== '전체') {
+        if (selectedTeam !== '전체') {
             result = result.filter(r => r.jobField === selectedTeam);
         }
         if (filterLevel !== '전체') {
@@ -1907,6 +1910,52 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
             window.removeEventListener('afterprint', handleAfterPrint);
         };
     }, []);
+
+    const handleBatchCertificatePrint = async () => {
+        if (isGenerating || isPackagingEvidence || isBatchCertPrintMode) return;
+        if (isIncompleteCustomDateRange || isInvalidCustomDateRange) {
+            emitPsiToast({ title: '기간 필터 확인 필요', detail: '시작일과 종료일을 먼저 확인해 주세요.', tone: 'warning', durationMs: 4500 });
+            return;
+        }
+        if (filteredRecords.length === 0) {
+            emitPsiToast({ title: '인쇄할 대상이 없습니다', tone: 'warning', durationMs: 4000 });
+            return;
+        }
+        if (filteredRecords.length > 60) {
+            const confirmed = await requestPsiConfirm({
+                title: '대량 묶음 인쇄 확인',
+                message: `현재 ${filteredRecords.length}명의 개인 증빙 1장 인증서를 한꺼번에 인쇄합니다.\n공종(팀) 필터로 나눠 인쇄하는 것을 권장합니다. 계속할까요?`,
+                confirmLabel: '계속 인쇄',
+                tone: 'warning',
+            });
+            if (!confirmed) return;
+        }
+        setIsBatchCertPrintMode(true);
+        document.body.dataset.reportBatchPrint = 'true';
+        let cleaned = false;
+        let fallbackTimer = 0;
+        let focusTimer = 0;
+        const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            window.clearTimeout(fallbackTimer);
+            window.clearTimeout(focusTimer);
+            delete document.body.dataset.reportBatchPrint;
+            setIsBatchCertPrintMode(false);
+            window.removeEventListener('afterprint', cleanup);
+            window.removeEventListener('focus', handleFocusReturn);
+        };
+        const handleFocusReturn = () => {
+            window.clearTimeout(focusTimer);
+            focusTimer = window.setTimeout(cleanup, 1200);
+        };
+        window.addEventListener('afterprint', cleanup);
+        window.addEventListener('focus', handleFocusReturn);
+        window.setTimeout(() => {
+            window.print();
+        }, 450);
+        fallbackTimer = window.setTimeout(cleanup, 60000);
+    };
 
     const handleBrowserPrint = () => {
         if (!currentPreviewRecord) {
@@ -3824,15 +3873,18 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                         </div>
                     </div>
                 )}
-                {/* Filters */}
-                {activeTab === 'team-report' && (
-                    <div className="w-full sm:w-auto">
-                        <label htmlFor="reports-team-filter" className="mb-1 block text-xs font-bold text-slate-500">대상 공종 (팀)</label>
-                        <select id="reports-team-filter" value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} className="block min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm font-bold text-slate-900 focus:border-sky-600 focus:ring-sky-600 sm:min-w-[160px]">
-                            {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
+                {workspaceLinkedCount > 0 && (
+                    <div className="w-full rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-bold text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-100" role="status">
+                        로컬 파일 연동 {new Intl.NumberFormat('ko-KR').format(workspaceLinkedCount)}건이 포함되어 있습니다 (대조 전 잠정 · 공식 제출 전 원본 확인 필요).
                     </div>
                 )}
+                {/* Filters */}
+                <div className="w-full sm:w-auto">
+                    <label htmlFor="reports-team-filter" className="mb-1 block text-xs font-bold text-slate-500">대상 공종 (팀)</label>
+                    <select id="reports-team-filter" value={selectedTeam} onChange={e => setSelectedTeam(e.target.value)} className="block min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm font-bold text-slate-900 focus:border-sky-600 focus:ring-sky-600 sm:min-w-[160px]">
+                        {teams.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                </div>
                 <div className="w-full sm:w-auto">
                     <label htmlFor="reports-level-filter" className="mb-1 block text-xs font-bold text-slate-500">{SAFETY_SIGNAL_COPY.level} 필터</label>
                     <select id="reports-level-filter" value={filterLevel} onChange={e => setFilterLevel(e.target.value)} className="block min-h-[44px] w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm font-bold text-slate-900 focus:border-sky-600 focus:ring-sky-600 sm:min-w-[150px]">
@@ -3950,6 +4002,17 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                         </div>
                     ) : (
                         <>
+                            {activeTab === 'worker-report' && (
+                                <button
+                                    type="button"
+                                    onClick={() => void handleBatchCertificatePrint()}
+                                    disabled={filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence || isBatchCertPrintMode}
+                                    className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-black transition-colors sm:w-auto
+                                        ${filteredRecords.length === 0 || hasCustomDateRangeError || isGenerating || isPackagingEvidence || isBatchCertPrintMode ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed' : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 cursor-pointer'}`}
+                                >
+                                    {isBatchCertPrintMode ? '묶음 인쇄 준비 중...' : '작성 전 읽기용 묶음 인쇄 (A4 1장/인)'}
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={handleEvidenceZipAction}
@@ -4738,8 +4801,14 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                 {filteredRecords.length === 0 ? (
                     <div className="flex-1 flex items-center justify-center p-6 sm:p-8">
                         <EmptyState
-                            title="생성할 리포트 대상이 없습니다"
-                            description="선택한 조건에 맞는 근로자 기록이 없습니다. 필터를 조정한 뒤 다시 확인해 주세요."
+                            title={workerRecords.length === 0 ? '생성할 리포트 대상이 없습니다' : '선택한 조건에 맞는 리포트 대상이 없습니다'}
+                            description={workerRecords.length === 0
+                                ? '저장된 기록이나 수기 작업대에 연결된 월별 자료가 없습니다. 먼저 수기 분석에서 월별 파일을 불러와 주세요.'
+                                : '선택한 공종·등급·기간 조건에 맞는 근로자 기록이 없습니다. 필터를 초기화하거나 조정한 뒤 다시 확인해 주세요.'}
+                            actionLabel={workerRecords.length === 0 ? (onNavigateToPage ? '수기 분석에서 월별 자료 연결' : undefined) : '필터 초기화'}
+                            onAction={workerRecords.length === 0
+                                ? (onNavigateToPage ? () => onNavigateToPage('ocr-analysis') : undefined)
+                                : () => { setSelectedTeam('전체'); setFilterLevel('전체'); setDatePreset('all'); }}
                             tone="info"
                             className="w-full max-w-2xl"
                         />
@@ -5210,6 +5279,16 @@ const Reports: React.FC<ReportsProps> = ({ workerRecords = [], safetyCheckRecord
                     </div>
                 )}
             </div>
+            {isBatchCertPrintMode && filteredRecords.length > 0 && (
+                <WorkerBatchCertificatePrint
+                    entries={filteredRecords.map((record) => ({
+                        record,
+                        history:
+                            workerReportTargets.find((target) => target.latestRecord.id === record.id)
+                                ?.records || [record],
+                    }))}
+                />
+            )}
         </section>
     );
 };

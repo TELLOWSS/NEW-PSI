@@ -1,4 +1,7 @@
-/* Strict 1-page A4 multilingual worker safety card (210x297mm, 10mm margin => 190x277mm) */
+/* Strict 1-page A4/A3 multilingual worker safety card
+ * A4 printable area: 190x273mm (210x297mm minus 10mm margin)
+ * A3 printable area: 273x392mm (297x420mm minus 12mm margin)
+ */
 .mg-a4-wrap {
     width: 100%;
     overflow-x: auto;
@@ -6,6 +9,8 @@
 }
 
 .mg-a4-sheet {
+    --mg-base: 15.6px;
+    --mg-lang-scale: 1;
     box-sizing: border-box;
     width: 100%;
     max-width: 720px;
@@ -14,10 +19,11 @@
     color: #0f172a;
     border: 1.5px solid #cbd5e1;
     border-radius: 16px;
-    padding: 20px 22px 16px;
+    padding: 22px 24px 18px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
+    font-size: calc(var(--mg-base) * var(--mg-lang-scale));
     box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -28,7 +34,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    padding-bottom: 10px;
+    padding-bottom: 12px;
     border-bottom: 3px solid #0f294a;
 }
 
@@ -37,22 +43,23 @@
     background: #0f294a;
     color: #ffffff;
     border-radius: 6px;
-    padding: 3px 9px;
-    font-size: 11px;
+    padding: 0.24em 0.65em;
+    font-size: 0.78em;
     font-weight: 800;
     letter-spacing: 0.02em;
 }
 
 .mg-a4-title {
-    margin: 6px 0 0;
-    font-size: clamp(19px, 2.5vw, 24px);
+    margin: 0.35em 0 0;
+    font-size: 1.55em;
     font-weight: 900;
     color: #0f172a;
+    line-height: 1.28;
 }
 
 .mg-a4-meta {
     text-align: right;
-    font-size: 12px;
+    font-size: 0.84em;
     color: #334155;
     font-weight: 700;
     flex-shrink: 0;
@@ -60,50 +67,57 @@
 
 .mg-a4-lang-pill {
     display: inline-block;
-    margin-top: 4px;
-    padding: 2px 8px;
+    margin-top: 0.35em;
+    padding: 0.2em 0.65em;
     border-radius: 999px;
     background: #e0f2fe;
     color: #0c4a6e;
-    font-size: 11px;
+    font-size: 0.9em;
     font-weight: 800;
 }
 
 .mg-a4-section-title {
-    margin: 0 0 6px;
-    font-size: 13px;
+    margin: 0 0 0.42em;
+    font-size: 0.95em;
     font-weight: 900;
     color: #0f294a;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.35em;
 }
 
 .mg-a4-hazards {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.62em;
 }
 
 .mg-a4-hazard-row {
     display: grid;
-    grid-template-columns: 36px minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.75em;
     align-items: center;
     border: 1.5px solid #fed7aa;
     background: #fff7ed;
     border-radius: 12px;
-    padding: 9px 12px;
+    padding: 0.72em 0.88em;
     break-inside: avoid;
 }
 
+.mg-a4-hazard-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    flex-shrink: 0;
+}
+
 .mg-a4-hazard-num {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
+    width: 1.9em;
+    height: 1.9em;
+    border-radius: 0.55em;
     background: #ea580c;
     color: #ffffff;
-    font-size: 16px;
+    font-size: 1em;
     font-weight: 900;
     display: flex;
     align-items: center;
@@ -111,24 +125,36 @@
     flex-shrink: 0;
 }
 
+.mg-a4-hazard-svg {
+    width: 1.95em;
+    height: 1.95em;
+    color: #9a3412;
+    background: #ffedd5;
+    border: 1px solid #fdba74;
+    border-radius: 0.5em;
+    padding: 0.25em;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
 .mg-a4-hazard-label {
     margin: 0;
-    font-size: 15px;
+    font-size: 1.12em;
     font-weight: 900;
     color: #9a3412;
 }
 
 .mg-a4-hazard-action {
-    margin: 2px 0 0;
-    font-size: 13.5px;
+    margin: 0.16em 0 0;
+    font-size: 0.98em;
     font-weight: 700;
     color: #1e293b;
 }
 
 .mg-a4-hazard-ko {
     display: block;
-    margin-top: 2px;
-    font-size: 11px;
+    margin-top: 0.2em;
+    font-size: 0.76em;
     color: #64748b;
     font-weight: 600;
 }
@@ -136,7 +162,7 @@
 .mg-a4-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 0.7em;
 }
 
 @media (max-width: 560px) {
@@ -153,7 +179,7 @@
 
 .mg-a4-box {
     border-radius: 12px;
-    padding: 10px 12px;
+    padding: 0.75em 0.85em;
     break-inside: avoid;
 }
 
@@ -169,45 +195,109 @@
 
 .mg-a4-box p {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.95em;
     font-weight: 700;
     color: #0f172a;
 }
 
 .mg-a4-box small {
     display: block;
-    margin-top: 3px;
-    font-size: 11.5px;
+    margin-top: 0.25em;
+    font-size: 0.8em;
     color: #334155;
     font-weight: 600;
+}
+
+.mg-a4-growth-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45em;
+}
+
+.mg-a4-delta-pill {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0.12em 0.5em;
+    font-size: 0.78em;
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+.mg-a4-delta-pill.is-up {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.mg-a4-delta-pill.is-down {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.mg-a4-delta-pill.is-flat {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.mg-a4-action-done {
+    margin-top: 0.48em;
+    padding: 0.35em 0.52em;
+    border-radius: 8px;
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #14532d;
+    font-size: 0.78em;
+    font-weight: 800;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35em;
+    align-items: center;
+}
+
+.mg-a4-action-done-tag {
+    display: inline-block;
+    background: #15803d;
+    color: #ffffff;
+    border-radius: 4px;
+    padding: 0.08em 0.38em;
+    font-size: 0.92em;
+    font-weight: 900;
 }
 
 .mg-a4-promise {
     border-radius: 12px;
     background: #0f294a;
     color: #ffffff;
-    padding: 10px 14px;
+    padding: 0.78em 1em;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0.18em;
     break-inside: avoid;
 }
 
 .mg-a4-promise small {
-    font-size: 11px;
+    font-size: 0.78em;
     font-weight: 800;
     color: #7dd3fc;
 }
 
 .mg-a4-promise strong {
-    font-size: 15px;
+    font-size: 1.12em;
     font-weight: 900;
+}
+
+.mg-a4-promise-ko {
+    font-size: 0.78em;
+    color: #cbd5e1;
+    margin-top: 0.1em;
+    font-weight: 600;
 }
 
 .mg-a4-emergency {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 0.55em;
     break-inside: avoid;
 }
 
@@ -215,37 +305,56 @@
     border: 1.5px solid #fecaca;
     background: #fef2f2;
     border-radius: 10px;
-    padding: 7px 8px;
+    padding: 0.58em 0.55em;
     text-align: center;
-    font-size: 12.5px;
+    font-size: 0.92em;
     font-weight: 900;
     color: #991b1b;
 }
 
 .mg-a4-step span {
     display: inline-flex;
-    width: 19px;
-    height: 19px;
+    width: 1.45em;
+    height: 1.45em;
     border-radius: 999px;
     background: #dc2626;
     color: #fff;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
-    margin-right: 4px;
+    font-size: 0.85em;
+    margin-right: 0.3em;
 }
 
 .mg-a4-footer {
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: 0.58em;
     border-top: 1px dashed #cbd5e1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    font-size: 11px;
+    font-size: 0.78em;
     color: #475569;
     font-weight: 600;
+}
+
+.mg-a4-qr-box {
+    flex-shrink: 0;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.mg-a4-qr-label {
+    font-size: 0.82em;
+    font-weight: 800;
+    color: #0f294a;
+    background: #e0f2fe;
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
 }
 
 .mg-a4-fit-badge {
@@ -269,7 +378,9 @@
 }
 
 .mg-a4-print-portal,
-.mg-a4-batch-portal {
+.mg-a4-batch-portal,
+.mg-a3-print-portal,
+.mg-a3-batch-portal {
     display: none;
 }
 
@@ -281,8 +392,12 @@
 
     html:has(body[data-mg-print-mode='single']),
     html:has(body[data-mg-print-mode='batch']),
+    html:has(body[data-mg-print-mode='single-a3']),
+    html:has(body[data-mg-print-mode='batch-a3']),
     body[data-mg-print-mode='single'],
-    body[data-mg-print-mode='batch'] {
+    body[data-mg-print-mode='batch'],
+    body[data-mg-print-mode='single-a3'],
+    body[data-mg-print-mode='batch-a3'] {
         margin: 0 !important;
         padding: 0 !important;
         background: #ffffff !important;
@@ -293,12 +408,16 @@
 
     /* Isolate portal sheets completely from app shell padding/sidebars/scroll wrappers */
     body[data-mg-print-mode='single'] > *:not(.mg-a4-print-portal),
-    body[data-mg-print-mode='batch'] > *:not(.mg-a4-batch-portal) {
+    body[data-mg-print-mode='batch'] > *:not(.mg-a4-batch-portal),
+    body[data-mg-print-mode='single-a3'] > *:not(.mg-a3-print-portal),
+    body[data-mg-print-mode='batch-a3'] > *:not(.mg-a3-batch-portal) {
         display: none !important;
     }
 
     body[data-mg-print-mode='single'] > .mg-a4-print-portal,
-    body[data-mg-print-mode='batch'] > .mg-a4-batch-portal {
+    body[data-mg-print-mode='batch'] > .mg-a4-batch-portal,
+    body[data-mg-print-mode='single-a3'] > .mg-a3-print-portal,
+    body[data-mg-print-mode='batch-a3'] > .mg-a3-batch-portal {
         display: block !important;
         margin: 0 !important;
         padding: 0 !important;
@@ -306,6 +425,7 @@
     }
 
     .mg-a4-sheet {
+        --mg-base: 15px;
         width: 190mm !important;
         max-width: 190mm !important;
         height: 273mm !important;
@@ -314,19 +434,33 @@
         border: 1.5px solid #94a3b8 !important;
         border-radius: 8px !important;
         box-shadow: none !important;
-        padding: 9mm 10mm !important;
-        gap: 10px !important;
+        padding: 8.5mm 9.5mm !important;
+        gap: 11px !important;
         overflow: hidden !important;
         break-inside: avoid !important;
         page-break-inside: avoid !important;
     }
 
-    .mg-a4-batch-portal .mg-a4-sheet {
+    .mg-a4-sheet.is-a3 {
+        --mg-base: 21.5px;
+        width: 273mm !important;
+        max-width: 273mm !important;
+        height: 392mm !important;
+        max-height: 392mm !important;
+        border-width: 2px !important;
+        border-radius: 12px !important;
+        padding: 12mm 13mm !important;
+        gap: 18px !important;
+    }
+
+    .mg-a4-batch-portal .mg-a4-sheet,
+    .mg-a3-batch-portal .mg-a4-sheet {
         break-after: page !important;
         page-break-after: always !important;
     }
 
-    .mg-a4-batch-portal .mg-a4-sheet:last-child {
+    .mg-a4-batch-portal .mg-a4-sheet:last-child,
+    .mg-a3-batch-portal .mg-a4-sheet:last-child {
         break-after: auto !important;
         page-break-after: auto !important;
     }

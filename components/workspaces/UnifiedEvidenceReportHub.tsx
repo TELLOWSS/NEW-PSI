@@ -125,7 +125,7 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
             </header>
 
             <div className="psi-glass-hub-body">
-                {(activeTab === 'bigdata' || activeTab === 'analytics') && (
+                {(activeTab === 'bigdata' || activeTab === 'analytics' || activeTab === 'reports') && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:text-slate-200" role="status">
                         <span>{loadState === 'loading' ? '저장 기록을 불러오는 중입니다.' : loadState === 'error'
                             ? '저장 기록 읽기 실패 · 현재 연결한 자료만 표시합니다. 브라우저 저장소를 확인해 주세요.'
@@ -153,7 +153,8 @@ export const UnifiedEvidenceReportHub: React.FC<UnifiedEvidenceReportHubProps> =
                     )}
                     {activeTab === 'reports' && (
                         <Reports
-                            workerRecords={workerRecords}
+                            workerRecords={analyticsRecords}
+                            workspaceLinkedCount={workspaceLinkedCount}
                             briefingData={briefingData}
                             setBriefingData={setBriefingData}
                             forecastData={forecastData}

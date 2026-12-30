@@ -799,6 +799,8 @@ export interface MonthlyGuidanceInsights {
     notSubmittedCount: number;
     rosterTotal: number;
     participationRate: number;
+    prevParticipationRate: number | null;
+    deltaParticipation: number | null;
     topHazards: StandardizedHazardStat[];
     nationalityRows: NationalityGrowthRow[];
     minorityNationalitiesCount: number;
@@ -1046,6 +1048,13 @@ export function buildMonthlyGuidanceInsights(
     const notSubmittedCount = records.length - submittedCount;
     const rosterTotal = records.length;
     const participationRate = rosterTotal > 0 ? Math.round((1000 * submittedCount) / rosterTotal) / 10 : 0;
+    const prevSubmittedCount = previousRecords.filter((r) => !isNonSubmittedRecord(r)).length;
+    const prevParticipationRate = previousRecords.length > 0
+        ? Math.round((1000 * prevSubmittedCount) / previousRecords.length) / 10
+        : null;
+    const deltaParticipation = prevParticipationRate === null
+        ? null
+        : Math.round((participationRate - prevParticipationRate) * 10) / 10;
     const voice = buildWorkerSuggestionAnalytics(records);
     const topHazards = buildStandardHazardTop(records, 5);
     const { rows: nationalityRows, minorityNationalitiesCount } = buildNationalityGrowthRows(
@@ -1059,6 +1068,8 @@ export function buildMonthlyGuidanceInsights(
         notSubmittedCount,
         rosterTotal,
         participationRate,
+        prevParticipationRate,
+        deltaParticipation,
         topHazards,
         nationalityRows,
         minorityNationalitiesCount,

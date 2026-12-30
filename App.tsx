@@ -1871,7 +1871,7 @@ const App: React.FC = () => {
                                 <IndividualReport 
                                     record={recordForReport} 
                                     isQrScanMode={isQrScanMode}
-                                    history={workerRecords.filter(r => isSameWorkerTimeline(recordForReport, r))}
+                                    history={analyticsWorkerRecords.filter(r => isSameWorkerTimeline(recordForReport, r))}
                                     backLabel={previousFeature ? returnLabel : undefined}
                                     onBack={() => { if (!returnToFeature() && !previousFeature) navigateToPage(reportReturnPage); }}
                                     onUpdateRecord={async (updated) => {
@@ -1934,7 +1934,7 @@ const App: React.FC = () => {
                         )}
                         {currentPage === 'safety-checks' && <SafetyChecks workerRecords={workerRecords} checkRecords={safetyCheckRecords} onAddCheck={handleAddSafetyCheck} />}
                         {currentPage === 'site-issue-management' && <SiteIssueManagement workerRecords={workerRecords} onOpenInspector={() => navigateToPage('safety-inspector')} />}
-                        {currentPage === 'reports' && <Reports workerRecords={workerRecords} briefingData={briefingData} setBriefingData={setBriefingData} forecastData={forecastData} setForecastData={setForecastData} onNavigateToPage={navigateToPage} />}
+                        {currentPage === 'reports' && <Reports workerRecords={analyticsWorkerRecords} workspaceLinkedCount={paperWorkspaceRecords.length} briefingData={briefingData} setBriefingData={setBriefingData} forecastData={forecastData} setForecastData={setForecastData} onNavigateToPage={navigateToPage} />}
                         {currentPage === 'admin-training' && <AdminTraining />}
                         {currentPage === 'worker-training' && <WorkerTraining sessionId={trainingSessionId} />}
                         {currentPage === 'safety-behavior-management' && <SafetyBehaviorManagement workerRecords={workerRecords} />}

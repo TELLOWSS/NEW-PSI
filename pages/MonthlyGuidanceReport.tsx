@@ -1,8 +1,10 @@
 import type { FieldFlowNavigate } from '../config/psiFieldFlow';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EvidenceScopePanel } from '../components/shared/EvidenceScopePanel';
 import { QRCodeCanvas } from 'qrcode.react';
+import { ensureHtml2Canvas } from '../utils/externalScripts';
+import { emitPsiToast } from '../utils/psiToast';
 import type { MonthlyGuidanceReport as StoredGuidanceData, SixMetricBreakdown, WorkerRecord } from '../types';
 import { summarizeScoreMetricEvidence, type ScoreMetricEvidence, SCORE_EVIDENCE_VERSION } from '../utils/scoreMetricEvidence';
 import { hasValidSafetyScore } from '../utils/coreMetrics';
@@ -42,14 +44,42 @@ const metrics: Array<{ key: MetricKey; label: string; max: number; description: 
 const clean = (value: unknown) => String(value || '').replace(/\s+/g, ' ').trim();
 const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
 
-const getConfiguredSiteName = (): string => {
-    if (typeof window === 'undefined') return '현장명 미설정';
+const COMPLETED_ACTION_STORAGE_KEY = 'psi_guidance_completed_action_v1';
+
+const getConfiguredSiteName = (records: readonly WorkerRecord[] = [], fallbackRecords: readonly WorkerRecord[] = []): string => {
+    if (typeof window !== 'undefined') {
+        try {
+            const raw = window.localStorage.getItem('psi_app_settings');
+            const siteName = raw ? (JSON.parse(raw) as { siteName?: unknown }).siteName : '';
+            if (typeof siteName === 'string' && siteName.trim()) return siteName.trim();
+        } catch {
+            // Fall through to imported record metadata.
+        }
+    }
+    for (const candidateList of [records, fallbackRecords]) {
+        for (const r of candidateList) {
+            const meta = (r.psiBigDataMeta || {}) as Record<string, unknown>;
+            const metaSiteName = typeof meta.siteName === 'string' ? meta.siteName.trim() : '';
+            if (metaSiteName) return metaSiteName;
+            const metaSiteId = typeof meta.siteId === 'string' ? meta.siteId.trim() : '';
+            if (metaSiteId) return metaSiteId;
+            const rSiteId = typeof r.siteId === 'string' ? r.siteId.trim() : '';
+            if (rSiteId) return rSiteId;
+        }
+    }
+    return '현장명 미설정';
+};
+
+const readCompletedActionMap = (): Record<string, string> => {
+    if (typeof window === 'undefined') return {};
     try {
-        const raw = window.localStorage.getItem('psi_app_settings');
-        const siteName = raw ? (JSON.parse(raw) as { siteName?: unknown }).siteName : '';
-        return typeof siteName === 'string' && siteName.trim() ? siteName.trim() : '현장명 미설정';
+        const raw = window.localStorage.getItem(COMPLETED_ACTION_STORAGE_KEY);
+        const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+        return Object.fromEntries(
+            Object.entries(parsed || {}).filter(([, value]) => typeof value === 'string'),
+        ) as Record<string, string>;
     } catch {
-        return '현장명 미설정';
+        return {};
     }
 };
 
@@ -267,9 +297,12 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
         typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('guidancePeriod') || ''
     ));
     const [radarMode, setRadarMode] = useState<'field' | 'team'>('field');
-    const [showQr, setShowQr] = useState(false);
+    const [showQr, setShowQr] = useState(true);
     const [cardLang, setCardLang] = useState<GuidanceLanguageCode>('ko');
     const [cardFits, setCardFits] = useState(true);
+    const [isSavingPng, setIsSavingPng] = useState(false);
+    const [completedActionsByPeriod, setCompletedActionsByPeriod] = useState<Record<string, string>>(() => readCompletedActionMap());
+    const previewCardRef = useRef<HTMLElement>(null);
     const selectedPeriodIndex = Math.max(
         0,
         periodGroups.findIndex((group) => group.period.key === assessmentPeriodKey),
@@ -278,8 +311,28 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
     const previousGroup = periodGroups[selectedPeriodIndex + 1];
     const records = selectedGroup?.records || [];
     const previous = previousGroup?.records || [];
+    const activePeriodKey = selectedGroup?.period.key || 'current';
+    const completedActionNote = completedActionsByPeriod[activePeriodKey] || '';
     const assessmentPeriodLabel = selectedGroup?.period.label || cycleCopy.currentCycleLabel;
-    const siteName = getConfiguredSiteName();
+    const siteName = useMemo(
+        () => getConfiguredSiteName(records, workerRecords),
+        [records, workerRecords],
+    );
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            window.localStorage.setItem(COMPLETED_ACTION_STORAGE_KEY, JSON.stringify(completedActionsByPeriod));
+        } catch {
+            // ignore storage quota errors
+        }
+    }, [completedActionsByPeriod]);
+    const handleCompletedActionChange = (value: string) => {
+        const clipped = value.slice(0, 80);
+        setCompletedActionsByPeriod((prev) => ({
+            ...prev,
+            [activePeriodKey]: clipped,
+        }));
+    };
     const insights = useMemo(
         () => buildMonthlyGuidanceInsights(records, previous),
         [records, previous],
@@ -288,16 +341,83 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
         () => createReport(records, previous, insights, assessmentPeriodLabel, cycleCopy, siteName),
         [assessmentPeriodLabel, cycleCopy, insights, previous, records, siteName],
     );
-    const printOnePageCards = (mode: 'single' | 'batch') => {
+    const printOnePageCards = (mode: 'single' | 'batch' | 'single-a3' | 'batch-a3') => {
         if (typeof window === 'undefined') return;
+        const isA3 = mode.endsWith('-a3');
+        let dynamicStyleEl = document.getElementById('mg-dynamic-page-size') as HTMLStyleElement | null;
+        if (isA3) {
+            if (!dynamicStyleEl) {
+                dynamicStyleEl = document.createElement('style');
+                dynamicStyleEl.id = 'mg-dynamic-page-size';
+                document.head.appendChild(dynamicStyleEl);
+            }
+            dynamicStyleEl.textContent = '@media print { @page { size: A3 portrait; margin: 12mm; } }';
+        } else if (dynamicStyleEl) {
+            dynamicStyleEl.remove();
+        }
         document.body.dataset.mgPrintMode = mode;
+        let cleaned = false;
+        let fallbackTimer = 0;
+        let focusTimer = 0;
         const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            window.clearTimeout(fallbackTimer);
+            window.clearTimeout(focusTimer);
             delete document.body.dataset.mgPrintMode;
+            const styleNode = document.getElementById('mg-dynamic-page-size');
+            if (styleNode) styleNode.remove();
             window.removeEventListener('afterprint', cleanup);
+            window.removeEventListener('focus', handleFocusReturn);
+        };
+        const handleFocusReturn = () => {
+            window.clearTimeout(focusTimer);
+            focusTimer = window.setTimeout(cleanup, 1200);
         };
         window.addEventListener('afterprint', cleanup);
+        window.addEventListener('focus', handleFocusReturn);
         window.print();
-        window.setTimeout(cleanup, 1500);
+        // Generous fallback for older office PCs and mobile Safari async print previews.
+        fallbackTimer = window.setTimeout(cleanup, 60000);
+    };
+    const saveCardAsPng = async () => {
+        if (!previewCardRef.current || isSavingPng) return;
+        setIsSavingPng(true);
+        try {
+            const html2canvas = await ensureHtml2Canvas().catch(() => null);
+            if (!html2canvas) {
+                emitPsiToast({ title: '이미지 저장 도구를 불러오지 못했습니다', detail: '잠시 후 다시 시도해 주세요.', tone: 'danger', durationMs: 5000 });
+                return;
+            }
+            const sourceEl = previewCardRef.current;
+            const canvas = await html2canvas(sourceEl, {
+                scale: 2,
+                backgroundColor: '#ffffff',
+                useCORS: true,
+                logging: false,
+                onclone: (clonedDoc: Document) => {
+                    const target = clonedDoc.querySelector(`[data-mg-a4-sheet="${cardLang}"]`) as HTMLElement | null;
+                    if (target) {
+                        target.style.boxShadow = 'none';
+                        target.style.borderRadius = '12px';
+                        target.style.maxWidth = '720px';
+                        target.style.width = '720px';
+                    }
+                },
+            });
+            const dataUrl = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.href = dataUrl;
+            link.download = `PSI_월간계도_${activePeriodKey.replace(/[^a-zA-Z0-9_-]/g, '_')}_${cardLang}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            emitPsiToast({ title: 'PNG 1장 저장 완료', detail: '단체 채팅방이나 모바일로 바로 공유할 수 있습니다.', tone: 'success' });
+        } catch {
+            emitPsiToast({ title: 'PNG 저장에 실패했습니다', detail: '다시 시도하거나 A4 인쇄(PDF 저장)를 이용해 주세요.', tone: 'danger', durationMs: 5000 });
+        } finally {
+            setIsSavingPng(false);
+        }
     };
     const monthlyFollowup = useMemo(() => buildMonthlyFieldFollowupSummary(workerRecords, {
         asOfDate: selectedGroup?.period.endDate || getKoreanCalendarDay(),
@@ -335,8 +455,12 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
         const link = document.createElement('a'); link.href = url; link.download = `PSI_${selectedGroup?.period.startDate || 'period'}_PPT브리핑개요.txt`; link.click(); URL.revokeObjectURL(url);
     };
     const copyLanguages = async () => {
-        await navigator.clipboard.writeText((report.multilingualSummaries || []).map((v) => `[${v.languageCode.toUpperCase()}]\n${v.summaryText}`).join('\n\n'));
-        alert('다국어 계도 요약을 복사했습니다.');
+        try {
+            await navigator.clipboard.writeText((report.multilingualSummaries || []).map((v) => `[${v.languageCode.toUpperCase()}]\n${v.summaryText}`).join('\n\n'));
+            emitPsiToast({ title: '다국어 계도 요약을 복사했습니다', tone: 'success' });
+        } catch {
+            emitPsiToast({ title: '복사에 실패했습니다', detail: '브라우저 클립보드 권한을 확인해 주세요.', tone: 'warning' });
+        }
     };
     const qrValue = typeof window === 'undefined'
         ? `psi://guidance/${selectedGroup?.period.key || 'current'}`
@@ -696,15 +820,28 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                 </span>
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input type="checkbox" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} />
-                    <span>카드 하단 QR 포함</span>
+                    <span>카드 하단 QR 포함 (관리자 권한용 · 동일 기기/로그인 필요)</span>
                 </label>
             </div>
+            <label className="block rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-bold text-emerald-950">
+                <span>이달 대표 조치 완료 1줄 (전 언어 카드 공통 표시 · 선택 · 개인정보 입력 금지)</span>
+                <input
+                    type="text"
+                    value={completedActionNote}
+                    onChange={(e) => handleCompletedActionChange(e.target.value)}
+                    maxLength={80}
+                    placeholder="예: 102동 비계 발판 물기 제거 및 난간 보강 완료"
+                    className="mt-1.5 w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                />
+            </label>
             <div className="mg-a4-wrap">
                 <MonthlyOnePageCard
+                    cardRef={previewCardRef}
                     language={cardLang}
                     siteName={report.siteName}
                     periodLabel={assessmentPeriodLabel}
                     insights={insights}
+                    completedActionNote={completedActionNote}
                     qrValue={qrValue}
                     showQr={showQr}
                     onFitStatus={setCardFits}
@@ -712,8 +849,13 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <Action label={`${GUIDANCE_LANGUAGE_SPECS[cardLang].labelKo} A4 1장 인쇄`} onClick={() => printOnePageCards('single')} color="bg-indigo-700 hover:bg-indigo-800" />
-                <Action label="12개 언어 전체 1장씩 인쇄" onClick={() => printOnePageCards('batch')} color="bg-slate-900 hover:bg-slate-800" />
-                <Action label="12개 언어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" />
+                <Action label="A3 큰 글씨 인쇄 (고령·게시용)" onClick={() => printOnePageCards('single-a3')} color="bg-amber-700 hover:bg-amber-800" />
+                <Action label="12개 언어 전체 A4 인쇄" onClick={() => printOnePageCards('batch')} color="bg-slate-900 hover:bg-slate-800" />
+                <Action label={isSavingPng ? 'PNG 저장 중...' : '카톡 공유용 PNG 1장 저장'} onClick={() => void saveCardAsPng()} color="bg-emerald-700 hover:bg-emerald-800" />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <Action label="12개 언어 전체 A3 큰 글씨 인쇄" onClick={() => printOnePageCards('batch-a3')} color="bg-amber-800 hover:bg-amber-900" />
+                <Action label="12개 언어 요약 복사" onClick={() => void copyLanguages()} color="bg-teal-700 hover:bg-teal-800" />
                 <Action label="관리자 상세 전체 인쇄" onClick={() => window.print()} color="bg-sky-700 hover:bg-sky-800" />
             </div>
         </section>
@@ -726,8 +868,10 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                         siteName={report.siteName}
                         periodLabel={assessmentPeriodLabel}
                         insights={insights}
+                        completedActionNote={completedActionNote}
                         qrValue={qrValue}
                         showQr={showQr}
+                        paperSize="a4"
                         forBatchPrint={true}
                     />
                 </div>
@@ -739,8 +883,39 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
                             siteName={report.siteName}
                             periodLabel={assessmentPeriodLabel}
                             insights={insights}
+                            completedActionNote={completedActionNote}
                             qrValue={qrValue}
                             showQr={showQr}
+                            paperSize="a4"
+                            forBatchPrint={true}
+                        />
+                    ))}
+                </div>
+                <div className="mg-a3-print-portal" aria-hidden="true">
+                    <MonthlyOnePageCard
+                        language={cardLang}
+                        siteName={report.siteName}
+                        periodLabel={assessmentPeriodLabel}
+                        insights={insights}
+                        completedActionNote={completedActionNote}
+                        qrValue={qrValue}
+                        showQr={showQr}
+                        paperSize="a3"
+                        forBatchPrint={true}
+                    />
+                </div>
+                <div className="mg-a3-batch-portal" aria-hidden="true">
+                    {GUIDANCE_LANGUAGE_CODES.map((code) => (
+                        <MonthlyOnePageCard
+                            key={`a3-${code}`}
+                            language={code}
+                            siteName={report.siteName}
+                            periodLabel={assessmentPeriodLabel}
+                            insights={insights}
+                            completedActionNote={completedActionNote}
+                            qrValue={qrValue}
+                            showQr={showQr}
+                            paperSize="a3"
                             forBatchPrint={true}
                         />
                     ))}
@@ -749,7 +924,7 @@ const MonthlyGuidanceReport: React.FC<Props> = ({ workerRecords, workspaceLinked
             document.body,
         )}
 
-        <section className="guidance-no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="psi-section-title">교육용 공유자료 생성</h3><p className="psi-body-compact mt-1">개인 식별정보 없이 현장 전체 계도용 자료만 생성합니다. 승인 전 초안은 현장 교육에 사용하지 마세요.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Action label="PPT 브리핑 개요" onClick={downloadOutline} color="bg-indigo-600" /><Action label="다국어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" /><Action label="QR 파일럿 보기" onClick={() => setShowQr((v) => !v)} color="bg-sky-600" /></div>{showQr && <div className="mt-4 flex flex-col items-center rounded-2xl border border-sky-200 bg-sky-50 p-5"><QRCodeCanvas value={qrValue} size={180} includeMargin /><p className="psi-small-note mt-3 text-sky-800">{assessmentPeriodLabel} 익명 계도자료 · 동일한 PSI 접근 권한 필요</p></div>}</section>
+        <section className="guidance-no-print rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="psi-section-title">교육용 공유자료 생성</h3><p className="psi-body-compact mt-1">개인 식별정보 없이 현장 전체 계도용 자료만 생성합니다. 승인 전 초안은 현장 교육에 사용하지 마세요.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><Action label="PPT 브리핑 개요" onClick={downloadOutline} color="bg-indigo-600" /><Action label="다국어 요약 복사" onClick={() => void copyLanguages()} color="bg-emerald-700 hover:bg-emerald-800" /><Action label="QR 파일럿 보기" onClick={() => setShowQr((v) => !v)} color="bg-sky-600" /></div>{showQr && <div className="mt-4 flex flex-col items-center rounded-2xl border border-sky-200 bg-sky-50 p-5"><QRCodeCanvas value={qrValue} size={180} includeMargin /><p className="psi-small-note mt-3 font-bold text-sky-900">관리자 권한용 · {assessmentPeriodLabel} 익명 계도자료</p><p className="mt-1 text-xs font-semibold text-sky-700">동일한 PSI 로그인 권한 및 로컬 데이터가 있는 기기에서 열 수 있습니다.</p></div>}</section>
     </div>;
 };
 

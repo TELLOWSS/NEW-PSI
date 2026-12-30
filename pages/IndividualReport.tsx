@@ -549,6 +549,8 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         return firstPage;
     };
 
+    const getCaptureScale = () => (typeof window !== 'undefined' && window.innerWidth < 768 ? 2 : 3);
+
     const buildReportImageFiles = async () => {
         if (!reportRef.current) throw new Error('리포트가 아직 렌더링되지 않았습니다.');
 
@@ -557,7 +559,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
             throw new Error('이미지 라이브러리가 로드되지 않았습니다. 다시 시도해 주세요.');
         }
 
-        const canvases = await captureReportCanvases(workerCertificatePage(), html2canvas, { scale: 3 });
+        const canvases = await captureReportCanvases(workerCertificatePage(), html2canvas, { scale: getCaptureScale() });
         const files = await Promise.all(canvases.map(async (canvas, index) => {
             const blob = await canvasToBlob(canvas, 'image/jpeg', 0.9);
             return new File([blob], `PSI_Report_${record.name}_p${index + 1}.jpg`, { type: 'image/jpeg' });
@@ -702,7 +704,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         setIsGeneratingPdf(true);
         try {
             updateGenerationProgress(15, '데이터 수집 중');
-            const canvases = await captureReportCanvases(reportRef.current, html2canvas, { scale: 3 });
+            const canvases = await captureReportCanvases(reportRef.current, html2canvas, { scale: getCaptureScale() });
             updateGenerationProgress(65, '관리자 상세 보고서 전체 페이지 변환 중');
             updateGenerationProgress(82, 'PDF 문서 구성 중');
             saveCanvasesAsA4Pdf(canvases, PDFCtor as new (orientation: string, unit: string, format: string) => {
@@ -738,7 +740,7 @@ const IndividualReport: React.FC<IndividualReportProps> = ({ record, history = [
         setIsGeneratingImage(true);
         try {
             updateGenerationProgress(20, '데이터 수집 중');
-            const canvases = await captureReportCanvases(reportRef.current, html2canvas, { scale: 3 });
+            const canvases = await captureReportCanvases(reportRef.current, html2canvas, { scale: getCaptureScale() });
             updateGenerationProgress(72, '관리자 상세 보고서 이미지 변환 중');
             const zip = new JSZip();
             const pageBlobs = await Promise.all(canvases.map((canvas) => canvasToBlob(canvas, 'image/jpeg', 0.9)));
