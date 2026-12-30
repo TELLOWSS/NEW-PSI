@@ -196,6 +196,14 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
         ? loadedCorrection.q4PersonalAction
         : (record?.ra02Metadata?.q4PersonalAction || item.personalActionText || '')).trim();
 
+    const nativeCoaching = (typeof record?.actionable_coaching_native === 'string' ? record.actionable_coaching_native : '').trim();
+    const nativeImprovement = (typeof record?.improvement_native === 'string' ? record.improvement_native : '').trim();
+    const nativeInsight = (typeof record?.aiInsights_native === 'string' ? record.aiInsights_native : '').trim();
+    const nativeMeta = (record?.psiBigDataMeta as Record<string, unknown> | undefined)?.nativeEnrichment as
+        | { targetLang?: string; reviewStatus?: string }
+        | undefined;
+    const hasNativeBlock = Boolean(nativeImprovement || nativeCoaching || nativeInsight);
+
     const displayName = formatWorkerLabelByPrivacy(
         loadedCorrection?.name !== undefined ? loadedCorrection.name : item.workerName,
         resolvedPrivacyMode,
@@ -426,6 +434,34 @@ export const WorkerOpinionDetailModal: React.FC<WorkerOpinionDetailModalProps> =
                                 </p>
                             )}
                         </div>
+
+                        {/* Pre-populated native-language coaching (*_native) */}
+                        {hasNativeBlock && (
+                            <div
+                                data-psi-opinion-native="true"
+                                className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50/65 p-3 text-xs dark:border-indigo-800 dark:bg-indigo-950/35"
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="font-black text-indigo-950 dark:text-indigo-100">
+                                        근로자 모국어 전달 문구 ({String(nativeMeta?.targetLang || item.languageCode || '').toUpperCase()})
+                                    </p>
+                                    {nativeMeta?.reviewStatus && (
+                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-800 dark:bg-slate-900 dark:text-indigo-200">
+                                            {nativeMeta.reviewStatus === 'pre_verified' ? '사전 검증' : '원어민 확인 권장'}
+                                        </span>
+                                    )}
+                                </div>
+                                {nativeImprovement && (
+                                    <p className="font-bold leading-5 text-slate-900 dark:text-white">{nativeImprovement}</p>
+                                )}
+                                {nativeCoaching && nativeCoaching !== nativeImprovement && (
+                                    <p className="font-semibold leading-5 text-slate-700 dark:text-slate-200">{nativeCoaching}</p>
+                                )}
+                                {!nativeImprovement && nativeInsight && (
+                                    <p className="font-semibold leading-5 text-slate-700 dark:text-slate-200">{nativeInsight}</p>
+                                )}
+                            </div>
+                        )}
 
                         {/* 3rd-gen separated request vs personal pledge */}
                         {(q4SiteRequest || q4PersonalAction) && (

@@ -278,6 +278,8 @@ describe('workerSuggestionIntake', () => {
             nationality: '베트남',
             language: 'VI',
             originalImage: sampleImage,
+            improvement_native: 'Đề xuất: Lắp thêm lan can tầng 2.',
+            actionable_coaching_native: 'Móc dây an toàn trước khi làm.',
             handwrittenAnswers: [
                 { questionNumber: '1', answerText: 'Cốp pha', koreanTranslation: '거푸집 작업' },
                 { questionNumber: '3', answerText: '', koreanTranslation: '' },
@@ -288,6 +290,7 @@ describe('workerSuggestionIntake', () => {
                 formCode: 'PSI-RA-01',
                 languageCode: 'VI',
                 submissionCompleteness: 'partial',
+                nativeEnrichment: { targetLang: 'vi', reviewStatus: 'pre_verified' },
                 workerOpinionIntake: {
                     kind: 'proposal',
                     isProposal: true,
@@ -323,6 +326,8 @@ describe('workerSuggestionIntake', () => {
         expect(modalHtml).toContain('2층 난간 추가 설치 요청');
         expect(modalHtml).toContain('미기재 (공백 제출)');
         expect(modalHtml).toContain('의견 출처');
+        expect(modalHtml).toContain('data-psi-opinion-native="true"');
+        expect(modalHtml).toContain('Đề xuất: Lắp thêm lan can tầng 2.');
 
         const maskedHtml = renderToStaticMarkup(
             React.createElement(WorkerOpinionDetailModal, {

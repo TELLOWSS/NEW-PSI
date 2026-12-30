@@ -65,7 +65,8 @@ export function rosterMatchStatusLabel(status?: string): string {
 }
 
 const FINAL_EXPORT_RE = /(?:^|\/)[^/]*roster_final\/psi_import_ready\.json$/i;
-const ENRICHED_FINAL_EXPORT_RE = /(?:^|\/)stage3_opinion_enriched_[^/]*\/by_month\/[^/]*roster_final\/psi_import_ready\.json$/i;
+const STAGE3_ENRICHED_EXPORT_RE = /(?:^|\/)stage3_opinion_enriched_[^/]*\/by_month\/[^/]*roster_final\/psi_import_ready\.json$/i;
+const STAGE4_ENRICHED_EXPORT_RE = /(?:^|\/)stage4_native_enriched_[^/]*\/by_month\/[^/]*roster_final\/psi_import_ready\.json$/i;
 
 export function allFinalExports(files:File[]){
     return files.filter(f=>FINAL_EXPORT_RE.test(f.webkitRelativePath))
@@ -74,10 +75,12 @@ export function allFinalExports(files:File[]){
 
 export function finalExports(files:File[]){
     const all = allFinalExports(files);
-    // Avoid colliding duplicate record IDs when a parent folder contains both legacy monthly exports
-    // and the consolidated stage3_opinion_enriched_* canonical folder.
-    const enriched = all.filter(f=>ENRICHED_FINAL_EXPORT_RE.test(f.webkitRelativePath));
-    return enriched.length ? enriched : all;
+    // Avoid colliding duplicate record IDs when a parent folder contains legacy monthly exports
+    // alongside consolidated stage3_opinion_enriched_* or stage4_native_enriched_* folders.
+    const stage4 = all.filter(f=>STAGE4_ENRICHED_EXPORT_RE.test(f.webkitRelativePath));
+    if (stage4.length) return stage4;
+    const stage3 = all.filter(f=>STAGE3_ENRICHED_EXPORT_RE.test(f.webkitRelativePath));
+    return stage3.length ? stage3 : all;
 }
 
 // PSI-review-v1 is shared with the offline desk. Bind both the scan and the exact displayed answers.

@@ -26,10 +26,12 @@ describe('local paper review',()=>{
         expect(finalExports([a,file('root/stage2_p01_final/psi_import_ready.json'),
             file('folder_roster_final/psi_import_형틀.json'),file('folder_roster_final/review.json')])).toEqual([a]);
     });
-    it('prefers stage3_opinion_enriched by_month exports when a parent folder also contains legacy roster_final copies',()=>{
+    it('prefers stage4_native_enriched over stage3_opinion_enriched and legacy roster_final copies',()=>{
         const legacy=file('psi_converted_output/용인2_3단지_말미/stage2_nov_roster_final/psi_import_ready.json');
-        const enriched=file('psi_converted_output/용인2_3단지_통합/stage3_opinion_enriched_17months/by_month/stage2_2026_11_roster_final/psi_import_ready.json');
-        expect(finalExports([legacy,enriched])).toEqual([enriched]);
+        const stage3=file('psi_converted_output/용인2_3단지_통합/stage3_opinion_enriched_17months/by_month/stage2_2026_11_roster_final/psi_import_ready.json');
+        const stage4=file('psi_converted_output/용인2_3단지_통합/stage4_native_enriched_17months/by_month/stage2_2026_11_roster_final/psi_import_ready.json');
+        expect(finalExports([legacy,stage3])).toEqual([stage3]);
+        expect(finalExports([legacy,stage3,stage4])).toEqual([stage4]);
     });
     it('stores only references and checksums in the index and excludes repeated IDs',async()=>{
         const f=file('demo');
