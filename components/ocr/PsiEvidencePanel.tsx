@@ -45,6 +45,7 @@ type Props = {
     batch?:WorkerRecord[];
     records: WorkerRecord[];
     onOpen: (record: WorkerRecord)=>void;
+    onOpenSurvey?: () => void;
     onWorkspaceSync?: (payload: PaperWorkspaceSyncPayload) => void;
     onImportRecords?: (records: WorkerRecord[]) => void | WorkerRecord[] | Promise<void | WorkerRecord[]>;
 };
@@ -195,7 +196,7 @@ const segmentLabels: Record<Segment, { label: string; ariaLabel: string }> = {
 };
 type Filters = Partial<Record<Axis,string>>;
 
-function Analysis({initialTask,records,batch=[],transfer,onOpen,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
+function Analysis({initialTask,records,batch=[],transfer,onOpen,onOpenSurvey,onWorkspaceSync,onImportRecords,mode,setMode,dirty,setDirty}: Props & {
     transfer:boolean;mode:Step;setMode:(mode:Step)=>void;dirty:boolean;setDirty:(dirty:boolean)=>void;
 }) {
     const savedSession = React.useMemo(() => getPaperWorkspaceSession(), []);
@@ -591,11 +592,23 @@ function Analysis({initialTask,records,batch=[],transfer,onOpen,onWorkspaceSync,
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
         {offline && <div className="pe-workspace-banner" role="status">
-            {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<span>원본 파일 유지 · 의견 검토 연동 {workspaceRecords.length}행 (미대조 포함) · 제출 {scope.rows.length}건<br/>선택 중 신규 {preview.fresh.length}건 · 기존 일치 {preview.same}건 · ID 충돌 {preview.conflict}건 · 대조 대기 {preview.held}건</span>}
-            {!mobile && onImportRecords && workspaceRecords.length > 0 && (
-                <button type="button" className="pe-tool" disabled={!preview.fresh.length || importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
-                    {importingToPsi ? '저장 중…' : '대조 일치 신규 '+preview.fresh.length+'건 등록'}
-                </button>
+            {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<div className="pe-workspace-copy">
+                <span>원본 파일 유지 · 의견 검토 연동 {workspaceRecords.length.toLocaleString()}행 (미대조 포함) · 제출 {scope.rows.length.toLocaleString()}건<br/>선택 중 신규 {preview.fresh.length}건 · 기존 일치 {preview.same}건 · ID 충돌 {preview.conflict}건 · 대조 대기 {preview.held}건</span>
+                <small>새로고침·탭 닫기 시 연동이 해제됩니다. 계속 유지하려면 대조 일치 신규 기록을 등록해 주세요.</small>
+            </div>}
+            {!mobile && workspaceRecords.length > 0 && (onOpenSurvey || onImportRecords) && (
+                <div className="pe-workspace-actions">
+                    {onOpenSurvey && (
+                        <button type="button" className="pe-tool is-survey-link" onClick={onOpenSurvey}>
+                            근로자 의견 분석 바로 열기 →
+                        </button>
+                    )}
+                    {onImportRecords && (
+                        <button type="button" className="pe-tool" disabled={!preview.fresh.length || importingToPsi || !!busy || restoring} onClick={() => void persistWorkspaceToPsi()}>
+                            {importingToPsi ? '저장 중…' : '대조 일치 신규 '+preview.fresh.length+'건 등록'}
+                        </button>
+                    )}
+                </div>
             )}
         </div>}
         {offline && <p className="pe-note">선택한 파일만 기기에서 분석합니다. 판정과 보정은 원본 파일을 바꾸지 않습니다. 수정 필요·보류는 통계에서 제외합니다.</p>}

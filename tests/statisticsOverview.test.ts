@@ -1,4 +1,7 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
+import { StatisticsOverview } from '../components/analytics/StatisticsOverview';
 import { compareWindow, pendingAtWeek } from '../utils/statisticsOverview';
 import { reviewIndex, type Round } from '../utils/statisticsReview';
 import { survival, type StoryStats } from '../utils/statisticsStory';
@@ -83,5 +86,47 @@ describe('한눈에 비교', () => {
         expect(pending([6, true])).toBe(0);
         expect(pending([0, false], [6, true], [7, true])).toBe(0.5);
         expect(pending([7, false])).toBe(1);
+    });
+    it('distinguishes unverified ok-filter empty state from missing-date and filter-empty states', () => {
+        const baseProps = {
+            setDay: () => undefined,
+            rounds: [],
+            writing: new Map(),
+            inspect: () => undefined,
+            detail: () => undefined,
+            undated: 0,
+            excluded: 0,
+        };
+        const unverifiedHtml = renderToStaticMarkup(
+            React.createElement(StatisticsOverview, {
+                ...baseProps,
+                filterMode: 'ok',
+                totalReadyCount: 182,
+                checkedCount: 0,
+                onShowAll: () => undefined,
+            }),
+        );
+        expect(unverifiedHtml).toContain('대조·승인된 기록이 아직 없습니다');
+        expect(unverifiedHtml).toContain('전체 포함으로 보기');
+        expect(unverifiedHtml).not.toContain('작성일이 확인된 기록이 필요합니다');
+
+        const filterEmptyHtml = renderToStaticMarkup(
+            React.createElement(StatisticsOverview, {
+                ...baseProps,
+                filterMode: 'all',
+                totalReadyCount: 182,
+            }),
+        );
+        expect(filterEmptyHtml).toContain('선택한 조건에 맞는 기록이 없습니다');
+
+        const genuinelyUndatedHtml = renderToStaticMarkup(
+            React.createElement(StatisticsOverview, {
+                ...baseProps,
+                undated: 5,
+                totalReadyCount: 5,
+            }),
+        );
+        expect(genuinelyUndatedHtml).toContain('작성일이 확인된 기록이 필요합니다');
+        expect(genuinelyUndatedHtml).toContain('날짜 미확인 5건');
     });
 });

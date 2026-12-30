@@ -135,6 +135,13 @@ body:has(.pw-desk[open]){overflow:hidden}
 .dark .pe-roster-tag.is-unmatched{background:#47201c;color:#ffb4a8}
 .pe-workspace-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0;padding:10px 14px;border-radius:12px;border:1px solid #9fd4cb;background:#ecfaf6;color:#074f45;font-size:13px;font-weight:700}
 .dark .pe-workspace-banner{border-color:#2a756c;background:#123539;color:#9df2dc}
+.pe-workspace-copy{display:grid;gap:3px;min-width:0;flex:1 1 240px}
+.pe-workspace-copy small{font-size:12px;font-weight:600;color:#0b6b5e}
+.dark .pe-workspace-copy small{color:#7ee5cb}
+.pe-workspace-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pe-workspace-actions .is-survey-link{background:#0f766e;color:#fff;border-color:#0f766e}
+.pe-workspace-actions .is-survey-link:hover{background:#115e59;border-color:#115e59}
+.dark .pe-workspace-actions .is-survey-link{background:#14b8a6;color:#042f2e;border-color:#14b8a6}
 .pw-privacy-active{background:#f59e0b!important;color:#0f172a!important;border-color:#fcd34d!important}
 .pw-inline-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pw-inline-grid label,.pw-edit-article label{display:grid;gap:3px;font-size:11px;font-weight:800;color:var(--sub);margin-top:4px}

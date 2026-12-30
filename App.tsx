@@ -1856,6 +1856,7 @@ const App: React.FC = () => {
                                 onUpdateRecord={handleUpdateRecord}
                                 onNavigateToPredictive={() => navigateToPage('predictive-analysis')}
                                 onNavigateToEducation={() => navigateToPage('a4-education-material')}
+                                onNavigateToSurvey={() => navigateToPage('survey-intelligence')}
                                 onPaperWorkspaceSync={handlePaperWorkspaceSync}
                                 paperWorkspaceCount={paperWorkspaceRecords.length}
                                 isStartChecklistIncomplete={false}

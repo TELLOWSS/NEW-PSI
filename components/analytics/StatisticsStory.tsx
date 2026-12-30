@@ -675,6 +675,14 @@ export default function StatisticsStory({
                                 inspect={inspect}
                                 undated={rows.length - review.rounds.reduce((sum, r) => sum + r.size, 0)}
                                 excluded={excluded + (held ?? 0)}
+                                filterMode={filter}
+                                totalReadyCount={ready.length}
+                                checkedCount={checked.length}
+                                onShowAll={() => {
+                                    filterBy('all');
+                                    setOverviewDay(undefined);
+                                    go(4, 1);
+                                }}
                                 detail={(id) => go(1, id)}
                             />
                         ) : mode === 3 ? (

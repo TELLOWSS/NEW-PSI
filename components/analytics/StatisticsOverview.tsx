@@ -222,6 +222,10 @@ export function StatisticsOverview({
     detail,
     undated,
     excluded,
+    filterMode,
+    totalReadyCount,
+    checkedCount,
+    onShowAll,
 }: {
     day?: string;
     setDay: (day: string) => void;
@@ -231,19 +235,69 @@ export function StatisticsOverview({
     detail: (i: number) => void;
     undated: number;
     excluded: number;
+    filterMode?: string;
+    totalReadyCount?: number;
+    checkedCount?: number;
+    onShowAll?: () => void;
 }) {
     const data = compareWindow(rounds, day);
     const [focus, setFocus] = React.useState('writing');
     const w = data && writing.get(data.current.day);
-    if (!data || !w)
+    if (!data || !w) {
+        const readyCount = totalReadyCount ?? 0;
+        const verifiedCount = checkedCount ?? 0;
+        const isUnverifiedEmpty = filterMode === 'ok' && verifiedCount === 0 && readyCount > 0;
+        const isVerifiedUndated = filterMode === 'ok' && readyCount > 0;
+        const isFilterEmpty = filterMode !== 'ok' && readyCount > 0 && undated === 0 && excluded === 0;
         return (
-            <div className="so-view">
-                <h2>작성일이 확인된 기록이 필요합니다</h2>
-                <div>
-                    날짜 미확인 {undated}건 · 제외·보류 {excluded}건
-                </div>
+            <div className="so-view so-empty" role="status">
+                {isUnverifiedEmpty ? (
+                    <>
+                        <h2>대조·승인된 기록이 아직 없습니다</h2>
+                        <p>
+                            불러온 기록 {readyCount.toLocaleString('ko-KR')}건이 아직 원문 대조 전 상태입니다. 전체 기록을 보려면 아래 버튼을 누르거나 원본 대조를 먼저 완료하세요.
+                        </p>
+                        {onShowAll && (
+                            <div>
+                                <button type="button" className="so-empty-cta" onClick={onShowAll}>
+                                    전체 포함으로 보기
+                                </button>
+                            </div>
+                        )}
+                    </>
+                ) : isVerifiedUndated ? (
+                    <>
+                        <h2>대조·승인 기록 중 작성일이 확인된 건이 없습니다</h2>
+                        <div>
+                            날짜 미확인 {undated}건 · 제외·보류 {excluded}건 · 전체 불러온 기록{' '}
+                            {readyCount.toLocaleString('ko-KR')}건
+                        </div>
+                        {onShowAll && (
+                            <div>
+                                <button type="button" className="so-empty-cta" onClick={onShowAll}>
+                                    전체 포함으로 보기
+                                </button>
+                            </div>
+                        )}
+                    </>
+                ) : isFilterEmpty ? (
+                    <>
+                        <h2>선택한 조건에 맞는 기록이 없습니다</h2>
+                        <p>
+                            월 선택·회차 조건으로 불러온 기록 {readyCount.toLocaleString('ko-KR')}건이 모두 제외되었습니다. 조건을 넓혀 다시 확인하세요.
+                        </p>
+                    </>
+                ) : (
+                    <>
+                        <h2>작성일이 확인된 기록이 필요합니다</h2>
+                        <div>
+                            날짜 미확인 {undated}건 · 제외·보류 {excluded}건
+                        </div>
+                    </>
+                )}
             </div>
         );
+    }
     const { current: r, prior, metrics, headline, series } = data;
     return (
         <div className="so-view">

@@ -74,6 +74,35 @@
     color: var(--sub);
     font-weight: 550;
 }
+.so-empty {
+    padding: 20px 18px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--card);
+}
+.so-empty h2,
+.so-empty p {
+    margin: 0;
+}
+.so-empty p {
+    color: var(--sub);
+    line-height: 1.5;
+}
+.ss-modal .so-view .so-empty-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+.ss-modal .so-view .so-empty-cta:not(:disabled):hover {
+    filter: brightness(1.06);
+}
 .so-panels {
     display: grid;
     grid-template-columns: 1.2fr 1.15fr 1fr;
