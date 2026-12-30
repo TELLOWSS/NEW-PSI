@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { firstDetail } from '../utils/psiFirstDetail';
-import { calc, recent } from '../components/analytics/PsiBoard.mjs';
+import { calc, recent, recentAllForms } from '../components/analytics/PsiBoard.mjs';
 
 describe('PSI statistics board', () => {
     it('censors after the last known score, excludes prevalent events and preserves risk sets', () => {
@@ -35,5 +35,15 @@ describe('PSI statistics board', () => {
         expect(calc(s, 'depth')[2].avg).toBeNull();
         for (const br of [{ site: 2 }, { form: '혼합' }, { n: 0 }, { block: true }])
             expect(recent([a, { ...a, ...br }, a], 2)).toHaveLength(1);
+        // Cross-form trend helper walks across 1차/2차/3차 on the same site while still breaking on site/empty/block
+        const seq = [
+            { n: 10, yes: 5, form: '1차', site: 1 },
+            { n: 20, yes: 12, form: '2차', site: 1 },
+            { n: 15, yes: 13, form: '3차', site: 1 },
+        ];
+        expect(recent(seq, 2)).toHaveLength(1);
+        expect(recentAllForms(seq, 2)).toHaveLength(3);
+        for (const br of [{ site: 2 }, { form: '혼합' }, { n: 0 }, { block: true }])
+            expect(recentAllForms([a, { ...a, ...br }, { ...a, form: '3차' }], 2)).toHaveLength(1);
     });
 });

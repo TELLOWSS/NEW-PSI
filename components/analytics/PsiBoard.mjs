@@ -143,6 +143,7 @@ function chart(rows, series, lo = 0, hi = 100, type = 'line', unit = '%') {
     if (!rows.length || !series.some(([a]) => a.some((v) => v != null))) return empty();
     return model('time', {
         dates: rows.map((r) => r.day),
+        forms: rows.map((r) => r.form || ''),
         series,
         lo,
         hi,
@@ -207,7 +208,7 @@ function paint(el) {
         '</text>';
     let out = '';
     if (kind === 'time') {
-        const { dates, series, lo, hi, type, unit } = m,
+        const { dates, forms = [], series, lo, hi, type, unit } = m,
             len = dates.length,
             bars = type !== 'line';
         const L = small ? 6 : fs * 3.15,
@@ -227,11 +228,17 @@ function paint(el) {
         const skip = Math.max(1, Math.ceil((len * fs * 3.05) / (R - L)));
         dates.forEach((day, i) => {
             const same = dates.filter((d) => d.slice(5, 7) === day.slice(5, 7)).length > 1;
+            const switched = i > 0 && forms[i] && forms[i - 1] && forms[i] !== forms[i - 1];
+            if (switched) {
+                const bx = (x(i - 1) + x(i)) / 2;
+                out += path('M' + bx + ' ' + top + 'V' + B, gold, small ? 1.1 : 1.4, 'stroke-dasharray="3 3" opacity=".82"');
+                if (!small) out += txt(Math.min(R - 14, bx + 3), Math.max(5, top - 4), forms[i], gold, 'start', Math.max(9, fs - 3), 700);
+            }
             if (!small && (len - 1 - i) % skip === 0)
                 out += txt(
                     x(i),
                     h - fs * 0.67,
-                    same ? day.slice(day.length===7?2:5).replace('-', '.') : Number(day.slice(5, 7)) + '월',
+                    (same ? day.slice(day.length===7?2:5).replace('-', '.') : Number(day.slice(5, 7)) + '월') + (switched ? '*' : ''),
                     i === len - 1 ? 'var(--ink)' : pale,
                     'middle',
                     fs - 1,
@@ -493,6 +500,20 @@ function recent(rows, index) {
         pos--;
     return rows.slice(pos, index + 1);
 }
+function recentAllForms(rows, index) {
+    const last = rows[index];
+    let pos = index;
+    if (!['1차', '2차', '3차'].includes(last.form) || last.block || !last.n) return [last];
+    while (
+        pos > 0 &&
+        ['1차', '2차', '3차'].includes(rows[pos - 1].form) &&
+        rows[pos - 1].n &&
+        rows[pos - 1].site === last.site &&
+        !rows[pos - 1].block
+    )
+        pos--;
+    return rows.slice(pos, index + 1);
+}
 function guide() {
     let groups = [
         [
@@ -553,12 +574,13 @@ function guide() {
         '<p>방법 참고　Hyndman & Athanasopoulos, Forecasting: Principles and Practice, 3판, 8·9장. RMST는 제한 시점까지 미도달 곡선 아래 면적입니다. PMC9081686.</p>'
     );
 }
-export { calc, recent };
+export { calc, recent, recentAllForms };
 export function mountBoard(root, rows, close, initialDay) {
     let idx = rows.some((r) => r.day === initialDay) ? rows.findIndex((r) => r.day === initialDay) : rows.length - 1,
         mode = 0,
         key = 'yes',
-        large = false;
+        large = false,
+        includeCrossForm = null;
     if (!rows.length) {
         root.textContent = '집계할 회차가 없습니다.';
         return;
@@ -571,7 +593,12 @@ export function mountBoard(root, rows, close, initialDay) {
         modalObserver;
     function draw() {
         let r = rows[idx],
-            rs = recent(rows, idx),
+            sameRs = recent(rows, idx),
+            allRs = recentAllForms(rows, idx),
+            canExpandForms = allRs.length > sameRs.length,
+            useCrossForm = canExpandForms && (includeCrossForm === null ? sameRs.length === 1 : includeCrossForm),
+            rs = useCrossForm ? allRs : sameRs,
+            mixedForms = new Set(rs.map((x) => x.form)).size > 1,
             m = calc(rs, key),
             t = m.at(-1),
             data = [],
@@ -603,8 +630,9 @@ export function mountBoard(root, rows, close, initialDay) {
                 ]),
                 rs.length - 1,
             );
-        const observation =
-            '추세 그래프는 선택 회차까지 같은 현장·양식의 연속 회차입니다. 가로축은 선택 회차 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독된 집계 대상이 없으면 추세를 끊습니다.';
+        const observation = mixedForms
+            ? '참고 비교 모드: 같은 현장의 1·2·3차 회차를 연속 표시했습니다. 노란 세로 점선은 양식 전환 지점(1차 단어 · 2차 체크+단어 · 3차 체크)입니다. 엄격한 단일 양식 기준만 보려면 상단 ‘같은 양식만’을 누르세요.'
+            : '추세 그래프는 선택 회차까지 같은 현장·양식의 연속 회차입니다. 가로축은 선택 회차 순서이며 빠진 달을 채우지 않습니다. 양식이 섞이거나 판독된 집계 대상이 없으면 추세를 끊습니다.';
         const exp =
             '위험표현은 체크 또는 위험 단어가 확인된 기록입니다. 두 조건을 충족해도 한 건으로 셉니다. 1차는 단어, 2차는 체크와 단어, 3차는 체크를 사용합니다. 번역에 체크 내용이 섞일 수 있어 단어 검출을 자유 서술로 해석할 수 없습니다.';
         const pairTable = (names, a) =>
@@ -662,7 +690,11 @@ export function mountBoard(root, rows, close, initialDay) {
                 sum(a) ? fmt(sum(a)) + '쌍' : '보류',
                 mint,
                 bars(L, a, [mint, blue, coral], sum(a)),
-                sum(a) ? '첫 기록 대비　' + a.map((q, i) => L[i] + ' ' + q).join(' · ') : '연결 가능한 두 기록 필요',
+                sum(a)
+                    ? '첫 기록 대비　' + a.map((q, i) => L[i] + ' ' + q).join(' · ')
+                    : mixedForms
+                      ? '같은 양식(' + r.form + ') 재작성 2회 이상부터 비교'
+                      : '연결 가능한 두 기록 필요',
                 '같은 현장·단일 작성자 ID·양식의 첫 회차와 선택 회차를 짝지어, 두 기록에서 모두 판독된 항목만 비교합니다. 회차 내 중복이나 판독 보류는 뺍니다. 위험 종류는 같은 분류를 한 번만 셉니다. 위험·행동 변화는 위험이 확인된 두 기록의 행동 기재 여부를 비교합니다.',
                 pairTable(L, a),
                 pairMeanings[j] || '',
@@ -1125,6 +1157,13 @@ export function mountBoard(root, rows, close, initialDay) {
         const nav =
             '<nav>' +
             formTitle +
+            (canExpandForms
+                ? '<button id="formScope" aria-pressed="' +
+                  useCrossForm +
+                  '" title="양식이 달라도 같은 현장의 이전 월과 연속으로 참고 비교">' +
+                  (useCrossForm ? '전체 양식 비교 · 참고' : '같은 양식만') +
+                  '</button>'
+                : '') +
             dropdown +
             summary +
             '<div class="tools">' +
@@ -1223,6 +1262,12 @@ export function mountBoard(root, rows, close, initialDay) {
             draw();
             q('#time').focus();
         };
+        if (q('#formScope'))
+            q('#formScope').onclick = () => {
+                includeCrossForm = !useCrossForm;
+                draw();
+                q('#formScope')?.focus();
+            };
         q('#zoom').onclick = () => {
             large = !large;
             draw();

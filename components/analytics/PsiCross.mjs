@@ -201,7 +201,12 @@ export function crossView(previous, r) {
         heading +
         '</h2><p>' +
         (previous
-            ? previous.day + ' → ' + r.day + ' · 동일 현장·양식'
+            ? previous.day +
+              ' → ' +
+              r.day +
+              (previous.form !== r.form
+                  ? ' · 양식 전환 참고 비교 (' + previous.form + ' → ' + r.form + ')'
+                  : ' · 동일 현장·양식')
             : r.day + ' · 같은 현장과 양식의 연속 기록이 필요합니다.') +
         '</p></div><div class="cx-guide"><b>이 화면이 보여주는 의미</b><p>' +
         guideText +
