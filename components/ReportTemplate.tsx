@@ -1,5 +1,5 @@
 
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SixMetricBreakdown, WorkerRecord } from '../types';
 import { IndividualRadarChart } from './charts/IndividualRadarChart';
 import { deriveCompetencyProfile } from '../utils/evidenceUtils';
@@ -14,6 +14,8 @@ import { PSI_APP_VERSION } from '../lib/appInfo';
 import { buildFallbackNativeCoachingText, buildFallbackNativeGuidanceText, buildFallbackNativeVerdictText, isKoreanNationality, sanitizeOperationalNote } from '../utils/ocrVerificationLanguageUtils';
 import { getNativeJobFieldLabel, getNativeSafetyLevelLabel, getReportLanguagePolicy } from '../utils/reportLanguagePolicy';
 import { getWorkerIdentityKey, stableWorkerHash } from '../utils/workerIdentity';
+import { useLazyOriginalImage } from '../utils/paperOriginalImageCache';
+import { buildWorkerPersonalizedReport, isInternalReviewBoilerplate } from '../utils/workerPersonalizedReport';
 
 interface ReportTemplateProps {
     record: WorkerRecord;
@@ -1143,6 +1145,59 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
     };
     
     const getOriginalImage = () => (record.originalImage && record.originalImage.length > 50) ? (record.originalImage.startsWith('data:') ? record.originalImage : `data:image/jpeg;base64,${record.originalImage}`) : null;
+    const lazyOriginalImage = useLazyOriginalImage(record);
+    const displayOriginalImage = lazyOriginalImage || getOriginalImage();
+    const personalized = useMemo(
+        () => buildWorkerPersonalizedReport(record, languagePolicy.code, isKorean ? (record.jobField || '') : nativeJobField),
+        [record, languagePolicy.code, isKorean, record.jobField, nativeJobField],
+    );
+    const cleanWeakEntries = useMemo(
+        () => frontImprovementEntries.filter((entry) => !isInternalReviewBoilerplate(entry.text)),
+        [frontImprovementEntries],
+    );
+    const page1StrengthItems = useMemo(() => {
+        if (personalized.strengths.length > 0) return personalized.strengths;
+        return frontStrengthEntries
+            .filter((entry) => !isInternalReviewBoilerplate(entry.text))
+            .map((entry) => (isKorean ? entry.text : (entry.nativeText || entry.text)))
+            .slice(0, 3);
+    }, [personalized.strengths, frontStrengthEntries, isKorean]);
+    const page1ImprovementItems = useMemo(() => {
+        const merged = [
+            ...cleanWeakEntries.map((entry) => (isKorean ? entry.text : (entry.nativeText || entry.text))),
+            ...personalized.coaching,
+        ].filter(Boolean);
+        return Array.from(new Set(merged)).slice(0, 3);
+    }, [cleanWeakEntries, personalized.coaching, isKorean]);
+    const page1QualityLines = useMemo(() => {
+        if (personalized.qualityBasis.length > 0) return personalized.qualityBasis;
+        return scoreReasonEntries
+            .filter((entry) => !isInternalReviewBoilerplate(entry.text))
+            .map((entry) => (isKorean ? entry.text : (entry.nativeText || entry.text)))
+            .slice(0, 2);
+    }, [personalized.qualityBasis, scoreReasonEntries, isKorean]);
+    const page1VerdictText = useMemo(() => {
+        if (record.aiInsights && !isInternalReviewBoilerplate(record.aiInsights)) {
+            return isKorean ? record.aiInsights : (verdictNativeSourceText || personalized.verdict);
+        }
+        return personalized.verdict;
+    }, [record.aiInsights, isKorean, verdictNativeSourceText, personalized.verdict]);
+    const baseFontPx = isKorean && displayOriginalImage ? 10.2 : 10.8;
+    const initialPage1Scale = isMyanmar || languagePolicy.code === 'km' || languagePolicy.code === 'th' ? 0.92 : 1;
+    const [page1Scale, setPage1Scale] = useState(initialPage1Scale);
+    const page1InnerRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        setPage1Scale(initialPage1Scale);
+    }, [record.id, languagePolicy.code, initialPage1Scale]);
+
+    useLayoutEffect(() => {
+        const el = page1InnerRef.current;
+        if (!el) return;
+        if (el.scrollHeight > el.clientHeight + 2 && page1Scale > 0.68) {
+            setPage1Scale((prev) => Math.max(0.68, Number((prev - 0.04).toFixed(2))));
+        }
+    }, [page1Scale, record.id, displayOriginalImage, personalized.qaItems.length, personalized.hazardActions.length, personalized.proposalMessage]);
 
     return (
         <div
@@ -1152,7 +1207,7 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
             className="psi-report-light w-[210mm] flex flex-col gap-0 text-slate-900 print:w-full"
             style={{ fontFamily: languagePolicy.fontFamily }}
         >
-            <div data-report-page="true" lang={languagePolicy.locale} className="bg-white w-[210mm] h-[297mm] relative shadow-2xl overflow-hidden text-slate-900 flex flex-col print:shadow-none print:m-0 print:w-full break-after-page">
+            <div data-report-page="true" data-report-autofit-scale={page1Scale} lang={languagePolicy.locale} className="bg-white w-[210mm] h-[297mm] relative shadow-2xl overflow-hidden text-slate-900 flex flex-col print:shadow-none print:m-0 print:w-full break-after-page">
                 <div className="absolute inset-0 z-0 pointer-events-none flex items-center justify-center opacity-[0.03] overflow-hidden">
                     <div className="w-[150%] h-[150%] -rotate-12 flex flex-wrap content-center justify-center gap-24 select-none">
                         {Array.from({ length: 20 }).map((_, i) => (
@@ -1161,417 +1216,271 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                     </div>
                 </div>
 
-                <div className="absolute inset-0 m-4 border-[2px] border-slate-800 z-10 pointer-events-none"></div>
-                <div className="relative z-10 px-[11mm] py-[8.5mm] grid h-full grid-rows-[25mm_45mm_46mm_146mm_10mm] gap-2.5 overflow-hidden">
-                    <div className="text-center shrink-0 h-[25mm] overflow-hidden">
-                        <div className="flex justify-center mb-1">
-                            <div className="w-9 h-9 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center">
-                                <BrandPhilosophyLogo variant="monochrome" decorative className="w-7 h-7 text-slate-900" />
+                <div className="absolute inset-0 m-3.5 border-[2px] border-slate-800 z-10 pointer-events-none"></div>
+                <div
+                    ref={page1InnerRef}
+                    data-report-page1-inner="true"
+                    className="relative z-10 flex h-full flex-col overflow-hidden"
+                    style={{
+                        fontSize: `${(baseFontPx * page1Scale).toFixed(2)}px`,
+                        padding: `${(8 * page1Scale).toFixed(2)}mm ${(10.5 * page1Scale).toFixed(2)}mm`,
+                        gap: `${(7.5 * page1Scale).toFixed(1)}px`,
+                    }}
+                >
+                    <div className="text-center shrink-0">
+                        <div className="flex justify-center mb-[0.35em]">
+                            <div className="w-[3.4em] h-[3.4em] rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+                                <BrandPhilosophyLogo variant="monochrome" decorative className="w-[2.5em] h-[2.5em] text-slate-900" />
                             </div>
                         </div>
-                        <p className="text-[7px] font-black uppercase tracking-[0.18em] text-indigo-600">{labels.officialRecord} · {labels.documentId} {documentId}</p>
-                        <h1 className={`font-black text-slate-900 ${!isKorean ? 'text-[15px] leading-snug mt-1' : 'text-base leading-tight mt-0.5'}`}>{certificateTitleNative}</h1>
-                        <p className="text-[8px] font-bold text-slate-500 tracking-[0.03em] break-keep mt-1.5">{monthlyEduNativeTitle}</p>
+                        <p className="text-[0.7em] font-black uppercase tracking-[0.16em] text-indigo-600">{labels.officialRecord} · {labels.documentId} {documentId}</p>
+                        <h1 className="font-black text-slate-900 text-[1.6em] leading-[1.2] mt-[0.15em]">{certificateTitleNative}</h1>
+                        <p className="text-[0.82em] font-bold text-slate-500 mt-[0.2em]">{monthlyEduNativeTitle}</p>
                     </div>
 
-                    {isKorean ? (
-                        <div className="grid h-[40mm] grid-cols-[20mm_minmax(0,1fr)_16mm_38mm] items-start gap-3 pb-2.5 border-b-2 border-slate-800 overflow-hidden">
-                            <div className="w-[20mm] h-[28mm] bg-white border border-slate-200 p-0.5 shadow-sm shrink-0 overflow-hidden flex items-center justify-center cursor-pointer" onClick={onPhotoClick}>
-                                {getProfileImage() ? (
-                                    <img src={getProfileImage()!} className="w-full h-full object-cover" alt={labels.workerInfo} />
-                                ) : (
-                                    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-slate-300 text-xs text-center">
-                                        <PhotoPlaceholderIcon />
-                                        <span className="text-[9px]">{isKorean ? '사진' : 'ID'}</span>
-                                    </div>
-                                )}
-                            </div>
+                    <div className={`grid items-center gap-[0.9em] pb-[0.75em] border-b-2 border-slate-800 shrink-0 ${isKorean ? 'grid-cols-[18mm_minmax(0,1fr)_17mm_34mm]' : 'grid-cols-[18mm_minmax(0,1fr)_56mm]'}`}>
+                        <div className="w-[18mm] h-[24mm] bg-white border border-slate-200 p-0.5 shadow-sm shrink-0 overflow-hidden flex items-center justify-center cursor-pointer" onClick={onPhotoClick}>
+                            {getProfileImage() ? (
+                                <img src={getProfileImage()!} className="w-full h-full object-cover" alt={labels.workerInfo} />
+                            ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-slate-300 text-center">
+                                    <PhotoPlaceholderIcon />
+                                    <span className="text-[0.8em]">{isKorean ? '사진' : 'ID'}</span>
+                                </div>
+                            )}
+                        </div>
 
-                            <div className="min-w-0 pt-0.5">
-                                <h2 className={`${workerNameClassName} font-black text-slate-900 mb-1.5 break-keep`}>{record.name}</h2>
-                                <div className="flex flex-wrap gap-1.5 mb-1.5">
-                                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-bold rounded">{record.nationality}</span>
-                                    <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[9px] font-bold rounded">{record.jobField}</span>
-                                    {record.role === 'leader' && <span className="px-2 py-0.5 bg-yellow-100 text-yellow-800 text-[9px] font-black rounded">팀장</span>}
-                                </div>
-                                <div className="space-y-0.5">
-                                    <p className="text-[9px] text-slate-400 font-medium leading-tight">교육일: {formatDate(record.date)}</p>
-                                    {record.teamLeader && <p className="text-[9px] text-slate-400 font-medium leading-tight">팀장: {record.teamLeader}</p>}
-                                </div>
+                        <div className="min-w-0">
+                            <h2 className="text-[2em] leading-[1.1] font-black text-slate-900 mb-[0.25em] break-words">{record.name}</h2>
+                            <div className="flex flex-wrap gap-[0.4em] mb-[0.3em]">
+                                <span className="px-[0.65em] py-[0.18em] bg-slate-100 text-slate-700 text-[0.88em] font-bold rounded">{isKorean ? record.nationality : languagePolicy.countryName}</span>
+                                <span className="px-[0.65em] py-[0.18em] bg-indigo-50 text-indigo-700 text-[0.88em] font-bold rounded">{isKorean ? record.jobField : nativeJobField}</span>
+                                {isKorean && record.role === 'leader' && <span className="px-[0.65em] py-[0.18em] bg-yellow-100 text-yellow-800 text-[0.85em] font-black rounded">팀장</span>}
                             </div>
-
-                            <div className="flex flex-col items-center justify-start gap-1 pt-0.5 overflow-hidden">
-                                <div className={`relative w-[15mm] h-[15mm] flex items-center justify-center rounded-full border-[3px] shadow-md ${record.safetyLevel === '고급' ? 'bg-emerald-50 border-emerald-400' : record.safetyLevel === '중급' ? 'bg-amber-50 border-amber-400' : 'bg-rose-50 border-rose-400'}`}>
-                                    <span className={`text-[22px] font-black tracking-tighter ${record.safetyLevel === '고급' ? 'text-emerald-700' : record.safetyLevel === '중급' ? 'text-amber-700' : 'text-rose-700'}`}>
-                                        {record.safetyScore}
-                                    </span>
-                                </div>
-                                <span className={`px-2 py-0.5 rounded-full text-[8px] font-black ${record.safetyLevel === '고급' ? 'bg-emerald-100 text-emerald-800' : record.safetyLevel === '중급' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
-                                    {getSafetyLevelDisplayLabel(record.safetyLevel)}
-                                </span>
-                            </div>
-
-                            <div data-report-chart-box="true" className="flex h-[38mm] w-[38mm] shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-300 bg-white px-1 py-1 shadow-sm overflow-hidden">
-                                <div className="w-[34mm] h-[30mm] overflow-hidden">
-                                    <IndividualRadarChart record={record} />
-                                </div>
-                                <span className="mt-0.5 text-[7px] font-black text-slate-500 tracking-[0.12em] uppercase">6대 지표</span>
+                            <div className="space-y-[0.15em] text-[0.82em] text-slate-500 font-semibold leading-tight">
+                                <p>{labels.educationDate}: {formatDate(record.date)} · {labels.assessmentPeriod}: {assessmentPeriod}</p>
+                                <p>{labels.recordCount}: {reportHistory.length} · {labels.monthCount}: {assessmentMonthCount}{isKorean && record.teamLeader ? ` · 팀장: ${record.teamLeader}` : ''}</p>
                             </div>
                         </div>
-                    ) : (
-                        <div className="grid grid-cols-[19mm_minmax(0,1fr)_63mm] items-start gap-3 pb-2.5 border-b-2 border-slate-800 min-h-[38mm] overflow-hidden">
-                            <div className="w-[19mm] h-[27mm] bg-white border border-slate-200 p-0.5 shadow-sm shrink-0 overflow-hidden flex items-center justify-center cursor-pointer" onClick={onPhotoClick}>
-                                {getProfileImage() ? (
-                                    <img src={getProfileImage()!} className="w-full h-full object-cover" alt={labels.workerInfo} />
-                                ) : (
-                                    <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 text-slate-300 text-xs text-center">
-                                        <PhotoPlaceholderIcon />
-                                        <span className="text-[9px]">{isKorean ? '사진' : 'ID'}</span>
-                                    </div>
-                                )}
-                            </div>
 
-                            <div className="min-w-0 pt-0.5">
-                                <div className="min-w-0 max-w-[78mm]">
-                                    <h2 className={`${workerNameClassName} font-black text-slate-900 mb-1.5 break-keep`}>{record.name}</h2>
-                                    <div className="flex flex-wrap gap-1.5 mb-1.5">
-                                        <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[9px] font-bold rounded">{languagePolicy.countryName}</span>
-                                        <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[9px] font-bold rounded">{nativeJobField}</span>
+                        {isKorean ? (
+                            <>
+                                <div className="flex flex-col items-center justify-center gap-[0.25em]">
+                                    <div className={`w-[15mm] h-[15mm] flex items-center justify-center rounded-full border-[3px] shadow-sm ${record.safetyLevel === '고급' ? 'bg-emerald-50 border-emerald-400' : record.safetyLevel === '중급' ? 'bg-amber-50 border-amber-400' : 'bg-rose-50 border-rose-400'}`}>
+                                        <span className={`text-[2.1em] font-black tracking-tighter ${record.safetyLevel === '고급' ? 'text-emerald-700' : record.safetyLevel === '중급' ? 'text-amber-700' : 'text-rose-700'}`}>{record.safetyScore}</span>
                                     </div>
-                                    <div className="space-y-0.5">
-                                        <p className="text-[9px] text-slate-500 font-bold leading-tight">{labels.educationDate}: {formatDate(record.date)}</p>
-                                        <p className="text-[8px] text-slate-400 font-medium leading-tight">{labels.assessmentPeriod}: {assessmentPeriod}</p>
-                                        <p className="text-[8px] text-slate-400 font-medium leading-tight">{labels.recordCount}: {reportHistory.length} · {labels.monthCount}: {assessmentMonthCount}</p>
-                                    </div>
+                                    <span className={`px-[0.6em] py-[0.15em] rounded-full text-[0.76em] font-black ${record.safetyLevel === '고급' ? 'bg-emerald-100 text-emerald-800' : record.safetyLevel === '중급' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
+                                        {getSafetyLevelDisplayLabel(record.safetyLevel)}
+                                    </span>
                                 </div>
-                            </div>
-
-                            <div className="flex items-start justify-between gap-1.5 shrink-0 self-start">
-                                <div className="flex flex-col items-center justify-start gap-1 min-w-[68px] pt-0.5">
-                                    <div className={`relative w-[17mm] h-[17mm] flex items-center justify-center rounded-full border-[3px] shadow-md ${record.safetyLevel === '고급' ? 'bg-emerald-50 border-emerald-400' : record.safetyLevel === '중급' ? 'bg-amber-50 border-amber-400' : 'bg-rose-50 border-rose-400'}`}>
-                                        <span className={`text-[27px] font-black tracking-tighter ${record.safetyLevel === '고급' ? 'text-emerald-700' : record.safetyLevel === '중급' ? 'text-amber-700' : 'text-rose-700'}`}>
-                                            {record.safetyScore}
-                                        </span>
+                                <div data-report-chart-box="true" className="flex h-[31mm] w-[34mm] shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-1 py-0.5 shadow-sm overflow-hidden">
+                                    <div className="w-[30mm] h-[25mm] overflow-hidden"><IndividualRadarChart record={record} /></div>
+                                    <span className="text-[0.68em] font-black text-slate-500">6대 지표</span>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex items-center justify-end gap-[0.55em] shrink-0">
+                                <div className="flex flex-col items-center gap-[0.2em] min-w-[54px]">
+                                    <div className={`w-[15mm] h-[15mm] flex items-center justify-center rounded-full border-[3px] shadow-sm ${record.safetyLevel === '고급' ? 'bg-emerald-50 border-emerald-400' : record.safetyLevel === '중급' ? 'bg-amber-50 border-amber-400' : 'bg-rose-50 border-rose-400'}`}>
+                                        <span className={`text-[2.1em] font-black tracking-tighter ${record.safetyLevel === '고급' ? 'text-emerald-700' : record.safetyLevel === '중급' ? 'text-amber-700' : 'text-rose-700'}`}>{record.safetyScore}</span>
                                     </div>
-                                    <span className="text-[8px] font-black text-slate-400 tracking-[0.08em]">{labels.totalScore}</span>
-                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${record.safetyLevel === '고급' ? 'bg-emerald-100 text-emerald-800' : record.safetyLevel === '중급' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
+                                    <span className={`px-[0.55em] py-[0.15em] rounded-full text-[0.76em] font-black text-center ${record.safetyLevel === '고급' ? 'bg-emerald-100 text-emerald-800' : record.safetyLevel === '중급' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
                                         {nativeSafetyLevel}
                                     </span>
-                                    <span className="text-[7px] font-bold text-slate-400 text-center leading-tight">
-                                        {labels.scoreStandard}: {labels.advanced}≥{safetyLevelThresholds.advancedMin} / {labels.intermediate}≥{safetyLevelThresholds.intermediateMin}
+                                    <span className="text-[0.62em] font-bold text-slate-400 text-center leading-tight">
+                                        {labels.advanced}≥{safetyLevelThresholds.advancedMin} / {labels.intermediate}≥{safetyLevelThresholds.intermediateMin}
                                     </span>
                                 </div>
-                                <div data-report-chart-box="true" className="flex h-[42mm] w-[40mm] shrink-0 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-1 py-1 shadow-sm overflow-hidden">
-                                    <div className="w-[36mm] h-[34mm] overflow-hidden">
-                                        <IndividualRadarChart record={record} labels={radarAxisLabels} />
-                                    </div>
-                                    <span className="mt-0.5 text-[8px] font-black text-slate-500 tracking-[0.08em]">{labels.qualityBasis}</span>
+                                <div data-report-chart-box="true" className="flex h-[32mm] w-[34mm] shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-white px-1 py-0.5 shadow-sm overflow-hidden">
+                                    <div className="w-[30mm] h-[25mm] overflow-hidden"><IndividualRadarChart record={record} labels={radarAxisLabels} /></div>
+                                    <span className="text-[0.64em] font-black text-slate-500 text-center truncate max-w-full">{labels.qualityBasis}</span>
                                 </div>
                             </div>
+                        )}
+                    </div>
+
+                    {personalized.proposalMessage && personalized.proposalBadge && (
+                        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-[0.95em] py-[0.55em] shrink-0 flex items-start gap-[0.6em]">
+                            <span className="shrink-0 rounded-md bg-emerald-700 px-[0.55em] py-[0.18em] text-[0.76em] font-black text-white">{personalized.proposalBadge}</span>
+                            <p className="text-[0.92em] font-bold leading-[1.45] text-emerald-950 break-words">{personalized.proposalMessage}</p>
                         </div>
                     )}
 
-                    {isKorean ? (
-                        <div className="grid h-[46mm] grid-cols-[1fr_1fr] gap-2.5 overflow-hidden">
-                            <div className="flex h-[46mm] flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-sm">
-                                <p className="text-[10px] font-black leading-none text-slate-700 mb-1.5 flex items-center gap-1">
-                                    <SectionSearchIcon /> 핵심 위험인식 신호 요약
-                                </p>
-                                {frontScoreReasonEntries.length > 0 ? (
-                                    <ul className="space-y-1 overflow-hidden text-[9px] leading-[1.35] text-slate-700">
-                                        {frontScoreReasonEntries.map((entry, i) => (
-                                            <li key={`score-reason-ko-${i}`} className="flex items-start gap-1">
-                                                <span className="mt-[2px] text-slate-400">•</span>
-                                                <span className="break-words"><HighlightedText text={entry.text} /></span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                ) : (
-                                    <p className="text-[9px] text-slate-400 italic">품질 판단 근거 없음</p>
-                                )}
-                                <p className="mt-auto pt-1.5 text-[7px] text-slate-400 leading-tight border-t border-slate-200">
-                                    상세 지표 막대 해설은 후면 부록에서 확인합니다.
-                                </p>
+                    {personalized.qaItems.length > 0 && (
+                        <section data-report-personal-answers="true" className="rounded-xl border-2 border-indigo-200 bg-indigo-50/45 px-[0.95em] py-[0.68em] shrink-0">
+                            <h3 className="text-[0.96em] font-black text-indigo-900 mb-[0.42em] flex items-center gap-[0.4em]">
+                                <span className="w-[0.55em] h-[0.55em] rounded-full bg-indigo-600 shrink-0" />
+                                {personalized.myAnswersTitle}
+                            </h3>
+                            <div className="grid grid-cols-2 gap-x-[0.9em] gap-y-[0.38em]">
+                                {personalized.qaItems.map((item) => (
+                                    <div key={item.slot} className="rounded-lg border border-indigo-100 bg-white px-[0.7em] py-[0.42em] min-w-0">
+                                        <span className="text-[0.72em] font-black text-indigo-600">{item.slot} · {item.label}</span>
+                                        <p className="mt-[0.12em] text-[0.9em] font-bold leading-[1.42] text-slate-900 break-words">{item.text}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-[0.8em] shrink-0">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-[0.9em] py-[0.65em] flex flex-col">
+                            <p className="text-[0.95em] font-black text-slate-800 mb-[0.32em] flex items-center gap-[0.35em]">
+                                <SectionSearchIcon /> {labels.qualityBasis}
+                            </p>
+                            {page1QualityLines.length > 0 ? (
+                                <ul className="space-y-[0.22em] text-[0.88em] leading-[1.42] text-slate-700">
+                                    {page1QualityLines.map((line, i) => (
+                                        <li key={`q-line-${i}`} className="flex items-start gap-[0.35em]">
+                                            <span className="text-slate-400 shrink-0">•</span>
+                                            <span className="break-words">{line}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-[0.85em] text-slate-400 italic">{labels.noQualityBasis}</p>
+                            )}
+                            <p className="mt-auto pt-[0.35em] text-[0.68em] text-slate-400 leading-tight">{labels.metricDetailHint}</p>
+                        </div>
+
+                        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-[0.9em] py-[0.65em] flex flex-col">
+                            <p className="text-[0.95em] font-black text-amber-900 mb-[0.32em] flex items-center gap-[0.35em]">
+                                <SectionCoachingIcon /> {labels.coaching}
+                            </p>
+                            <ul className="space-y-[0.26em] text-[0.88em] font-semibold leading-[1.44] text-amber-950">
+                                {personalized.coaching.map((tip, i) => (
+                                    <li key={`coach-tip-${i}`} className="flex items-start gap-[0.35em]">
+                                        <span className="text-amber-600 shrink-0">•</span>
+                                        <span className="break-words">{tip}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+
+                    {personalized.hazardActions.length > 0 && (
+                        <section data-report-hazard-actions="true" className="rounded-xl border border-orange-200 bg-orange-50/75 px-[0.95em] py-[0.62em] shrink-0">
+                            <h3 className="text-[0.95em] font-black text-orange-950 mb-[0.38em] flex items-center gap-[0.35em]">
+                                <span className="text-orange-600">▲</span>
+                                {personalized.hazardActionsTitle}
+                            </h3>
+                            <div className="space-y-[0.3em]">
+                                {personalized.hazardActions.map((hz, i) => (
+                                    <div key={hz.key} className="rounded-lg border border-orange-200/80 bg-white px-[0.7em] py-[0.38em] flex items-start gap-[0.55em]">
+                                        <span className="shrink-0 w-[1.45em] h-[1.45em] rounded bg-orange-600 text-white text-[0.8em] font-black flex items-center justify-center mt-[0.1em]">{i + 1}</span>
+                                        <div className="min-w-0">
+                                            <span className="text-[0.92em] font-black text-orange-900">{hz.label}</span>
+                                            <span className="mx-[0.35em] text-slate-300">|</span>
+                                            <span className="text-[0.88em] font-semibold text-slate-800 break-words leading-[1.42]">{hz.action}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-[0.8em] items-start shrink-0">
+                        <div className="flex flex-col gap-[0.65em] min-h-0">
+                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-[0.85em] py-[0.6em]">
+                                <h3 className="font-black text-[0.92em] mb-[0.32em] text-slate-800 flex items-center gap-[0.35em]">
+                                    <span className="w-[0.5em] h-[0.5em] rounded-full bg-blue-500 shrink-0" />
+                                    {labels.strengths}
+                                </h3>
+                                <ul className="space-y-[0.25em] text-[0.86em] font-semibold leading-[1.42] text-slate-800">
+                                    {page1StrengthItems.map((text, i) => (
+                                        <li key={`str-${i}`} className="flex items-start gap-[0.35em]">
+                                            <CheckBulletIcon className="text-emerald-600" />
+                                            <span className="break-words">{text}</span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
 
-                            <div className="flex h-[46mm] flex-col overflow-hidden rounded-xl border border-amber-300 bg-amber-50 p-3 shadow-sm">
-                                <p className="text-[10px] font-black text-amber-800 leading-none mb-1.5 flex items-center gap-1">
-                                    <SectionCoachingIcon /> 다음번엔 이렇게 작성해 보세요!
-                                </p>
-                                <ul className="space-y-1 overflow-hidden text-[8.5px] leading-[1.35] text-amber-900">
-                                    {frontCoachingSummaryParagraphs.map((paragraph, index) => (
-                                        <li key={`coaching-summary-ko-${index}`} className="flex items-start gap-1">
-                                            <span className="mt-[2px] text-amber-500">•</span>
-                                            <span><HighlightedText text={paragraph} /></span>
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-[0.85em] py-[0.6em]">
+                                <h3 className="font-black text-[0.92em] mb-[0.32em] text-rose-900 flex items-center gap-[0.35em]">
+                                    <span className="w-[0.5em] h-[0.5em] rounded-full bg-rose-500 shrink-0" />
+                                    {labels.weaknesses}
+                                </h3>
+                                <ul className="space-y-[0.25em] text-[0.86em] font-semibold leading-[1.42] text-rose-950">
+                                    {page1ImprovementItems.map((text, i) => (
+                                        <li key={`imp-${i}`} className="flex items-start gap-[0.35em]">
+                                            <WarningBulletIcon />
+                                            <span className="break-words">{text}</span>
                                         </li>
                                     ))}
                                 </ul>
                             </div>
                         </div>
-                    ) : (
-                        <div className="grid h-[46mm] grid-cols-2 gap-2.5 overflow-hidden">
-                            <div className="flex h-[46mm] flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-3 shadow-sm">
-                                <p className="text-[10px] font-black leading-none text-slate-700 mb-1.5 flex items-center gap-1">
-                                    <SectionSearchIcon /> {labels.qualityBasis}
+
+                        <div className="flex flex-col gap-[0.65em] min-h-0">
+                            <div className="rounded-xl border border-slate-200 bg-white px-[0.85em] py-[0.6em] shadow-sm">
+                                <h3 className="font-black text-[0.92em] mb-[0.28em] text-slate-800 flex items-center gap-[0.35em]">
+                                    <span className="w-[0.5em] h-[0.5em] rounded-full bg-slate-800 shrink-0" />
+                                    {labels.verdict}
+                                </h3>
+                                <p className="text-[0.86em] font-semibold leading-[1.44] text-slate-800 break-words">
+                                    <HighlightedText text={page1VerdictText} />
                                 </p>
-                                {frontScoreReasonEntries.length > 0 ? (
-                                    <ul className="space-y-1 overflow-hidden">
-                                        {frontScoreReasonEntries.map((entry, i) => (
-                                            <li key={`score-reason-${i}`} className="flex items-start gap-1 text-[8.5px] leading-[1.35] text-slate-700">
-                                                <span className="mt-[2px] text-slate-400">•</span>
-                                                <div className="min-w-0 flex-1">
-                                                    <p className={`break-words ${!isKorean ? 'leading-[1.5] text-[8px]' : 'leading-[1.3] text-[8.5px]'}`}>
-                                                        <HighlightedText text={entry.nativeText || entry.text} />
-                                                    </p>
-                                                </div>
-                                            </li>
+                                {reassessmentTrail.length > 0 && (
+                                    <div className="mt-[0.35em] pt-[0.25em] border-t border-slate-100">
+                                        {reassessmentTrail.slice(0, 1).map((entry, i) => (
+                                            <p key={`${entry.timestamp}-${i}`} className="text-[0.76em] text-violet-700 leading-tight">
+                                                • {reassessmentTag} {new Date(entry.timestamp).toLocaleDateString(timelineLocale, timelineDateOptions)} {sanitizeOperationalNote(entry.note || reassessmentFallback, record.nationality)}
+                                            </p>
                                         ))}
-                                    </ul>
-                                ) : (
-                                    <p className="text-[10px] text-slate-400 italic">{labels.noQualityBasis}</p>
+                                    </div>
                                 )}
-                                <p className="mt-1 text-[7px] text-slate-400 leading-tight border-t border-slate-200 pt-1.5">
-                                    {labels.metricDetailHint}
-                                </p>
                             </div>
 
-                            <div className="flex h-[46mm] flex-col overflow-hidden rounded-xl border-2 border-amber-300 bg-amber-50 p-3 shadow-sm">
-                                <div className="mb-1.5">
-                                    <p className="text-[10px] font-black text-amber-800 leading-none flex items-center gap-1">
-                                        <SectionCoachingIcon /> {labels.coaching}
-                                    </p>
+                            <div className="grid grid-cols-[1.05fr_1fr] gap-[0.6em] shrink-0" style={{ height: '38mm' }}>
+                                <div className="rounded-xl border border-slate-200 bg-white p-[0.55em] shadow-sm flex flex-col min-h-0">
+                                    <h4 className="text-[0.72em] font-black text-slate-500 mb-[0.2em]">{labels.trend} · {labels.sixMonths}</h4>
+                                    <div className="flex-1 min-h-0">
+                                        <TrendMiniChart history={history} record={record} />
+                                    </div>
                                 </div>
-                                <ul className="space-y-1 overflow-hidden text-[8.5px] leading-[1.35] text-amber-900">
-                                    {frontCoachingSummaryParagraphs.map((paragraph, index) => (
-                                        <li key={`coaching-summary-${index}`} className="flex items-start gap-1">
-                                            <span className="mt-[2px] text-amber-500">•</span>
-                                            <div className="min-w-0 flex-1">
-                                                <p className={!isKorean ? 'leading-[1.5]' : ''}><HighlightedText text={paragraph} /></p>
+                                <div className="rounded-xl border border-slate-200 bg-white p-[0.55em] shadow-sm flex flex-col min-h-0">
+                                    <h3 className="font-black text-[0.72em] mb-[0.25em] text-slate-700 flex items-center gap-[0.3em]">
+                                        <span className="w-[0.45em] h-[0.45em] rounded-full bg-yellow-400 shrink-0" />
+                                        {labels.pictogram}
+                                    </h3>
+                                    <div className="grid flex-1 min-h-0 grid-cols-2 gap-[0.35em]">
+                                        {safetySigns.slice(0, 2).map((sign, i) => (
+                                            <div key={i} className="border border-slate-200 rounded bg-slate-50 flex flex-col items-center justify-center p-1 text-center relative overflow-hidden">
+                                                <div className="flex items-center justify-center mb-1 shrink-0" style={{ width: '40px', height: '40px' }}>
+                                                    <svg viewBox="0 0 100 100" className="block w-full h-full">
+                                                        {sign.icon}
+                                                    </svg>
+                                                </div>
+                                                <p className="text-[0.66em] font-black text-slate-900 leading-tight break-words">
+                                                    {isKorean ? sign.labels.ko : getSignLabel(sign, record.nationality, record.language)}
+                                                </p>
+                                                <div className={`absolute top-0 right-0 w-1.5 h-1.5 ${sign.type === 'warning' ? 'bg-yellow-400' : 'bg-blue-600'} rounded-bl`} />
                                             </div>
-                                        </li>
-                                    ))}
-                                </ul>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {isKorean && displayOriginalImage && (
+                        <div className="border border-slate-200 rounded-xl bg-slate-50 px-2 py-1 relative overflow-hidden flex items-center justify-center flex-1 min-h-[30mm]" style={{ maxHeight: '56mm' }}>
+                            <p className="absolute top-1 left-2 text-[0.7em] font-black text-slate-500 uppercase z-10">{labels.original}</p>
+                            <div className="w-full h-full pt-3 flex items-center justify-center overflow-hidden">
+                                <img src={displayOriginalImage} className="block object-contain mix-blend-multiply" style={{ maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto' }} alt="수기 원본 기록" />
                             </div>
                         </div>
                     )}
 
-                    {isKorean ? (
-                        <div className="grid h-[146mm] grid-rows-[minmax(0,1fr)_20mm] gap-2.5 overflow-hidden">
-                            <div className="grid h-full min-h-0 grid-cols-2 grid-rows-[58mm_minmax(0,1fr)] gap-2.5 overflow-hidden">
-                                <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5 shadow-sm overflow-hidden flex flex-col h-full min-h-0">
-                                    <h3 className="font-bold text-[10px] mb-1.5 text-slate-700 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
-                                        {labels.strengths}
-                                    </h3>
-                                    <ul className="space-y-1 overflow-hidden">
-                                        {frontStrengthEntries.map((entry, i) => (
-                                            <li key={`strength-ko-${i}`} className="text-[9px] leading-[1.35] text-slate-800 flex items-start gap-1 min-w-0">
-                                                <CheckBulletIcon />
-                                                <span className="min-w-0 break-words leading-[1.35]" ><HighlightedText text={entry.text} /></span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="rounded-xl border border-rose-100 bg-rose-50 p-2.5 shadow-sm overflow-hidden flex flex-col h-full min-h-0">
-                                    <h3 className="font-bold text-[10px] mb-1.5 text-rose-800 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                                        {labels.weaknesses}
-                                    </h3>
-                                    <ul className="space-y-1 overflow-hidden">
-                                        {frontImprovementEntries.map((entry, i) => (
-                                            <li key={`improvement-ko-${i}`} className="text-[9px] leading-[1.35] text-rose-900 flex items-start gap-1 min-w-0">
-                                                <WarningBulletIcon />
-                                                <span className="min-w-0 break-words leading-[1.35]" ><HighlightedText text={entry.text} /></span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm overflow-hidden flex flex-col min-h-0 h-full">
-                                    <h3 className="font-bold text-[10px] mb-1.5 text-slate-700 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-800 shrink-0"></span>
-                                        {labels.verdict}
-                                    </h3>
-                                    <p className="text-[8.5px] leading-relaxed text-slate-800 overflow-hidden whitespace-pre-line">
-                                        <HighlightedText text={frontVerdictPrimaryText} />
-                                    </p>
-                                    <NextActionChecklist
-                                        title="현장 실천 체크"
-                                        items={frontImprovementEntries.slice(0, 2).map((entry, i) => ({
-                                            key: `action-ko-${i}`,
-                                            content: <span ><HighlightedText text={entry.text} /></span>,
-                                        }))}
-                                    />
-                                    {reassessmentTrail.length > 0 && (
-                                        <div className="mt-1 pt-1 border-t border-slate-100 overflow-hidden">
-                                            {reassessmentTrail.slice(0, 1).map((entry, i) => (
-                                                <p key={`${entry.timestamp}-${i}`} className="text-[8px] text-violet-700 leading-tight">
-                                                    • {reassessmentTag} {new Date(entry.timestamp).toLocaleDateString(timelineLocale, timelineDateOptions)} {sanitizeOperationalNote(entry.note || reassessmentFallback, record.nationality)}
-                                                </p>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="grid min-h-0 h-full gap-2.5 grid-rows-[25mm_minmax(0,1fr)]">
-                                    <div className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm overflow-hidden flex flex-col h-full min-h-0">
-                                        <h4 className="text-[8px] font-bold text-slate-400 uppercase mb-1">{labels.trend} · {labels.sixMonths}</h4>
-                                        <div className="flex-1 w-full relative min-h-0">
-                                            <TrendMiniChart history={history} record={record} />
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-xl border-2 border-slate-100 bg-white p-2 shadow-sm overflow-hidden flex flex-col min-h-0 h-full">
-                                        <h3 className="font-bold text-[8px] mb-1.5 text-slate-800 uppercase tracking-wide flex items-center gap-1">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0"></span>
-                                            {labels.pictogram}
-                                        </h3>
-                                        <div className="grid h-full min-h-0 grid-cols-2 gap-1.5">
-                                            {safetySigns.map((sign, i) => (
-                                                <div key={i} className="border border-slate-200 rounded bg-slate-50 flex flex-col items-center justify-center p-1 text-center relative overflow-hidden min-h-0">
-                                                    <div className="flex h-10 w-10 items-center justify-center mb-0.5 shrink-0">
-                                                        <svg viewBox="0 0 100 100" className="block w-full h-full drop-shadow-sm">
-                                                            {sign.icon}
-                                                        </svg>
-                                                    </div>
-                                                    <p className="text-[7px] font-black text-slate-900 leading-tight break-keep">{sign.labels.ko}</p>
-                                                    <p className="text-[5.5px] text-rose-500 font-bold mt-0.5 truncate leading-none">
-                                                        [연계위험] {getMatchedRiskKeyword(sign, record.weakAreas || [], record.jobField || '', record.nationality, record.language)}
-                                                    </p>
-                                                    <div className={`absolute top-0 right-0 w-2 h-2 ${sign.type === 'warning' ? 'bg-yellow-400' : 'bg-blue-600'} rounded-bl`}></div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="border border-slate-200 rounded-xl bg-slate-50 px-2 py-1.5 relative overflow-hidden flex items-center justify-center h-[20mm] min-h-[20mm] shrink-0">
-                                <p className="absolute top-1.5 left-2 text-[8px] font-bold text-slate-400 uppercase z-10">{labels.original}</p>
-                                <div className="w-full h-full pt-3 flex items-center justify-center overflow-hidden">
-                                    {getOriginalImage() ? (
-                                        <img src={getOriginalImage()!} className="block max-w-full max-h-full object-contain mix-blend-multiply" alt={isMyanmar ? 'လက်ရေး မူရင်း မှတ်တမ်း' : '수기 원본 기록'} />
-                                    ) : (
-                                        <div className="text-[10px] text-slate-300">이미지 없음</div>
-                                    )}
-                                </div>
-                            </div>
+                    <div className="mt-auto pt-[0.45em] border-t-2 border-slate-900 shrink-0 flex justify-between items-end">
+                        <div className="max-w-[115mm]">
+                            <div className="text-[0.74em] font-black text-slate-700">{labels.officialFooter} · {PSI_APP_VERSION}</div>
+                            <div className="mt-[0.12em] text-[0.62em] font-semibold leading-tight text-slate-500">{labels.scopeText}</div>
                         </div>
-                    ) : (
-                        <div className="min-h-0 h-full">
-                            <div className="grid h-[146mm] min-h-0 grid-cols-2 grid-rows-[58mm_minmax(0,1fr)] items-stretch gap-2.5 overflow-hidden">
-                                <div className="h-full min-h-0 bg-slate-50 rounded-xl border border-slate-100 p-2.5 shadow-sm overflow-hidden flex flex-col">
-                                    <h3 className="font-bold text-[10px] mb-2 text-slate-700 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0"></span>
-                                        {labels.strengths}
-                                    </h3>
-                                    <ul className="space-y-1 overflow-hidden">
-                                        {frontStrengthEntries.map((entry, i) => (
-                                            <li key={`strength-${i}`}>
-                                                <div className="text-[8.5px] leading-[1.35] text-slate-800 flex items-start gap-1 min-w-0">
-                                                    <CheckBulletIcon className="text-emerald-600" />
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="break-words font-bold leading-[1.35]" >
-                                                            <HighlightedText text={entry.nativeText || entry.text} />
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="h-full min-h-0 bg-rose-50 rounded-xl border border-rose-100 shadow-sm flex flex-col overflow-hidden p-2.5">
-                                    <h3 className={`font-bold text-[10px] text-rose-800 flex items-center gap-1.5 ${isWeaknessContentDense ? 'mb-1.5' : 'mb-2'}`}>
-                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                                        {labels.weaknesses}
-                                    </h3>
-                                    <ul className="space-y-1 overflow-hidden">
-                                        {frontImprovementEntries.map((entry, i) => (
-                                            <li key={`improvement-${i}`}>
-                                                <div className="text-[8.5px] leading-[1.35] text-rose-900 flex items-start gap-1 min-w-0">
-                                                    <WarningBulletIcon />
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="break-words font-bold leading-[1.35]" >
-                                                            <HighlightedText text={entry.nativeText || entry.text} />
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="min-h-0 h-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col p-2.5">
-                                    <h3 className={`font-bold text-[10px] text-slate-700 flex items-center gap-1.5 ${isWeaknessContentDense ? 'mb-1.5' : 'mb-2'}`}>
-                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-800 shrink-0"></span>
-                                        {labels.verdict}
-                                    </h3>
-                                    <p className="text-[8.5px] leading-relaxed text-slate-800 overflow-hidden whitespace-pre-line">
-                                        <HighlightedText text={frontVerdictPrimaryText} />
-                                    </p>
-                                    <NextActionChecklist
-                                        title={labels.actionChecklist}
-                                        items={frontImprovementEntries.slice(0, 2).map((entry, i) => ({
-                                            key: `action-${i}`,
-                                            content: <span ><HighlightedText text={entry.nativeText || entry.text} /></span>,
-                                        }))}
-                                    />
-                                    {reassessmentTrail.length > 0 && (
-                                        <div className="mt-1 pt-1 border-t border-slate-100 overflow-hidden">
-                                            {reassessmentTrail.slice(0, 1).map((entry, i) => (
-                                                <p key={`${entry.timestamp}-${i}`} className="text-[8px] text-violet-700 leading-tight">
-                                                    • {reassessmentTag} {new Date(entry.timestamp).toLocaleDateString(timelineLocale, timelineDateOptions)} {sanitizeOperationalNote(entry.note || reassessmentFallback, record.nationality)}
-                                                </p>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="min-h-0 h-full grid gap-2.5 grid-rows-[25mm_minmax(0,1fr)]">
-                                    <div className="border border-slate-200 rounded-xl bg-white shadow-sm flex flex-col overflow-hidden p-2 h-full min-h-0">
-                                        <h4 className="text-[8px] font-bold text-slate-400 mb-1">{labels.trend} · {labels.sixMonths}</h4>
-                                        <div className="flex-1 w-full relative min-h-0">
-                                            <TrendMiniChart history={history} record={record} />
-                                        </div>
-                                    </div>
-                                    <div className="min-h-0 h-full border-2 border-slate-100 rounded-xl bg-white shadow-sm flex flex-col overflow-hidden p-2">
-                                        <h3 className="font-bold text-[8px] mb-1.5 text-slate-800 uppercase tracking-wide flex items-center gap-1">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0"></span>
-                                            {labels.pictogram}
-                                        </h3>
-                                        <div className="grid flex-1 min-h-0 grid-cols-2 items-stretch gap-1.5">
-                                            {safetySigns.map((sign, i) => (
-                                                <div key={i} className="border border-slate-200 rounded bg-slate-50 h-full min-h-0 flex flex-col items-center justify-center p-1 text-center relative overflow-hidden">
-                                                    <div className="flex h-10 w-10 items-center justify-center mb-0.5 shrink-0">
-                                                        <svg viewBox="0 0 100 100" className="block w-full h-full drop-shadow-sm">
-                                                            {sign.icon}
-                                                        </svg>
-                                                    </div>
-                                                    <p className="text-[6.8px] font-black text-slate-900 leading-tight break-keep">{getSignLabel(sign, record.nationality, record.language)}</p>
-                                                    <p className="text-[5.5px] text-rose-500 font-bold mt-0.5 truncate leading-none">
-                                                        {getReportLanguagePolicy(record.nationality, record.language).code === 'my' ? '[ဆက်စပ်အန္တရာယ်] ' : '[Risk] '}
-                                                        {getMatchedRiskKeyword(sign, record.weakAreas || [], record.jobField || '', record.nationality, record.language)}
-                                                    </p>
-                                                    <div className={`absolute top-0 right-0 w-2 h-2 ${sign.type === 'warning' ? 'bg-yellow-400' : 'bg-blue-600'} rounded-bl`}></div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="pt-1.5 border-t-2 border-slate-900 shrink-0 flex justify-between items-end">
-                        <div className="max-w-[105mm]">
-                            <div className="text-[7.5px] font-black text-slate-600">{labels.officialFooter} · {PSI_APP_VERSION}</div>
-                            <div className="mt-0.5 text-[5.8px] font-semibold leading-tight text-slate-400">{labels.scopeText}</div>
-                        </div>
-                        <div className="flex gap-8 text-center">
-                            <div className="text-[8px] font-bold">{labels.safetyManager}<br/><span className="text-[7px] text-slate-500">{isKorean ? '박 성 훈' : 'PARK SEONG HUN'}</span></div>
-                            <div className="text-[8px] font-bold">{labels.siteManager}<br/><span className="text-[7px] text-slate-500">{isKorean ? '정 용 현' : 'JEONG YONG HYEON'}</span></div>
+                        <div className="flex gap-8 text-center shrink-0">
+                            <div className="text-[0.78em] font-bold">{labels.safetyManager}<br/><span className="text-[0.88em] text-slate-500">{isKorean ? '박 성 훈' : 'PARK SEONG HUN'}</span></div>
+                            <div className="text-[0.78em] font-bold">{labels.siteManager}<br/><span className="text-[0.88em] text-slate-500">{isKorean ? '정 용 현' : 'JEONG YONG HYEON'}</span></div>
                         </div>
                     </div>
                 </div>
@@ -1591,6 +1500,15 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                             <h2 className="mt-1.5 text-[18px] font-black text-slate-900">상세 해석 및 실행 노트</h2>
                             {!isKorean && <p className="mt-0.5 text-[9px] font-black text-indigo-700 leading-relaxed" style={{ lineHeight: '1.45' }}>{appendixTitleNative}</p>}
                             <p className="mt-0.5 text-[9px] font-bold text-slate-500">줄임 표현된 핵심 문구의 상세 해설과 실행 지침을 정식 문서 형식으로 정리한 부록입니다.</p>
+                            {personalized.koreanAdminSummary.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                    {personalized.koreanAdminSummary.map((chip) => (
+                                        <span key={chip} className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[7.5px] font-bold text-indigo-900">
+                                            {chip}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                         <div className="shrink-0 rounded-2xl border border-slate-200 bg-white/90 px-3.5 py-2.5 text-right shadow-sm backdrop-blur-sm">
                             <p className="text-[7.5px] font-black uppercase tracking-[0.22em] text-slate-400">{isKorean ? '근로자 정보' : <span>근로자 정보 · <span className="tracking-normal" style={{ letterSpacing: 'normal' }}>{workerInfoNative}</span></span>}</p>
@@ -1805,7 +1723,7 @@ export const ReportTemplate = React.forwardRef<HTMLDivElement, ReportTemplatePro
                     </div>
                 </div>
             </div>}
-            {includeAdminAppendix && record.handwrittenAnswers?.some(answer => Boolean(String(answer.answerText || '').trim())) && (
+            {includeAdminAppendix && (record.handwrittenAnswers?.some(answer => Boolean(String(answer.answerText || '').trim())) || Boolean(record.ra02Metadata)) && (
                 <WorkerInterpretationAppendix record={record} />
             )}
             {includeAdminAppendix && Boolean(record.riskFollowupEvents?.length) && (

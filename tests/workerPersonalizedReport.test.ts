@@ -1,0 +1,169 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { WorkerRecord } from '../types';
+import {
+    buildWorkerPersonalizedReport,
+    isInternalReviewBoilerplate,
+} from '../utils/workerPersonalizedReport';
+import { buildWorkerInterpretationNote } from '../utils/workerInterpretationNote';
+import { WorkerInterpretationAppendix } from '../components/report/WorkerInterpretationAppendix';
+import { hasHangul, type ReportLanguageCode } from '../utils/reportLanguagePolicy';
+import { ReportTemplate } from '../components/ReportTemplate';
+
+const FOREIGN_CASES: Array<{ code: ReportLanguageCode; nationality: string; language: string; sampleAns: string }> = [
+    { code: 'vi', nationality: '베트남', language: 'vi', sampleAns: 'Lắp đặt cốp pha tầng 5' },
+    { code: 'zh', nationality: '중국', language: 'zh', sampleAns: '5层模板安装作业' },
+    { code: 'th', nationality: '태국', language: 'th', sampleAns: 'งานติดตั้งแบบหล่อชั้น 5' },
+    { code: 'my', nationality: '미얀마', language: 'my', sampleAns: 'အထပ် ၅ ပုံစံခွက် တပ်ဆင်ခြင်း' },
+    { code: 'uz', nationality: '우즈베키스탄', language: 'uz', sampleAns: '5-qavat qolip oʻrnatish' },
+    { code: 'km', nationality: '캄보디아', language: 'km', sampleAns: 'ការដំឡើងពុម្ពជាន់ទី ៥' },
+    { code: 'id', nationality: '인도네시아', language: 'id', sampleAns: 'Pemasangan bekisting lantai 5' },
+    { code: 'ms', nationality: '말레이시아', language: 'ms', sampleAns: 'Pemasangan acuan tingkat 5' },
+    { code: 'mn', nationality: '몽골', language: 'mn', sampleAns: '5-р давхрын хэв угсралт' },
+    { code: 'ru', nationality: '러시아', language: 'ru', sampleAns: 'Монтаж опалубки на 5 этаже' },
+    { code: 'kk', nationality: '카자흐스탄', language: 'kk', sampleAns: '5-қабатта қалып орнату' },
+    { code: 'ne', nationality: '네팔', language: 'ne', sampleAns: '५ औं तलामा फर्मवर्क जडान' },
+    { code: 'en', nationality: '필리핀', language: 'en', sampleAns: 'Installing formwork on level 5' },
+];
+
+function makeRa02Record(patch: Partial<WorkerRecord> = {}): WorkerRecord {
+    return {
+        id: 'ra02-test-1',
+        worker_uuid: 'w-1',
+        name: 'Test Worker',
+        jobField: '알폼',
+        date: '2026-12-28',
+        nationality: '대한민국',
+        language: 'ko',
+        safetyScore: 72,
+        safetyLevel: '중급',
+        strengths: ['본인 작업의 위험요인을 스스로 기재함'],
+        weakAreas: ['일부 문항 공백 (3번 미기재)'],
+        improvement: '',
+        suggestions: ['원본 이미지와 대조해 성명·공종 확인 후 빅데이터 확정'],
+        aiInsights: '[PSI-RA-02 / 용인 푸르지오 원클러스터 2,3단지 / 알폼] 작성률 75%, 인지 구체성 1단계, 위험-대책 정합성 partial',
+        score_reason: '작성률 75% · 인지 구체성 1단계 (fall, caught, electric)',
+        selfAssessedRiskLevel: '중',
+        fullText: '',
+        koreanTranslation: '',
+        handwrittenAnswers: [
+            { questionNumber: '1', answerText: '102동 5층 알폼 인양 작업', koreanTranslation: '102동 5층 알폼 인양 작업' },
+            { questionNumber: '2', answerText: '추락, 끼임, 감전', koreanTranslation: '추락, 끼임, 감전' },
+            { questionNumber: '3', answerText: '', koreanTranslation: '' },
+            { questionNumber: '4', answerText: '안전고리 체결, 102동 난간 보강 필요', koreanTranslation: '안전고리 체결, 102동 난간 보강 필요' },
+        ],
+        ra02Metadata: {
+            formCode: 'PSI-RA-02',
+            revision: 'v2.2',
+            q1WorkLocation: '102동 5층',
+            q2SelectedHazards: ['fall', 'caught', 'electric'],
+            q3ExperienceSource: 'experienced',
+            q3SiteCheckNeed: 'yes',
+            q4PersonalAction: '안전고리 선체결',
+            q4SiteRequest: '102동 난간 보강 필요',
+        },
+        psiBigDataMeta: {
+            formCode: 'PSI-RA-02',
+            projectPhase: '3차',
+            standardHazards: ['fall', 'caught', 'electric'],
+            completionRate: 75,
+            specificityLevel: 1,
+            hazardActionAlignment: 'partial',
+            blankQuestions: [3],
+            workerOpinionIntake: {
+                kind: 'proposal',
+                isProposal: true,
+                summary: '102동 난간 보강 필요',
+                category: '시설·가설 보강',
+                urgency: 'immediate',
+                method: 'ai_precomputed',
+            },
+        },
+        ...patch,
+    } as unknown as WorkerRecord;
+}
+
+describe('personalized worker report and 3rd-gen 4-question appendix', () => {
+    it('filters internal review boilerplate and personalizes Korean PSI-RA-02 page 1', () => {
+        expect(isInternalReviewBoilerplate('원본 이미지와 대조해 성명·공종 확인 후 빅데이터 확정')).toBe(true);
+        expect(isInternalReviewBoilerplate('[PSI-RA-02 / 용인 푸르지오 / 알폼] 작성률 50%')).toBe(true);
+        expect(isInternalReviewBoilerplate('안전고리를 먼저 걸고 난간을 확인합니다.')).toBe(false);
+
+        const record = makeRa02Record();
+        const report = buildWorkerPersonalizedReport(record, 'ko', '알폼');
+        expect(report.isThirdGen).toBe(true);
+        expect(report.qaItems.map((i) => i.slot)).toEqual(['Q1', 'Q2', 'Q4']);
+        expect(report.hazardActions.map((h) => h.key)).toEqual(['fall', 'caught', 'electric']);
+        expect(report.proposalMessage).toContain('102동 난간 보강 필요');
+        expect(report.coaching.join(' ')).toContain('Q3');
+        expect(report.coaching.join(' ')).toContain('어디서');
+        expect(report.coaching.join(' ')).toContain('짝지어');
+
+        const html = renderToStaticMarkup(React.createElement(ReportTemplate, { record, includeAdminAppendix: false }));
+        expect(html).toContain('data-report-personal-answers="true"');
+        expect(html).toContain('data-report-hazard-actions="true"');
+        expect(html).toContain('102동 5층 알폼 인양 작업');
+        expect(html).toContain('현장 건의 접수');
+        expect(html).not.toContain('원본 이미지와 대조해 성명');
+        expect(html).not.toContain('[PSI-RA-02 / 용인');
+        // No empty original image box when scan is not connected
+        expect(html).not.toContain('이미지 없음');
+    });
+
+    it('keeps foreign worker page 1 strictly Hangul-free across all 13 foreign languages', () => {
+        for (const { code, nationality, language, sampleAns } of FOREIGN_CASES) {
+            const record = makeRa02Record({
+                nationality,
+                language,
+                handwrittenAnswers: [
+                    { questionNumber: '1', answerText: sampleAns, koreanTranslation: '5층 거푸집 작업' },
+                    { questionNumber: '2', answerText: '', koreanTranslation: '' },
+                    { questionNumber: '4', answerText: sampleAns, koreanTranslation: '난간 확인' },
+                ],
+                ra02Metadata: {
+                    formCode: 'PSI-RA-02',
+                    q2SelectedHazards: ['fall', 'falling-object', 'electric'],
+                } as WorkerRecord['ra02Metadata'],
+            });
+            const report = buildWorkerPersonalizedReport(record, code, 'Formwork');
+            const payload = [
+                report.myAnswersTitle,
+                report.hazardActionsTitle,
+                report.proposalBadge || '',
+                report.proposalMessage || '',
+                report.verdict,
+                ...report.qaItems.flatMap((q) => [q.label, q.text]),
+                ...report.hazardActions.flatMap((h) => [h.label, h.action]),
+                ...report.strengths,
+                ...report.coaching,
+                ...report.qualityBasis,
+            ].join('\n');
+            expect(hasHangul(payload), `${code} personalized report leaked Hangul:\n${payload}`).toBe(false);
+            expect(report.qaItems.some((q) => q.slot === 'Q1')).toBe(true);
+            expect(report.qaItems.some((q) => q.slot === 'Q2')).toBe(true);
+            expect(report.hazardActions).toHaveLength(3);
+            expect(report.proposalBadge).toBeTruthy();
+
+            const html = renderToStaticMarkup(React.createElement(ReportTemplate, { record, includeAdminAppendix: false }));
+            const textOnly = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+            expect(hasHangul(textOnly), `${code} rendered page 1 leaked Hangul`).toBe(false);
+        }
+    });
+
+    it('renders exactly 4 questions in WorkerInterpretationAppendix for PSI-RA-02 with no ghost Q5', () => {
+        const record = makeRa02Record();
+        const note = buildWorkerInterpretationNote(record);
+        expect(note.isThirdGen).toBe(true);
+        expect(note.formCode).toBe('PSI-RA-02');
+        expect(note.totalQuestions).toBe(4);
+        expect(note.rows.map((r) => r.number)).toEqual([1, 2, 3, 4]);
+
+        const html = renderToStaticMarkup(React.createElement(WorkerInterpretationAppendix, { record }));
+        expect((html.match(/data-interpretation-question=/g) || [])).toHaveLength(4);
+        expect(html).toContain('3세대 4문항 양식');
+        expect(html).toContain('102동 난간 보강 필요');
+        expect(html).toContain('관리자 현장 확인 필요');
+        expect(html).not.toContain('Q5.');
+    });
+});

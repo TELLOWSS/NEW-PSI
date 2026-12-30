@@ -27,16 +27,16 @@ export const WorkerInterpretationAppendix: React.FC<WorkerInterpretationAppendix
             <div className="absolute inset-0 m-4 border border-slate-200 pointer-events-none" />
             <div className="relative flex h-full flex-col px-[12mm] py-[11mm] gap-3">
                 <header className="border-b-2 border-slate-800 pb-3">
-                    <p className="text-[10px] font-black tracking-[0.22em] text-indigo-600">PSI · 근로자 해석노트</p>
+                    <p className="text-[10px] font-black tracking-[0.22em] text-indigo-600">PSI · 근로자 해석노트 · {note.formCode}</p>
                     <h2 className="mt-1 text-[23px] font-black tracking-tight">근로자 원문 · 현장식 번역 해석노트</h2>
                     <p className="mt-1 text-[10px] text-slate-600">
-                        OCR 입력 기록에서 자동 구성한 검토본입니다. 원문은 근로자 서술, 번역은 관리자 확인 대상으로 구분합니다.
+                        OCR 입력 기록에서 자동 구성한 검토본입니다 ({note.isThirdGen ? '3세대 4문항 양식' : '1·2세대 5문항 양식'}). 원문은 근로자 서술, 번역은 관리자 확인 대상으로 구분합니다.
                     </p>
                     <div className="mt-3 grid grid-cols-4 gap-2 text-[10px]">
                         <div className="rounded-lg bg-slate-100 px-2 py-1.5"><span className="text-slate-500">근로자</span><p className="font-black">{record.name || '미확인'}</p></div>
                         <div className="rounded-lg bg-slate-100 px-2 py-1.5"><span className="text-slate-500">공종</span><p className="font-black">{record.jobField || '미확인'}</p></div>
                         <div className="rounded-lg bg-slate-100 px-2 py-1.5"><span className="text-slate-500">기록일</span><p className="font-black">{record.date || '미확인'}</p></div>
-                        <div className="rounded-lg bg-indigo-50 px-2 py-1.5"><span className="text-indigo-600">원문 / 번역</span><p className="font-black">{note.sourceCount}/5 · {note.translationCount}/5</p></div>
+                        <div className="rounded-lg bg-indigo-50 px-2 py-1.5"><span className="text-indigo-600">원문 / 번역</span><p className="font-black">{note.sourceCount}/{note.totalQuestions} · {note.translationCount}/{note.totalQuestions}</p></div>
                     </div>
                 </header>
 
@@ -78,7 +78,9 @@ export const WorkerInterpretationAppendix: React.FC<WorkerInterpretationAppendix
                             <span className="text-[9px] font-black text-amber-800">{followup.total ? `진행 ${followup.unresolved} · 완료확인 ${followup.completed} · 기한초과 ${followup.overdue}` : '조치상태: 확인 전'}</span>
                         </div>
                         <p className="mt-1 text-[9px] text-amber-950 leading-relaxed">
-                            확인할 사항: Q1 작업구역·고소작업 조건 / Q2 위험별 통제 상태 / Q4 보호구 착용·체결 / Q5 작업 전 확인 및 소통
+                            {note.isThirdGen
+                                ? '확인할 사항: Q1 작업구역·위치 / Q2 체크한 위험별 통제 상태 / Q3 경험·현장 확인 요청 / Q4 본인 예방행동·현장 개선 건의'
+                                : '확인할 사항: Q1 작업구역·고소작업 조건 / Q2 위험별 통제 상태 / Q4 보호구 착용·체결 / Q5 작업 전 확인 및 소통'}
                         </p>
                         {followup.total ? (
                             <div className="mt-1 text-[8.6px] text-amber-900 space-y-0.5">
