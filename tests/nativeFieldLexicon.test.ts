@@ -6,7 +6,10 @@ import {
 } from '../utils/monthlyGuidanceMultilingual';
 import {
     auditNativeText,
+    CONSTRUCTION_SYNONYM_ONTOLOGY,
     detectMinorityLatinScript,
+    formatFieldTermWithStandard,
+    matchConstructionConcepts,
     mineWorkerNativeVocabulary,
     parseNativeReviewCsvOverrides,
     resolveNativePhrase,
@@ -89,5 +92,31 @@ describe('nativeFieldLexicon algorithm', () => {
         expect(summary.myanmarScriptSplit).toEqual({ unicode: 0, latinMinority: 1 });
         expect(summary.topTermsByLang.th[0].term).toBe('ไม่มีราวกันตก');
         expect(JSON.stringify(summary)).not.toContain('비공개이름');
+    });
+
+    it('unifies multi-term construction slang, phonetic loanwords, and 12-language standard terms cleanly', () => {
+        expect(CONSTRUCTION_SYNONYM_ONTOLOGY).toHaveLength(12);
+        // Same concept across Korean slang, typos, phonetic loanwords, and foreign scripts
+        expect(matchConstructionConcepts('스라브 길때')).toContain('slab');
+        expect(matchConstructionConcepts('САРАП тос')).toContain('slab');
+        expect(matchConstructionConcepts('ប្លង់សេ')).toContain('slab');
+        expect(matchConstructionConcepts('아시바 작업')).toContain('scaffolding');
+        expect(matchConstructionConcepts('perancah sistem')).toContain('scaffolding');
+        expect(matchConstructionConcepts('นั่งร้าน')).toContain('scaffolding');
+        expect(matchConstructionConcepts('서포트 폴')).toContain('shoring_support');
+        expect(matchConstructionConcepts('xi-nhan 통제')).toContain('signalman');
+        expect(matchConstructionConcepts('알폼 기름')).toContain('release_agent');
+        expect(matchConstructionConcepts('ใส่สายเซฟตี้')).toContain('safety_lanyard');
+        expect(matchConstructionConcepts('강제로 리포트 사용 자제')).toContain('lifting_load');
+
+        expect(formatFieldTermWithStandard('release_agent', 'km')).toBe('ប្រេងលាបពុម្ព (អាល់ហ្វម)');
+
+        // Zero Hangul leaks / Zawgyi / banned mistranslations across ALL 12 concepts × 12 languages
+        for (const concept of CONSTRUCTION_SYNONYM_ONTOLOGY) {
+            for (const [lang, term] of Object.entries(concept.standardByLang)) {
+                const audit = auditNativeText(lang, term, concept.canonicalKo);
+                expect(audit.ok, `${concept.id}.${lang} failed: ${JSON.stringify(audit.defects)}`).toBe(true);
+            }
+        }
     });
 });

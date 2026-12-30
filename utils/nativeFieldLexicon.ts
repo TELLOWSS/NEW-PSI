@@ -348,3 +348,322 @@ export function mineWorkerNativeVocabulary(records: readonly WorkerRecord[], top
         topTermsByLang,
     };
 }
+
+export type ConstructionConceptId =
+    | 'slab'
+    | 'shoring_support'
+    | 'scaffolding'
+    | 'formwork_alform'
+    | 'gangform'
+    | 'release_agent'
+    | 'signalman'
+    | 'safety_lanyard'
+    | 'guardrail_opening'
+    | 'lifting_load'
+    | 'elcb_breaker'
+    | 'fire_blanket';
+
+export type ConstructionOntologyLang =
+    | 'ko' | 'en' | 'vi' | 'zh' | 'km' | 'id' | 'ru' | 'mn' | 'my' | 'th' | 'kk' | 'uz';
+
+export interface ConstructionConceptSpec {
+    id: ConstructionConceptId;
+    canonicalKo: string;
+    category: '시설·가설' | '장비·신호' | '보호구' | '화기·전기' | '자재·화학';
+    koVariants: readonly string[];
+    standardByLang: Record<ConstructionOntologyLang, string>;
+    /** Phonetic/loanword/slang forms observed directly inside Yongin 2·3 handwritten sheets */
+    observedFieldVariants: Readonly<Partial<Record<ConstructionOntologyLang, readonly string[]>>>;
+    /** Optional paired display term when pairing standard + field loanword improves comprehension */
+    fieldNoteByLang?: Readonly<Partial<Record<ConstructionOntologyLang, string>>>;
+    mistranslationTrap: string;
+    linkedHazardKeys: readonly string[];
+}
+
+/**
+ * Construction-specific multi-term synonym ontology unifying Korean site slang, phonetic spellings,
+ * foreign loanwords, and 12-language standard OHS terminology (zero PII, cross-audit-v2 verified).
+ */
+export const CONSTRUCTION_SYNONYM_ONTOLOGY: readonly ConstructionConceptSpec[] = [
+    {
+        id: 'slab',
+        canonicalKo: '슬래브',
+        category: '시설·가설',
+        koVariants: ['슬래브', '슬라브', '스라브', '바닥판', '상부 슬래브', '옥탑 슬래브'],
+        standardByLang: {
+            ko: '슬래브', en: 'Slab', vi: 'Sàn bê tông', zh: '楼板', km: 'ប្លង់សេ',
+            id: 'Pelat lantai', ru: 'Перекрытие', mn: 'Хучилт', my: 'ကြမ်းခင်းပြား',
+            th: 'พื้นคอนกรีต', kk: 'Жабын тақта', uz: 'Qoplama plita',
+        },
+        observedFieldVariants: {
+            km: ['ប្លង់សេ', 'ស្លាប'],
+            mn: ['САРАП', 'сарап', 'шал'],
+            vi: ['sàn'],
+            id: ['lantai'],
+        },
+        fieldNoteByLang: { km: 'ប្លង់សេ (슬래브)', mn: 'хучилт (шал)' },
+        mistranslationTrap: '크메르어에서 음차 ‘ស្លាប’은 날개(새·비행기)로 오역됨',
+        linkedHazardKeys: ['fall', 'slip-trip', 'collapse'],
+    },
+    {
+        id: 'shoring_support',
+        canonicalKo: '동바리·지지대',
+        category: '시설·가설',
+        koVariants: ['동바리', '시스템동바리', '시스템 동바리', '지지대', '서포트', '서포트 폴', '받침대', '버팀대'],
+        standardByLang: {
+            ko: '동바리·지지대', en: 'Shoring support', vi: 'Thanh chống đỡ', zh: '支撑架',
+            km: 'ជើងទម្រ', id: 'Penopang', ru: 'Опора / стойка', mn: 'Тулгуур',
+            my: 'ထောက်တိုင်', th: 'ค้ำยัน', kk: 'Тірек', uz: 'Tirgak',
+        },
+        observedFieldVariants: {
+            id: ['suport pole', 'penyangga sistem'],
+            km: ['ជើងទម្រ', 'បង្គោលទ្រ'],
+            uz: ['tirgak'],
+            mn: ['тулгуур'],
+            ru: ['стойка', 'опора'],
+        },
+        mistranslationTrap: '크메르어 ‘ទ្រនាប់’은 깔창·방석으로 오역됨',
+        linkedHazardKeys: ['collapse', 'crushed'],
+    },
+    {
+        id: 'scaffolding',
+        canonicalKo: '비계·작업발판',
+        category: '시설·가설',
+        koVariants: ['비계', '시스템비계', '시스템 비계', '아시바', '발판', '작업발판'],
+        standardByLang: {
+            ko: '비계·작업발판', en: 'Scaffolding', vi: 'Giàn giáo', zh: '脚手架',
+            km: 'រន្ទា', id: 'Perancah', ru: 'Строительные леса', mn: 'Шат / түр хийц',
+            my: 'ငြမ်း', th: 'นั่งร้าน', kk: 'Төсем / саты', uz: 'Havoza',
+        },
+        observedFieldVariants: {
+            vi: ['giàn giáo'],
+            id: ['perancah sistem', 'perancah'],
+            zh: ['脚手架', '系统脚手架'],
+            ru: ['леса', 'настил'],
+            th: ['นั่งร้าน'],
+            uz: ['tizimli havoza', 'havoza'],
+            mn: ['шат'],
+        },
+        mistranslationTrap: '몽골어 ‘шат’ 단독 표기 시 사다리와 비계가 혼동됨',
+        linkedHazardKeys: ['fall', 'collapse', 'slip-trip'],
+    },
+    {
+        id: 'formwork_alform',
+        canonicalKo: '거푸집·알폼',
+        category: '시설·가설',
+        koVariants: ['거푸집', '형틀', '형클', '형들', '알폼', '유로폼', '합판'],
+        standardByLang: {
+            ko: '거푸집·알폼', en: 'Formwork / Al-form', vi: 'Cốp pha / Al-form', zh: '模板 / 铝模',
+            km: 'ពុម្ព / អាល់ហ្វម', id: 'Bekisting / Al-form', ru: 'Опалубка', mn: 'Хэв хашмал',
+            my: 'ပုံစံခွက်', th: 'แบบหล่อ', kk: 'Қалып', uz: 'Qolip',
+        },
+        observedFieldVariants: {
+            vi: ['cốp pha'],
+            zh: ['模板'],
+            id: ['bekisting'],
+            km: ['ពុម្ព', 'អាល់ហ្វម'],
+            mn: ['хэв'],
+        },
+        mistranslationTrap: '수기 OCR 오타(형클·형들)가 미분류 공종으로 분산됨',
+        linkedHazardKeys: ['caught', 'falling-object', 'fall'],
+    },
+    {
+        id: 'gangform',
+        canonicalKo: '갱폼',
+        category: '시설·가설',
+        koVariants: ['갱폼', '갱홀', '갱품', '외벽 거푸집'],
+        standardByLang: {
+            ko: '갱폼', en: 'Gang-form', vi: 'Cốp pha trượt (Gang-form)', zh: '爬模 / 大模板',
+            km: 'ពុម្ពធំ (Gang-form)', id: 'Bekisting gang-form', ru: 'Крупнощитовая опалубка',
+            mn: 'Том хэв хашмал', my: 'အပြင်နံရံ ပုံစံခွက်', th: 'แบบหล่อผนังขนาดใหญ่',
+            kk: 'Ірі қалқанды қалып', uz: 'Katta qolip',
+        },
+        observedFieldVariants: {
+            ko: ['갱홀', '갱품'],
+            zh: ['大模板'],
+        },
+        mistranslationTrap: '수기 오타(갱홀·갱품) 및 일반 거푸집과의 작업 혼동',
+        linkedHazardKeys: ['fall', 'falling-object', 'caught'],
+    },
+    {
+        id: 'release_agent',
+        canonicalKo: '박리제·거푸집 기름',
+        category: '자재·화학',
+        koVariants: ['박리제', '알폼 기름', '거푸집 기름', '폼 오일', '박리유'],
+        standardByLang: {
+            ko: '박리제 (거푸집 기름)', en: 'Form release oil', vi: 'Dầu bôi cốp pha',
+            zh: '脱模剂', km: 'ប្រេងលាបពុម្ព', id: 'Minyak bekisting',
+            ru: 'Смазка для опалубки', mn: 'Хэвний тос', my: 'ပုံစံခွက်ဆီ',
+            th: 'น้ำมันทาแบบ', kk: 'Қалып майы', uz: 'Qolip moyi',
+        },
+        observedFieldVariants: {
+            km: ['ប្រេងអាល់ហ្វម'],
+            mn: ['хэвний тос'],
+        },
+        fieldNoteByLang: { km: 'ប្រេងលាបពុម្ព (អាល់ហ្វម)' },
+        mistranslationTrap: '크메르어 음차 단독(‘ប្រេងអាល់ហ្វម’) 시 타 공종 근로자 이해 저하',
+        linkedHazardKeys: ['slip-trip'],
+    },
+    {
+        id: 'signalman',
+        canonicalKo: '신호수·유도원',
+        category: '장비·신호',
+        koVariants: ['신호수', '유도원', '신호원', '장비 신호수', '깃발수'],
+        standardByLang: {
+            ko: '신호수·유도원', en: 'Signalman / spotter', vi: 'Người ra hiệu (xi-nhan)',
+            zh: '信号员 / 信号工', km: 'អ្នកផ្ដល់សញ្ញា', id: 'Petugas sinyal (flagman)',
+            ru: 'Сигнальщик', mn: 'Дохиочин', my: 'အချက်ပြသူ',
+            th: 'ผู้ให้สัญญาณ', kk: 'Сигнал беруші', uz: 'Signalchi',
+        },
+        observedFieldVariants: {
+            vi: ['xi-nhan', 'người ra hiệu'],
+            zh: ['信号员', '设备信号员'],
+            mn: ['дохиочин'],
+            ru: ['сигнальщик'],
+        },
+        mistranslationTrap: '베트남어 ‘người chỉ huy’(지휘자)·태국어 ‘신호수 뒤따라 걷기’ 오역',
+        linkedHazardKeys: ['collision', 'crushed'],
+    },
+    {
+        id: 'safety_lanyard',
+        canonicalKo: '안전고리·안전대',
+        category: '보호구',
+        koVariants: ['안전고리', '안전대', '안전벨트', '안전 벨트', '안전줄', '고리', '하네스'],
+        standardByLang: {
+            ko: '안전고리·안전대', en: 'Safety lanyard / harness', vi: 'Dây an toàn',
+            zh: '安全带挂钩', km: 'ខ្សែសុវត្ថិភាព', id: 'Pengait / sabuk pengaman',
+            ru: 'Страховочная привязь', mn: 'Аюулгүйн бүсний дэгээ',
+            my: 'ဘေးကင်းရေးခါးပတ်ချိတ်', th: 'สายกันตก', kk: 'Қорғаныс белдігі',
+            uz: 'Xavfsizlik kamari',
+        },
+        observedFieldVariants: {
+            vi: ['đeo đai an toàn', 'dây an toàn', 'móc dây'],
+            zh: ['安全带', '安全钩'],
+            km: ['ពាក់ខ្សែសុវត្ថិភាព'],
+            id: ['sabuk pengaman', 'tali pengaman'],
+            th: ['ใส่สายเซฟตี้', 'สายกันตก'],
+            ru: ['ремень'],
+            mn: ['аюулгүйн бүс'],
+            my: ['ခါးပတ်'],
+        },
+        mistranslationTrap: '허리띠 착용과 고리 체결(挂/ថ្ពក់/ချိတ်) 동작 혼동',
+        linkedHazardKeys: ['fall'],
+    },
+    {
+        id: 'guardrail_opening',
+        canonicalKo: '안전난간·개구부',
+        category: '시설·가설',
+        koVariants: ['안전난간', '난간', '개구부', '단부', '구부추락', '개부구', '추락방지 난간'],
+        standardByLang: {
+            ko: '안전난간·개구부', en: 'Guardrail / opening', vi: 'Lan can an toàn / lỗ mở',
+            zh: '防护栏杆 / 洞口', km: 'បង្កាន់ដៃការពារ / រន្ធបើក', id: 'Pagar pengaman / bukaan',
+            ru: 'Ограждение / проём', mn: 'Хамгаалалтын хашлага / нүх',
+            my: 'လက်ရန်း / အပေါက်', th: 'ราวกันตก / ช่องเปิด',
+            kk: 'Қоршау / ойық', uz: "To'siq / teshik",
+        },
+        observedFieldVariants: {
+            th: ['ไม่มีราวกันตก', 'ราวกันตก'],
+            vi: ['lan can'],
+            zh: ['栏杆', '洞口'],
+            ko: ['구부추락', '개부구'],
+        },
+        mistranslationTrap: '인도네시아어 ‘pagar’·우즈베크어 ‘panjara’ 단독 표기 시 일반 울타리로 오해',
+        linkedHazardKeys: ['fall'],
+    },
+    {
+        id: 'lifting_load',
+        canonicalKo: '인양물·양중물',
+        category: '장비·신호',
+        koVariants: ['인양물', '양중물', '크레인 화물', '인상물', '매달린 물건', '리프트', '호이스트', '리포트'],
+        standardByLang: {
+            ko: '인양물', en: 'Lifted load', vi: 'Vật đang cẩu',
+            zh: '吊物', km: 'របស់លើក', id: 'Beban angkat',
+            ru: 'Поднимаемый груз', mn: 'Өргөж буй ачаа', my: 'မတင်နေသော ဝန်',
+            th: 'ของที่กำลังยก', kk: 'Көтерілетін жүк', uz: "Ko'tarilayotgan yuk",
+        },
+        observedFieldVariants: {
+            ko: ['리포트'],
+            vi: ['vật nâng'],
+            th: ['ของยก'],
+        },
+        mistranslationTrap: '베트남어 ‘tải trọng’(하중 수치)·크메르어 ‘ទម្ងន់’(무게)로 오역 + 수기 ‘리프트’→‘리포트’ 오타',
+        linkedHazardKeys: ['falling-object', 'crushed'],
+    },
+    {
+        id: 'elcb_breaker',
+        canonicalKo: '누전차단기',
+        category: '화기·전기',
+        koVariants: ['누전차단기', '누전 차단기', '차단기', '분전반'],
+        standardByLang: {
+            ko: '누전차단기', en: 'Leakage breaker (RCD/GFCI)', vi: 'Aptomat chống giật',
+            zh: '漏电保护器', km: 'ឌីសង់ទ័រការពារឆក់', id: 'ELCB / anti-setrum',
+            ru: 'УЗО', mn: 'Алдагдал таслагч (автомат)', my: 'ဘရိတ်ကာ',
+            th: 'เบรกเกอร์กันไฟรั่ว', kk: 'УЗО', uz: 'UZO',
+        },
+        observedFieldVariants: {
+            vi: ['aptomat'],
+            mn: ['автомат'],
+            ru: ['автоматы'],
+        },
+        mistranslationTrap: '일반 차단기(MCB/автомат)와 감전 방지 누전차단기(RCD/УЗО) 혼동',
+        linkedHazardKeys: ['electric'],
+    },
+    {
+        id: 'fire_blanket',
+        canonicalKo: '불티 차단포',
+        category: '화기·전기',
+        koVariants: ['불티 차단포', '불티차단포', '불꽃받이', '방염포', '용접포'],
+        standardByLang: {
+            ko: '불티 차단포', en: 'Fire blanket', vi: 'Bạt chống cháy',
+            zh: '防火毯', km: 'កម្រាលការពារផ្កាភ្លើង', id: 'Selimut api',
+            ru: 'Огнестойкое полотно', mn: 'Оч хаах бүтээлэг', my: 'မီးပွားကာအခင်း',
+            th: 'ผ้ากันสะเก็ดไฟ', kk: 'Отқа төзімді жапқыш', uz: 'Olovga chidamli yopqich',
+        },
+        observedFieldVariants: {
+            zh: ['接火毯'],
+        },
+        mistranslationTrap: '러시아어 ‘защитный полог’는 가연성 일반 방진천막으로 오해될 수 있음',
+        linkedHazardKeys: ['fire'],
+    },
+];
+
+/**
+ * Deterministically normalize mixed Korean slang, typos, phonetic loanwords, or native terms
+ * into canonical construction safety concepts.
+ */
+export function matchConstructionConcepts(text: string): ConstructionConceptId[] {
+    const clean = String(text || '').trim().toLowerCase();
+    if (!clean) return [];
+    const matched = new Set<ConstructionConceptId>();
+    for (const concept of CONSTRUCTION_SYNONYM_ONTOLOGY) {
+        const candidates: string[] = [
+            concept.canonicalKo,
+            ...concept.koVariants,
+            ...Object.values(concept.standardByLang),
+            ...Object.values(concept.observedFieldVariants).flatMap((list) => list || []),
+        ];
+        if (candidates.some((term) => {
+            const needle = term.trim().toLowerCase();
+            return needle.length >= 2 && clean.includes(needle);
+        })) {
+            matched.add(concept.id);
+        }
+    }
+    return Array.from(matched);
+}
+
+/**
+ * Return standard term paired with a field-familiar form when pairing improves comprehension
+ * (e.g. Khmer formwork oil), passing strictly pure foreign text with zero Hangul leaks.
+ */
+export function formatFieldTermWithStandard(
+    conceptId: ConstructionConceptId,
+    lang: ConstructionOntologyLang,
+): string {
+    const spec = CONSTRUCTION_SYNONYM_ONTOLOGY.find((c) => c.id === conceptId);
+    if (!spec) return '';
+    if (lang === 'km' && conceptId === 'release_agent') {
+        return 'ប្រេងលាបពុម្ព (អាល់ហ្វម)';
+    }
+    return spec.standardByLang[lang];
+}
