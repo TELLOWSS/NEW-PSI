@@ -119,6 +119,27 @@ describe('한눈에 비교', () => {
         );
         expect(filterEmptyHtml).toContain('선택한 조건에 맞는 기록이 없습니다');
 
+        const duplicateHeldHtml = renderToStaticMarkup(
+            React.createElement(StatisticsOverview, {
+                ...baseProps,
+                totalReadyCount: 0,
+                heldCount: 6448,
+                excluded: 6448,
+            }),
+        );
+        expect(duplicateHeldHtml).toContain('중복·누락된 기록 때문에 집계할 수 없습니다');
+        expect(duplicateHeldHtml).toContain('6,448건');
+        expect(duplicateHeldHtml).not.toContain('작성일이 확인된 기록이 필요합니다');
+
+        const nonSubOnlyHtml = renderToStaticMarkup(
+            React.createElement(StatisticsOverview, {
+                ...baseProps,
+                totalReadyCount: 0,
+                absentCount: 29,
+            }),
+        );
+        expect(nonSubOnlyHtml).toContain('실제 제출된 기록지가 없습니다');
+
         const genuinelyUndatedHtml = renderToStaticMarkup(
             React.createElement(StatisticsOverview, {
                 ...baseProps,

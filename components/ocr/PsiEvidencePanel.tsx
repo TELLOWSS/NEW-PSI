@@ -10,6 +10,7 @@ import {WorkerSuggestionIntakePanel} from './WorkerSuggestionIntakePanel';
 import {requestPsiConfirm} from '../../utils/psiConfirm';
 import {getPaperWorkspaceSession, updatePaperWorkspaceSession} from '../../utils/paperWorkspaceSession';
 import {
+    allFinalExports,
     applyPaperCorrection,
     computePaperReviewPriority,
     downloadText,
@@ -415,7 +416,9 @@ function Analysis({initialTask,records,batch=[],transfer,onOpen,onOpenSurvey,onW
     };
     const load = async (input:File[],folder=false) => {
         if (!input.length || busy || restoring) return;
+        const allMatched=folder?allFinalExports(input):input;
         const source=folder?finalExports(input):input;
+        const skippedOlder=Math.max(0,allMatched.length-source.length);
         if(!source.length){setError('월별 최종본을 찾지 못했습니다. psi_converted_output 폴더 또는 월별 JSON을 선택하세요.');return;}
         if(!(await safeToReplace()))return;
         setError('');
@@ -423,6 +426,9 @@ function Analysis({initialTask,records,batch=[],transfer,onOpen,onOpenSurvey,onW
             const {scope:parsed,records:wsRecords,paperKeyByRecordId:wsKeys}=
                 await readWorkspaceEvidence(source,n=>setBusy(n+' / '+source.length+' 파일 읽는 중'));
             reset(parsed,source,folder||mode==='import'||mode==='check'?'check':'stats',wsRecords,wsKeys);
+            if(skippedOlder>0){
+                setNotice(`최신 보강본 ${source.length}개 파일만 선택했습니다. (같은 상위 폴더의 이전 복사본 ${skippedOlder}개 제외)`);
+            }
         } catch (e) {setError((e as Error).message);}
         finally {setBusy('');}
     };
@@ -591,6 +597,7 @@ function Analysis({initialTask,records,batch=[],transfer,onOpen,onOpenSurvey,onW
         {desk && <PaperDesk rows={desk.rows} start={desk.start} files={files} decisions={decisions} corrections={corrections} onCorrectionChange={changeCorrections} signatureBank={signatureBank} notSubmittedNames={notSubmittedNames} notSubmittedTradesByName={notSubmittedTradesByName} onChange={change} onSave={save} onClose={()=>setDesk(undefined)}/>}
         {busy && <p role="status">{busy}</p>}{error && <p role="alert">{error}</p>}
         {(scope.absent>0 || scope.held>0) && <p className="pe-note">미제출 {scope.absent}건 제외 · ID 누락·중복 {scope.held}행 보류</p>}
+        {offline && scope.held>0 && scope.held>=scope.rows.length && <p role="alert" className="pe-note">같은 기록 ID가 여러 폴더에서 중복으로 읽혀 집계가 보류되었습니다. 상위 폴더 대신 최신 월별 폴더(예: stage3_opinion_enriched_17months)만 선택해 주세요.</p>}
         {offline && <div className="pe-workspace-banner" role="status">
             {mobile?<span>이 사본은 원본 대조와 통계 확인에만 사용합니다. 저장된 기록과 승인은 바뀌지 않습니다. 판정·보정 파일은 암호화되지 않으므로 내부 업무 기기에만 보관하세요.</span>:<div className="pe-workspace-copy">
                 <span>원본 파일 유지 · 의견 검토 연동 {workspaceRecords.length.toLocaleString()}행 (미대조 포함) · 제출 {scope.rows.length.toLocaleString()}건<br/>선택 중 신규 {preview.fresh.length}건 · 기존 일치 {preview.same}건 · ID 충돌 {preview.conflict}건 · 대조 대기 {preview.held}건</span>

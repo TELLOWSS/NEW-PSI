@@ -64,9 +64,20 @@ export function rosterMatchStatusLabel(status?: string): string {
     }
 }
 
-export function finalExports(files:File[]){
-    return files.filter(f=>/(?:^|\/)[^/]*roster_final\/psi_import_ready\.json$/i.test(f.webkitRelativePath))
+const FINAL_EXPORT_RE = /(?:^|\/)[^/]*roster_final\/psi_import_ready\.json$/i;
+const ENRICHED_FINAL_EXPORT_RE = /(?:^|\/)stage3_opinion_enriched_[^/]*\/by_month\/[^/]*roster_final\/psi_import_ready\.json$/i;
+
+export function allFinalExports(files:File[]){
+    return files.filter(f=>FINAL_EXPORT_RE.test(f.webkitRelativePath))
         .sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath,'ko'));
+}
+
+export function finalExports(files:File[]){
+    const all = allFinalExports(files);
+    // Avoid colliding duplicate record IDs when a parent folder contains both legacy monthly exports
+    // and the consolidated stage3_opinion_enriched_* canonical folder.
+    const enriched = all.filter(f=>ENRICHED_FINAL_EXPORT_RE.test(f.webkitRelativePath));
+    return enriched.length ? enriched : all;
 }
 
 // PSI-review-v1 is shared with the offline desk. Bind both the scan and the exact displayed answers.

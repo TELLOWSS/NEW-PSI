@@ -222,6 +222,8 @@ export function StatisticsOverview({
     detail,
     undated,
     excluded,
+    heldCount,
+    absentCount,
     filterMode,
     totalReadyCount,
     checkedCount,
@@ -235,6 +237,8 @@ export function StatisticsOverview({
     detail: (i: number) => void;
     undated: number;
     excluded: number;
+    heldCount?: number;
+    absentCount?: number;
     filterMode?: string;
     totalReadyCount?: number;
     checkedCount?: number;
@@ -246,8 +250,12 @@ export function StatisticsOverview({
     if (!data || !w) {
         const readyCount = totalReadyCount ?? 0;
         const verifiedCount = checkedCount ?? 0;
+        const held = heldCount ?? 0;
+        const nonSubmitted = absentCount ?? 0;
         const isUnverifiedEmpty = filterMode === 'ok' && verifiedCount === 0 && readyCount > 0;
         const isVerifiedUndated = filterMode === 'ok' && readyCount > 0;
+        const isDuplicateHeldEmpty = readyCount === 0 && held > 0;
+        const isOnlyNonSubmitted = readyCount === 0 && held === 0 && nonSubmitted > 0;
         const isFilterEmpty = filterMode !== 'ok' && readyCount > 0 && undated === 0 && excluded === 0;
         return (
             <div className="so-view so-empty" role="status">
@@ -279,6 +287,23 @@ export function StatisticsOverview({
                                 </button>
                             </div>
                         )}
+                    </>
+                ) : isDuplicateHeldEmpty ? (
+                    <>
+                        <h2>중복·누락된 기록 때문에 집계할 수 없습니다</h2>
+                        <p>
+                            같은 기록 ID가 여러 폴더에서 중복으로 읽혀 {held.toLocaleString('ko-KR')}건이 보류되었습니다. 상위 폴더 안에 이전 복사본이 함께 있는지 확인하고, 최신 월별 폴더(예: stage3_opinion_enriched_17months)만 선택해 주세요.
+                        </p>
+                        <div>
+                            날짜 미확인 {undated}건 · 제외·보류 {excluded.toLocaleString('ko-KR')}건
+                        </div>
+                    </>
+                ) : isOnlyNonSubmitted ? (
+                    <>
+                        <h2>실제 제출된 기록지가 없습니다</h2>
+                        <p>
+                            미제출 {nonSubmitted.toLocaleString('ko-KR')}건만 포함되어 있어 통계 지표를 만들 수 없습니다.
+                        </p>
                     </>
                 ) : isFilterEmpty ? (
                     <>

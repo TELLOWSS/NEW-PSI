@@ -675,6 +675,8 @@ export default function StatisticsStory({
                                 inspect={inspect}
                                 undated={rows.length - review.rounds.reduce((sum, r) => sum + r.size, 0)}
                                 excluded={excluded + (held ?? 0)}
+                                heldCount={held ?? 0}
+                                absentCount={absent ?? 0}
                                 filterMode={filter}
                                 totalReadyCount={ready.length}
                                 checkedCount={checked.length}
