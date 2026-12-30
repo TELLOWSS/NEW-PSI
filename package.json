@@ -66,6 +66,7 @@
     "qa:plain-language": "node scripts/verify-plain-language-ui.mjs",
     "qa:a4-poster": "node scripts/verify-a4-poster-ui.mjs",
     "qa:worker-report": "node scripts/verify-worker-report-ui.mjs",
+    "qa:worker-report-14lang": "node scripts/verify-worker-report-a4-14lang.mjs",
     "qa:safety-case": "node scripts/verify-safety-case-closed-loop-ui.mjs",
     "qa:core-metrics": "node scripts/verify-core-metrics-ui.mjs",
     "qa:smoke": "node scripts/verify-core-smoke.mjs",

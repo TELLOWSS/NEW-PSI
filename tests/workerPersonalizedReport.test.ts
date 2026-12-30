@@ -167,9 +167,16 @@ describe('personalized worker report and 3rd-gen 4-question appendix', () => {
         expect(html).not.toContain('Q5.');
     });
 
-    it('maps real Yongin trade names, recovers Q2 hazards from text, sanitizes placeholder IDs, and prevents duplicate coaching', async () => {
+    it('maps all 27 Yongin and common construction trades across 14 languages without Hangul leaks', async () => {
         const { getNativeJobFieldLabel, getReportLanguagePolicy } = await import('../utils/reportLanguagePolicy');
-        for (const trade of ['알폼', '직영', '용역', '시스템', '갱폼']) {
+        const allTrades = [
+            '보통인부', '신호수', '알폼', '갱폼', '시스템', '직영', '용역',
+            '형틀', '철근', '골조', '배관', '전기', '미장', '비계', '용접', '타설', '해체',
+            '방수', '도장', '조적', '타일', '창호', '유리', '석공', '조경', '토목', '설비',
+        ];
+        for (const trade of allTrades) {
+            const koPolicy = getReportLanguagePolicy('대한민국', 'ko');
+            expect(getNativeJobFieldLabel(trade, koPolicy), `${trade} in ko fell back to generic`).not.toBe(koPolicy.genericWork);
             for (const c of FOREIGN_CASES) {
                 const policy = getReportLanguagePolicy(c.nationality, c.language);
                 const label = getNativeJobFieldLabel(trade, policy);
@@ -195,5 +202,125 @@ describe('personalized worker report and 3rd-gen 4-question appendix', () => {
         const html = renderToStaticMarkup(React.createElement(ReportTemplate, { record: q2FallbackRec, includeAdminAppendix: false }));
         expect(html).not.toContain('미확인_検수필요_39');
         expect(hasHangul(html.replace(/<[^>]+>/g, ' '))).toBe(false);
+    });
+
+    it('never duplicates sentences between 개선 권고 and 안전 실천 코칭 boxes', () => {
+        const extractListTexts = (html: string, markerClass: string, headingText: string): string[] => {
+            const idx = html.indexOf(markerClass);
+            if (idx === -1) return [];
+            const end = html.indexOf('</ul>', idx);
+            if (end === -1) return [];
+            const block = html.slice(idx, end);
+            if (!block.includes(headingText)) return [];
+            return Array.from(block.matchAll(/<span class="break-words">([\s\S]*?)<\/span>/g))
+                .map((m) => m[1].replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim())
+                .filter(Boolean);
+        };
+
+        const scenarios: Array<{ label: string; record: WorkerRecord; coachHeading: string; weakHeading: string }> = [
+            {
+                label: 'ko-identical-weak-and-coaching',
+                record: (() => {
+                    const base = makeRa02Record({
+                        weakAreas: [],
+                        improvement: '',
+                        ra02Metadata: { formCode: 'PSI-RA-02', q2SelectedHazards: ['fall', 'electric'] } as WorkerRecord['ra02Metadata'],
+                        psiBigDataMeta: {
+                            formCode: 'PSI-RA-02',
+                            standardHazards: ['fall', 'electric'],
+                            completionRate: 100,
+                            specificityLevel: 2,
+                            hazardActionAlignment: 'aligned',
+                            blankQuestions: [],
+                        } as unknown as WorkerRecord['psiBigDataMeta'],
+                    });
+                    const p = buildWorkerPersonalizedReport(base, 'ko', '알폼');
+                    return { ...base, weakAreas: [p.coaching[0]], improvement: p.coaching[0] };
+                })(),
+                coachHeading: '안전 실천 코칭',
+                weakHeading: '개선 권고',
+            },
+            {
+                label: 'ko-blank-single-hazard',
+                record: makeRa02Record({
+                    weakAreas: [],
+                    improvement: '',
+                    handwrittenAnswers: [],
+                    ra02Metadata: { formCode: 'PSI-RA-02', q2SelectedHazards: ['fall'] } as WorkerRecord['ra02Metadata'],
+                    psiBigDataMeta: {
+                        formCode: 'PSI-RA-02',
+                        standardHazards: ['fall'],
+                        completionRate: 25,
+                        specificityLevel: 1,
+                        blankQuestions: [1, 3, 4],
+                    } as unknown as WorkerRecord['psiBigDataMeta'],
+                }),
+                coachHeading: '안전 실천 코칭',
+                weakHeading: '개선 권고',
+            },
+            {
+                label: 'mn-blank-with-duplicate-native',
+                record: (() => {
+                    const base = makeRa02Record({
+                        nationality: '몽골',
+                        language: 'mn',
+                        handwrittenAnswers: [],
+                        weakAreas: [],
+                        weakAreas_native: [],
+                        improvement: '',
+                        improvement_native: '',
+                        ra02Metadata: { formCode: 'PSI-RA-02', q2SelectedHazards: ['fall', 'caught'] } as WorkerRecord['ra02Metadata'],
+                        psiBigDataMeta: {
+                            formCode: 'PSI-RA-02',
+                            standardHazards: ['fall', 'caught'],
+                            completionRate: 0,
+                            specificityLevel: 1,
+                            blankQuestions: [1, 2, 3, 4],
+                        } as unknown as WorkerRecord['psiBigDataMeta'],
+                    });
+                    const p = buildWorkerPersonalizedReport(base, 'mn', 'хөнгөн цагаан хэв');
+                    return { ...base, weakAreas_native: [p.coaching[0]] };
+                })(),
+                coachHeading: 'Аюулгүй ажиллагааны зөвлөмж',
+                weakHeading: 'Сайжруулах зөвлөмж',
+            },
+            {
+                label: 'zh-partial-blank',
+                record: makeRa02Record({
+                    nationality: '중국',
+                    language: 'zh',
+                    handwrittenAnswers: [
+                        { questionNumber: '1', answerText: '5层铝模板', koreanTranslation: '5층 알폼' },
+                    ],
+                    weakAreas: ['일부 문항 공백'],
+                    weakAreas_native: [],
+                    ra02Metadata: { formCode: 'PSI-RA-02', q2SelectedHazards: ['fall', 'falling-object'] } as WorkerRecord['ra02Metadata'],
+                    psiBigDataMeta: {
+                        formCode: 'PSI-RA-02',
+                        standardHazards: ['fall', 'falling-object'],
+                        completionRate: 25,
+                        specificityLevel: 1,
+                        hazardActionAlignment: 'partial',
+                        blankQuestions: [2, 3, 4],
+                    } as unknown as WorkerRecord['psiBigDataMeta'],
+                }),
+                coachHeading: '安全实践指导',
+                weakHeading: '改进建议',
+            },
+        ];
+
+        for (const s of scenarios) {
+            const html = renderToStaticMarkup(React.createElement(ReportTemplate, { record: s.record, includeAdminAppendix: false }));
+            const coachingItems = extractListTexts(html, 'border-amber-300 bg-amber-50', s.coachHeading);
+            const improvementItems = extractListTexts(html, 'border-rose-200 bg-rose-50', s.weakHeading);
+            expect(coachingItems.length, `${s.label} should render coaching items`).toBeGreaterThan(0);
+            const norm = (t: string) => t.toLowerCase().replace(/[^0-9a-z가-힣\u3400-\u9fff\u0400-\u04ff\u1000-\u109f\u1780-\u17ff\u0e00-\u0e7f\u0900-\u097f]/gu, '');
+            const coachSet = new Set(coachingItems.map(norm));
+            const duplicates = improvementItems.filter((item) => coachSet.has(norm(item)));
+            expect(duplicates, `${s.label} duplicated coaching inside 개선 권고: ${duplicates.join(' | ')}`).toEqual([]);
+            expect(html).not.toContain('원본 이미지와 대조해 성명');
+            expect(html).not.toContain('[PSI-RA-02');
+            expect(html).not.toContain('미확인_検수필요');
+        }
     });
 });
