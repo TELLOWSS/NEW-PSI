@@ -77,8 +77,28 @@ const BANNED_MISTRANSLATION_RULES: Readonly<Record<string, ReadonlyArray<{ patte
  * (mined from 2,731 submitted sheets in stage4_native_enriched_17months — zero PII).
  */
 export const REAL_WORKER_NATIVE_CORPUS_INSIGHTS = {
-    sourceDataset: 'stage4_native_enriched_17months (2,731 submitted sheets)',
+    sourceDataset: '용인 푸르지오 원클러스터 2·3단지 17개월 정본 (stage4_native_enriched_17months)',
+    totalRecords: 3224,
+    totalSubmitted: 2731,
+    nonSubmitted: 493,
+    crossAuditRows: 371,
+    crossAuditFixed: 38,
+    recoveredUnknownLang: 64,
     myanmarScriptSplit: { unicode: 40, latinMinority: 6 },
+    ontologyBaselineHitsById: {
+        safety_lanyard: { sheetHits: 1635, languageCount: 11 },
+        formwork_alform: { sheetHits: 1033, languageCount: 7 },
+        scaffolding: { sheetHits: 654, languageCount: 10 },
+        guardrail_opening: { sheetHits: 325, languageCount: 10 },
+        slab: { sheetHits: 179, languageCount: 6 },
+        signalman: { sheetHits: 149, languageCount: 8 },
+        shoring_support: { sheetHits: 113, languageCount: 9 },
+        gangform: { sheetHits: 95, languageCount: 6 },
+        lifting_load: { sheetHits: 25, languageCount: 4 },
+        release_agent: { sheetHits: 6, languageCount: 4 },
+        elcb_breaker: { sheetHits: 1, languageCount: 1 },
+        fire_blanket: { sheetHits: 0, languageCount: 0 },
+    } as Readonly<Record<string, { sheetHits: number; languageCount: number }>>,
     topFieldTermsByLang: {
         vi: ['an toàn', 'trên cao', 'vật rơi', 'đeo đai an toàn', 'dây an toàn', 'kiểm tra'],
         zh: ['高处作业', '坠落', '佩戴安全带', '佩戴安全帽', '触电', '碰撞', '夹伤', '滑倒或绊倒'],

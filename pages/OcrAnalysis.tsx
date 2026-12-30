@@ -7788,6 +7788,9 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
 
             <WorkerVoiceWeeklyPanel records={existingRecords} onNavigateToEducation={onNavigateToEducation} />
             <div id="psi-opinions" tabIndex={-1} className="scroll-mt-24"><WorkerSuggestionIntakePanel records={analyticsRecords ?? existingRecords} defaultOpen={initialTask==='paper-requests'} onLesson={onSuggestionLesson}/></div>
+            <div className="overflow-hidden rounded-2xl border border-indigo-200/80 shadow-sm">
+                <NativeLanguageEvidencePanel records={analyticsRecords ?? existingRecords} />
+            </div>
             <details open={showLegacyWorkspaces} onToggle={event => setShowLegacyWorkspaces(event.currentTarget.open)} className="psi-ocr-utility-drawer rounded-2xl border border-slate-200 bg-white dark:bg-slate-900">
                 <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">전체 기록·상세 관리</summary>
                 <div className="space-y-5 px-2 pb-3 sm:px-4">
@@ -8545,7 +8548,6 @@ const OcrAnalysis: React.FC<OcrAnalysisProps> = ({
                     <button type="button" onClick={() => setSelectedIds([])} className="rounded-lg border px-3 py-2 text-sm">선택 해제</button>
                     <button type="button" disabled={isAnalyzing || selectedRecords.length === 0} onClick={handleDeleteSelectedRecords} className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700 disabled:opacity-40">선택 기록 삭제</button>
                 </div>
-                <NativeLanguageEvidencePanel records={existingRecords} />
                 <div className="border-b border-slate-100 bg-slate-950 px-4 py-4 text-white sm:px-6">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                         <div>

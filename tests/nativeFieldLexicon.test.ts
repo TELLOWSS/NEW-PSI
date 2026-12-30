@@ -14,6 +14,7 @@ import {
     matchConstructionConcepts,
     mineWorkerNativeVocabulary,
     parseNativeReviewCsvOverrides,
+    REAL_WORKER_NATIVE_CORPUS_INSIGHTS,
     resolveNativePhrase,
     summarizeConstructionOntologyCoverage,
 } from '../utils/nativeFieldLexicon';
@@ -175,5 +176,8 @@ describe('nativeFieldLexicon algorithm', () => {
         expect(csv.startsWith('\uFEFF')).toBe(true);
         expect(csv).toContain('"\t=badformula"');
         expect(csv).not.toContain('비공개성명1');
+
+        expect(REAL_WORKER_NATIVE_CORPUS_INSIGHTS.totalSubmitted).toBe(2731);
+        expect(Object.keys(REAL_WORKER_NATIVE_CORPUS_INSIGHTS.ontologyBaselineHitsById)).toHaveLength(12);
     });
 });

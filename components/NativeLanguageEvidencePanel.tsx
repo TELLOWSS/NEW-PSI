@@ -4,6 +4,8 @@ import { buildNativeLanguageEvidenceCsv, summarizeNativeLanguageEvidence } from 
 import {
     buildFieldVocabularyCsv,
     buildFieldVocabularyReport,
+    CONSTRUCTION_SYNONYM_ONTOLOGY,
+    REAL_WORKER_NATIVE_CORPUS_INSIGHTS,
 } from '../utils/nativeFieldLexicon';
 
 function triggerDownload(content: string, filename: string, mime: string) {
@@ -18,9 +20,27 @@ function triggerDownload(content: string, filename: string, mime: string) {
 export const NativeLanguageEvidencePanel: React.FC<{ records: WorkerRecord[] }> = ({ records }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [selectedLang, setSelectedLang] = useState<string>('all');
+    const [manualViewMode, setManualViewMode] = useState<'live' | 'baseline' | null>(null);
+
+    const viewMode: 'live' | 'baseline' = manualViewMode ?? (records.length > 0 ? 'live' : 'baseline');
 
     const rows = useMemo(() => (isOpen ? summarizeNativeLanguageEvidence(records) : []), [isOpen, records]);
     const vocabReport = useMemo(() => (isOpen ? buildFieldVocabularyReport(records, 12) : null), [isOpen, records]);
+
+    const baselineRows = useMemo(() => {
+        const hits = REAL_WORKER_NATIVE_CORPUS_INSIGHTS.ontologyBaselineHitsById;
+        return CONSTRUCTION_SYNONYM_ONTOLOGY.map((c) => {
+            const stat = hits[c.id] || { sheetHits: 0, languageCount: 0 };
+            return {
+                id: c.id,
+                canonicalKo: c.canonicalKo,
+                category: c.category,
+                sheetHits: stat.sheetHits,
+                languageCount: stat.languageCount,
+                mistranslationTrap: c.mistranslationTrap,
+            };
+        }).sort((a, b) => b.sheetHits - a.sheetHits);
+    }, []);
 
     const conceptLabelMap = useMemo(() => {
         const mp = new Map<string, string>();
@@ -81,15 +101,136 @@ export const NativeLanguageEvidencePanel: React.FC<{ records: WorkerRecord[] }> 
             data-psi-native-evidence-panel="true"
         >
             <summary className="cursor-pointer font-bold">
-                모국어 품질 근거 · 현장어 누적 현황 ({records.length.toLocaleString()}건)
+                모국어 품질 근거 · 현장어 누적 현황
+                <span className="ml-2 text-xs font-semibold text-indigo-700">
+                    (현재 불러온 기록 {records.length.toLocaleString()}건 · 내장 기준 사전 {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.totalSubmitted.toLocaleString()}건)
+                </span>
             </summary>
 
             <p className="my-3 text-sm">
-                현재 PC에 불러온 기록에서 이름·서명을 제외하고 즉시 점검합니다(<strong>외부 전송 0건 · 추가 AI 비용 0원</strong>).
-                번역 누락·문자 혼입·숫자 차이·금지 오역을 자동 규칙으로 확인하며, 현장 여건상 별도 원어민 검수는 전제하지 않습니다.
+                <strong>용인 2·3단지 17개월 실측({REAL_WORKER_NATIVE_CORPUS_INSIGHTS.totalSubmitted.toLocaleString()}건 제출 · 오역 {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.crossAuditFixed}건 차단)</strong>으로 쌓아 둔
+                기준 사전·오역 차단 규칙은 프로그램 안에 <strong>영구 내장</strong>되어 있어, 현재 기기에 불러온 기록이 0건이어도 사라지지 않습니다.
             </p>
 
+            {/* 보기 전환 탭: 현재 기기 파일 vs 내장 17개월 기준 사전 */}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    onClick={() => setManualViewMode('baseline')}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-black transition ${
+                        viewMode === 'baseline'
+                            ? 'bg-indigo-700 text-white shadow-sm'
+                            : 'border border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-100'
+                    }`}
+                >
+                    내장 기준 사전 ({REAL_WORKER_NATIVE_CORPUS_INSIGHTS.totalSubmitted.toLocaleString()}건 실측)
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setManualViewMode('live')}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-black transition ${
+                        viewMode === 'live'
+                            ? 'bg-teal-700 text-white shadow-sm'
+                            : 'border border-teal-200 bg-white text-teal-900 hover:bg-teal-50'
+                    }`}
+                >
+                    현재 불러온 기록 실시간 집계 ({records.length.toLocaleString()}건)
+                </button>
+            </div>
+
+            {viewMode === 'baseline' && (
+                <div className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-4" data-psi-field-vocab-baseline="true">
+                    <div>
+                        <h4 className="text-sm font-black text-slate-900">
+                            프로그램 내장 기준 사전 자산 ({REAL_WORKER_NATIVE_CORPUS_INSIGHTS.sourceDataset})
+                        </h4>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                            개인 실명·서명은 제외된 비식별 기준치입니다. 현재 기기 파일이 비어 있을 때도 아래 12개 언어 용어·오역 차단 규칙은 계속 작동합니다.
+                        </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                            <div className="font-semibold text-slate-500">기준 제출 기록</div>
+                            <div className="mt-0.5 text-base font-black text-slate-900">
+                                {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.totalSubmitted.toLocaleString()}건
+                            </div>
+                        </div>
+                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2">
+                            <div className="font-semibold text-indigo-800">치명 오역 규칙 차단</div>
+                            <div className="mt-0.5 text-base font-black text-indigo-900">
+                                {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.crossAuditFixed}건
+                                <span className="ml-1 text-[10px] font-semibold text-indigo-700">
+                                    ({REAL_WORKER_NATIVE_CORPUS_INSIGHTS.crossAuditRows}행 검수)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+                            <div className="font-semibold text-amber-800">미얀마 라틴(소수문자)</div>
+                            <div className="mt-0.5 text-base font-black text-amber-900">
+                                {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.myanmarScriptSplit.latinMinority}건
+                                <span className="ml-1 text-[10px] font-semibold text-amber-700">
+                                    (버마어 {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.myanmarScriptSplit.unicode}건)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2">
+                            <div className="font-semibold text-teal-800">국적 기반 언어 복구</div>
+                            <div className="mt-0.5 text-base font-black text-teal-900">
+                                {REAL_WORKER_NATIVE_CORPUS_INSIGHTS.recoveredUnknownLang}건
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full text-left text-xs">
+                            <thead className="bg-slate-100 text-slate-700">
+                                <tr>
+                                    <th className="p-2 font-bold">표준 안전 개념</th>
+                                    <th className="p-2 font-bold">분류</th>
+                                    <th className="p-2 text-right font-bold">17개월 실측</th>
+                                    <th className="p-2 text-right font-bold">언어 수</th>
+                                    <th className="p-2 font-bold">오역 주의</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {baselineRows.map((row) => (
+                                    <tr key={row.id} className="border-t border-slate-100">
+                                        <td className="p-2 font-bold text-slate-900">{row.canonicalKo}</td>
+                                        <td className="p-2 text-slate-600">{row.category}</td>
+                                        <td className="p-2 text-right font-bold text-slate-900">
+                                            {row.sheetHits === 0 ? (
+                                                <span className="font-semibold text-slate-400">0건 (예방 사전)</span>
+                                            ) : (
+                                                `${row.sheetHits.toLocaleString()}건`
+                                            )}
+                                        </td>
+                                        <td className="p-2 text-right text-slate-700">
+                                            {row.languageCount > 0 ? `${row.languageCount}개` : '—'}
+                                        </td>
+                                        <td className="p-2 text-slate-600">{row.mistranslationTrap}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <p className="text-xs font-bold text-slate-700">언어별 대표 수기 다빈도 표현 (익명 스냅샷)</p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {Object.entries(REAL_WORKER_NATIVE_CORPUS_INSIGHTS.topFieldTermsByLang).map(([lg, terms]) => (
+                                <div key={lg} className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                                    <b className="mr-1.5 text-indigo-800">{lg.toUpperCase()}</b>
+                                    <span className="text-slate-700">{terms.slice(0, 4).join(' · ')}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* 1. 언어별 자동 품질 점검 */}
+            {viewMode === 'live' && (
+                <>
             <div className="overflow-x-auto rounded-xl border border-indigo-100 bg-white">
                 <table className="w-full text-left text-sm">
                     <thead className="bg-indigo-50/70">
@@ -291,6 +432,8 @@ export const NativeLanguageEvidencePanel: React.FC<{ records: WorkerRecord[] }> 
                         )}
                     </div>
                 </div>
+            )}
+                </>
             )}
 
             <p className="mt-3 text-xs text-slate-600">
